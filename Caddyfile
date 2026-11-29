@@ -7,3 +7,8 @@
 		header_up X-Real-IP {remote_host}
 	}
 }
+
+# A previous address (e.g. Azure's) sends everyone to APP_HOST, so links in older emails keep working.
+{$OLD_HOST:http://old.invalid} {
+	redir https://{$APP_HOST}{uri} permanent
+}
