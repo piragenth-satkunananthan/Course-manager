@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { type AiContext, buildContext } from "../src/server/ai/context";
 import { validateOutput } from "../src/server/ai/validate";
-import { AiRetryableError, checkModel, nimClient } from "../src/worker/ai/nim-client";
+import { AiRetryableError, checkModel, NIM_TIMEOUT_MS, nimClient } from "../src/worker/ai/nim-client";
 import { PROMPT_VERSION, repairPrompt, SYSTEM_PROMPT, userPrompt } from "../src/worker/ai/prompt";
 import { type EvalCase, gradeCase, summarise } from "./lib/score";
 
@@ -39,18 +39,22 @@ const cases: EvalCase[] = dirs.flatMap((d) =>
 );
 if (!cases.length) throw new Error(`no cases in ${dirs.join(", ")}`);
 const nim = nimClient();
-// NIM's free tier often times out or answers 429/5xx; retry those so one blip doesn't end the run.
+// NIM's free tier often times out or answers 429/5xx, and a home connection can drop for minutes: retry those
+// (waits of 15 s, 30 s, … about 7 minutes in all) so one blip doesn't end the run.
 const tokens: number[] = []; // output tokens per call: a long answer risks being cut off at max_tokens
+const seconds: number[] = []; // time per answered call: the worker gives up on a call after NIM_TIMEOUT_MS
 const ai = {
   ...nim,
   async complete(chat: Parameters<typeof nim.complete>[0]) {
     for (let attempt = 1; ; attempt++) {
       try {
+        const start = performance.now();
         const r = await nim.complete(chat);
+        seconds.push((performance.now() - start) / 1000);
         tokens.push(r.outputTokens);
         return r;
       } catch (e) {
-        if (!(e instanceof AiRetryableError) || attempt === 4) throw e;
+        if (!(e instanceof AiRetryableError) || attempt === 8) throw e;
         console.warn(`  retrying after ${(e as Error).message}`);
         await new Promise((r) => setTimeout(r, attempt * 15_000));
       }
@@ -98,5 +102,5 @@ for (const c of cases) {
 }
 const s = summarise(grades);
 console.log(JSON.stringify(s, null, 2));
-console.log(`output tokens: ${tokens.reduce((a, b) => a + b, 0)} total, ${Math.max(0, ...tokens)} largest, ${tokens.length} calls`);
+console.log(`output tokens: ${tokens.reduce((a, b) => a + b, 0)} total, ${Math.max(0, ...tokens)} largest, ${tokens.length} calls; slowest call ${Math.round(Math.max(0, ...seconds))} s (limit ${NIM_TIMEOUT_MS / 1000} s)`);
 if (!s.go) process.exit(1);

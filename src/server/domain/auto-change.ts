@@ -22,9 +22,13 @@ export function canUndo(change: { undoneAt: Date | null; afterVersion: number },
   return { ok: true as const };
 }
 
-/** Moving a Deadline later or cancelling something is risky: highlighted for 7 days (U3) and listed in "Check these". */
+/**
+ * Moving a Deadline later or cancelling something is risky: highlighted for 7 days (U3) and listed in "Check these".
+ * A dated item sent back to TBA (U49) counts as moved later, so a wrong "postponed" message is never quiet.
+ */
 export function riskOf(op: "create" | "update" | "delete", before: { date: string | null; time: string | null } | null, after: { date: string | null; time: string | null } | null) {
   if (op === "delete") return "cancelled" as const;
+  if (op === "update" && before?.date && !after?.date) return "moved_later" as const;
   if (op === "update" && before?.date && after?.date) {
     const instant = (d: { date: string | null; time: string | null }) => `${d.date} ${d.time ?? "23:59"}`;
     if (instant(after) > instant(before)) return "moved_later" as const;

@@ -22,6 +22,8 @@ describe("risk", () => {
     expect(riskOf("update", { date: "2026-11-20", time: "16:30" }, { date: "2026-11-20", time: "18:00" })).toBe("moved_later");
     expect(riskOf("update", { date: "2026-11-20", time: null }, { date: "2026-11-20", time: "16:30" })).toBe("normal"); // 23:59 → 16:30 is earlier
     expect(riskOf("create", null, { date: "2026-11-20", time: null })).toBe("normal");
+    expect(riskOf("update", { date: "2026-11-20", time: "10:00" }, { date: null, time: null })).toBe("moved_later"); // a dated CA back to TBA (U49)
+    expect(riskOf("update", { date: null, time: null }, { date: "2026-11-20", time: null })).toBe("normal"); // a TBA Exam getting its date
   });
 });
 

@@ -1,0 +1,71 @@
+{
+  "id": "general-deadline",
+  "category": "real-world rules (2026-11-28)",
+  "now": "2026-11-27T10:00:00+05:30",
+  "fixture": {
+    "semester": {
+      "id": "sem",
+      "startDate": "2026-08-03",
+      "endDate": "2026-12-18"
+    },
+    "linkedTo": {
+      "semester": true
+    },
+    "courses": [
+      {
+        "id": "c-iad",
+        "code": "SWT22012",
+        "name": "Internet Application Development",
+        "nicknames": [
+          "iad"
+        ]
+      },
+      {
+        "id": "c-ia",
+        "code": "CIS22022",
+        "name": "Information Assurance and Forensics",
+        "nicknames": [
+          "ia",
+          "information assurance",
+          "forensics"
+        ]
+      },
+      {
+        "id": "c-gen",
+        "code": "GENERAL",
+        "name": "General",
+        "nicknames": []
+      }
+    ],
+    "assignments": [],
+    "exams": [],
+    "suppressions": [],
+    "recentMessages": []
+  },
+  "thread": [
+    {
+      "id": "m1",
+      "senderName": "Class rep",
+      "sentAt": "2026-11-27T09:30:00+05:30",
+      "kind": "text",
+      "text": "*Reminder Specialization Application Form*  The deadline to submit the specialization form is *Today midnight 11:59pm*  There won't be any extension"
+    }
+  ],
+  "expected": {
+    "operations": [
+      {
+        "op": "create_assignment",
+        "courseId": "c-gen",
+        "title": "Specialization application form",
+        "dueDate": "2026-11-27",
+        "dueTime": "23:59",
+        "sourceMessageIds": [
+          "m1"
+        ]
+      }
+    ],
+    "decisions": {
+      "m1": "applied"
+    }
+  }
+}

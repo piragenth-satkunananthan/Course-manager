@@ -6,18 +6,20 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const id = z.string().min(1);
 const src = { sourceMessageIds: z.array(id).min(1) };
+// The model sometimes sends "" for a field it has nothing for: blank text means not given, never an empty value.
+const text = z.string().transform((s) => s.trim() || undefined).optional();
 
 const createAssignment = z.strictObject({
   op: z.literal("create_assignment"), courseId: id, title: z.string(), dueDate: date, dueTime: time.optional(),
-  description: z.string().optional(), submitWhere: z.string().optional(), isGroupWork: z.boolean().optional(), ...src,
+  description: text, submitWhere: text, isGroupWork: z.boolean().optional(), ...src,
 });
 const createExam = z.strictObject({
-  op: z.literal("create_exam"), courseId: id, title: z.string(), kindLabel: z.string().optional(), date: date.optional(),
-  startTime: time.optional(), location: z.string().optional(), topics: z.string().optional(), ...src,
+  op: z.literal("create_exam"), courseId: id, title: z.string(), kindLabel: text, date: date.optional(),
+  startTime: time.optional(), location: text, topics: text, ...src,
 });
 const addExtraSession = z.strictObject({
   op: z.literal("add_extra_session"), courseId: id, kind: z.enum(["lecture", "tutorial", "lab"]),
-  date, start: time, end: time, location: z.string().optional(), ...src,
+  date, start: time, end: time, location: text, ...src,
 });
 
 export const operation = z.discriminatedUnion("op", [
@@ -31,14 +33,15 @@ export const operation = z.discriminatedUnion("op", [
   createExam,
   z.strictObject({
     op: z.literal("update_exam"), examId: id,
-    fields: createExam.pick({ title: true, kindLabel: true, date: true, startTime: true, location: true, topics: true }).partial(),
+    // date and startTime may be null: an Exam postponed to an unknown day goes back to TBA.
+    fields: createExam.pick({ title: true, kindLabel: true, location: true, topics: true }).extend({ date: date.nullable(), startTime: time.nullable() }).partial(),
     ...src,
   }),
   z.strictObject({ op: z.literal("cancel_exam"), examId: id, ...src }),
   z.strictObject({ op: z.literal("cancel_occurrence"), classSessionId: id, date, ...src }),
   z.strictObject({
     op: z.literal("reschedule_occurrence"), classSessionId: id, date, newDate: date, newStart: time, newEnd: time,
-    newLocation: z.string().optional(), ...src,
+    newLocation: text, ...src,
   }),
   addExtraSession,
   z.strictObject({
