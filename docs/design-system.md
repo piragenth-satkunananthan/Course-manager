@@ -558,7 +558,8 @@ This screen is designed now, so M1's navigation already has a place for it. **It
 │ Settings                      │
 ├───────────────────────────────┤
 │ Semesters                     │  semester-manager
-│ ● Year 2 · Sem 1  (current)  ⋯│  ⋯: Edit dates, Archive
+│ ● Year 2 · Sem 1  (current)  ⋯│  ⋯: Edit dates, Break Weeks and Holidays, Archive
+│   1 Break Week · 4 Holidays   │  summary, only when it has some
 │ ○ Year 1 · Sem 2  (archived)  │
 │ [+ Add Semester]              │
 ├───────────────────────────────┤
@@ -584,6 +585,8 @@ This screen is designed now, so M1's navigation already has a place for it. **It
 1. **Phone number:** a field with the helper text "Digits with country code, e.g. 94771234567".
 2. **The code:** shown in large, spaced characters, with the instructions "WhatsApp → Settings → Linked devices → Link with phone number". The area is announced politely to screen readers, and a 3-minute countdown is shown.
 3. **The result:** "Connected", with the success icon. On failure, a readable error with a "Try again" button (timeout, or the linked-device limit).
+
+**Break Weeks and Holidays** (Semester ⋯ menu, M2, #44): a `responsive-dialog` with the list by date ("Mon 9 Mar – Sun 15 Mar · Break Week · Mid-semester break", "Thu 12 Mar · Holiday · Medin Poya"), each row with a 44 px Delete button (`aria-label` "Delete Medin Poya") and a muted "Outside the Semester" line when the Semester's dates have moved past it; "No Break Weeks or Holidays yet." when empty; and an add form: Kind (Holiday | Break Week), Date ("Any day in that week" for a Break Week), Name (optional, "For example Medin Poya").
 
 **The other settings:**
 - **Group linking:** every WhatsApp group is listed, with a select (Not linked, the Semester, or a Course). The helper text reads "Only linked groups are read. Other chats are ignored."

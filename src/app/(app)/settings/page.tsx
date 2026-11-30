@@ -10,6 +10,7 @@ import { SemesterManager } from "@/components/app/semester-manager";
 import { WhatsAppSection } from "@/components/app/whatsapp-section";
 import { listCourses } from "@/server/data/courses";
 import { getWhatsApp } from "@/server/data/whatsapp";
+import { listAllOffDays } from "@/server/data/off-days";
 import { listSemesters } from "@/server/data/semesters";
 import { getSettings } from "@/server/data/settings";
 import { requireStudentEmail, requireStudentId } from "@/server/session";
@@ -29,7 +30,7 @@ const SECTIONS = [
 
 export default async function SettingsPage() {
   const studentId = await requireStudentId();
-  const [semesters, email, whatsapp, settings, ai, aiKey] = await Promise.all([listSemesters(studentId), requireStudentEmail(), getWhatsApp(studentId), getSettings(studentId), getAiStatus(studentId), getAiKeyView(studentId)]);
+  const [semesters, offDays, email, whatsapp, settings, ai, aiKey] = await Promise.all([listSemesters(studentId), listAllOffDays(studentId), requireStudentEmail(), getWhatsApp(studentId), getSettings(studentId), getAiStatus(studentId), getAiKeyView(studentId)]);
   // Groups link to the current Semester (the Class Group) or one of its Courses.
   const current = semesters.find((s) => s.isCurrent) ?? null;
   const courses = current ? (await listCourses(studentId, { semesterId: current.id })).filter((c) => !c.archivedAt) : [];
@@ -55,7 +56,7 @@ export default async function SettingsPage() {
         <EmailAlertsSection email={settings.email} alertsOff={settings.alertsOff} />
         <DashboardSection initial={settings.dashboard} />
         <DefaultsSection initial={settings.defaults} />
-        <SemesterManager semesters={semesters} />
+        <SemesterManager semesters={semesters} offDays={offDays} />
         <WhatsAppSection
           initial={whatsapp}
           semester={current && { id: current.id, label: current.name }}

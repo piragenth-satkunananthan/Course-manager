@@ -48,6 +48,41 @@ describe("expandOccurrences, edge cases", () => {
   });
 });
 
+describe("expandOccurrences, Break Weeks and Holidays (#44)", () => {
+  // Thu 12 Nov is a Holiday; the week of Mon 16 Nov is a Break Week.
+  const offDays = { holidays: new Set(["2026-11-12"]), breakWeeks: new Set(["2026-11-16"]) };
+  const off = (s: SessionInput): SessionInput => ({ ...s, offDays });
+
+  it("skips a Holiday", () => {
+    expect(expandOccurrences([off(lecture)], [], { from: "2026-11-09", to: "2026-11-15" })).toEqual([]);
+  });
+
+  it("skips every day of a Break Week, and carries on after it", () => {
+    const occ = expandOccurrences([off(lecture), off(lab)], [], { from: "2026-11-16", to: "2026-11-23" });
+    expect(occ.map(brief)).toEqual(["2026-11-23 14:00 lab normal"]);
+  });
+
+  it("hides a cancel on a date that later became a Holiday", () => {
+    const changes = [change({ id: "x", kind: "cancel", originalDate: "2026-11-12" })];
+    expect(expandOccurrences([off(lecture)], changes, { from: "2026-11-12", to: "2026-11-12" })).toEqual([]);
+  });
+
+  it("still shows a reschedule on its new date when its original date later became a Holiday", () => {
+    const changes = [change({ id: "x", kind: "reschedule", originalDate: "2026-11-12", newDate: "2026-11-11", newStartTime: "14:00", newEndTime: "16:00" })];
+    expect(expandOccurrences([off(lecture)], changes, { from: "2026-11-09", to: "2026-11-15" }).map(brief)).toEqual(["2026-11-11 14:00 lec rescheduled"]);
+  });
+
+  it("shows a class rescheduled onto a Holiday", () => {
+    const changes = [change({ id: "x", kind: "reschedule", originalDate: "2026-11-05", newDate: "2026-11-12", newStartTime: "14:00", newEndTime: "16:00" })];
+    expect(expandOccurrences([off(lecture)], changes, { from: "2026-11-12", to: "2026-11-12" }).map(brief)).toEqual(["2026-11-12 14:00 lec rescheduled"]);
+  });
+
+  it("shows an extra session on a Holiday", () => {
+    const changes = [change({ id: "x", kind: "extra", classSessionId: null, sessionKind: "lab", newDate: "2026-11-12", newStartTime: "08:00", newEndTime: "10:00" })];
+    expect(expandOccurrences([off(lecture)], changes, { from: "2026-11-12", to: "2026-11-12" }).map(brief)).toEqual(["2026-11-12 08:00 extra extra"]);
+  });
+});
+
 describe("isHappeningNow", () => {
   const occ = expandOccurrences([lecture], [], { from: "2026-11-05", to: "2026-11-05" })[0]!;
   it("is true between start and end in Colombo", () => {

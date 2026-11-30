@@ -2,9 +2,11 @@
 import { addDays, localToInstant, weekdayOf } from "./time";
 
 type Kind = "lecture" | "tutorial" | "lab";
+/** A Semester's off-days (M2, #44): its Holidays, and its Break Weeks by their Monday. No weekly class meets on them. */
+export type OffDays = { holidays: ReadonlySet<string>; breakWeeks: ReadonlySet<string> };
 export type SessionInput = {
   id: string; courseId: string; kind: Kind; weekday: number; startTime: string; endTime: string; location: string | null;
-  semesterStart: string; semesterEnd: string;
+  semesterStart: string; semesterEnd: string; offDays?: OffDays;
 };
 export type ChangeInput = {
   id: string; version: number; courseId: string; classSessionId: string | null; kind: "cancel" | "reschedule" | "extra";
@@ -17,7 +19,18 @@ export type Occurrence = {
   sessionChangeId: string | null; sessionChangeVersion: number | null;
 };
 
-/** Every Occurrence in [from, to] (local dates), with active Session Changes applied. M1: every week; M2 adds off-days and alternate weeks. */
+/** The Monday of the Monday-to-Sunday week a date is in. */
+export const mondayOf = (date: string) => addDays(date, 1 - weekdayOf(date));
+
+/** Is `date` an Occurrence of the weekly class (design M2, rules 1-4): in its Semester, on its weekday, not a Holiday, not in a Break Week. */
+export function isOccurrenceDate(s: Pick<SessionInput, "weekday" | "semesterStart" | "semesterEnd" | "offDays">, date: string) {
+  return (
+    date >= s.semesterStart && date <= s.semesterEnd && weekdayOf(date) === s.weekday &&
+    !s.offDays?.holidays.has(date) && !s.offDays?.breakWeeks.has(mondayOf(date))
+  );
+}
+
+/** Every Occurrence in [from, to] (local dates), with active Session Changes applied. Off-days hide weekly classes, not changes. */
 export function expandOccurrences(sessions: SessionInput[], changes: ChangeInput[], range: { from: string; to: string }): Occurrence[] {
   const inRange = (d: string | null): d is string => !!d && d >= range.from && d <= range.to;
   const changeFor = new Map(changes.filter((c) => c.kind !== "extra").map((c) => [`${c.classSessionId}|${c.originalDate}`, c]));
@@ -28,16 +41,17 @@ export function expandOccurrences(sessions: SessionInput[], changes: ChangeInput
   });
 
   for (const s of sessions) {
-    const isOccurrence = (d: string) => d >= s.semesterStart && d <= s.semesterEnd && weekdayOf(d) === s.weekday;
-    // Originals in range: normal or cancelled. Rescheduled ones are placed on their new date below.
+    // Originals in range: normal or cancelled (a cancel on a later off-day is hidden, not deleted). Rescheduled ones go on their new date below.
     for (let d = range.from > s.semesterStart ? range.from : s.semesterStart; d <= range.to && d <= s.semesterEnd; d = addDays(d, 1)) {
-      if (!isOccurrence(d)) continue;
+      if (!isOccurrenceDate(s, d)) continue;
       const c = changeFor.get(`${s.id}|${d}`);
       if (!c) out.push({ ...base(s, d), status: "normal" });
       else if (c.kind === "cancel") out.push({ ...base(s, d, c), status: "cancelled" });
     }
     for (const c of changes) {
-      if (c.kind !== "reschedule" || c.classSessionId !== s.id || !inRange(c.newDate) || !isOccurrence(c.originalDate!)) continue;
+      // An announced move beats the general rule: it shows even if its original day later became an off-day (M1 check only).
+      const fromClassDay = c.originalDate! >= s.semesterStart && c.originalDate! <= s.semesterEnd && weekdayOf(c.originalDate!) === s.weekday;
+      if (c.kind !== "reschedule" || c.classSessionId !== s.id || !inRange(c.newDate) || !fromClassDay) continue;
       out.push({
         ...base(s, c.newDate, c), status: "rescheduled", startTime: c.newStartTime ?? s.startTime, endTime: c.newEndTime ?? s.endTime,
         location: c.newLocation ?? s.location, originalDate: c.originalDate, originalStartTime: s.startTime,

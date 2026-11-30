@@ -128,6 +128,27 @@ export const semester = pgTable(
   ],
 );
 
+// Break Weeks and Holidays (M2, #44): no weekly class meets on them. A Break Week is stored by its Monday. The unique
+// index leads with semester_id, so it also serves the per-Semester lookups.
+export const offDayKind = pgEnum("off_day_kind", ["break_week", "holiday"]);
+
+export const semesterOffDay = pgTable(
+  "semester_off_day",
+  {
+    id: id(),
+    studentId: studentId(),
+    semesterId: uuid("semester_id").notNull().references(() => semester.id, { onDelete: "cascade" }),
+    kind: offDayKind("kind").notNull(),
+    date: date("date", { mode: "string" }).notNull(),
+    name: text("name"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("semester_off_day_unique").on(t.semesterId, t.kind, t.date),
+    check("semester_off_day_monday_chk", sql`${t.kind} <> 'break_week' or extract(isodow from ${t.date}) = 1`),
+  ],
+);
+
 export const courseColour = pgEnum("course_colour", COURSE_COLOURS);
 
 export const course = pgTable(
