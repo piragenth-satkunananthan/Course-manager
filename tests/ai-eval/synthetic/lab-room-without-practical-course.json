@@ -44,9 +44,22 @@
     }
   ],
   "expected": {
-    "operations": [],
+    "operations": [
+      {
+        "op": "add_extra_session",
+        "courseId": "c-iad",
+        "kind": "lab",
+        "date": "2026-11-21",
+        "start": "14:00",
+        "end": "16:00",
+        "location": "Mac Lab",
+        "sourceMessageIds": [
+          "m1"
+        ]
+      }
+    ],
     "decisions": {
-      "m1": "possibly_missed"
+      "m1": "applied"
     }
   }
 }

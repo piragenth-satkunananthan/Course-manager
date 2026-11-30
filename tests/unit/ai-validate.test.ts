@@ -42,6 +42,11 @@ describe("validateOutput: schema", () => {
     expect(r).toMatchObject({ ok: true, valid: [create()], dropped: [], overflow: [] });
     expect(r.ok && r.decisions.get("m2")).toEqual({ decision: "ignored", reason: "r" });
   });
+
+  it("treats blank text the AI sends as not given, so no empty location is stored", () => {
+    const r = validateOutput(out([{ op: "create_exam", courseId: "c1", title: "CA", date: "2026-11-27", location: "", topics: " ", sourceMessageIds: ["m1"] }]), ctx);
+    expect(r.ok && r.valid).toEqual([{ op: "create_exam", courseId: "c1", title: "CA", date: "2026-11-27", sourceMessageIds: ["m1"] }]);
+  });
 });
 
 describe("validateOutput: every reference is real", () => {

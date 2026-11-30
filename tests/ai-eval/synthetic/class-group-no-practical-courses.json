@@ -44,9 +44,19 @@
     }
   ],
   "expected": {
-    "operations": [],
+    "operations": [
+      {
+        "op": "create_assignment",
+        "courseId": "c-iad",
+        "title": "IAD practical report",
+        "dueDate": "2026-11-27",
+        "sourceMessageIds": [
+          "m1"
+        ]
+      }
+    ],
     "decisions": {
-      "m1": "possibly_missed"
+      "m1": "applied"
     }
   }
 }

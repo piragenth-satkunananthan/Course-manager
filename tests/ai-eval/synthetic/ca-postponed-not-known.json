@@ -1,0 +1,70 @@
+{
+  "id": "ca-postponed-not-known",
+  "category": "real-world rules (2026-11-28)",
+  "now": "2026-11-27T10:00:00+05:30",
+  "fixture": {
+    "semester": {
+      "id": "sem",
+      "startDate": "2026-08-03",
+      "endDate": "2026-12-18"
+    },
+    "linkedTo": {
+      "semester": true
+    },
+    "courses": [
+      {
+        "id": "c-iad",
+        "code": "SWT22012",
+        "name": "Internet Application Development",
+        "nicknames": [
+          "iad"
+        ]
+      },
+      {
+        "id": "c-ia",
+        "code": "CIS22022",
+        "name": "Information Assurance and Forensics",
+        "nicknames": [
+          "ia",
+          "information assurance",
+          "forensics"
+        ]
+      },
+      {
+        "id": "c-gen",
+        "code": "GENERAL",
+        "name": "General",
+        "nicknames": []
+      }
+    ],
+    "assignments": [],
+    "exams": [],
+    "suppressions": [],
+    "recentMessages": []
+  },
+  "thread": [
+    {
+      "id": "m1",
+      "senderName": "Class rep",
+      "sentAt": "2026-11-27T09:30:00+05:30",
+      "kind": "text",
+      "text": "Today you don't have Information and Assurance CA  The CA will be held on the final exam day"
+    }
+  ],
+  "expected": {
+    "operations": [
+      {
+        "op": "create_exam",
+        "courseId": "c-ia",
+        "title": "Information Assurance CA",
+        "kindLabel": "CA",
+        "sourceMessageIds": [
+          "m1"
+        ]
+      }
+    ],
+    "decisions": {
+      "m1": "applied"
+    }
+  }
+}

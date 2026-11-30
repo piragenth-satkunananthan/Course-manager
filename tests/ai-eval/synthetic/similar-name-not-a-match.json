@@ -1,0 +1,50 @@
+{
+  "id": "similar-name-not-a-match",
+  "category": "real-world rules (2026-11-28)",
+  "now": "2026-11-27T10:00:00+05:30",
+  "fixture": {
+    "semester": {
+      "id": "sem",
+      "startDate": "2026-08-03",
+      "endDate": "2026-12-18"
+    },
+    "linkedTo": {
+      "semester": true
+    },
+    "courses": [
+      {
+        "id": "c-iad",
+        "code": "SWT22012",
+        "name": "Internet Application Development",
+        "nicknames": [
+          "iad"
+        ]
+      },
+      {
+        "id": "c-gen",
+        "code": "GENERAL",
+        "name": "General",
+        "nicknames": []
+      }
+    ],
+    "assignments": [],
+    "exams": [],
+    "suppressions": [],
+    "recentMessages": []
+  },
+  "thread": [
+    {
+      "id": "m1",
+      "senderName": "Class rep",
+      "sentAt": "2026-11-27T09:30:00+05:30",
+      "kind": "text",
+      "text": "You have Information assurance CA today @4.30-5.30"
+    }
+  ],
+  "expected": {
+    "operations": [],
+    "decisions": {
+      "m1": "unknown_course"
+    }
+  }
+}
