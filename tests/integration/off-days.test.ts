@@ -6,6 +6,7 @@ import * as courses from "@/app/api/v1/courses/route";
 import * as offDay from "@/app/api/v1/off-days/[id]/route";
 import * as offDays from "@/app/api/v1/semesters/[id]/off-days/route";
 import * as semesters from "@/app/api/v1/semesters/route";
+import * as change from "@/app/api/v1/session-changes/[id]/route";
 import * as changes from "@/app/api/v1/session-changes/route";
 import * as timetable from "@/app/api/v1/timetable/route";
 import { db } from "@/server/db/client";
@@ -79,5 +80,17 @@ describe("off-day endpoints", () => {
     const week16 = list.find((o) => o.kind === "break_week")!;
     expect((await a(offDay.DELETE, "DELETE", `/off-days/${week16.id}`, { params: { id: week16.id } })).status).toBe(204);
     expect(await week("2026-11-16")).toEqual(["2026-11-19 normal"]);
+  });
+
+  it("refuse to turn a move into a cancel once its original day became a Holiday", async () => {
+    const move = await a(changes.POST, "POST", "/session-changes", {
+      body: { kind: "reschedule", classSessionId: lectureId, date: "2026-11-26", newDate: "2026-11-25", newStart: "14:00", newEnd: "16:00" },
+    });
+    expect(move.status).toBe(201);
+    const holiday = (await add({ kind: "holiday", date: "2026-11-26" })).json;
+    const res = await a(change.PATCH, "PATCH", `/session-changes/${move.json.id}`, { params: { id: move.json.id }, body: { expectedVersion: 1, kind: "cancel" } });
+    expect(res).toMatchObject({ status: 400, json: { error: { fieldErrors: { date: "That isn't a day this class meets in its Semester" } } } });
+    expect(await week("2026-11-23")).toEqual(["2026-11-25 rescheduled"]); // still moved, not cancelled
+    await a(offDay.DELETE, "DELETE", `/off-days/${holiday.id}`, { params: { id: holiday.id } });
   });
 });

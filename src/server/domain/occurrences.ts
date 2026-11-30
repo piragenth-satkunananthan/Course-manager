@@ -4,9 +4,10 @@ import { addDays, localToInstant, weekdayOf } from "./time";
 type Kind = "lecture" | "tutorial" | "lab";
 /** A Semester's off-days (M2, #44): its Holidays, and its Break Weeks by their Monday. No weekly class meets on them. */
 export type OffDays = { holidays: ReadonlySet<string>; breakWeeks: ReadonlySet<string> };
+export const NO_OFF_DAYS: OffDays = { holidays: new Set(), breakWeeks: new Set() };
 export type SessionInput = {
   id: string; courseId: string; kind: Kind; weekday: number; startTime: string; endTime: string; location: string | null;
-  semesterStart: string; semesterEnd: string; offDays?: OffDays;
+  semesterStart: string; semesterEnd: string; offDays: OffDays; // required, so a class built by hand can't skip the off-days
 };
 export type ChangeInput = {
   id: string; version: number; courseId: string; classSessionId: string | null; kind: "cancel" | "reschedule" | "extra";
@@ -26,7 +27,7 @@ export const mondayOf = (date: string) => addDays(date, 1 - weekdayOf(date));
 export function isOccurrenceDate(s: Pick<SessionInput, "weekday" | "semesterStart" | "semesterEnd" | "offDays">, date: string) {
   return (
     date >= s.semesterStart && date <= s.semesterEnd && weekdayOf(date) === s.weekday &&
-    !s.offDays?.holidays.has(date) && !s.offDays?.breakWeeks.has(mondayOf(date))
+    !s.offDays.holidays.has(date) && !s.offDays.breakWeeks.has(mondayOf(date))
   );
 }
 
@@ -49,9 +50,8 @@ export function expandOccurrences(sessions: SessionInput[], changes: ChangeInput
       else if (c.kind === "cancel") out.push({ ...base(s, d, c), status: "cancelled" });
     }
     for (const c of changes) {
-      // An announced move beats the general rule: it shows even if its original day later became an off-day (M1 check only).
-      const fromClassDay = c.originalDate! >= s.semesterStart && c.originalDate! <= s.semesterEnd && weekdayOf(c.originalDate!) === s.weekday;
-      if (c.kind !== "reschedule" || c.classSessionId !== s.id || !inRange(c.newDate) || !fromClassDay) continue;
+      // An announced move beats the general rule: it shows even if its original day later became an off-day.
+      if (c.kind !== "reschedule" || c.classSessionId !== s.id || !inRange(c.newDate) || !isOccurrenceDate({ ...s, offDays: NO_OFF_DAYS }, c.originalDate!)) continue;
       out.push({
         ...base(s, c.newDate, c), status: "rescheduled", startTime: c.newStartTime ?? s.startTime, endTime: c.newEndTime ?? s.endTime,
         location: c.newLocation ?? s.location, originalDate: c.originalDate, originalStartTime: s.startTime,

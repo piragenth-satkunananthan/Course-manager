@@ -1,6 +1,7 @@
 // Every table lives here (design file 17). #5 adds Better Auth's tables; later tickets add the domain tables.
 import { sql } from "drizzle-orm";
 import { COURSE_COLOURS } from "@/shared/schemas/course";
+import { OFF_DAY_KINDS } from "@/shared/schemas/semester";
 import { bigint, boolean, check, customType, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, time, timestamp, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).defaultNow().notNull();
@@ -130,7 +131,7 @@ export const semester = pgTable(
 
 // Break Weeks and Holidays (M2, #44): no weekly class meets on them. A Break Week is stored by its Monday. The unique
 // index leads with semester_id, so it also serves the per-Semester lookups.
-export const offDayKind = pgEnum("off_day_kind", ["break_week", "holiday"]);
+export const offDayKind = pgEnum("off_day_kind", OFF_DAY_KINDS);
 
 export const semesterOffDay = pgTable(
   "semester_off_day",

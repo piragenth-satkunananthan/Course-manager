@@ -1,9 +1,9 @@
 // Break Weeks and Holidays of a Semester (M2, #44). The Student's own settings: the AI never writes them, so they need
 // no version or history. Every query filters on studentId.
-import { and, asc, eq } from "drizzle-orm";
-import { db } from "@/server/db/client";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { db, type Tx } from "@/server/db/client";
 import { semester, semesterOffDay } from "@/server/db/schema";
-import { mondayOf } from "@/server/domain/occurrences";
+import { mondayOf, NO_OFF_DAYS, type OffDays } from "@/server/domain/occurrences";
 import { addDays } from "@/server/domain/time";
 import { invalid, notFound } from "@/server/http/errors";
 import type { OffDay, OffDayCreate } from "@/shared/schemas/semester";
@@ -12,6 +12,20 @@ import { isUniqueViolation } from "./util";
 const toOffDay = (r: typeof semesterOffDay.$inferSelect): OffDay => ({
   id: r.id, semesterId: r.semesterId, kind: r.kind, date: r.date, endDate: r.kind === "break_week" ? addDays(r.date, 6) : r.date, name: r.name,
 });
+
+/** Each Semester's off-days, as the occurrence rules read them; a Semester with none gets the empty calendar. */
+export async function offDaysBySemester(dbOrTx: typeof db | Tx, studentId: string, semesterIds: string[]): Promise<(semesterId: string) => OffDays> {
+  const rows = semesterIds.length
+    ? await dbOrTx.select().from(semesterOffDay).where(and(eq(semesterOffDay.studentId, studentId), inArray(semesterOffDay.semesterId, semesterIds)))
+    : [];
+  const calendars = new Map<string, { holidays: Set<string>; breakWeeks: Set<string> }>();
+  for (const r of rows) {
+    const c = calendars.get(r.semesterId) ?? { holidays: new Set(), breakWeeks: new Set() };
+    c[r.kind === "holiday" ? "holidays" : "breakWeeks"].add(r.date);
+    calendars.set(r.semesterId, c);
+  }
+  return (semesterId) => calendars.get(semesterId) ?? NO_OFF_DAYS;
+}
 
 async function ownSemester(studentId: string, id: string) {
   const [s] = await db.select().from(semester).where(and(eq(semester.studentId, studentId), eq(semester.id, id)));
@@ -48,7 +62,7 @@ export async function createOffDay(studentId: string, semesterId: string, input:
     if (week) throw invalid("date", "That day is already in a Break Week");
   }
   try {
-    const [row] = await db.insert(semesterOffDay).values({ studentId, semesterId, kind: input.kind, date, name: input.name ?? null }).returning();
+    const [row] = await db.insert(semesterOffDay).values({ studentId, semesterId, kind: input.kind, date, name: input.name }).returning();
     return toOffDay(row!);
   } catch (e) {
     if (isUniqueViolation(e, "semester_off_day_unique")) throw invalid("date", breakWeek ? "That week is already a Break Week" : "That day is already a Holiday");

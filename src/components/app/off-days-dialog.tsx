@@ -1,6 +1,6 @@
 "use client";
 // Settings → Semesters → Break Weeks and Holidays (M2, #44; design-system §7.6): no weekly class meets on them.
-import { Trash2 } from "lucide-react";
+import { CalendarX2, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,14 +10,17 @@ import { OffDay, OffDayCreate, type Semester } from "@/shared/schemas/semester";
 import { applyServerError, ErrorSummary, SaveButton, SelectField, TextField, useAppForm } from "./form";
 import { ResponsiveDialog } from "./responsive-dialog";
 
-const KIND = { holiday: "Holiday", break_week: "Break Week" } as const;
+const KIND = { holiday: "Holiday", break_week: "Break Week" } as const; // in the order the Kind select lists them
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+// Kept when the Semester's dates change later, but they do nothing outside it.
+const outside = (o: OffDay, s: Semester) => o.endDate < s.startDate || o.date > s.endDate;
 
-/** "1 Break Week · 4 Holidays", or null when the Semester has none. */
-export function offDaySummary(list: OffDay[]) {
-  const weeks = list.filter((o) => o.kind === "break_week").length;
-  const parts = [weeks && plural(weeks, "Break Week"), list.length - weeks && plural(list.length - weeks, "Holiday")].filter(Boolean);
-  return parts.length ? parts.join(" · ") : null;
+/** "1 Break Week · 4 Holidays" under a Semester, counting the ones that apply (inside it); nothing when none do. */
+export function OffDaySummary({ semester, offDays }: { semester: Semester; offDays: OffDay[] }) {
+  const applying = offDays.filter((o) => !outside(o, semester));
+  const weeks = applying.filter((o) => o.kind === "break_week").length;
+  const parts = [weeks && plural(weeks, "Break Week"), applying.length - weeks && plural(applying.length - weeks, "Holiday")].filter(Boolean);
+  return parts.length ? <p className="text-sm text-muted-foreground">{parts.join(" · ")}</p> : null;
 }
 
 function AddOffDay({ semesterId }: { semesterId: string }) {
@@ -38,7 +41,7 @@ function AddOffDay({ semesterId }: { semesterId: string }) {
     <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4 border-t border-border pt-4">
       <h3 className="text-heading font-semibold">Add a Break Week or Holiday</h3>
       <ErrorSummary errors={errors} submitCount={submitCount} labels={{ kind: "Kind", date: "Date", name: "Name" }} />
-      <SelectField control={form.control} name="kind" label="Kind" required options={[{ value: "holiday", label: "Holiday" }, { value: "break_week", label: "Break Week" }]} />
+      <SelectField control={form.control} name="kind" label="Kind" required options={Object.entries(KIND).map(([value, label]) => ({ value, label }))} />
       <TextField control={form.control} name="date" label="Date" type="date" required help={breakWeek ? "Any day in that week" : undefined} />
       <TextField control={form.control} name="name" label="Name" help="For example Medin Poya" />
       <div className="flex justify-end">
@@ -53,8 +56,6 @@ function AddOffDay({ semesterId }: { semesterId: string }) {
 export function OffDaysDialog({ semester, offDays, open, onOpenChange }: { semester: Semester; offDays: OffDay[]; open: boolean; onOpenChange: (open: boolean) => void }) {
   const router = useRouter();
   const label = (o: OffDay) => o.name ?? `${KIND[o.kind]} ${formatDate(o.date)}`;
-  // Kept when the Semester's dates change later, but they do nothing outside it.
-  const outside = (o: OffDay) => o.endDate < semester.startDate || o.date > semester.endDate;
 
   async function remove(o: OffDay) {
     const res = await apiFetch(`/off-days/${o.id}`, { method: "DELETE" });
@@ -77,7 +78,12 @@ export function OffDaysDialog({ semester, offDays, open, onOpenChange }: { semes
                     {o.kind === "break_week" ? `${formatDate(o.date)} – ${formatDate(o.endDate)}` : formatDate(o.date)} · {KIND[o.kind]}
                     {o.name && ` · ${o.name}`}
                   </p>
-                  {outside(o) && <p className="text-sm text-muted-foreground">Outside the Semester</p>}
+                  {outside(o, semester) && (
+                    <p className="flex items-center gap-1 text-sm text-muted-foreground">
+                      <CalendarX2 size={16} strokeWidth={1.75} aria-hidden="true" />
+                      Outside the Semester
+                    </p>
+                  )}
                 </div>
                 <Button variant="ghost" size="icon" aria-label={`Delete ${label(o)}`} title="Delete" onClick={() => remove(o)}>
                   <Trash2 size={20} strokeWidth={1.75} aria-hidden="true" />

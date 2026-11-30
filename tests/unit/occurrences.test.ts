@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { expandOccurrences, isHappeningNow, type ChangeInput, type SessionInput } from "@/server/domain/occurrences";
+import { expandOccurrences, isHappeningNow, NO_OFF_DAYS, type ChangeInput, type SessionInput } from "@/server/domain/occurrences";
 
 // Semester Mon 2 Nov – Fri 27 Nov 2026. Thursday lecture 10:00–12:00, Monday lab 14:00–16:00.
-const sem = { semesterStart: "2026-11-02", semesterEnd: "2026-11-27" };
+const sem = { semesterStart: "2026-11-02", semesterEnd: "2026-11-27", offDays: NO_OFF_DAYS };
 const lecture: SessionInput = { id: "lec", courseId: "c1", kind: "lecture", weekday: 4, startTime: "10:00", endTime: "12:00", location: "B2", ...sem };
 const lab: SessionInput = { id: "lab", courseId: "c1", kind: "lab", weekday: 1, startTime: "14:00", endTime: "16:00", location: "L3", ...sem };
 const change = (c: Partial<ChangeInput> & Pick<ChangeInput, "id" | "kind">): ChangeInput => ({

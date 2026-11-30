@@ -33,6 +33,12 @@ test("add a Holiday and a Break Week from Settings, then delete one", async ({ p
   await expect(dialog.getByText(/· Break Week$/)).toBeVisible();
   expect(await auditLayout(page, phone ? 44 : 40)).toMatchObject({ sidewaysScroll: 0, small: [] });
   await page.screenshot({ path: `test-results/screenshots/${info.project.name}-off-days.png` });
+  // design-system §11: the dialog in dark mode too.
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(dialog).toHaveCSS("background-color", "rgb(17, 24, 39)"); // the dark card, #111827
+  expect(await auditLayout(page, phone ? 44 : 40)).toMatchObject({ sidewaysScroll: 0, small: [] });
+  await page.screenshot({ path: `test-results/screenshots/${info.project.name}-off-days-dark.png` });
+  await page.emulateMedia({ colorScheme: "light" });
 
   // A Holiday inside that Break Week is refused, on the Date field.
   await dialog.getByRole("combobox", { name: "Kind (required)" }).click();

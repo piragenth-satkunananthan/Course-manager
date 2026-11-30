@@ -1,11 +1,12 @@
 // Class Sessions, Session Changes and the occurrences built from them (design files 40, 41, 45).
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/server/db/client";
-import { classSession, course, semester, semesterOffDay, sessionChange } from "@/server/db/schema";
-import { expandOccurrences, isOccurrenceDate, type OffDays, type SessionInput } from "@/server/domain/occurrences";
+import { classSession, course, semester, sessionChange } from "@/server/db/schema";
+import { expandOccurrences, isOccurrenceDate, type SessionInput } from "@/server/domain/occurrences";
 import { addDays } from "@/server/domain/time";
 import { AppError, invalid, notFound } from "@/server/http/errors";
 import type { ClassSession, ClassSessionCreate, ClassSessionUpdate, Occurrence, SessionChange, SessionChangeCreate, SessionChangeUpdate } from "@/shared/schemas/timetable";
+import { offDaysBySemester } from "./off-days";
 import { isUniqueViolation } from "./util";
 import { snapshot, writeEntity } from "./write-entity";
 
@@ -106,6 +107,20 @@ export async function checkSessionChange(tx: DbOrTx, studentId: string, row: Rec
 
 const student = () => ({ actor: "student" as const, setAt: new Date().toISOString() });
 
+/** The weekly class, if `date` is one of its Occurrences (rules 1-4: Semester, weekday, not an off-day); otherwise 400. */
+async function assertOccurrence(dbOrTx: DbOrTx, studentId: string, classSessionId: string, date: string) {
+  const [s] = await dbOrTx
+    .select({ courseId: classSession.courseId, weekday: classSession.weekday, semesterId: semester.id, start: semester.startDate, end: semester.endDate })
+    .from(classSession)
+    .innerJoin(course, eq(course.id, classSession.courseId))
+    .innerJoin(semester, eq(semester.id, course.semesterId))
+    .where(and(eq(classSession.studentId, studentId), eq(classSession.id, classSessionId)));
+  if (!s) throw notFound("Class");
+  const offDays = (await offDaysBySemester(dbOrTx, studentId, [s.semesterId]))(s.semesterId);
+  if (!isOccurrenceDate({ weekday: s.weekday, semesterStart: s.start, semesterEnd: s.end, offDays }, date)) throw invalid("date", NOT_A_CLASS_DAY);
+  return s;
+}
+
 export async function createSessionChange(studentId: string, input: SessionChangeCreate) {
   let proposed: Record<string, unknown>;
   if (input.kind === "extra") {
@@ -113,15 +128,7 @@ export async function createSessionChange(studentId: string, input: SessionChang
     if (input.date < c.start || input.date > c.end) throw invalid("date", OUTSIDE_SEMESTER);
     proposed = { courseId: c.id, kind: "extra", sessionKind: input.sessionKind, newDate: input.date, newStartTime: input.start, newEndTime: input.end, newLocation: input.location };
   } else {
-    const [s] = await db
-      .select({ courseId: classSession.courseId, weekday: classSession.weekday, semesterId: semester.id, start: semester.startDate, end: semester.endDate })
-      .from(classSession)
-      .innerJoin(course, eq(course.id, classSession.courseId))
-      .innerJoin(semester, eq(semester.id, course.semesterId))
-      .where(and(eq(classSession.studentId, studentId), eq(classSession.id, input.classSessionId)));
-    if (!s) throw notFound("Class");
-    const offDays = (await offDaysBySemester(db, studentId, [s.semesterId])).get(s.semesterId);
-    if (!isOccurrenceDate({ weekday: s.weekday, semesterStart: s.start, semesterEnd: s.end, offDays }, input.date)) throw invalid("date", NOT_A_CLASS_DAY);
+    const s = await assertOccurrence(db, studentId, input.classSessionId, input.date);
     if (input.kind === "reschedule" && (input.newDate < s.start || input.newDate > s.end)) throw invalid("newDate", OUTSIDE_SEMESTER);
     proposed = { courseId: s.courseId, classSessionId: input.classSessionId, kind: input.kind, originalDate: input.date };
     if (input.kind === "reschedule") Object.assign(proposed, { newDate: input.newDate, newStartTime: input.newStart, newEndTime: input.newEnd, newLocation: input.newLocation });
@@ -148,6 +155,7 @@ export async function updateSessionChange(studentId: string, id: string, { expec
     const proposed = { kind, newDate, newStartTime: newStart, newEndTime: newEnd, newLocation };
     const { row } = await writeEntity(tx, { studentId, entityType: "session_change", op: "update", entityId: id, proposed, expectedVersion, ...student(), toDto: async (r) => oneChange(tx, studentId, r.id) });
     await checkSessionChange(tx, studentId, row); // on the result, since a PATCH sends only some fields
+    if (kind === "cancel" && row.classSessionId && row.originalDate) await assertOccurrence(tx, studentId, row.classSessionId as string, row.originalDate as string);
     return oneChange(tx, studentId, row.id);
   });
 }
@@ -160,16 +168,6 @@ export async function deleteSessionChange(studentId: string, id: string, expecte
 }
 
 // ---- Reading -------------------------------------------------------------------------------
-
-/** Each Semester's Break Weeks (by Monday) and Holidays. */
-async function offDaysBySemester(dbOrTx: DbOrTx, studentId: string, semesterIds: string[]) {
-  const rows = semesterIds.length
-    ? await dbOrTx.select().from(semesterOffDay).where(and(eq(semesterOffDay.studentId, studentId), inArray(semesterOffDay.semesterId, semesterIds)))
-    : [];
-  const by = new Map<string, { holidays: Set<string>; breakWeeks: Set<string> }>(semesterIds.map((id) => [id, { holidays: new Set(), breakWeeks: new Set() }]));
-  for (const r of rows) by.get(r.semesterId)![r.kind === "holiday" ? "holidays" : "breakWeeks"].add(r.date);
-  return by as Map<string, OffDays>;
-}
 
 /**
  * The one loader of what expandOccurrences needs (design M2, Timetable accuracy): every screen (getOccurrences) and
@@ -187,7 +185,7 @@ export async function loadTimetable(dbOrTx: DbOrTx, studentId: string, courses: 
   return {
     sessions: sessions.map((r): SessionInput => {
       const c = info.get(r.courseId)!;
-      return { ...toSession(r), semesterStart: c.start, semesterEnd: c.end, offDays: offDays.get(c.semesterId) };
+      return { ...toSession(r), semesterStart: c.start, semesterEnd: c.end, offDays: offDays(c.semesterId) };
     }),
     changes: changes.map(toChange),
   };
