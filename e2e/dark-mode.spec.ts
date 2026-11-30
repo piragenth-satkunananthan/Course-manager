@@ -11,6 +11,10 @@ const DARK_CARD = "rgb(17, 24, 39)"; // --card and --popover, #111827
 test("the app follows the device's dark mode: pages, a toast and a confirm dialog", async ({ page }, info) => {
   const phone = info.project.name === "phone";
   if (!phone) await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/login");
+  await expect(page.locator("body"), "sign-in").toHaveCSS("background-color", DARK_PAGE);
+  expect(await auditLayout(page, phone ? 44 : 40), "sign-in").toMatchObject({ sidewaysScroll: 0, small: [] });
+  await page.screenshot({ path: `test-results/screenshots/${info.project.name}-dark-signin.png`, fullPage: true });
   await signIn(page);
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
   await expect(page.locator("body")).toHaveCSS("background-color", DARK_PAGE);
