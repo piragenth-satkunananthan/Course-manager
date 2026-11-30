@@ -763,7 +763,7 @@ Every change is logged and can be undone, singly or by batch. Risky ones are hig
   | `/settings` | **Semesters** (create, set current, archive; `semester-manager`), password, WhatsApp pairing and group linking, the pause switch for Auto Changes, account deletion |
 
 - **Time display:** every date and time is formatted in Asia/Colombo, using one zone-aware date library (`date-fns` v4 with `@date-fns/tz`). Plain `Date` arithmetic on local times is banned by a lint rule in `src/server/domain/`.
-- **Light mode only in M1.** Dark mode is M2.
+- **Light and dark mode.** Light only in M1; from M2 (#43, U36) the app follows the device's light or dark setting, with every colour token a `light-dark()` pair (design-system §2.1).
 
 ### 12. Security
 
@@ -1302,7 +1302,7 @@ Every file M0 and M1 create or change is listed below with what it holds and why
 
 ##### 15. `postcss.config.mjs`, `src/app/globals.css`, `components.json` (Create)
 *   **Type / Scope**: Styling configuration.
-*   **Proposed Changes**: Tailwind setup and the shadcn/ui configuration (the `@/components/ui` path). `globals.css` defines the semantic tokens from `docs/design-system.md` §2 and §9 (light mode in M1, with the dark values reserved for M2) and the Plus Jakarta Sans font variable.
+*   **Proposed Changes**: Tailwind setup and the shadcn/ui configuration (the `@/components/ui` path). `globals.css` defines the semantic tokens from `docs/design-system.md` §2 and §9 (each colour a `light-dark()` pair since M2, #43) and the Plus Jakarta Sans font variable.
 
 ##### 16. `README.md` (Create)
 *   **Type / Scope**: Documentation.
