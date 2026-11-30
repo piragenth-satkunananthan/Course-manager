@@ -2,39 +2,42 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is([data-theme="dark"] *));
+@custom-variant dark (@media (prefers-color-scheme: dark));
 
-/* Semantic tokens from docs/design-system.md §2.1 and §9. Components use these only, never raw hex or palette classes. */
+/* Semantic tokens from docs/design-system.md §2.1 and §9. Components use these only, never raw hex or palette classes.
+   Each colour is written once as light-dark(<light>, <dark>): the app follows the device's setting (U36), and the
+   contrast unit test (tests/unit/contrast.test.ts) checks both halves. A new colour token must be a pair too. */
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --card: #ffffff;
-  --card-foreground: #0f172a;
-  --muted: #f1f5f9;
-  --muted-foreground: #475569;
-  --primary: #0f766e;
-  --primary-hover: #115e59;
-  --primary-foreground: #ffffff;
-  --primary-subtle: #f0fdfa;
-  --border: #e2e8f0;
-  --input: #8291a6;
-  --ring: #0f766e;
-  --destructive: #b91c1c;
-  --destructive-foreground: #ffffff;
-  --destructive-subtle: #fef2f2;
-  --warning: #b45309;
-  --warning-subtle: #fffbeb;
-  --success: #15803d;
-  --success-subtle: #f0fdf4;
+  color-scheme: light dark;
+  --background: light-dark(#f8fafc, #0b1120);
+  --foreground: light-dark(#0f172a, #e2e8f0);
+  --card: light-dark(#ffffff, #111827);
+  --card-foreground: light-dark(#0f172a, #e2e8f0);
+  --muted: light-dark(#f1f5f9, #1e293b);
+  --muted-foreground: light-dark(#475569, #94a3b8);
+  --primary: light-dark(#0f766e, #2dd4bf);
+  --primary-hover: light-dark(#115e59, #5eead4);
+  --primary-foreground: light-dark(#ffffff, #042f2e);
+  --primary-subtle: light-dark(#f0fdfa, #042f2e);
+  --border: light-dark(#e2e8f0, #334155);
+  --input: light-dark(#8291a6, #64748b);
+  --ring: light-dark(#0f766e, #2dd4bf);
+  --destructive: light-dark(#b91c1c, #f87171);
+  --destructive-foreground: light-dark(#ffffff, #450a0a);
+  --destructive-subtle: light-dark(#fef2f2, #450a0a);
+  --warning: light-dark(#b45309, #fbbf24);
+  --warning-subtle: light-dark(#fffbeb, #451a03);
+  --success: light-dark(#15803d, #4ade80);
+  --success-subtle: light-dark(#f0fdf4, #052e16);
   --radius: 10px;
   /* Course identification colours (§2.1): only as a bar, a dot or a chip border, always next to the code. */
-  --course-blue: #1d4ed8;
-  --course-violet: #6d28d9;
-  --course-pink: #be185d;
-  --course-orange: #c2410c;
-  --course-cyan: #0e7490;
-  --course-olive: #4d7c0f;
-  --course-slate: #475569;
+  --course-blue: light-dark(#1d4ed8, #60a5fa);
+  --course-violet: light-dark(#6d28d9, #a78bfa);
+  --course-pink: light-dark(#be185d, #f472b6);
+  --course-orange: light-dark(#c2410c, #fb923c);
+  --course-cyan: light-dark(#0e7490, #22d3ee);
+  --course-olive: light-dark(#4d7c0f, #a3e635);
+  --course-slate: light-dark(#475569, #94a3b8);
   /* Names shadcn/ui components use, mapped onto the palette above. */
   --popover: var(--card);
   --popover-foreground: var(--card-foreground);
@@ -42,22 +45,6 @@
   --secondary-foreground: var(--foreground);
   --accent: var(--muted);
   --accent-foreground: var(--foreground);
-}
-
-/* Dark values (§2.1), reserved for M2: defined now so components never assume a light background; nothing sets data-theme yet. */
-[data-theme="dark"] {
-  --background: #0b1120;
-  --card: #111827;
-  --card-foreground: #e2e8f0;
-  --foreground: #e2e8f0;
-  --muted-foreground: #94a3b8;
-  --primary: #2dd4bf;
-  --ring: #2dd4bf;
-  --primary-foreground: #042f2e;
-  --input: #64748b;
-  --destructive: #f87171;
-  --warning: #fbbf24;
-  --success: #4ade80;
 }
 
 @theme inline {

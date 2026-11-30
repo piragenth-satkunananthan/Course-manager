@@ -63,18 +63,28 @@ The status colours (destructive, warning and success) are **not accents**. They 
 | Olive | `#4D7C0F` | 5.0:1 |
 | Slate | `#475569` | 7.6:1 |
 
-**Dark mode (M2, reserved).** These tokens are defined now so components never assume a light background. They are switched on in M2.
+**Dark mode (M2, #43, U36).** The app follows the device's light or dark setting; there is no switch. Each colour token is written once in `globals.css` as `light-dark(<light>, <dark>)`, and `:root` has `color-scheme: light dark`, so the browser's own date pickers and scroll bars follow too. `tests/unit/contrast.test.ts` checks every pair in both schemes, so a new colour token must be a `light-dark()` pair. Emails stay light.
 
 | Token | Dark value | Contrast |
 |---|---|---|
-| `--background` | `#0B1120` | n/a |
-| `--card` | `#111827` | n/a |
-| `--foreground` | `#E2E8F0` | 15.3:1 on background |
+| `--background` / `--card` | `#0B1120` / `#111827` | n/a |
+| `--foreground`, `--card-foreground` | `#E2E8F0` | 15.3:1 on background, 14.4:1 on card |
+| `--muted` | `#1E293B` | muted text on it: 5.7:1 |
 | `--muted-foreground` | `#94A3B8` | 6.9:1 on card |
-| `--primary` | `#2DD4BF` | 9.5:1 on card |
+| `--primary` / `--ring` | `#2DD4BF` | 9.5:1 on card |
+| `--primary-hover` | `#5EEAD4` | its text: 9.8:1 |
 | `--primary-foreground` | `#042F2E` | 7.8:1 on primary |
+| `--primary-subtle` | `#042F2E` | primary text on it: 7.8:1 |
+| `--border` | `#334155` | decoration only (never the only cue) |
 | `--input` | `#64748B` | 3.7:1 on card |
-| `--destructive` / `--warning` / `--success` | `#F87171` / `#FBBF24` / `#4ADE80` | 6.4 / 10.6 / 10.2 on card |
+| `--destructive` | `#F87171` | 6.4:1 on card |
+| `--destructive-foreground` | `#450A0A` | 5.8:1 on destructive (white would be only 2.8:1) |
+| `--destructive-subtle` | `#450A0A` | destructive text on it: 5.8:1 |
+| `--warning` / `--warning-subtle` | `#FBBF24` / `#451A03` | 10.6:1 on card; 9.0:1 on its subtle background |
+| `--success` / `--success-subtle` | `#4ADE80` / `#052E16` | 10.2:1 on card; 8.6:1 on its subtle background |
+| Course colours: blue, violet, pink, orange, cyan, olive, slate | `#60A5FA`, `#A78BFA`, `#F472B6`, `#FB923C`, `#22D3EE`, `#A3E635`, `#94A3B8` | 6.5 to 11.8:1 on card (the light Course colours fail on dark, so they change) |
+
+Dark cyan `#22D3EE` and dark teal `#2DD4BF` are almost the same colour (1.0:1), like the approved light pair (cyan `#0E7490`, teal `#0F766E`), and this is accepted in both schemes: a Course colour is only ever a thin bar, dot or chip border next to the Course code, while teal marks actions. Overlays behind dialogs and sheets are black at 10% in light mode and 60% in dark mode. The browser bar (`themeColor`) is `#F8FAFC` in light mode and `#0B1120` in dark mode.
 
 ### 2.2 Typography
 
@@ -636,6 +646,7 @@ Generated with UI UX Pro Max 2.15.0. The query was `"student productivity planne
 - [ ] Labels visible; inline errors; error summary on submit.
 - [ ] Loading skeletons, an empty state, and an error state are designed.
 - [ ] Checked at 320, 375, 768, 1024 and 1440 px, and at 200% zoom: no sideways scroll, and the bottom nav doesn't cover content.
+- [ ] Checked in dark mode at 375 and 1440 px; any new colour is a token written as a `light-dark()` pair (§2.1).
 - [ ] `prefers-reduced-motion` respected.
 - [ ] Every view state has a URL; browser Back behaves.
 - [ ] Lucide icons only; icon-only buttons have an `aria-label`.

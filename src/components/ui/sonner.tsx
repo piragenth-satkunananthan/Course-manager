@@ -11,7 +11,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       position={desktop ? "bottom-right" : "bottom-center"}
       mobileOffset={{ bottom: 88 }}
-      theme="light" // light only in M1; dark mode is M2
+      theme="system" // follows the device, like the page (U36)
       className="toaster group"
       icons={{
         success: (
