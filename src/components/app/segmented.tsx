@@ -7,17 +7,18 @@ import { RadioGroup as RadioPrimitive } from "radix-ui";
 import { useRouter } from "next/navigation";
 import { useEffect, useTransition } from "react";
 
-export type Segment = { value: string; label: string; href?: string; className?: string };
+export type Segment = { value: string; label: string; href: string; className?: string };
 
 /** With `onSelect`, a choice calls it instead of navigating (#106: a setting that isn't a page, like Appearance). */
-export function Segmented({ label, value, options, variant = "segmented", onSelect }: { label: string; value: string; options: Segment[]; variant?: "segmented" | "chips"; onSelect?: (value: string) => void }) {
+type Choices = { options: Segment[]; onSelect?: undefined } | { options: Omit<Segment, "href">[]; onSelect: (value: string) => void };
+export function Segmented({ label, value, options, variant = "segmented", onSelect }: { label: string; value: string; variant?: "segmented" | "chips" } & Choices) {
   const router = useRouter();
   // A change on the same page (a filter) shows no loading skeleton, so the control says it's loading until the new
   // content arrives (design-system §5: never a silent wait).
   const [pending, startTransition] = useTransition();
   // Like a visible <Link>: prefetch each choice up to its loading skeleton, so a tap to another page shows the
   // skeleton at once instead of leaving the old page up until the new one arrives.
-  const hrefs = options.flatMap((o) => (o.href ? [o.href] : [])).join(" ");
+  const hrefs = onSelect ? "" : (options as Segment[]).map((o) => o.href).join(" ");
   useEffect(() => {
     for (const href of hrefs.split(" ").filter(Boolean)) router.prefetch(href);
   }, [router, hrefs]);
@@ -30,7 +31,7 @@ export function Segmented({ label, value, options, variant = "segmented", onSele
         aria-label={label}
         aria-busy={pending}
         value={value}
-        onValueChange={(v) => (onSelect ? onSelect(v) : startTransition(() => router.push(options.find((o) => o.value === v)!.href!)))}
+        onValueChange={(v) => (onSelect ? onSelect(v) : startTransition(() => router.push((options as Segment[]).find((o) => o.value === v)!.href)))}
         className={chips ? "flex flex-wrap gap-2" : "inline-flex rounded-md border border-input p-1"}
       >
         {options.map((o) => (

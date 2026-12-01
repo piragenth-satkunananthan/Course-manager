@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { AccountSection } from "@/components/app/account-section";
 import { AiSection } from "@/components/app/ai-section";
 import { EmailAlertsSection } from "@/components/app/email-alerts-section";
@@ -9,7 +10,6 @@ import { NotificationsSection } from "@/components/app/notifications-section";
 import { SemesterManager } from "@/components/app/semester-manager";
 import { AppearanceSection } from "@/components/app/appearance-section";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme";
-import { cookies } from "next/headers";
 import { WhatsAppSection } from "@/components/app/whatsapp-section";
 import { listCourses } from "@/server/data/courses";
 import { getWhatsApp } from "@/server/data/whatsapp";

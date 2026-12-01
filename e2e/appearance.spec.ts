@@ -20,10 +20,12 @@ test.describe("on a dark device", () => {
 
     await choice.getByRole("radio", { name: "Light" }).click();
     await expect(body).toHaveCSS("background-color", LIGHT_PAGE); // at once, no reload
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#F8FAFC"); // the browser bar too
     expect(await auditLayout(page, info.project.name === "phone" ? 44 : 40)).toMatchObject({ sidewaysScroll: 0, small: [] });
     await page.reload();
     await expect(body).toHaveCSS("background-color", LIGHT_PAGE);
     await expect(choice.getByRole("radio", { name: "Light" })).toBeChecked();
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#F8FAFC"); // from the server
     await page.goto("/");
     await expect(body).toHaveCSS("background-color", LIGHT_PAGE); // every page, not only Settings
 

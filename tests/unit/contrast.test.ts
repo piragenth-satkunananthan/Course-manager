@@ -2,6 +2,7 @@
 // so a later token change can't quietly break contrast in either scheme (design M2, Setup and extras: Tests).
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { THEME_COLOURS } from "@/lib/theme";
 import { COURSE_COLOURS } from "@/shared/schemas/course";
 
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
@@ -49,9 +50,7 @@ it("writes every colour token once, as a light-dark() pair, and follows the devi
 
 it("gives the phone's browser bar the page background in each scheme", () => {
   const [light, dark] = tokens.get("background")!;
-  const layout = read("src/app/layout.tsx").toLowerCase();
-  expect(layout).toContain(`{ media: "(prefers-color-scheme: light)", color: "${light}" }`);
-  expect(layout).toContain(`{ media: "(prefers-color-scheme: dark)", color: "${dark}" }`);
+  expect([THEME_COLOURS.light.toLowerCase(), THEME_COLOURS.dark.toLowerCase()]).toEqual([light, dark]);
 });
 
 describe.each([
