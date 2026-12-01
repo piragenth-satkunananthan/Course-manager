@@ -1,6 +1,6 @@
 # Single Azure VM running a Next.js + Postgres stack
 
-Course-manager is a web app (browser only, no installable PWA) hosted within the $100 Azure for Students credit, with free services preferred. We run everything on one B1s Linux VM with Docker Compose: a Next.js + TypeScript app (Tailwind + shadcn/ui, Better Auth, Drizzle), a separate worker for the WhatsApp Link (Baileys) and the NVIDIA NIM calls, PostgreSQL, and Caddy for HTTPS. Nightly encrypted database backups go to private Azure Blob Storage (Attachments join them in M2). The web app's own API is REST under `/api/v1` with zod-validated bodies (decision D3), not server actions or tRPC, so the worker, scripts and tests can call it the same way. The external services are Resend (email, ADR-0005), healthchecks.io (the reminders, capture and backup heartbeats), NVIDIA NIM (the AI, ADR-0004) and Azure Blob (backups). The WhatsApp Link needs an always-on process, and one VM is the only free option that provides one.
+Course-manager is a web app (browser only, no installable PWA) hosted within the $100 Azure for Students credit, with free services preferred. We run everything on one B1s Linux VM with Docker Compose: a Next.js + TypeScript app (Tailwind + shadcn/ui, Better Auth, Drizzle), a separate worker for the WhatsApp Link (Baileys) and the NVIDIA NIM calls, PostgreSQL, and Caddy for HTTPS. Nightly encrypted database backups go to private Azure Blob Storage. Attachments (M2) go to a **second, separate storage account** (below), so the web app's key can never read or delete the backups. The web app's own API is REST under `/api/v1` with zod-validated bodies (decision D3), not server actions or tRPC, so the worker, scripts and tests can call it the same way. The external services are Resend (email, ADR-0005), healthchecks.io (the reminders, capture and backup heartbeats), NVIDIA NIM (the AI, ADR-0004) and Azure Blob (backups). The WhatsApp Link needs an always-on process, and one VM is the only free option that provides one.
 
 ## Considered Options
 
@@ -14,6 +14,14 @@ Course-manager is a web app (browser only, no installable PWA) hosted within the
 - The memory budget is in the design (§1, "Memory budget"): container caps of 192 MB (postgres), 256 MB (web), 320 MB (worker) and 48 MB (Caddy), and a target of 750 MB total resident memory averaged over 24 hours, checked in the M1a release check.
 - If the credit or student eligibility runs out, the fallback is another cloud's free credits (for example AWS): the images are portable and the stack is plain Docker Compose.
 
+## Attachments storage (M2, decision 3; draft for the product owner's approval, #57)
+
+- **A second storage account** just for Attachments: Standard, locally redundant (LRS), Hot tier; one private container `attachments` with public access off; minimum TLS 1.2; **blob soft delete for 7 days** (Notes decision 5). The backup account is unchanged.
+- **CORS** on that account allows `PUT` from `APP_ORIGIN` only, with the headers `content-type`, `x-ms-blob-type` and `x-ms-version`. The browser sends files straight to Blob storage with a 10-minute link that can only create that one blob; reads use a 5-minute link.
+- **The account key** lives only in the web container's environment (the root-only `.env`, as in D2). If it leaked, someone could read and delete Attachments, but not backups.
+- **Development and CI** use **Azurite**, Microsoft's local Blob emulator, with its published development account. Azurite never runs on the VM.
+- **Creating the account is a named production step**, done only after this section is approved: `az storage account create` (Standard_LRS, Hot, TLS1_2, no public blob access) in the app's resource group, `az storage container create --name attachments`, `az storage cors add`, `az storage account blob-service-properties update --enable-delete-retention true --delete-retention-days 7`, then the four `ATTACHMENTS_*` settings in `.env`.
+
 ## Priced resources
 
 | Resource | Monthly cost |
@@ -22,6 +30,7 @@ Course-manager is a web app (browser only, no installable PWA) hosted within the
 | OS disk, 64 GB P6 SSD | free (same, 12 months) |
 | Standard static public IP | about $3.65 (about $0.005/hour; not on the free list), paid from the credit |
 | Blob storage (backups, Standard LRS, 7-day expiry) | free within the 5 GB free amount (a week of dumps is well under 1 GB) |
+| Blob storage (Attachments, Standard LRS Hot, 7-day soft delete; M2) | shares the same 5 GB free amount (12 months) with the backups; beyond it about $0.02 per GB a month plus a few cents of operations. One Student's PDFs and slides are expected to stay well under 5 GB. Soft-deleted files count until they are purged after 7 days |
 | Outbound data (egress) | free within Azure's monthly free outbound amount (one Student's pages and emails) |
 
 Confirm the exact prices for the region in the Azure pricing calculator. There are no budget alerts (the product owner's decision, 2026-11-21): when the credit runs out, the subscription is disabled, not billed.
