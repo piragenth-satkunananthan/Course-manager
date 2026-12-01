@@ -13,5 +13,5 @@ export type AttendanceKey = z.infer<typeof AttendanceKey>;
 export const AttendancePut = z.union([z.strictObject({ ...weekly, status: AttendanceStatus }), z.strictObject({ sessionChangeId: Id, status: AttendanceStatus })]);
 export type AttendancePut = z.infer<typeof AttendancePut>;
 
-export const Attendance = z.object({ status: AttendanceStatus, classSessionId: Id.nullable(), date: z.string().nullable(), sessionChangeId: Id.nullable() });
+export const Attendance = z.object({ status: AttendanceStatus, classSessionId: Id.nullable(), date: IsoDate.nullable(), sessionChangeId: Id.nullable() });
 export type Attendance = z.infer<typeof Attendance>;

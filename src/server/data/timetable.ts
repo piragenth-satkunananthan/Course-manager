@@ -1,5 +1,5 @@
 // Class Sessions, Session Changes and the occurrences built from them (design files 40, 41, 45).
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
 import { db } from "@/server/db/client";
 import { attendance, classSession, course, semester, sessionChange, sessionGroup } from "@/server/db/schema";
 import { expandOccurrences, isOccurrenceDate, type SessionInput } from "@/server/domain/occurrences";
@@ -221,8 +221,12 @@ export async function getOccurrences(studentId: string, from: string, to: string
   );
   const groupOf = new Map(sessions.map((s) => [s.id, s.sessionGroupId]));
   // #50: the Student's marks, read here only (never in loadTimetable, so the AI's context has no attendance).
+  // Only the marks of the classes and extras loaded here, so the read stays small as Semesters pass.
+  const sessionIds = sessions.map((s) => s.id);
+  const extraIds = changes.filter((c) => c.kind === "extra").map((c) => c.id);
+  const keyed = [...(sessionIds.length ? [inArray(attendance.classSessionId, sessionIds)] : []), ...(extraIds.length ? [inArray(attendance.sessionChangeId, extraIds)] : [])];
   const marks = new Map(
-    (await db.select().from(attendance).where(eq(attendance.studentId, studentId))).map((r) => [
+    (keyed.length ? await db.select().from(attendance).where(and(eq(attendance.studentId, studentId), or(...keyed))) : []).map((r) => [
       attendanceKeyString(r.classSessionId ? { classSessionId: r.classSessionId, date: r.occurrenceDate! } : { sessionChangeId: r.sessionChangeId! }), r.status,
     ]),
   );

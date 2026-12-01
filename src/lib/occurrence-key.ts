@@ -1,3 +1,4 @@
+import type { AttendanceKey } from "@/shared/schemas/attendance";
 import type { Occurrence } from "@/shared/schemas/timetable";
 
 /**
@@ -5,7 +6,6 @@ import type { Occurrence } from "@/shared/schemas/timetable";
  * Session and original date, so a moved class keeps its mark; an extra session by its Session Change. A weekly class's
  * own sessionChangeId (its cancel or reschedule) is never a key. The buttons and the server both use this.
  */
-export type AttendanceKey = { classSessionId: string; date: string } | { sessionChangeId: string };
 export const attendanceKey = (o: Pick<Occurrence, "classSessionId" | "originalDate" | "date" | "sessionChangeId">): AttendanceKey =>
   o.classSessionId ? { classSessionId: o.classSessionId, date: o.originalDate ?? o.date } : { sessionChangeId: o.sessionChangeId! };
 export const attendanceKeyString = (k: AttendanceKey) => ("classSessionId" in k ? `${k.classSessionId}|${k.date}` : `x|${k.sessionChangeId}`);

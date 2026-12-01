@@ -68,8 +68,20 @@ describe("marking a class", () => {
     expect((await occurrencesOn(yesterday)).find((o) => o.sessionChangeId === extra)?.attendance).toBe("excused");
   });
 
+  it("refuses a reschedule named as an extra and an extra not started, and marks a moved class from its new day", async () => {
+    const twoWeeksAgo = addDays(yesterday, -14);
+    const move = (await a(changes.POST, "POST", "/session-changes", { body: { kind: "reschedule", classSessionId: lecture, date: twoWeeksAgo, newDate: addDays(twoWeeksAgo, 1), newStart: "00:00", newEnd: "00:01" } })).json.id;
+    expect(error(await put({ sessionChangeId: move, status: "present" }))).toEqual([400, "VALIDATION", ["sessionChangeId", "Mark the weekly class instead"]]);
+    // Marked after the move, from its new day: the key is still its original date.
+    const moved = (await occurrencesOn(addDays(twoWeeksAgo, 1))).find((o) => o.classSessionId === lecture)!;
+    expect((await put({ classSessionId: lecture, date: twoWeeksAgo, status: "absent" })).status).toBe(200);
+    expect((await occurrencesOn(moved.date)).find((o) => o.classSessionId === lecture)?.attendance).toBe("absent");
+    const later = (await a(changes.POST, "POST", "/session-changes", { body: { kind: "extra", courseId, sessionKind: "tutorial", date: addDays(today, 3), start: "00:00", end: "00:01" } })).json.id;
+    expect(error(await put({ sessionChangeId: later, status: "present" }))).toEqual([400, "VALIDATION", ["date", "This class hasn't started yet"]]);
+  });
+
   it("deletes a weekly class's marks with it", async () => {
-    expect((await pool.query("select count(*)::int as n from attendance where class_session_id = $1", [lecture])).rows[0].n).toBe(1);
+    expect((await pool.query("select count(*)::int as n from attendance where class_session_id = $1", [lecture])).rows[0].n).toBeGreaterThan(0);
     await a(classSession.DELETE, "DELETE", `/class-sessions/${lecture}`, { params: { id: lecture } });
     expect((await pool.query("select count(*)::int as n from attendance where class_session_id = $1", [lecture])).rows[0].n).toBe(0);
   });
