@@ -63,7 +63,7 @@ The status colours (destructive, warning and success) are **not accents**. They 
 | Olive | `#4D7C0F` | 5.0:1 |
 | Slate | `#475569` | 7.6:1 |
 
-**Dark mode (M2, #43, U36).** The app follows the device's light or dark setting; there is no switch. Each colour token is written once in `globals.css` as `light-dark(<light>, <dark>)`, and `:root` has `color-scheme: light dark`, so the browser's own date pickers and scroll bars follow too. `tests/unit/contrast.test.ts` checks every pair in both schemes, so a new colour token must be a `light-dark()` pair. Emails stay light.
+**Dark mode (M2, #43, U36; switch #106, U51).** The app follows the device's light or dark setting by default; Settings → Appearance (System, Light, Dark) can force one on a device, kept in a `theme` cookie that the root layout turns into `data-theme` on `<html>` (no inline script). `:root[data-theme]` pins `color-scheme`, and the `dark` variant matches explicit Dark, or System-dark without explicit Light. Each colour token is written once in `globals.css` as `light-dark(<light>, <dark>)`, and `:root` has `color-scheme: light dark`, so the browser's own date pickers and scroll bars follow too. `tests/unit/contrast.test.ts` checks every pair in both schemes, so a new colour token must be a `light-dark()` pair. Emails stay light.
 
 | Token | Dark value | Contrast |
 |---|---|---|
@@ -596,6 +596,8 @@ This screen is designed now, so M1's navigation already has a place for it. **It
 3. **The result:** "Connected", with the success icon. On failure, a readable error with a "Try again" button (timeout, or the linked-device limit).
 
 **Break Weeks and Holidays** (Semester ⋯ menu, M2, #44): a `responsive-dialog` with the list by date ("Mon 9 Mar – Sun 15 Mar · Break Week · Mid-semester break", "Thu 12 Mar · Holiday · Medin Poya"), each row with a 44 px Delete button (`aria-label` "Delete Medin Poya") and a muted "Outside the Semester" line when the Semester's dates have moved past it; "No Break Weeks or Holidays yet." when empty; and an add form: Kind (Holiday | Break Week), Date ("Any day in that week" for a Break Week), Name (optional, "For example Medin Poya").
+
+**Appearance** (`#appearance`, M2, #106): the `segmented` control, 44 px: System, Light, Dark. A change applies at once with no reload and is kept on this device only. It sits after WhatsApp and before Account.
 
 **The other settings:**
 - **Group linking:** every WhatsApp group is listed, with a select (Not linked, the Semester, or a Course). The helper text reads "Only linked groups are read. Other chats are ignored."

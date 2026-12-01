@@ -42,7 +42,8 @@ it("measures contrast like WCAG", () => {
 it("writes every colour token once, as a light-dark() pair, and follows the device", () => {
   expect(root).toMatch(/color-scheme:\s*light dark;/);
   expect(root.match(/--[\w-]+:\s*#[0-9a-f]{3,8}\s*;/gi) ?? []).toEqual([]); // no colour outside a pair
-  expect(css).not.toContain('[data-theme="dark"]');
+  // A theme block only pins color-scheme (#106); colours come from the pairs alone, so no block redefines a token.
+  expect(css).not.toMatch(/\[data-theme="(dark|light)"\]\s*{[^}]*--[\w-]+\s*:/);
   for (const t of ["background", "card", "muted", "border", "primary-subtle", ...TEXT, ...TEXT_ON_FILL.flat(), ...NON_TEXT]) expect(tokens.has(t), t).toBe(true);
 });
 

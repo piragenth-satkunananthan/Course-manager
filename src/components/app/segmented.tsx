@@ -7,18 +7,19 @@ import { RadioGroup as RadioPrimitive } from "radix-ui";
 import { useRouter } from "next/navigation";
 import { useEffect, useTransition } from "react";
 
-export type Segment = { value: string; label: string; href: string; className?: string };
+export type Segment = { value: string; label: string; href?: string; className?: string };
 
-export function Segmented({ label, value, options, variant = "segmented" }: { label: string; value: string; options: Segment[]; variant?: "segmented" | "chips" }) {
+/** With `onSelect`, a choice calls it instead of navigating (#106: a setting that isn't a page, like Appearance). */
+export function Segmented({ label, value, options, variant = "segmented", onSelect }: { label: string; value: string; options: Segment[]; variant?: "segmented" | "chips"; onSelect?: (value: string) => void }) {
   const router = useRouter();
   // A change on the same page (a filter) shows no loading skeleton, so the control says it's loading until the new
   // content arrives (design-system §5: never a silent wait).
   const [pending, startTransition] = useTransition();
   // Like a visible <Link>: prefetch each choice up to its loading skeleton, so a tap to another page shows the
   // skeleton at once instead of leaving the old page up until the new one arrives.
-  const hrefs = options.map((o) => o.href).join(" ");
+  const hrefs = options.flatMap((o) => (o.href ? [o.href] : [])).join(" ");
   useEffect(() => {
-    for (const href of hrefs.split(" ")) router.prefetch(href);
+    for (const href of hrefs.split(" ").filter(Boolean)) router.prefetch(href);
   }, [router, hrefs]);
   const item = "inline-flex min-h-11 items-center justify-center rounded-sm px-4 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-[state=checked]:bg-primary-subtle data-[state=checked]:text-primary md:min-h-10";
   const chips = variant === "chips";
@@ -29,7 +30,7 @@ export function Segmented({ label, value, options, variant = "segmented" }: { la
         aria-label={label}
         aria-busy={pending}
         value={value}
-        onValueChange={(v) => startTransition(() => router.push(options.find((o) => o.value === v)!.href))}
+        onValueChange={(v) => (onSelect ? onSelect(v) : startTransition(() => router.push(options.find((o) => o.value === v)!.href!)))}
         className={chips ? "flex flex-wrap gap-2" : "inline-flex rounded-md border border-input p-1"}
       >
         {options.map((o) => (
