@@ -76,19 +76,32 @@ export async function courseAttendance(studentId: string, courseId: string, now 
  * classes, newest first; "unmarked" keeps only those with no mark. One getOccurrences call over the whole Semester.
  */
 export async function attendanceOverview(studentId: string, q: { courseId?: string; show: "unmarked" | "all" }, now = new Date()) {
-  const [sem] = await db.select().from(semester).where(and(eq(semester.studentId, studentId), eq(semester.isCurrent, true), isNull(semester.archivedAt)));
+  const sem = await currentSemesterCourses(studentId);
   if (!sem) return { courses: [] as AttendanceSummary[], occurrences: [] };
-  const cs = await db.select().from(course).where(and(eq(course.studentId, studentId), eq(course.semesterId, sem.id), isNull(course.archivedAt))).orderBy(asc(course.code));
-  const ids = cs.map((c) => c.id);
-  const grouped = new Set(ids.length ? (await db.select({ courseId: sessionGroup.courseId }).from(sessionGroup).where(and(eq(sessionGroup.studentId, studentId), inArray(sessionGroup.courseId, ids)))).map((g) => g.courseId) : []);
-  const all = (await getOccurrences(studentId, sem.startDate, sem.endDate)).filter((o) => ids.includes(o.courseId));
-  const courses = cs.map((c): AttendanceSummary => ({
-    courseId: c.id, courseCode: c.code, colour: c.colour, minPercent: c.attendanceMinPercent,
-    ...attendanceSummary(all.filter((o) => o.courseId === c.id), c.attendanceMinPercent, now),
-    needsGroupPick: grouped.has(c.id) && !c.sessionGroupId,
-  }));
+  const all = (await getOccurrences(studentId, sem.start, sem.end)).filter((o) => sem.ids.includes(o.courseId));
+  const courses = summaries(sem, all, now);
   const occurrences = all
     .filter((o) => canMark(o, now) && (!q.courseId || o.courseId === q.courseId) && (q.show === "all" || !o.attendance))
     .sort((x, y) => y.date.localeCompare(x.date) || y.startTime.localeCompare(x.startTime));
   return { courses, occurrences };
+}
+
+/** The current Semester's dates and active Courses (with which have Session Groups), or null without one. */
+export async function currentSemesterCourses(studentId: string) {
+  const [sem] = await db.select().from(semester).where(and(eq(semester.studentId, studentId), eq(semester.isCurrent, true), isNull(semester.archivedAt)));
+  if (!sem) return null;
+  const cs = await db.select().from(course).where(and(eq(course.studentId, studentId), eq(course.semesterId, sem.id), isNull(course.archivedAt))).orderBy(asc(course.code));
+  const ids = cs.map((c) => c.id);
+  const grouped = new Set(ids.length ? (await db.select({ courseId: sessionGroup.courseId }).from(sessionGroup).where(and(eq(sessionGroup.studentId, studentId), inArray(sessionGroup.courseId, ids)))).map((g) => g.courseId) : []);
+  return { start: sem.startDate, end: sem.endDate, courses: cs, ids, grouped };
+}
+
+/** Each Course's numbers from its Occurrences in the Semester. */
+export function summaries(sem: NonNullable<Awaited<ReturnType<typeof currentSemesterCourses>>>, all: Awaited<ReturnType<typeof getOccurrences>>, now: Date) {
+  const { courses: cs, grouped } = sem;
+  return cs.map((c): AttendanceSummary => ({
+    courseId: c.id, courseCode: c.code, colour: c.colour, minPercent: c.attendanceMinPercent,
+    ...attendanceSummary(all.filter((o) => o.courseId === c.id), c.attendanceMinPercent, now),
+    needsGroupPick: grouped.has(c.id) && !c.sessionGroupId,
+  }));
 }

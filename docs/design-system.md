@@ -443,7 +443,8 @@ The wireframes are at phone width (375 px), with notes on how each screen change
 │ ▣Dash   ▤Timetable  ▥Courses ☰More │  bottom nav
 ```
 
-- **Order** (fixed, deadlines first): Overdue → Today → Due soon → TBA Exams → Check these → Recent changes.
+- **Order** (fixed, deadlines first): Overdue → Today → Attendance (M2, #53) → Due soon → TBA Exams → Check these → Recent changes.
+- **Attendance** (M2, #53; decision A3), right after Today and moving with it, only when there's something to show: one warning row per red Course (`TriangleAlert` in `--destructive`, "CS2010 attendance: 74% (min 80%). You can't reach 80% even if you attend every class left.", linking to `/attendance?course=<id>`), and "6 classes to mark ›" linking to `/attendance` (hidden at 0). On desktop it stays in the left column under Today.
 - **Today on an off-day** (M2, #45): "Medin Poya (Holiday). No classes." with the `CalendarOff` icon instead of "No classes today.", under any extra or moved class (§6.7).
 - **Desktop:** two columns. The left column (8 of 12) holds Overdue, Today and Due soon. The right column (4 of 12) holds Check these, Recent changes and TBA Exams.
 - **Empty state** (a new account): "Add your Courses and the Deadlines you already know about." with the actions **Add Course** and **Link WhatsApp**.

@@ -1,6 +1,6 @@
 // Seam: attendance marks (#50) against a real Postgres: PUT and DELETE /attendance, the marks on every Occurrence, each
 // PUT error in the design's order, a moved class keeping its mark, an extra session, and the Class Session delete cascade.
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as attendance from "@/app/api/v1/attendance/route";
 import * as classSession from "@/app/api/v1/class-sessions/[id]/route";
 import * as courseArchive from "@/app/api/v1/courses/[id]/archive/route";
@@ -11,7 +11,9 @@ import * as changeRoute from "@/app/api/v1/session-changes/[id]/route";
 import * as changes from "@/app/api/v1/session-changes/route";
 import * as courseRoute from "@/app/api/v1/courses/[id]/route";
 import * as timetable from "@/app/api/v1/timetable/route";
+import * as dashboard from "@/app/api/v1/dashboard/route";
 import { courseAttendance } from "@/server/data/attendance";
+import * as timetableData from "@/server/data/timetable";
 import { pool } from "@/server/db/client";
 import { addDays, todayIn, weekdayOf } from "@/server/domain/time";
 import { client, resetData, seedStudent } from "./api";
@@ -123,5 +125,21 @@ describe("the Attendance page (#52)", () => {
     const all = await page({ show: "all" });
     expect(all.occurrences.length).toBeGreaterThan(before.occurrences.length); // the marked ones too
     expect(before.courses.map((c) => c.courseCode)).toContain("PH1001");
+  });
+});
+
+describe("the dashboard's Attendance (#53)", () => {
+  it("reads Occurrences once, and lists red Courses and the classes to mark", async () => {
+    const spy = vi.spyOn(timetableData, "getOccurrences");
+    const res = (await a(dashboard.GET, "GET", "/dashboard")).json as { attendance: { unmarked: number; red: { courseCode: string }[] } };
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+    expect(res.attendance.unmarked).toBeGreaterThan(0);
+    const c = (await a(courses.GET, "GET", "/courses")).json.find((x: { code: string }) => x.code === "PH1001");
+    await a(courseRoute.PATCH, "PATCH", `/courses/${c.id}`, { params: { id: c.id }, body: { attendanceMinPercent: 100 } });
+    const lab = (await pool.query("select id from class_session where course_id = $1", [c.id])).rows[0].id;
+    await put({ classSessionId: lab, date: yesterday, status: "absent" });
+    const red = (await a(dashboard.GET, "GET", "/dashboard")).json.attendance.red as { courseCode: string; state: string }[];
+    expect(red).toMatchObject([{ courseCode: "PH1001", state: "red" }]);
   });
 });
