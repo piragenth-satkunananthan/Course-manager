@@ -31,6 +31,9 @@ test("an empty Activity Log, reached from the navigation behind a loading skelet
   const nav = page.getByRole("navigation", { name: "Main" }).filter({ visible: true });
   if (phone) {
     await nav.getByRole("button", { name: "More" }).click(); // Activity sits under More on phones
+    // The link starts prefetching its loading skeleton only once More shows it; tapping before that finishes makes
+    // Next fetch the whole page in one (slowed) request with no skeleton, so let the prefetch land first.
+    await page.waitForLoadState("networkidle");
     await page.getByRole("link", { name: "Activity" }).click();
   } else {
     await nav.getByRole("link", { name: "Activity" }).click();

@@ -764,6 +764,10 @@ Every change is logged and can be undone, singly or by batch. Risky ones are hig
   | Route | Content |
   |---|---|
   | `/login`, `/reset-password` | Sign-in and password reset |
+  | `/setup?step=N` (M2, #63) | The setup wizard: Semester, Courses, Classes, Open Deadlines, WhatsApp. Sign-in goes here; it redirects to `/` once `user.setup_step` is null |
+  | `/notes`, `/courses/[id]/notes`, `/courses/[id]/notes/[noteId]` (M2, #55) | Notes |
+  | `/search` (M2, #56) | Search across Courses, Assignments, Exams and Notes |
+  | `/attendance` (M2, #52) | Attendance catch-up |
   | `/` | Dashboard: Overdue first, then today's classes, next 14 days, TBA Exams, recent and highlighted Auto Changes, banners |
   | `/timetable` | Week grid on desktop; day list on phones |
   | `/calendar` | **Month view (M1b):** classes, Assignments and Exams together. Each day cell shows Deadline chips (course colour and title; Overdue in red, Submitted ticked) and one dot per class (cancelled ones greyed, extra sessions included). Tapping a day opens a sheet with that day's full list of classes and Deadlines. Exams marked TBA aren't shown, because they have no date. Previous and next buttons move a month at a time. |

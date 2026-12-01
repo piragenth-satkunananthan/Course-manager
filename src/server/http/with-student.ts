@@ -24,7 +24,7 @@ function fieldErrors(error: z.ZodError) {
 
 /**
  * Wraps a route handler. The handler's return value is sent as JSON (status `spec.status`, default 200);
- * returning `null` sends 204. A route `[id]` param that isn't a uuid answers 404, like a missing row.
+ * returning `null` sends 204, and a returned `Response` is sent unchanged. A route `[id]` param that isn't a uuid answers 404, like a missing row.
  */
 export function withStudent<B extends z.ZodType = z.ZodUndefined, Q extends z.ZodType = z.ZodUndefined>(
   spec: Spec<B, Q>,
@@ -55,6 +55,7 @@ export function withStudent<B extends z.ZodType = z.ZodUndefined, Q extends z.Zo
         if (!r.success) return errorResponse("VALIDATION", "Check the highlighted fields", requestId, { fieldErrors: fieldErrors(r.error) });
 
       const result = await handler({ studentId: session.user.id, body: body.data as z.output<B>, query: query.data as z.output<Q>, id });
+      if (result instanceof Response) return result; // a handler that sets its own headers (export, file redirects)
       return result === null ? new Response(null, { status: 204 }) : Response.json(result, { status: spec.status ?? 200 });
     } catch (e) {
       if (e instanceof AppError) return errorResponse(e.code, e.message, requestId, e.extra);

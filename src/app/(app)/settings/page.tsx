@@ -10,6 +10,7 @@ import { NotificationsSection } from "@/components/app/notifications-section";
 import { SemesterManager } from "@/components/app/semester-manager";
 import { AppearanceSection } from "@/components/app/appearance-section";
 import { CalendarFeedSection } from "@/components/app/calendar-feed-section";
+import { DataSection } from "@/components/app/data-section";
 import { getCalendarFeed } from "@/server/data/calendar-feed";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 import { WhatsAppSection } from "@/components/app/whatsapp-section";
@@ -32,6 +33,7 @@ const SECTIONS = [
   { id: "whatsapp", label: "WhatsApp" },
   { id: "calendar-feed", label: "Calendar Feed" },
   { id: "appearance", label: "Appearance" },
+  { id: "data", label: "Your data" },
   { id: "account", label: "Account" },
 ];
 
@@ -64,7 +66,7 @@ export default async function SettingsPage() {
         <EmailAlertsSection email={settings.email} alertsOff={settings.alertsOff} />
         <DashboardSection initial={settings.dashboard} />
         <DefaultsSection initial={settings.defaults} />
-        <SemesterManager semesters={semesters} offDays={offDays} />
+        <SemesterManager semesters={semesters} offDays={offDays} inSettings />
         <WhatsAppSection
           initial={whatsapp}
           semester={current && { id: current.id, label: current.name }}
@@ -73,6 +75,7 @@ export default async function SettingsPage() {
         />
         <CalendarFeedSection initial={feed} />
         <AppearanceSection initial={parseTheme((await cookies()).get(THEME_COOKIE)?.value)} />
+        <DataSection />
         <AccountSection email={email} />
         </div>
       </div>

@@ -43,7 +43,7 @@ export const DashboardSettings = z.object({
 });
 export type DashboardSettings = z.infer<typeof DashboardSettings>;
 
-export const Settings = z.object({ autoChangesPaused: z.boolean(), notify: NotifySettings, alertsOff: z.array(z.enum(ALERT_GROUP_IDS)), email: EmailSetting, dashboard: DashboardSettings, defaults: DefaultsSettings });
+export const Settings = z.object({ autoChangesPaused: z.boolean(), notify: NotifySettings, alertsOff: z.array(z.enum(ALERT_GROUP_IDS)), email: EmailSetting, dashboard: DashboardSettings, defaults: DefaultsSettings, setupStep: z.number().int().min(1).max(5).nullable() });
 export type Settings = z.infer<typeof Settings>;
 export const SettingsUpdate = z
   .strictObject({
@@ -52,6 +52,8 @@ export const SettingsUpdate = z
     alertsOff: z.array(z.enum(ALERT_GROUP_IDS, { error: "Choose from the listed alerts" })),
     dashboard: DashboardSettings.strict().partial(),
     defaults: DefaultsSettings.strict().partial(),
+    // The setup wizard (#63): 2-5 is Next, null is Finish or Skip setup, 1 is "Set up a new Semester".
+    setupStep: z.number().int().min(1).max(5).nullable(),
   })
   .partial();
 export type SettingsUpdate = z.infer<typeof SettingsUpdate>;

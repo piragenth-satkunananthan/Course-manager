@@ -44,7 +44,7 @@ export function LoginForm() {
     setPending(true);
     const { error } = await authClient.signIn.email(values);
     setPending(false);
-    if (!error) return router.replace("/");
+    if (!error) return router.replace("/setup"); // the wizard sends a finished account straight on to the dashboard (#63)
     setError(error.status === 429 ? "Too many attempts, try again in a minute" : "Email or password is incorrect");
   }
 

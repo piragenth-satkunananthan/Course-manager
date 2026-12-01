@@ -1,4 +1,4 @@
-import { BookPlus, CalendarCheck, CalendarOff, Link as LinkIcon, TriangleAlert } from "lucide-react";
+import { BookPlus, CalendarCheck, CalendarOff, Link as LinkIcon, ListChecks, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { Fragment } from "react";
 import { AddMenu } from "@/components/app/add-menu";
@@ -12,6 +12,7 @@ import { dayLabel, formatDate, plural } from "@/lib/format";
 import { offDayText } from "@/lib/off-day";
 import { listCourseOptions } from "@/server/data/courses";
 import { getDashboard } from "@/server/data/dashboard";
+import { getSetupStep } from "@/server/data/settings";
 import { isHappeningNow } from "@/server/domain/occurrences";
 import { addDays, todayIn } from "@/server/domain/time";
 import { requireStudentId } from "@/server/session";
@@ -24,6 +25,7 @@ const localDate = (d: Deadline) => (d.type === "assignment" ? d.item.dueDate : d
 export default async function DashboardPage() {
   const studentId = await requireStudentId();
   const [courses, dashboard] = await Promise.all([listCourseOptions(studentId), getDashboard(studentId)]);
+  const setupStep = await getSetupStep(studentId);
   const today = todayIn();
   const tomorrow = addDays(today, 1);
   const item = { today, tomorrow, courses };
@@ -196,6 +198,14 @@ export default async function DashboardPage() {
         <h1 className="text-2xl font-bold md:text-display">Dashboard</h1>
         <AddMenu courses={courses} />
       </div>
+      {setupStep !== null && (
+        // While setup isn't finished: a way back, never a redirect (#63).
+        <p role="status" className="mt-4 flex flex-wrap items-center gap-2 rounded-md bg-primary-subtle p-3 text-sm font-medium text-primary">
+          <ListChecks size={20} strokeWidth={1.75} aria-hidden="true" />
+          Setup isn&apos;t finished.
+          <Link href="/setup" className="inline-flex min-h-11 items-center font-semibold underline md:min-h-10">Continue setup</Link>
+        </p>
+      )}
 
       {dashboard.sections.map((s) => SECTIONS[s])}
     </>
