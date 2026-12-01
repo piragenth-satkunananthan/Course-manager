@@ -1,4 +1,4 @@
-import { Archive, ChevronLeft } from "lucide-react";
+import { Archive, ChevronLeft, ChevronRight, NotebookText } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import * as z from "zod";
@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { COLOUR_BG } from "@/lib/course-colours";
 import { courseAttendance } from "@/server/data/attendance";
 import { getCourse, listCourses } from "@/server/data/courses";
+import { noteCounts } from "@/server/data/notes";
 import { listClassSessions } from "@/server/data/timetable";
 import { AppError } from "@/server/http/errors";
 import { requireStudentId } from "@/server/session";
@@ -28,6 +29,7 @@ export default async function CoursePage({ params }: { params: Promise<{ id: str
   const practicalOf = semesterCourses.find((c) => c.id === course.practicalOfCourseId);
   const practical = semesterCourses.find((c) => c.practicalOfCourseId === course.id);
   const attendance = await courseAttendance(studentId, course.id); // null for an archived Course (#51)
+  const notes = (await noteCounts(studentId, [course.id])).get(course.id) ?? 0;
 
   return (
     <>
@@ -54,6 +56,12 @@ export default async function CoursePage({ params }: { params: Promise<{ id: str
         <CourseActions course={course} semesterCourses={semesterCourses} />
       </div>
       <div className="mt-6 space-y-6">
+        <Link href={`/courses/${course.id}/notes`} className="flex min-h-14 items-center gap-3 rounded-md border border-border bg-card px-4 hover:bg-muted md:px-6">
+          <NotebookText size={20} strokeWidth={1.75} aria-hidden="true" className="text-muted-foreground" />
+          <span className="flex-1 font-medium">Notes</span>
+          <span className="text-sm text-muted-foreground">{notes}</span>
+          <ChevronRight size={20} strokeWidth={1.75} aria-hidden="true" className="text-muted-foreground" />
+        </Link>
         <WeeklyClasses courseId={course.id} code={course.code} sessions={await listClassSessions(studentId, course.id)} groups={course.sessionGroups} myGroupId={course.mySessionGroupId} />
         <SessionGroupsEditor course={course} />
         <NicknameEditor courseId={course.id} code={course.code} nicknames={course.nicknames} />
