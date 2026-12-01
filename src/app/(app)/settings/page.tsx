@@ -9,6 +9,8 @@ import { getAiKeyView } from "@/server/data/nim";
 import { NotificationsSection } from "@/components/app/notifications-section";
 import { SemesterManager } from "@/components/app/semester-manager";
 import { AppearanceSection } from "@/components/app/appearance-section";
+import { CalendarFeedSection } from "@/components/app/calendar-feed-section";
+import { getCalendarFeed } from "@/server/data/calendar-feed";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 import { WhatsAppSection } from "@/components/app/whatsapp-section";
 import { listCourses } from "@/server/data/courses";
@@ -28,6 +30,7 @@ const SECTIONS = [
   { id: "defaults", label: "Defaults" },
   { id: "semesters", label: "Semesters" },
   { id: "whatsapp", label: "WhatsApp" },
+  { id: "calendar-feed", label: "Calendar Feed" },
   { id: "appearance", label: "Appearance" },
   { id: "account", label: "Account" },
 ];
@@ -35,6 +38,7 @@ const SECTIONS = [
 export default async function SettingsPage() {
   const studentId = await requireStudentId();
   const [semesters, offDays, email, whatsapp, settings, ai, aiKey] = await Promise.all([listSemesters(studentId), listAllOffDays(studentId), requireStudentEmail(), getWhatsApp(studentId), getSettings(studentId), getAiStatus(studentId), getAiKeyView(studentId)]);
+  const feed = await getCalendarFeed(studentId); // after the Promise.all: the pool has 5 connections
   // Groups link to the current Semester (the Class Group) or one of its Courses.
   const current = semesters.find((s) => s.isCurrent) ?? null;
   const courses = current ? (await listCourses(studentId, { semesterId: current.id })).filter((c) => !c.archivedAt) : [];
@@ -67,6 +71,7 @@ export default async function SettingsPage() {
           autoChangesPaused={settings.autoChangesPaused}
           courses={courses.map((c) => ({ id: c.id, label: `${c.code} ${c.name}`, code: c.practicalOfCourseId ? undefined : c.code }))}
         />
+        <CalendarFeedSection initial={feed} />
         <AppearanceSection initial={parseTheme((await cookies()).get(THEME_COOKIE)?.value)} />
         <AccountSection email={email} />
         </div>

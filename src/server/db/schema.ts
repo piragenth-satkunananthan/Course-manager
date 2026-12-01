@@ -212,6 +212,15 @@ export const note = pgTable(
   (t) => [index("note_course_updated_idx").on(t.studentId, t.courseId, t.updatedAt.desc())],
 );
 
+// The Calendar Feed (M2, #60): one private link per Student. Only the SHA-256 of the token is kept; turning the feed off
+// deletes the row and resetting replaces it.
+export const calendarFeedToken = pgTable("calendar_feed_token", {
+  studentId: text("student_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  createdAt: createdAt(),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+});
+
 export const nicknameSource = pgEnum("nickname_source", ["manual", "unknown_course"]);
 
 export const courseNickname = pgTable(

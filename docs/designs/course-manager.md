@@ -338,7 +338,7 @@ An Auto Change writes a field only if its message's time is later than that fiel
 
 **`session_group`** (M2, #47): `course_id` (cascade), `name` (max 30), unique per Course ignoring case. `course.session_group_id` (SET NULL) is the Student's own group. Rule 7 (in `loadTimetable`): a class tied to a group shows only when its Course has no pick, or the pick is that group. Deleting a group that still has classes is refused (409).
 
-**Reserved for M2, not created in M1:** `attendance (class_session_id, occurrence_date)`, `note`, `attachment`, `calendar_feed_token`. M2 adds these tables (decision U8).
+**Reserved for M2, not created in M1:** `attendance (class_session_id, occurrence_date)`, `note`, `attachment`, `calendar_feed_token`. M2 adds these tables (decision U8). **Added:** `attendance` (#50), `note` (#55, migration 0023), `calendar_feed_token` (#60, migration 0024: `student_id` primary key, cascade; `token_hash` unique, the SHA-256 of a 256-bit token; `created_at`; `last_used_at`).
 
 ### 4. Data relationships
 
@@ -388,7 +388,7 @@ Deleting the Student cascades to every row. **Archiving** a Course is the defaul
 
 There is one role: the Student. The risk being managed is a coding mistake that reads or writes rows without checking ownership. That matters because the data model is built for more Students later.
 
-- **All database access goes through `src/server/data/`.** Every function takes `studentId` as its first argument and adds `student_id = $studentId` to every query. A lint rule (`no-restricted-imports`) stops page and action code from importing the database client directly.
+- **All database access goes through `src/server/data/`.** Every function takes `studentId` as its first argument and adds `student_id = $studentId` to every query. **One exception (M2, #60):** `findStudentByFeedToken(tokenHash)` in `calendar-feed.ts`, because a calendar app has no session and the token is the key; everything it loads afterwards is scoped by the `studentId` it finds. A lint rule (`no-restricted-imports`) stops page and action code from importing the database client directly.
 - **`studentId` comes from the session, never from the request.** Every id the browser sends is checked with `where id = $id and student_id = $studentId`. A row belonging to someone else returns NOT_FOUND, not FORBIDDEN.
 - **The worker** acts as the Student who owns the `wa_session`. The AI can only reference ids that were in the context it was given (§9).
 - **Postgres row-level security** is not used in M1. It is rejected in Alternatives.
@@ -483,6 +483,10 @@ The main ones:
 | `POST /api/v1/account/delete` | `{password}` | 204, then signs out; a wrong password is a field error |
 | `/api/auth/*` | served by Better Auth (sign-in, sign-out, password reset, change password) | |
 | `GET /api/health` | no auth | `200 {db:"ok"}`, used by the Docker health check |
+| `GET /api/feed/:token` (with or without `.ics`, M2 #60) | no session, the token is the key; unversioned so a subscribed link keeps working | `200 text/calendar`, `Cache-Control: private, max-age=300`, `X-Robots-Tag: noindex`; unknown, reset or turned-off tokens get an empty 404. Path and token are never logged |
+| `POST /api/v1/calendar-feed` · `DELETE /api/v1/calendar-feed` (M2 #60) | none | 201 `{url, createdAt}` (create or reset; the only reply with the link) · 204 (turn off) |
+| `GET /api/v1/search?q=` (M2 #56) | `q` 2–100 characters | `SearchResults` |
+| Notes (M2 #55) | | `GET/POST /api/v1/courses/:id/notes`, `GET/PATCH/DELETE /api/v1/notes/:id` (PATCH carries `expectedVersion`; 409 `CONFLICT` with `current`) |
 
 The worker exposes no endpoints; it communicates only through the database. The `/api/v1` prefix means a future breaking change can ship as `/api/v2` while `v1` keeps working.
 
