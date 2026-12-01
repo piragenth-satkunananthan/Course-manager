@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { AttendanceNumbers } from "@/server/domain/attendance";
 
 /** With `href` (the Course page, #52), the numbers link to the Attendance page for that Course. */
-export function AttendanceLine({ a, href }: { a: AttendanceNumbers & { minPercent: number }; href?: string }) {
+export function AttendanceLine({ a, href }: { a: AttendanceNumbers & { minPercent: number; needsGroupPick?: boolean }; href?: string }) {
   const rate = a.ratePercent === null ? "No marks yet" : `${a.ratePercent}%`;
   const miss = a.canMiss === null ? null : a.canMiss < 0 ? "The minimum can't be reached" : `You can miss ${a.canMiss} more`;
   return (
@@ -25,6 +25,7 @@ export function AttendanceLine({ a, href }: { a: AttendanceNumbers & { minPercen
           Close
         </span>
       )}
+      {a.needsGroupPick && <span className="basis-full text-muted-foreground">Pick your Session Group on the Course page so only your classes count.</span>}
       {a.state === "red" && (
         <span className="inline-flex items-center gap-1 rounded-sm bg-destructive-subtle px-1.5 font-medium text-destructive">
           <OctagonX size={16} strokeWidth={1.75} aria-hidden="true" />

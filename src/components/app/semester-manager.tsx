@@ -34,7 +34,7 @@ function SemesterForm({ onDone }: { onDone: () => void }) {
     <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4 pb-4">
       <ErrorSummary errors={errors} submitCount={submitCount} labels={{ name: "Name", startDate: "Start date", endDate: "End date" }} />
       <TextField control={form.control} name="name" label="Name" required help='For example "Year 2 · Semester 1"' />
-      <TextField control={form.control} name="startDate" label="Start date" type="date" required help="Changing the start date renumbers the Teaching Weeks." />
+      <TextField control={form.control} name="startDate" label="Start date" type="date" required help="Changing the start date renumbers the Teaching Weeks. Attendance marks on classes that move stop counting until they move back." />
       <TextField control={form.control} name="endDate" label="End date" type="date" required help="Weekly classes repeat until this date" />
       <div className="flex justify-end">
         <SaveButton pending={isSubmitting} className="max-md:w-full">

@@ -132,9 +132,13 @@ describe("the Attendance page (#52)", () => {
 describe("the dashboard's Attendance (#53)", () => {
   it("reads Occurrences once, and lists red Courses and the classes to mark", async () => {
     const spy = vi.spyOn(timetableData, "getOccurrences");
-    const res = (await a(dashboard.GET, "GET", "/dashboard")).json as { attendance: { unmarked: number; red: { courseCode: string }[] } };
-    expect(spy).toHaveBeenCalledTimes(1);
-    spy.mockRestore();
+    let res: { attendance: { unmarked: number; red: { courseCode: string }[] } };
+    try {
+      res = (await a(dashboard.GET, "GET", "/dashboard")).json;
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
     expect(res.attendance.unmarked).toBeGreaterThan(0);
     const c = (await a(courses.GET, "GET", "/courses")).json.find((x: { code: string }) => x.code === "PH1001");
     await a(courseRoute.PATCH, "PATCH", `/courses/${c.id}`, { params: { id: c.id }, body: { attendanceMinPercent: 100 } });

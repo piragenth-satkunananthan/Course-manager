@@ -22,8 +22,9 @@ const href = (course: string | null, show: string) => `/attendance?${new URLSear
 export default async function AttendancePage({ searchParams }: { searchParams: Promise<{ course?: string; show?: string }> }) {
   const studentId = await requireStudentId();
   const q = await searchParams;
-  const parsed = AttendanceQuery.safeParse({ courseId: q.course, show: q.show === "all" ? "all" : undefined });
-  const query = parsed.success ? parsed.data : { show: "unmarked" as const };
+  // Each filter on its own, so a bad ?course= doesn't also drop ?show=all.
+  const courseId = AttendanceQuery.shape.courseId.safeParse(q.course).data;
+  const query = { courseId, show: q.show === "all" ? ("all" as const) : ("unmarked" as const) };
   const { courses, occurrences } = await attendanceOverview(studentId, query);
   const course = courses.some((c) => c.courseId === query.courseId) ? query.courseId! : null;
   const today = todayIn();
@@ -53,7 +54,6 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
                 <div className="min-w-0 flex-1">
                   <Link href={`/courses/${c.courseId}`} className="inline-flex min-h-11 min-w-11 items-center font-semibold underline-offset-4 hover:underline md:min-h-10">{c.courseCode}</Link>
                   <AttendanceLine a={c} />
-                  {c.needsGroupPick && <p className="mt-1 text-sm text-muted-foreground">Pick your Session Group on the Course page so only your classes count.</p>}
                 </div>
               </li>
             ))}
