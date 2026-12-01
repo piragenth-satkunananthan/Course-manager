@@ -1,8 +1,9 @@
 "use client";
 // Sidebar from 768 px, bottom bar below (design-system §4). One list of destinations for both.
-import { Activity, BookOpen, CalendarDays, LayoutDashboard, ListChecks, Menu, NotebookText, Settings, UserCheck, type LucideIcon } from "lucide-react";
+import { Activity, BookOpen, CalendarDays, LayoutDashboard, ListChecks, Menu, NotebookText, Search, Settings, UserCheck, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect } from "react";
 
 type Item = { href: string; label: string; icon: LucideIcon; also?: string[] };
 const MAIN: Item[] = [
@@ -12,6 +13,7 @@ const MAIN: Item[] = [
   { href: "/assignments", label: "Deadlines", icon: ListChecks, also: ["/exams"] },
 ];
 const MORE: Item[] = [
+  { href: "/search", label: "Search", icon: Search }, // #56
   { href: "/notes", label: "Notes", icon: NotebookText }, // #55
   { href: "/attendance", label: "Attendance", icon: UserCheck }, // #52; the agreed More order: Search, Notes, Attendance, …
   { href: "/activity", label: "Activity", icon: Activity },
@@ -55,6 +57,8 @@ export function NavSidebar() {
 export function NavBottom() {
   const path = usePathname();
   const moreCurrent = MORE.some((i) => isCurrent(path, i));
+  // A client-side navigation doesn't close a native popover: close the More sheet once its link has opened the page.
+  useEffect(() => document.getElementById("more-menu")?.hidePopover?.(), [path]);
   return (
     <nav aria-label="Main" className="fixed inset-x-0 bottom-0 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden">
       {/* shortcut: 12 px labels (design-system §2.2 reserves 12 px for badges); five 14 px labels don't fit at 375 px. */}

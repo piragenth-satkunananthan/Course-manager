@@ -214,13 +214,13 @@ Motion is subtle: it tells you something happened, and is never decorative.
 | **Timetable** | `/timetable` and `/calendar` | `CalendarDays` | Day, Week and Month views, switched with a segmented control |
 | **Courses** | `/courses` | `BookOpen` | Courses, their Class Sessions and their Nicknames |
 | **Deadlines** | `/assignments` and `/exams` | `ListChecks` | Assignments and Exams, switched with a segmented control (M1b; in M1a they live on the dashboard and the Course page) |
-| **More** | n/a (a sheet) | `Menu` | Notes (M2, #55, `NotebookText`), Attendance (M2, #52, `UserCheck`), Activity, Settings. The agreed order once all exist: Search, Notes, Attendance, then the rest |
+| **More** | n/a (a sheet) | `Menu` | Search (M2, #56, `Search`), Notes (M2, #55, `NotebookText`), Attendance (M2, #52, `UserCheck`), Activity, Settings. The agreed order once all exist: Search, Notes, Attendance, then the rest |
 
 **Navigation layout:**
 - **Phone, the bottom bar:**
   - icon and label for each item, never icon alone;
   - the current item uses `--primary` text and a `--primary-subtle` pill;
-  - the **More** sheet lists Notes (M2, #55), Attendance (M2, #52), Activity (with a count badge for unresolved items), and Settings.
+  - the **More** sheet lists Search (M2, #56), Notes (M2, #55), Attendance (M2, #52), Activity (with a count badge for unresolved items), and Settings.
 - **Tablet and desktop, the sidebar:**
   - the same order, with Activity, Notes & resources and Settings listed directly instead of under More;
   - the Course list collapses under Courses.
@@ -630,6 +630,14 @@ Reached from More, and from each Course page's attendance line (`/attendance?cou
 - **The classes**, newest first, under sticky day headers ("Today", "Mon 30 Nov"), each a `session-item` with its attendance buttons. Marking one in To mark removes it and updates its Course's row.
 - **Mark all shown as Present** (M2, #54, decision A2), above the To mark list: a confirm names the count and the filter ("Mark 23 classes in CS2010 as Present?"); it marks only unmarked started classes, never overwriting a mark; a toast gives the count.
 - **Empty:** "All caught up: every class so far is marked." (To mark), or "No classes have started yet." (All). No Courses: "No Courses in your current Semester yet." with a link to Courses. A loading skeleton and the app's error state as elsewhere.
+
+### 7.10 Search (`/search`, M2, #56)
+
+- A labelled `type="search"` field (focused on arrival). The query is kept in the URL (`?q=`), updated with `router.replace` 300 ms after typing stops; 2–100 characters, at most 5 words, each matched anywhere inside a word.
+- Results across every Semester, grouped under headers with counts: Courses (by code, name or Nickname), Assignments, Exams (by title), Notes (title and text, with a ~120-character snippet). Matched words are wrapped in `<mark>` (`--warning-subtle`). Each row: colour bar, type icon and word, Course code, date or status, and the Semester name when it isn't the current one.
+- Links: a Course opens its page; an Assignment or Exam opens its row in the Deadlines list (`#assignment-<id>` / `#exam-<id>`, the row is outlined while targeted), or the Course page when its Course or Semester is archived; a Note opens the Note.
+- Empty: "No results for "x". Search looks at titles and Note text, not inside Attachments."
+- The More sheet closes once any of its links opens a page.
 
 ## 8. Copy guidelines
 

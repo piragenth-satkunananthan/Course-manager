@@ -65,7 +65,7 @@ export function DeadlineItem({ deadline: d, overdue = false, today, tomorrow, co
   }
 
   return (
-    <li className="flex min-h-14 items-stretch gap-2 rounded-md border border-border bg-card">
+    <li id={`${d.type}-${d.item.id}`} className="flex min-h-14 scroll-mt-4 items-stretch gap-2 rounded-md border border-border bg-card target:ring-2 target:ring-ring">
       <span aria-hidden="true" className={`w-1 shrink-0 rounded-l-md ${COLOUR_BG[d.item.courseColour]}`} />
       <button type="button" onClick={() => setOpen(true)} className="min-w-0 flex-1 py-2 text-left">
         <span className="flex items-center gap-1 text-sm text-muted-foreground">
