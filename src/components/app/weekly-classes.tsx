@@ -21,7 +21,7 @@ const kindOptions = SESSION_KINDS.map((k) => ({ value: k, label: SESSION_KIND_LA
 const dayOptions = WEEKDAYS.map((d, i) => ({ value: String(i + 1), label: d }));
 const repeatOptions = [{ value: "1", label: "Every week" }, { value: "2", label: "Every 2 weeks" }];
 /** "Every 2 weeks from week 2", "From week 3", or nothing for a class every week from week 1 (#46). */
-export const rhythm = (s: Pick<ClassSession, "repeatEveryWeeks" | "startsWeek">) =>
+const rhythm = (s: Pick<ClassSession, "repeatEveryWeeks" | "startsWeek">) =>
   s.repeatEveryWeeks === 2 ? `Every 2 weeks from week ${s.startsWeek}` : s.startsWeek > 1 ? `From week ${s.startsWeek}` : null;
 
 function ClassSessionForm({ courseId, existing, onDone }: { courseId: string; existing?: ClassSession; onDone: () => void }) {

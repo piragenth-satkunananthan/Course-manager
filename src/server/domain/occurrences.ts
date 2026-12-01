@@ -8,7 +8,7 @@ export const NO_OFF_DAYS: OffDays = { holidays: new Set(), breakWeeks: new Set()
 export type SessionInput = {
   id: string; courseId: string; kind: Kind; weekday: number; startTime: string; endTime: string; location: string | null;
   semesterStart: string; semesterEnd: string; offDays: OffDays; // required, so a class built by hand can't skip the off-days
-  repeatEveryWeeks?: number; startsWeek?: number; // #46: 1 or 2, and 1-30; absent means every week from week 1
+  repeatEveryWeeks: number; startsWeek: number; // #46: 1 or 2, and 1-30; required for the same reason
 };
 export type ChangeInput = {
   id: string; version: number; courseId: string; classSessionId: string | null; kind: "cancel" | "reschedule" | "extra";
@@ -46,7 +46,7 @@ export function teachingWeekOf(s: Semesterly, date: string): number | null {
 export function isOccurrenceDate(s: Pick<SessionInput, "weekday" | "repeatEveryWeeks" | "startsWeek"> & Semesterly, date: string) {
   if (date < s.semesterStart || date > s.semesterEnd || weekdayOf(date) !== s.weekday) return false;
   if (s.offDays.holidays.has(date) || s.offDays.breakWeeks.has(mondayOf(date))) return false;
-  const every = s.repeatEveryWeeks ?? 1, from = s.startsWeek ?? 1;
+  const every = s.repeatEveryWeeks, from = s.startsWeek;
   if (every === 1 && from === 1) return true;
   const w = teachingWeekOf(s, date)!;
   return w >= from && (w - from) % every === 0;

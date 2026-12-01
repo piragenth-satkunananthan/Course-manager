@@ -468,7 +468,7 @@ Courses list                         Course detail
 
 - **Semester picker:** a `Select` in the header. It defaults to the current Semester; Semesters themselves are managed in Settings.
 - **Course form:** code (required), name (required), lecturer, colour (radio swatches), Semester.
-- **Class form** (M2, #46): Kind, Day, Start, End, Location, **Repeats** (Every week | Every 2 weeks) and **Starts in week** (a number, default 1, helper "Week 1 is the first teaching week of the Semester"). A list row adds "Every 2 weeks from week 2" or "From week 3" under the time; a class every week from week 1 adds nothing. The week grid's header reads "Week 5 · 23 Nov – 29 Nov 2026", or "Break Week · …" in a Break Week.
+- **Class form** (M2, #46): Kind, Day, Start, End, Location, **Repeats** (Every week | Every 2 weeks) and **Starts in week** (a number, default 1, helper "Week 1 is the first teaching week of the Semester"). A list row adds "Every 2 weeks from week 2" or "From week 3" under the time; a class every week from week 1 adds nothing. The week grid's header reads "Week 5 · 23–29 Nov" (the year only when it isn't this year), or "Break Week · …" in a Break Week.
 - **The ⋯ menu:**
   - Archive asks "Archive CS2010?", and the Course and its data stay available.
   - **Delete** opens a destructive confirmation that requires typing the Course code. It explains that the Course's Class Sessions, Assignments, Exams and Nicknames are deleted, and its WhatsApp group is unlinked.

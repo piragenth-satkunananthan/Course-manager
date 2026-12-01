@@ -108,7 +108,7 @@ export async function checkSessionChange(tx: DbOrTx, studentId: string, row: Rec
 
 const student = () => ({ actor: "student" as const, setAt: new Date().toISOString() });
 
-/** The weekly class, if `date` is one of its Occurrences (rules 1-4: Semester, weekday, not an off-day); otherwise 400. */
+/** The weekly class, if `date` is one of its Occurrences (rules 1-6: Semester, weekday, not an off-day, one of its Teaching Weeks); otherwise 400. */
 async function assertOccurrence(dbOrTx: DbOrTx, studentId: string, classSessionId: string, date: string) {
   const [s] = await dbOrTx
     .select({

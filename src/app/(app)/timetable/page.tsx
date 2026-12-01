@@ -20,6 +20,13 @@ import type { Occurrence } from "@/shared/schemas/timetable";
 const dayHref = (date: string) => `/timetable?view=day&date=${date}`;
 const weekHref = (week: string) => `/timetable?view=week&week=${week}`;
 const monthHref = (date: string) => calendarHref(date.slice(0, 7));
+/** "23–29 Nov" or "30 Nov – 6 Dec", with the year only when it isn't this year (#46). */
+function weekRange(from: string, to: string, today: string) {
+  const year = to.slice(0, 4) !== today.slice(0, 4);
+  return from.slice(0, 7) === to.slice(0, 7)
+    ? `${Number(from.slice(8))}–${formatDate(to, { weekday: false, year })}`
+    : `${formatDate(from, { weekday: false })} – ${formatDate(to, { weekday: false, year })}`;
+}
 
 /** The day list (design-system §6.7): that day's classes, then what's due. */
 function DayList({ date, today, occurrences, deadlines, courses, offDay }: { date: string; today: string; occurrences: Occurrence[]; deadlines: Deadline[]; courses: CourseOption[]; offDay: OffDayLabel | null }) {
@@ -75,7 +82,7 @@ export default async function TimetablePage({ searchParams }: { searchParams: Pr
       <Header courses={courses} date={focus} view="week" hrefs={{ day: dayHref(focus), week: weekHref(week), month: monthHref(focus) }} />
       <div className="max-lg:hidden">
         <Pager
-          label={`${weekWord}${formatDate(week, { weekday: false })} – ${formatDate(days[6]!, { weekday: false, year: true })}`}
+          label={`${weekWord}${weekRange(week, days[6]!, today)}`}
           prev={weekHref(addDays(week, -7))} prevLabel="Previous week" next={weekHref(addDays(week, 7))} nextLabel="Next week"
           home={weekHref(thisWeek)} homeLabel="This week" current={week === thisWeek}
         />
