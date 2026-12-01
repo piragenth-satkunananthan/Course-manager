@@ -105,3 +105,20 @@ export function summaries(sem: NonNullable<Awaited<ReturnType<typeof currentSeme
     needsGroupPick: grouped.has(c.id) && !c.sessionGroupId,
   }));
 }
+
+/**
+ * "Mark all shown as Present" (#54, decision A2): every unmarked, started, not-cancelled class of the current Semester's
+ * active Courses (of one Course with courseId). Existing marks are never overwritten (on conflict do nothing).
+ */
+export async function markRestPresent(studentId: string, courseId: string | undefined, now = new Date()) {
+  const { occurrences } = await attendanceOverview(studentId, { courseId, show: "unmarked" }, now);
+  if (!occurrences.length) return { marked: 0 };
+  const rows = occurrences.map((o) => {
+    const k = attendanceKey(o);
+    return "classSessionId" in k
+      ? { studentId, classSessionId: k.classSessionId, occurrenceDate: k.date, sessionChangeId: null, status: "present" as const }
+      : { studentId, classSessionId: null, occurrenceDate: null, sessionChangeId: k.sessionChangeId, status: "present" as const };
+  });
+  const inserted = await db.insert(attendance).values(rows).onConflictDoNothing().returning({ id: attendance.id });
+  return { marked: inserted.length };
+}

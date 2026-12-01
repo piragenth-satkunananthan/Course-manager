@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AttendanceLine } from "@/components/app/attendance-line";
 import { CourseFilter } from "@/components/app/course-filter";
 import { EmptyState } from "@/components/app/empty-state";
+import { MarkRestPresent } from "@/components/app/mark-rest-present";
 import { SessionItem } from "@/components/app/occurrence";
 import { Segmented } from "@/components/app/segmented";
 import { COLOUR_BG } from "@/lib/course-colours";
@@ -63,6 +64,9 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
             <EmptyState icon={UserCheck}>{query.show === "unmarked" ? "All caught up: every class so far is marked." : "No classes have started yet."}</EmptyState>
           ) : (
             <section aria-label={query.show === "unmarked" ? "Classes to mark" : "Classes so far"} className="mt-6 space-y-4">
+              {query.show === "unmarked" && (
+                <MarkRestPresent count={occurrences.length} courseId={course} courseCode={courses.find((c) => c.courseId === course)?.courseCode ?? null} />
+              )}
               {days.map((d) => (
                 <div key={d}>
                   <h2 className="sticky top-0 z-10 bg-background py-2 text-heading font-semibold">{dayLabel(d, today)}</h2>

@@ -623,6 +623,7 @@ This screen is designed now, so M1's navigation already has a place for it. **It
 Reached from More, and from each Course page's attendance line (`/attendance?course=<id>`). The filters are in the URL, so Back works: a Course `Select` ("All Courses") and a segmented control, **To mark** (the default, started classes with no mark) or **All** (every started class, so any mark can be changed).
 - **One summary row per active Course** of the current Semester: its colour bar, its code (a link to the Course), and the attendance line ("86% · min 80% · You can miss 4 more", amber "Close" and red "Below the minimum" with icon and word). A Course with Session Groups but none picked adds "Pick your Session Group on the Course page so only your classes count." Under the rows: "N assumes you attend every class left."
 - **The classes**, newest first, under sticky day headers ("Today", "Mon 30 Nov"), each a `session-item` with its attendance buttons. Marking one in To mark removes it and updates its Course's row.
+- **Mark all shown as Present** (M2, #54, decision A2), above the To mark list: a confirm names the count and the filter ("Mark 23 classes in CS2010 as Present?"); it marks only unmarked started classes, never overwriting a mark; a toast gives the count.
 - **Empty:** "All caught up: every class so far is marked." (To mark), or "No classes have started yet." (All). No Courses: "No Courses in your current Semester yet." with a link to Courses. A loading skeleton and the app's error state as elsewhere.
 
 ## 8. Copy guidelines

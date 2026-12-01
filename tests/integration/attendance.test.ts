@@ -1,6 +1,7 @@
 // Seam: attendance marks (#50) against a real Postgres: PUT and DELETE /attendance, the marks on every Occurrence, each
 // PUT error in the design's order, a moved class keeping its mark, an extra session, and the Class Session delete cascade.
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import * as bulk from "@/app/api/v1/attendance/bulk/route";
 import * as attendance from "@/app/api/v1/attendance/route";
 import * as classSession from "@/app/api/v1/class-sessions/[id]/route";
 import * as courseArchive from "@/app/api/v1/courses/[id]/archive/route";
@@ -141,5 +142,27 @@ describe("the dashboard's Attendance (#53)", () => {
     await put({ classSessionId: lab, date: yesterday, status: "absent" });
     const red = (await a(dashboard.GET, "GET", "/dashboard")).json.attendance.red as { courseCode: string; state: string }[];
     expect(red).toMatchObject([{ courseCode: "PH1001", state: "red" }]);
+  });
+});
+
+describe("Mark all shown as Present (#54)", () => {
+  it("marks only unmarked, started, not-cancelled classes, never overwriting a mark", async () => {
+    const c = client((await seedStudent("c@example.com")).cookie);
+    const sem = (await c(semesters.POST, "POST", "/semesters", { body: { name: "S", startDate: addDays(today, -20), endDate: addDays(today, 20) } })).json.id;
+    const course = (await c(courses.POST, "POST", "/courses", { body: { semesterId: sem, code: "BK1001", name: "Bulk", colour: "blue" } })).json.id;
+    const extra = async (date: string) => (await c(changes.POST, "POST", "/session-changes", { body: { kind: "extra", courseId: course, sessionKind: "lab", date, start: "00:00", end: "00:01" } })).json.id;
+    const [marked, open1, open2, cancelledDay, future] = [await extra(addDays(today, -3)), await extra(addDays(today, -2)), await extra(yesterday), addDays(today, -4), await extra(addDays(today, 2))];
+    const weekly = (await c(classSessions.POST, "POST", `/courses/${course}/class-sessions`, { params: { id: course }, body: { kind: "lecture", weekday: weekdayOf(cancelledDay), startTime: "00:00", endTime: "00:01" } })).json.id;
+    await c(changes.POST, "POST", "/session-changes", { body: { kind: "cancel", classSessionId: weekly, date: cancelledDay } });
+    await c(attendance.PUT, "PUT", "/attendance", { body: { sessionChangeId: marked, status: "absent" } });
+    const toMark = (await c(attendance.GET, "GET", "/attendance", { query: {} })).json.occurrences.length;
+    const res = await c(bulk.POST, "POST", "/attendance/bulk", { body: {} });
+    expect(res.json).toEqual({ marked: toMark });
+    const status = async (where: string, id: string) => (await pool.query(`select status from attendance where ${where} = $1`, [id])).rows.map((r) => r.status);
+    expect(await status("session_change_id", marked)).toEqual(["absent"]); // kept
+    expect([...(await status("session_change_id", open1)), ...(await status("session_change_id", open2))]).toEqual(["present", "present"]);
+    expect(await status("session_change_id", future)).toEqual([]); // not started
+    expect((await pool.query("select 1 from attendance where class_session_id = $1 and occurrence_date = $2", [weekly, cancelledDay])).rowCount).toBe(0); // cancelled
+    expect((await c(bulk.POST, "POST", "/attendance/bulk", { body: {} })).json).toEqual({ marked: 0 });
   });
 });

@@ -28,3 +28,6 @@ export const AttendanceSummary = z.object({
   needsGroupPick: z.boolean(), // the Course has Session Groups but none is picked, so other groups' classes count too
 });
 export type AttendanceSummary = z.infer<typeof AttendanceSummary>;
+
+/** "Mark all shown as Present" (#54): the To mark list's Course filter, or every Course. */
+export const AttendanceBulk = z.strictObject({ courseId: Id.optional() });
