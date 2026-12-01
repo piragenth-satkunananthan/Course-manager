@@ -1,7 +1,7 @@
 // Class Sessions, Session Changes and the occurrences built from them (design files 40, 41, 45).
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/server/db/client";
-import { classSession, course, semester, sessionChange } from "@/server/db/schema";
+import { classSession, course, semester, sessionChange, sessionGroup } from "@/server/db/schema";
 import { expandOccurrences, isOccurrenceDate, type SessionInput } from "@/server/domain/occurrences";
 import { addDays } from "@/server/domain/time";
 import { AppError, invalid, notFound } from "@/server/http/errors";
@@ -176,12 +176,15 @@ export async function deleteSessionChange(studentId: string, id: string, expecte
 
 // ---- Reading -------------------------------------------------------------------------------
 
+/** A weekly class as the loader returns it: what expandOccurrences needs, plus its Session Group (#48). */
+type LoadedSession = SessionInput & { sessionGroupId: string | null };
+
 /**
  * The one loader of what expandOccurrences needs (design M2, Timetable accuracy): every screen (getOccurrences) and
  * the AI's context (pgAdapter) read through it, so off-days apply everywhere. Never expand raw table rows instead.
  */
 export async function loadTimetable(dbOrTx: DbOrTx, studentId: string, courses: { id: string; semesterId: string; start: string; end: string; groupId: string | null }[]) {
-  if (!courses.length) return { sessions: [] as SessionInput[], changes: [] as SessionChange[] };
+  if (!courses.length) return { sessions: [] as LoadedSession[], changes: [] as SessionChange[] };
   const info = new Map(courses.map((c) => [c.id, c]));
   const ids = [...info.keys()];
   const [sessions, changes, offDays] = await Promise.all([
@@ -192,7 +195,7 @@ export async function loadTimetable(dbOrTx: DbOrTx, studentId: string, courses: 
   // Rule 7 (#47): a class for a Session Group shows only when its Course has no pick, or the pick is that group.
   const mineOnly = sessions.filter((r) => !r.sessionGroupId || !info.get(r.courseId)!.groupId || r.sessionGroupId === info.get(r.courseId)!.groupId);
   return {
-    sessions: mineOnly.map((r): SessionInput => {
+    sessions: mineOnly.map((r): LoadedSession => {
       const c = info.get(r.courseId)!;
       return { ...toSession(r), semesterStart: c.start, semesterEnd: c.end, offDays: offDays(c.semesterId) };
     }),
@@ -210,7 +213,16 @@ export async function getOccurrences(studentId: string, from: string, to: string
     .where(active);
   const info = new Map(courses.map((c) => [c.id, c]));
   const { sessions, changes } = await loadTimetable(db, studentId, courses);
-  return expandOccurrences(sessions, changes, { from, to }).map((o) => ({ ...o, courseCode: info.get(o.courseId)!.code, colour: info.get(o.courseId)!.colour }));
+  // #48: each tied class's group name (after the loader, to stay inside the pool).
+  const groupIds = [...new Set(sessions.flatMap((s) => (s.sessionGroupId ? [s.sessionGroupId] : [])))];
+  const names = new Map(
+    groupIds.length ? (await db.select({ id: sessionGroup.id, name: sessionGroup.name }).from(sessionGroup).where(and(eq(sessionGroup.studentId, studentId), inArray(sessionGroup.id, groupIds)))).map((g) => [g.id, g.name]) : [],
+  );
+  const groupOf = new Map(sessions.map((s) => [s.id, s.sessionGroupId]));
+  return expandOccurrences(sessions, changes, { from, to }).map((o) => ({
+    ...o, courseCode: info.get(o.courseId)!.code, colour: info.get(o.courseId)!.colour,
+    sessionGroupName: (o.classSessionId && names.get(groupOf.get(o.classSessionId) ?? "")) ?? null,
+  }));
 }
 
 export const getWeek = (studentId: string, weekStart: string) => getOccurrences(studentId, weekStart, addDays(weekStart, 6));

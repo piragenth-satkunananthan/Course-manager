@@ -68,6 +68,7 @@ export const Occurrence = z.object({
   classSessionId: Id.nullable(), courseId: Id, courseCode: z.string(), colour: CourseColour, date: z.string(), startTime: z.string(), endTime: z.string(),
   location: z.string().nullable(), kind: SessionKind, status: z.enum(["normal", "cancelled", "rescheduled", "extra"]),
   originalDate: z.string().nullable(), originalStartTime: z.string().nullable(), sessionChangeId: Id.nullable(), sessionChangeVersion: z.number().int().nullable(),
+  sessionGroupName: z.string().nullable(), // #48: the class's Session Group; null for classes for everyone and extras
 });
 export type Occurrence = z.infer<typeof Occurrence>;
 export const TimetableQuery = z.strictObject({

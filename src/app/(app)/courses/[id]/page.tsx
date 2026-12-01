@@ -50,7 +50,7 @@ export default async function CoursePage({ params }: { params: Promise<{ id: str
         <CourseActions course={course} semesterCourses={semesterCourses} />
       </div>
       <div className="mt-6 space-y-6">
-        <WeeklyClasses courseId={course.id} code={course.code} sessions={await listClassSessions(studentId, course.id)} groups={course.sessionGroups} />
+        <WeeklyClasses courseId={course.id} code={course.code} sessions={await listClassSessions(studentId, course.id)} groups={course.sessionGroups} myGroupId={course.mySessionGroupId} />
         <SessionGroupsEditor course={course} />
         <NicknameEditor courseId={course.id} code={course.code} nicknames={course.nicknames} />
       </div>

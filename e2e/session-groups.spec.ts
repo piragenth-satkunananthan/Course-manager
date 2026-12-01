@@ -32,12 +32,17 @@ test("pick Group B, and Group A's lab is gone from the timetable", async ({ page
   await page.getByRole("option", { name: "Group B" }).click();
   await expect(block.getByRole("combobox", { name: "Your Session Group" })).toHaveText("Group B");
   expect(await auditLayout(page, phone ? 44 : 40)).toMatchObject({ sidewaysScroll: 0, small: [] });
+  // #48: Group A's lab stays on the Course page, muted, with "Other Session Group".
+  const rows = page.getByRole("list", { name: `${code} weekly classes` }).getByRole("listitem");
+  await expect(rows.filter({ hasText: "Group A" })).toContainText("Other Session Group");
+  await expect(rows.filter({ hasText: "Group B" })).not.toContainText("Other Session Group");
 
   if (phone) {
     await page.goto(`/timetable?date=${day}`);
     const labs = page.getByRole("region", { name: /^Classes on/ }).getByRole("listitem").filter({ hasText: `${code} Lab` });
     await expect(labs).toHaveCount(1);
     await expect(labs).toContainText("16:00");
+    await expect(labs).toContainText("Group B"); // #48: the session item names the group
   } else {
     await page.goto(`/timetable?view=week&week=${day}`);
     const grid = page.getByRole("region", { name: /^Week of / });

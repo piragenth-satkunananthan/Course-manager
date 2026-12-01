@@ -148,7 +148,8 @@ export function SessionItem({ o, now }: { o: Occurrence; now: boolean }) {
             <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
             {title(o)}
           </span>
-          {o.location && <span className="block text-sm text-muted-foreground">{o.location}</span>}
+          {/* "L3 · Group B" (#48): the place, then the Session Group of a tied class */}
+          {(o.location || o.sessionGroupName) && <span className="block text-sm text-muted-foreground">{[o.location, o.sessionGroupName].filter(Boolean).join(" · ")}</span>}
           <span className="mt-1 flex flex-wrap gap-1">
             {now && (
               <Badge className="bg-primary text-primary-foreground"><CircleDot aria-hidden="true" />Now</Badge>

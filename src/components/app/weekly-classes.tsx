@@ -9,6 +9,7 @@ import type * as z from "zod";
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { apiFetch, toastApiError } from "@/lib/api-fetch";
 import { SESSION_KIND_LABEL, WEEKDAYS } from "@/lib/format";
@@ -62,7 +63,8 @@ function ClassSessionForm({ courseId, existing, groups, onDone }: { courseId: st
   );
 }
 
-export function WeeklyClasses({ courseId, code, sessions, groups }: { courseId: string; code: string; sessions: ClassSession[]; groups: SessionGroup[] }) {
+export function WeeklyClasses({ courseId, code, sessions, groups, myGroupId }: { courseId: string; code: string; sessions: ClassSession[]; groups: SessionGroup[]; myGroupId: string | null }) {
+  const groupName = (id: string | null) => groups.find((g) => g.id === id)?.name ?? null;
   const { t } = usePrefs();
   const router = useRouter();
   const [editing, setEditing] = useState<ClassSession | "new" | null>(null);
@@ -94,12 +96,22 @@ export function WeeklyClasses({ courseId, code, sessions, groups }: { courseId: 
         <ul className="mt-4 divide-y divide-border" aria-label={`${code} weekly classes`}>
           {sessions.map((s) => {
             const Icon = KIND_ICON[s.kind];
+            // #48: another group's class stays listed, so it can be edited, but muted and labelled (never colour alone).
+            const other = !!myGroupId && !!s.sessionGroupId && s.sessionGroupId !== myGroupId;
             return (
               <li key={s.id} className="flex min-h-14 items-center gap-3 py-2">
                 <Icon size={20} strokeWidth={1.75} aria-hidden="true" className="text-muted-foreground" />
                 <span className="min-w-0 flex-1">
-                  <span className="block font-semibold tabular-nums">{describe(s, t)}</span>
-                  {(s.location || rhythm(s)) && <span className="block text-sm text-muted-foreground">{[rhythm(s), s.location].filter(Boolean).join(" · ")}</span>}
+                  <span className={`block font-semibold tabular-nums ${other ? "text-muted-foreground" : ""}`}>{describe(s, t)}</span>
+                  {(s.location || rhythm(s) || s.sessionGroupId) && (
+                    <span className="block text-sm text-muted-foreground">{[rhythm(s), s.location, groupName(s.sessionGroupId)].filter(Boolean).join(" · ")}</span>
+                  )}
+                  {other && (
+                    <Badge variant="secondary" className="mt-1 text-muted-foreground">
+                      <Users aria-hidden="true" />
+                      Other Session Group
+                    </Badge>
+                  )}
                 </span>
                 <Button variant="ghost" onClick={() => setEditing(s)} aria-label={`Edit ${describe(s, t)}`}>Edit</Button>
                 <Button variant="ghost" onClick={() => setDeleting(s)} aria-label={`Delete ${describe(s, t)}`}>Delete</Button>
