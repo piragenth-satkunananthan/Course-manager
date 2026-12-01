@@ -66,7 +66,7 @@ export default async function SettingsPage() {
         <EmailAlertsSection email={settings.email} alertsOff={settings.alertsOff} />
         <DashboardSection initial={settings.dashboard} />
         <DefaultsSection initial={settings.defaults} />
-        <SemesterManager semesters={semesters} offDays={offDays} />
+        <SemesterManager semesters={semesters} offDays={offDays} inSettings />
         <WhatsAppSection
           initial={whatsapp}
           semester={current && { id: current.id, label: current.name }}

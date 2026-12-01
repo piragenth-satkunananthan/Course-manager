@@ -627,6 +627,15 @@ Day (M1a, all widths)                Month (M1b)
 
 ---
 
+### 7.8 Setup wizard (`/setup?step=N`, M2, #63)
+
+- Opens after sign-in while `setup_step` is set (new accounts start at 1); `/setup` redirects to `/` once it's null. It sits in the normal layout, so navigation stays and nothing traps the Student.
+- Frame (`setup-steps`): h1 "Set up Course-manager" with a ghost **Skip setup**; "Step N of 5" on phones, a numbered list with `aria-current="step"` from 768 px; the step's h2 takes focus on Next and Back; steps 2–5 show "Adding to: <Semester> · Change" (or "Add your Semester first" with a link to step 1).
+- Steps reuse existing components: 1 Semester (`semester-manager`), 2 Courses (Course rows + Add Course), 3 Classes (`weekly-classes` per Course), 4 Open Deadlines (`add-menu` with `variant="outline"`, the list added so far, and the "never read" help), 5 WhatsApp (`whatsapp-section` plus the pinned-notice line).
+- Back (outline) and Next (the one primary; "Skip for now" while the step is empty; "Finish" on step 5), both at least 44 px. Next saves the step (forward only); Finish and Skip setup clear it. Finish's toast reminds a re-run to archive the old Semester.
+- Settings → Semesters: "Set up a new Semester" saves step 1 and opens the wizard.
+- Dashboard (§7.1): while setup isn't finished, a "Setup isn't finished. Continue setup" status line under the header. It never redirects.
+
 ### 7.9 Attendance (`/attendance`, M2, #52)
 
 Reached from More, and from each Course page's attendance line (`/attendance?course=<id>`). The filters are in the URL, so Back works: a Course `Select` ("All Courses") and a segmented control, **To mark** (the default, started classes with no mark) or **All** (every started class, so any mark can be changed).

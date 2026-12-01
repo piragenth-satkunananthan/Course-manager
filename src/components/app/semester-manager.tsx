@@ -45,7 +45,8 @@ function SemesterForm({ onDone }: { onDone: () => void }) {
   );
 }
 
-export function SemesterManager({ semesters, offDays }: { semesters: Semester[]; offDays: OffDay[] }) {
+/** `inSettings` adds "Set up a new Semester" (#63), which starts the setup wizard again at step 1. */
+export function SemesterManager({ semesters, offDays, inSettings }: { semesters: Semester[]; offDays: OffDay[]; inSettings?: boolean }) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   const [archiving, setArchiving] = useState<Semester | null>(null);
@@ -57,6 +58,12 @@ export function SemesterManager({ semesters, offDays }: { semesters: Semester[];
     if (!res.ok) return toastApiError(res.error);
     toast.success(done);
     router.refresh();
+  }
+
+  async function setUpNew() {
+    const res = await apiFetch("/settings", { method: "PATCH", body: { setupStep: 1 } });
+    if (!res.ok) return toastApiError(res.error);
+    router.push("/setup?step=1");
   }
 
   return (
@@ -132,6 +139,12 @@ export function SemesterManager({ semesters, offDays }: { semesters: Semester[];
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {inSettings && semesters.length > 0 && (
+        <div className="mt-4 border-t border-border pt-4">
+          <Button variant="outline" onClick={setUpNew}>Set up a new Semester</Button>
+          <p className="mt-1 text-sm text-muted-foreground">Walks you through the new Semester, its Courses, classes, Deadlines and WhatsApp groups.</p>
+        </div>
+      )}
     </section>
   );
 }

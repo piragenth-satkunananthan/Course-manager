@@ -2,7 +2,7 @@
 import { sql } from "drizzle-orm";
 import { COURSE_COLOURS } from "@/shared/schemas/course";
 import { OFF_DAY_KINDS } from "@/shared/schemas/semester";
-import { bigint, boolean, check, customType, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, time, timestamp, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, customType, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, smallint, text, time, timestamp, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).defaultNow().notNull();
 const updatedAt = () =>
@@ -43,9 +43,12 @@ export const user = pgTable("user", {
   weekStart: text("week_start").$type<"monday" | "sunday">().default("monday").notNull(),
   timeFormat: text("time_format").$type<"24h" | "12h">().default("24h").notNull(),
   dashboardLayout: jsonb("dashboard_layout").$type<{ order: string[]; hidden: string[] }>(),
+  // The setup wizard (M2, #63): the step to open, 1-5; null once finished or skipped. Rows from before the migration
+  // stay null (it is split by hand: add the column, then set the default), so only new accounts start at 1.
+  setupStep: smallint("setup_step").default(1),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-});
+}, (t) => [check("user_setup_step_chk", sql`${t.setupStep} between 1 and 5`)]);
 
 export const session = pgTable(
   "session",

@@ -9,7 +9,8 @@ import { AssignmentForm, ExamForm } from "./assessment-forms";
 import type { CourseOption } from "./form";
 import { ResponsiveDialog } from "./responsive-dialog";
 
-export function AddMenu({ courses }: { courses: CourseOption[] }) {
+/** `variant="outline"` where another button is the page's one primary action (the setup wizard, #63). */
+export function AddMenu({ courses, variant }: { courses: CourseOption[]; variant?: "outline" }) {
   const router = useRouter();
   const [adding, setAdding] = useState<"assignment" | "exam" | null>(null);
   const done = () => (setAdding(null), router.refresh());
@@ -17,7 +18,7 @@ export function AddMenu({ courses }: { courses: CourseOption[] }) {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button>
+          <Button variant={variant}>
             <Plus size={20} strokeWidth={1.75} aria-hidden="true" />
             Add
           </Button>

@@ -49,9 +49,10 @@ export async function auditLayout(page: Page, min: number) {
  * A Student of its own, with no data: for specs that would crowd the shared one, or add Courses before auth.spec checks
  * its empty dashboard. Unique per call, so a retry or rerun creates a fresh one.
  */
-export function ownStudent(prefix: string, password = "own student password") {
+/** A fresh account with setup done; `wizard` leaves it at setup step 1, as a new account would be (#63). */
+export function ownStudent(prefix: string, password = "own student password", wizard = false) {
   const email = `${prefix}-${Date.now()}@example.com`;
-  execFileSync("npx", ["tsx", "e2e/support/seed-empty-student.ts", email, password], { env: { ...process.env, ...E2E_ENV }, stdio: "inherit" });
+  execFileSync("npx", ["tsx", "e2e/support/seed-empty-student.ts", email, password, ...(wizard ? ["wizard"] : [])], { env: { ...process.env, ...E2E_ENV }, stdio: "inherit" });
   return { email, password };
 }
 

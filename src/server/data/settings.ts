@@ -1,6 +1,6 @@
 // The Student's settings (design file 48): the switch that pauses Auto Changes (#15), and the notification settings
 // (U44, #79), whose cross-field rules are checked on the merged result before anything is saved.
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { cache } from "react";
 import { db } from "@/server/db/client";
 import { user } from "@/server/db/schema";
@@ -28,13 +28,13 @@ export async function getNotify(studentId: string): Promise<NotifySettings> {
 
 export async function getSettings(studentId: string): Promise<Settings> {
   const [[row], email] = await Promise.all([
-    db.select({ autoChangesPaused: user.autoChangesPaused, alertsOff: user.alertsOff, dueSoonDays: user.dueSoonDays, layout: user.dashboardLayout, dueTime: user.defaultDueTime, weekStart: user.weekStart, timeFormat: user.timeFormat, ...NOTIFY }).from(user).where(eq(user.id, studentId)),
+    db.select({ autoChangesPaused: user.autoChangesPaused, alertsOff: user.alertsOff, dueSoonDays: user.dueSoonDays, layout: user.dashboardLayout, dueTime: user.defaultDueTime, weekStart: user.weekStart, timeFormat: user.timeFormat, setupStep: user.setupStep, ...NOTIFY }).from(user).where(eq(user.id, studentId)),
     getEmailSetting(studentId),
   ]);
-  const { autoChangesPaused, alertsOff, dueSoonDays, layout, dueTime, weekStart, timeFormat, ...notify } = row!;
+  const { autoChangesPaused, alertsOff, dueSoonDays, layout, dueTime, weekStart, timeFormat, setupStep, ...notify } = row!;
   const order = fullOrder(layout?.order);
   const dashboard: DashboardSettings = { dueSoonDays, order, hidden: order.filter((s) => layout?.hidden.includes(s)) };
-  return { autoChangesPaused, notify, alertsOff: alertsOff as Settings["alertsOff"], email, dashboard, defaults: { dueTime, weekStart, timeFormat } };
+  return { autoChangesPaused, notify, alertsOff: alertsOff as Settings["alertsOff"], email, dashboard, defaults: { dueTime, weekStart, timeFormat }, setupStep };
 }
 
 export async function updateSettings(studentId: string, input: SettingsUpdate): Promise<Settings> {
@@ -55,7 +55,17 @@ export async function updateSettings(studentId: string, input: SettingsUpdate): 
   }
   const set = { ...(input.autoChangesPaused !== undefined && { autoChangesPaused: input.autoChangesPaused }), ...notify, ...(input.alertsOff && { alertsOff: [...new Set(input.alertsOff)] }), ...dashboard, ...(input.defaults && { ...(input.defaults.dueTime && { defaultDueTime: input.defaults.dueTime }), ...(input.defaults.weekStart && { weekStart: input.defaults.weekStart }), ...(input.defaults.timeFormat && { timeFormat: input.defaults.timeFormat }) }) };
   if (Object.keys(set).length) await db.update(user).set(set).where(eq(user.id, studentId));
+  const step = input.setupStep;
+  // Next (2-5) only moves forward, and never turns finished setup back on; null and 1 always save.
+  if (step === null || step === 1) await db.update(user).set({ setupStep: step }).where(eq(user.id, studentId));
+  else if (step !== undefined) await db.update(user).set({ setupStep: sql`greatest(${user.setupStep}, ${step})` }).where(and(eq(user.id, studentId), isNotNull(user.setupStep)));
   return getSettings(studentId);
+}
+
+/** The setup wizard's saved step (#63): 1-5, or null once finished or skipped. */
+export async function getSetupStep(studentId: string) {
+  const [row] = await db.select({ setupStep: user.setupStep }).from(user).where(eq(user.id, studentId));
+  return row?.setupStep ?? null;
 }
 
 /** The display and default preferences (#83). Cached per request, so a page and its layout read them once. */
