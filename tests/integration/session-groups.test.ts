@@ -69,7 +69,7 @@ describe("Session Group endpoints", () => {
   });
 
   it("refuse to delete a group that still has classes; deleting your own group clears your pick", async () => {
-    expect(await a(group.DELETE, "DELETE", `/session-groups/${B}`, { params: { id: B } })).toMatchObject({ status: 409, json: { error: { code: "CONFLICT", message: "Group B has 1 class. Change or delete them first." } } });
+    expect(await a(group.DELETE, "DELETE", `/session-groups/${B}`, { params: { id: B } })).toMatchObject({ status: 409, json: { error: { code: "CONFLICT", message: "Group B has 1 class. Change or delete it first." } } });
     const C = (await addGroup("Group C")).json.id;
     await pick(C);
     expect((await a(group.DELETE, "DELETE", `/session-groups/${C}`, { params: { id: C } })).status).toBe(204);

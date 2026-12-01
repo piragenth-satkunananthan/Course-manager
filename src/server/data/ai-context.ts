@@ -13,10 +13,12 @@ import { loadTimetable } from "./timetable";
 export function pgAdapter(db: Tx, studentId: string, groupId: string, batchIds: string[], key: Buffer, now: Date): ContextAdapter {
   const currentSemester = async () =>
     (await db.select().from(semester).where(and(eq(semester.studentId, studentId), eq(semester.isCurrent, true), isNull(semester.archivedAt))))[0];
-  const courseIds = async () => {
+  // The current Semester's Courses that aren't archived, with each one's Session Group pick (#47) for the timetable loader.
+  const courseRows = async () => {
     const s = await currentSemester();
-    return s ? (await db.select({ id: course.id }).from(course).where(and(eq(course.studentId, studentId), eq(course.semesterId, s.id), isNull(course.archivedAt)))).map((c) => c.id) : [];
+    return s ? db.select({ id: course.id, groupId: course.sessionGroupId }).from(course).where(and(eq(course.studentId, studentId), eq(course.semesterId, s.id), isNull(course.archivedAt))) : [];
   };
+  const courseIds = async () => (await courseRows()).map((c) => c.id);
   const hhmm = (t: string | null) => (t ? t.slice(0, 5) : null);
   return {
     async getSemester() {
@@ -40,11 +42,10 @@ export function pgAdapter(db: Tx, studentId: string, groupId: string, batchIds: 
     },
     async getOccurrences() {
       const s = await currentSemester();
-      const ids = await courseIds();
+      const ids = await courseRows();
       if (!s || !ids.length) return [];
       // The same loader as every screen, so Break Weeks and Holidays hide classes here too (#44).
-      const picks = await db.select({ id: course.id, groupId: course.sessionGroupId }).from(course).where(and(eq(course.studentId, studentId), inArray(course.id, ids)));
-      const { sessions, changes } = await loadTimetable(db, studentId, picks.map((c) => ({ ...c, semesterId: s.id, start: s.startDate, end: s.endDate })));
+      const { sessions, changes } = await loadTimetable(db, studentId, ids.map((c) => ({ ...c, semesterId: s.id, start: s.startDate, end: s.endDate })));
       const today = todayIn(now);
       const occ = expandOccurrences(sessions, changes, { from: today, to: addDays(today, 21) });
       return occ.map((o) => ({

@@ -1,12 +1,13 @@
 // Class Sessions, Session Changes and the occurrences built from them (design files 40, 41, 45).
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/server/db/client";
-import { classSession, course, semester, sessionChange, sessionGroup } from "@/server/db/schema";
+import { classSession, course, semester, sessionChange } from "@/server/db/schema";
 import { expandOccurrences, isOccurrenceDate, type SessionInput } from "@/server/domain/occurrences";
 import { addDays } from "@/server/domain/time";
 import { AppError, invalid, notFound } from "@/server/http/errors";
 import type { ClassSession, ClassSessionCreate, ClassSessionUpdate, Occurrence, SessionChange, SessionChangeCreate, SessionChangeUpdate } from "@/shared/schemas/timetable";
 import { offDaysBySemester } from "./off-days";
+import { assertGroupOf } from "./session-groups";
 import { isUniqueViolation } from "./util";
 import { snapshot, writeEntity } from "./write-entity";
 
@@ -42,16 +43,9 @@ export async function listClassSessions(studentId: string, courseId: string) {
   return rows.map(toSession);
 }
 
-/** #47: a class's Session Group must be one of its own Course's groups. */
-async function assertGroupOf(studentId: string, courseId: string, groupId: string | null | undefined) {
-  if (!groupId) return;
-  const [g] = await db.select({ id: sessionGroup.id }).from(sessionGroup).where(and(eq(sessionGroup.studentId, studentId), eq(sessionGroup.id, groupId), eq(sessionGroup.courseId, courseId)));
-  if (!g) throw invalid("sessionGroupId", "Choose a Session Group of this Course");
-}
-
 export async function createClassSession(studentId: string, courseId: string, input: ClassSessionCreate) {
   await ownCourse(studentId, courseId);
-  await assertGroupOf(studentId, courseId, input.sessionGroupId);
+  await assertGroupOf(studentId, courseId, input.sessionGroupId, "sessionGroupId");
   const [row] = await db.insert(classSession).values({ studentId, courseId, ...input }).returning();
   return toSession(row!);
 }
@@ -63,7 +57,7 @@ export async function updateClassSession(studentId: string, id: string, input: C
   const startTime = input.startTime ?? hhmm(current.startTime)!;
   const endTime = input.endTime ?? hhmm(current.endTime)!;
   if (endTime <= startTime) throw invalid("endTime", "The end time must be after the start time");
-  await assertGroupOf(studentId, current.courseId, input.sessionGroupId);
+  await assertGroupOf(studentId, current.courseId, input.sessionGroupId, "sessionGroupId");
   const [row] = Object.keys(input).length ? await db.update(classSession).set(input).where(mine).returning() : [current];
   return toSession(row!);
 }

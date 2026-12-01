@@ -4,6 +4,7 @@ import { db } from "@/server/db/client";
 import { course, courseNickname, semester, sessionGroup, waSession } from "@/server/db/schema";
 import { invalid, notFound } from "@/server/http/errors";
 import type { Course, CourseCreate, CourseUpdate, Nickname } from "@/shared/schemas/course";
+import { assertGroupOf } from "./session-groups";
 import { isUniqueViolation, iso } from "./util";
 
 type Row = typeof course.$inferSelect;
@@ -85,13 +86,9 @@ export async function createCourse(studentId: string, input: CourseCreate) {
   return toCourse(studentId, row!);
 }
 
-export async function updateCourse(studentId: string, id: string, { mySessionGroupId, ...input }: CourseUpdate) {
-  // #47: the Student's own group must be one of this Course's groups.
-  if (mySessionGroupId) {
-    const [g] = await db.select({ id: sessionGroup.id }).from(sessionGroup).where(and(eq(sessionGroup.studentId, studentId), eq(sessionGroup.id, mySessionGroupId), eq(sessionGroup.courseId, id)));
-    if (!g) throw invalid("mySessionGroupId", "Choose a Session Group of this Course");
-  }
-  if (mySessionGroupId !== undefined) Object.assign(input, { sessionGroupId: mySessionGroupId });
+export async function updateCourse(studentId: string, id: string, { mySessionGroupId, ...fields }: CourseUpdate) {
+  await assertGroupOf(studentId, id, mySessionGroupId, "mySessionGroupId"); // #47: one of this Course's groups
+  const input = mySessionGroupId === undefined ? fields : { ...fields, sessionGroupId: mySessionGroupId };
   if (input.practicalOfCourseId) {
     const [self] = await db.select({ id: course.id, semesterId: course.semesterId, practicalOfCourseId: course.practicalOfCourseId }).from(course).where(mine(studentId, id));
     if (!self) throw notFound("Course");

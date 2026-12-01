@@ -338,7 +338,7 @@ An Auto Change writes a field only if its message's time is later than that fiel
 
 **`session_group`** (M2, #47): `course_id` (cascade), `name` (max 30), unique per Course ignoring case. `course.session_group_id` (SET NULL) is the Student's own group. Rule 7 (in `loadTimetable`): a class tied to a group shows only when its Course has no pick, or the pick is that group. Deleting a group that still has classes is refused (409).
 
-**Reserved for M2, not created in M1:** `attendance (class_session_id, occurrence_date)`, `note`, `attachment`, `calendar_feed_token`. M2 adds these tables, (decision U8).
+**Reserved for M2, not created in M1:** `attendance (class_session_id, occurrence_date)`, `note`, `attachment`, `calendar_feed_token`. M2 adds these tables (decision U8).
 
 ### 4. Data relationships
 
@@ -413,7 +413,7 @@ There is one role: the Student. The risk being managed is a coding mistake that 
 | `FORBIDDEN_ORIGIN` | 403 | A request other than GET came from a different origin. |
 | `VALIDATION` | 400 | The input fails its schema; `fieldErrors` names the fields. |
 | `NOT_FOUND` | 404 | The id doesn't exist or belongs to someone else. |
-| `CONFLICT` | 409 | Either `expectedVersion` doesn't match (the AI or another tab changed the item; the body's `current` holds the latest values), or a second Session Change was posted for the same occurrence (`existingId` names the existing one; the UI PATCHes that instead). |
+| `CONFLICT` | 409 | Either `expectedVersion` doesn't match (the AI or another tab changed the item; the body's `current` holds the latest values), or a second Session Change was posted for the same occurrence (`existingId` names the existing one; the UI PATCHes that instead), or a Session Group still has classes (#47). |
 | `UNDO_BLOCKED` | 409 | The Undo rule failed; `message` says what changed since. |
 | `RATE_LIMITED` | 429 | Too many attempts. |
 | `INTERNAL` | 500 | Anything else. |
@@ -457,7 +457,7 @@ The main ones:
 | `GET /api/v1/semesters/:id/off-days` · `POST /api/v1/semesters/:id/off-days` · `DELETE /api/v1/off-days/:id` | POST: `{kind, date, name?}` (a Break Week by any day in it; stored by its Monday) | list by date · OffDay `{id, semesterId, kind, date, endDate, name}` (201) · 204. 400 on `date`: outside the Semester, a duplicate, or a Holiday inside a Break Week (#44) |
 | `GET /api/v1/courses` · `POST /api/v1/courses` | `{semesterId, code, name, lecturerName?, colour, practicalOfCourseId?}` | list · Course (with `practicalOfCourseId`) |
 | `GET /api/v1/courses/:id` | none | Course with Class Sessions, Assignments, Exams and Nicknames |
-| `PATCH /api/v1/courses/:id` | `{code?, name?, lecturerName?, colour?, practicalOfCourseId?}` (`null` clears it) | Course (the AI never writes Courses, so no version check) |
+| `PATCH /api/v1/courses/:id` | `{code?, name?, lecturerName?, colour?, practicalOfCourseId?, mySessionGroupId?}` (`null` clears either) | Course (the AI never writes Courses, so no version check) |
 | `POST /api/v1/courses/:id/archive` · `DELETE /api/v1/courses/:id?confirmCode=CS2010` | none | Course · 204 |
 | `POST /api/v1/courses/:id/nicknames` · `DELETE /api/v1/nicknames/:id` | `{nickname}` | Nickname · 204 |
 | `POST /api/v1/courses/:id/class-sessions` | `{kind, weekday, startTime, endTime, location?, repeatEveryWeeks? (1 or 2), startsWeek? (1–30), sessionGroupId? (a group of this Course, else 400)}` | Class Session (with `repeatEveryWeeks`, `startsWeek`, `sessionGroupId`) |

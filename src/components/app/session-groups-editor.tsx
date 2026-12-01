@@ -43,6 +43,7 @@ function GroupForm({ courseId, existing, onDone }: { courseId: string; existing?
 export function SessionGroupsEditor({ course }: { course: Pick<Course, "id" | "code" | "sessionGroups" | "mySessionGroupId"> }) {
   const router = useRouter();
   const [open, setOpen] = useState<SessionGroup | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const groups = course.sessionGroups;
 
   async function pick(value: string) {
@@ -53,7 +54,9 @@ export function SessionGroupsEditor({ course }: { course: Pick<Course, "id" | "c
   }
 
   async function remove(g: SessionGroup) {
+    setDeleting(true);
     const res = await apiFetch(`/session-groups/${g.id}`, { method: "DELETE" });
+    setDeleting(false);
     if (!res.ok) return toastApiError(res.error); // "Group B has 2 classes. Change or delete them first."
     toast.success(`Deleted ${g.name}`);
     setOpen(null);
@@ -104,7 +107,7 @@ export function SessionGroupsEditor({ course }: { course: Pick<Course, "id" | "c
         {open && (
           <div className="space-y-4 pb-4">
             <GroupForm courseId={course.id} existing={open} onDone={() => (setOpen(null), router.refresh())} />
-            <Button variant="outline" className="text-destructive max-md:w-full" onClick={() => remove(open)}>Delete {open.name}</Button>
+            <Button variant="outline" className="text-destructive max-md:w-full" disabled={deleting} onClick={() => remove(open)}>Delete {open.name}</Button>
           </div>
         )}
       </ResponsiveDialog>

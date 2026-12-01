@@ -5,7 +5,7 @@ import { db } from "@/server/db/client";
 import { classSession, course, sessionGroup } from "@/server/db/schema";
 import { AppError, invalid, notFound } from "@/server/http/errors";
 import type { SessionGroup, SessionGroupCreate } from "@/shared/schemas/course";
-import { isUniqueViolation } from "./util";
+import { isForeignKeyViolation, isUniqueViolation } from "./util";
 
 const toGroup = (r: typeof sessionGroup.$inferSelect): SessionGroup => ({ id: r.id, courseId: r.courseId, name: r.name });
 const mine = (studentId: string, id: string) => and(eq(sessionGroup.studentId, studentId), eq(sessionGroup.id, id));
@@ -26,6 +26,13 @@ export async function createSessionGroup(studentId: string, courseId: string, { 
   return toGroup(row!);
 }
 
+/** #47: a Session Group named for a class or a pick must be one of that Course's groups; 400 on `field` otherwise. */
+export async function assertGroupOf(studentId: string, courseId: string, groupId: string | null | undefined, field: string) {
+  if (!groupId) return;
+  const [g] = await db.select({ id: sessionGroup.id }).from(sessionGroup).where(and(mine(studentId, groupId), eq(sessionGroup.courseId, courseId)));
+  if (!g) throw invalid(field, "Choose a Session Group of this Course");
+}
+
 /** Kept, because deleting a group with classes is blocked: renaming is the easy way to fix a typo. */
 export async function renameSessionGroup(studentId: string, id: string, { name }: SessionGroupCreate) {
   const [row] = await uniqueName(() => db.update(sessionGroup).set({ name }).where(mine(studentId, id)).returning());
@@ -37,8 +44,16 @@ export async function renameSessionGroup(studentId: string, id: string, { name }
 export async function deleteSessionGroup(studentId: string, id: string) {
   const [g] = await db.select().from(sessionGroup).where(mine(studentId, id));
   if (!g) throw notFound("Session Group");
-  const [{ n }] = (await db.select({ n: count() }).from(classSession).where(and(eq(classSession.studentId, studentId), eq(classSession.sessionGroupId, id)))) as [{ n: number }];
-  if (n > 0) throw new AppError("CONFLICT", `${g.name} has ${n} ${n === 1 ? "class" : "classes"}. Change or delete them first.`);
-  await db.delete(sessionGroup).where(mine(studentId, id));
+  const stillUsed = (n: number) =>
+    new AppError("CONFLICT", n === 1 ? `${g.name} has 1 class. Change or delete it first.` : `${g.name} has ${n} classes. Change or delete them first.`);
+  const used = async () => ((await db.select({ n: count() }).from(classSession).where(and(eq(classSession.studentId, studentId), eq(classSession.sessionGroupId, id)))) as [{ n: number }])[0].n;
+  const n = await used();
+  if (n > 0) throw stillUsed(n);
+  try {
+    await db.delete(sessionGroup).where(mine(studentId, id));
+  } catch (e) {
+    if (isForeignKeyViolation(e)) throw stillUsed(await used()); // a class was tied to it meanwhile
+    throw e;
+  }
   return null;
 }
