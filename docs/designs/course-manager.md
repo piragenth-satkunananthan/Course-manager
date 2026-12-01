@@ -334,7 +334,9 @@ An Auto Change writes a field only if its message's time is later than that fiel
 | `email_log` | `kind` (`digest`, `final_reminder`, `alert`, `password_reset` or `account_deleted`), `digest_date`, `entity_type`, `entity_id`, `due_at` (for Final Reminders), `subject`, `status` (`sending`, `sent`, `failed` or `skipped`), `provider_message_id`, `error`, `scheduled_for`, `sent_at` | The row is written with `status = sending` **before** the provider call, and its id is sent as the idempotency key. Two partial unique indexes: `(student_id, digest_date)` where `kind = 'digest'` (at most one digest row per day, sent or skipped), and `(entity_type, entity_id, due_at)` where `kind = 'final_reminder'` (at most one Final Reminder per Deadline per due instant; decision U5). |
 | `health_signal` | `component` (`wa_socket`, `ai`, `scheduler`, `email` or `backup`), `last_ok_at`, `last_error_at`, `detail` | Read by the dashboard banners and the heartbeat decision (§10). `backup` is written only by `ops/backup.sh`. |
 
-**Reserved for M2, not created in M1:** `session_group`, `semester_off_day` (Break Weeks and Holidays), `attendance (class_session_id, occurrence_date)`, `note`, `attachment`, `calendar_feed_token`. M2 adds these tables, plus the `class_session` columns `repeat_every_weeks`, `starts_week` and `session_group_id` (decision U8).
+**`semester_off_day`** (M2, #44): `semester_id` (cascade), `kind` (`break_week` or `holiday`), `date` (the Holiday, or the Break Week's Monday; a check enforces Monday), optional `name` (max 60); unique per Semester, kind and date. Weekly classes don't meet on these days; changes and extras still show (design M2, Timetable accuracy).
+
+**Reserved for M2, not created in M1:** `session_group`, `attendance (class_session_id, occurrence_date)`, `note`, `attachment`, `calendar_feed_token`. M2 adds these tables, plus the `class_session` columns `repeat_every_weeks`, `starts_week` and `session_group_id` (decision U8).
 
 ### 4. Data relationships
 
@@ -450,6 +452,7 @@ The main ones:
 | `GET /api/v1/semesters` · `POST /api/v1/semesters` | `{name, startDate, endDate}` | list · created Semester |
 | `PATCH /api/v1/semesters/:id` | `{expectedVersion, name?, startDate?, endDate?}` | Semester |
 | `POST /api/v1/semesters/:id/set-current` · `POST /api/v1/semesters/:id/archive` | none | Semester (archiving erases stored message text, as decided in D1) |
+| `GET /api/v1/semesters/:id/off-days` · `POST /api/v1/semesters/:id/off-days` · `DELETE /api/v1/off-days/:id` | POST: `{kind, date, name?}` (a Break Week by any day in it; stored by its Monday) | list by date · OffDay `{id, semesterId, kind, date, endDate, name}` (201) · 204. 400 on `date`: outside the Semester, a duplicate, or a Holiday inside a Break Week (#44) |
 | `GET /api/v1/courses` · `POST /api/v1/courses` | `{semesterId, code, name, lecturerName?, colour, practicalOfCourseId?}` | list · Course (with `practicalOfCourseId`) |
 | `GET /api/v1/courses/:id` | none | Course with Class Sessions, Assignments, Exams and Nicknames |
 | `PATCH /api/v1/courses/:id` | `{code?, name?, lecturerName?, colour?, practicalOfCourseId?}` (`null` clears it) | Course (the AI never writes Courses, so no version check) |

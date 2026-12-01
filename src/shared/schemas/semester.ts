@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { Id, IsoDate } from "./common";
+import { Id, IsoDate, optionalText } from "./common";
 
 export const SemesterCreate = z
   .strictObject({
@@ -20,3 +20,22 @@ export const Semester = z.object({
   version: z.number().int(),
 });
 export type Semester = z.infer<typeof Semester>;
+
+/** Break Weeks and Holidays (M2, #44): no weekly class meets on them. */
+export const OFF_DAY_KINDS = ["break_week", "holiday"] as const;
+export const OffDayCreate = z.strictObject({
+  kind: z.enum(OFF_DAY_KINDS, { error: "Choose Holiday or Break Week" }),
+  date: IsoDate, // for a Break Week, any day in that week: the server stores its Monday
+  name: optionalText(60),
+});
+export type OffDayCreate = z.output<typeof OffDayCreate>;
+
+export const OffDay = z.object({
+  id: Id,
+  semesterId: Id,
+  kind: z.enum(OFF_DAY_KINDS),
+  date: z.string(), // the Holiday, or the Break Week's Monday
+  endDate: z.string(), // the Break Week's Sunday, or the Holiday itself
+  name: z.string().nullable(),
+});
+export type OffDay = z.infer<typeof OffDay>;

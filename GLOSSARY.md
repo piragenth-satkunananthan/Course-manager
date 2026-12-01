@@ -25,7 +25,7 @@ A course named in a group message that matches none of the Student's Courses or 
 _Avoid_: New course, missing course, dismissed course
 
 **Break Week**:
-A week inside a Semester with no Class Sessions, such as a mid-semester study break.
+A whole Monday-to-Sunday week of a Semester with no Class Sessions, such as a mid-semester study break, stored by its Monday. A 2-week break is two Break Weeks; a shorter break is entered as Holidays.
 _Avoid_: Holiday, vacation, off week
 
 **Holiday**:

@@ -5,6 +5,8 @@ import * as nicknames from "@/app/api/v1/courses/[id]/nicknames/route";
 import * as course from "@/app/api/v1/courses/[id]/route";
 import * as courses from "@/app/api/v1/courses/route";
 import * as nickname from "@/app/api/v1/nicknames/[id]/route";
+import * as offDay from "@/app/api/v1/off-days/[id]/route";
+import * as offDays from "@/app/api/v1/semesters/[id]/off-days/route";
 import * as semesterArchive from "@/app/api/v1/semesters/[id]/archive/route";
 import * as setCurrent from "@/app/api/v1/semesters/[id]/set-current/route";
 import * as semesters from "@/app/api/v1/semesters/route";
@@ -12,7 +14,7 @@ import { client, resetData, seedStudent } from "./api";
 
 let a: ReturnType<typeof client>;
 let b: ReturnType<typeof client>;
-let mine: { semesterId: string; courseId: string; nicknameId: string };
+let mine: { semesterId: string; courseId: string; nicknameId: string; offDayId: string };
 
 beforeAll(async () => {
   await resetData();
@@ -21,12 +23,13 @@ beforeAll(async () => {
   const semesterId = (await a(semesters.POST, "POST", "/semesters", { body: { name: "A's", startDate: "2026-08-03", endDate: "2026-12-18" } })).json.id;
   const courseId = (await a(courses.POST, "POST", "/courses", { body: { semesterId, code: "CS2010", name: "DS", colour: "blue" } })).json.id;
   const nicknameId = (await a(nicknames.POST, "POST", `/courses/${courseId}/nicknames`, { params: { id: courseId }, body: { nickname: "ds" } })).json.id;
-  mine = { semesterId, courseId, nicknameId };
+  const offDayId = (await a(offDays.POST, "POST", `/semesters/${semesterId}/off-days`, { params: { id: semesterId }, body: { kind: "holiday", date: "2026-10-05" } })).json.id;
+  mine = { semesterId, courseId, nicknameId, offDayId };
 });
 
 describe("another Student", () => {
   it("gets 404 from every endpoint that takes A's ids", async () => {
-    const { semesterId, courseId, nicknameId } = mine;
+    const { semesterId, courseId, nicknameId, offDayId } = mine;
     const calls = [
       b(setCurrent.POST, "POST", `/semesters/${semesterId}/set-current`, { params: { id: semesterId } }),
       b(semesterArchive.POST, "POST", `/semesters/${semesterId}/archive`, { params: { id: semesterId } }),
@@ -38,6 +41,9 @@ describe("another Student", () => {
       b(courseArchive.POST, "POST", `/courses/${courseId}/archive`, { params: { id: courseId } }),
       b(nicknames.POST, "POST", `/courses/${courseId}/nicknames`, { params: { id: courseId }, body: { nickname: "x" } }),
       b(nickname.DELETE, "DELETE", `/nicknames/${nicknameId}`, { params: { id: nicknameId } }),
+      b(offDays.GET, "GET", `/semesters/${semesterId}/off-days`, { params: { id: semesterId } }),
+      b(offDays.POST, "POST", `/semesters/${semesterId}/off-days`, { params: { id: semesterId }, body: { kind: "holiday", date: "2026-10-06" } }),
+      b(offDay.DELETE, "DELETE", `/off-days/${offDayId}`, { params: { id: offDayId } }),
     ];
     for (const res of await Promise.all(calls)) expect(res).toMatchObject({ status: 404, json: { error: { code: "NOT_FOUND" } } });
   });
@@ -52,5 +58,7 @@ describe("another Student", () => {
     expect(c).toMatchObject({ name: "DS", archivedAt: null, nicknames: [{ id: mine.nicknameId, nickname: "ds" }] });
     const s = (await a(semesters.GET, "GET", "/semesters")).json;
     expect(s).toMatchObject([{ id: mine.semesterId, isCurrent: true, archivedAt: null }]);
+    const off = (await a(offDays.GET, "GET", `/semesters/${mine.semesterId}/off-days`, { params: { id: mine.semesterId } })).json;
+    expect(off).toMatchObject([{ id: mine.offDayId, date: "2026-10-05" }]);
   });
 });

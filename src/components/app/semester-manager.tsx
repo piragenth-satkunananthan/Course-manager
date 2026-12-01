@@ -1,5 +1,5 @@
 "use client";
-// Settings → Semesters: list, create, set current, archive (design-system §7.6).
+// Settings → Semesters: list, create, set current, archive, and each one's Break Weeks and Holidays (design-system §7.6).
 import { Archive, CircleCheck, EllipsisVertical, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -12,8 +12,9 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { apiFetch, toastApiError } from "@/lib/api-fetch";
 import { formatDate } from "@/lib/format";
-import { Semester, SemesterCreate } from "@/shared/schemas/semester";
+import { type OffDay, Semester, SemesterCreate } from "@/shared/schemas/semester";
 import { applyServerError, ErrorSummary, SaveButton, TextField, useAppForm } from "./form";
+import { OffDaysDialog, OffDaySummary } from "./off-days-dialog";
 import { ResponsiveDialog } from "./responsive-dialog";
 
 const range = (s: Semester) => `${formatDate(s.startDate, { weekday: false, year: true })} – ${formatDate(s.endDate, { weekday: false, year: true })}`;
@@ -44,10 +45,12 @@ function SemesterForm({ onDone }: { onDone: () => void }) {
   );
 }
 
-export function SemesterManager({ semesters }: { semesters: Semester[] }) {
+export function SemesterManager({ semesters, offDays }: { semesters: Semester[]; offDays: OffDay[] }) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   const [archiving, setArchiving] = useState<Semester | null>(null);
+  const [offDaysSemester, setOffDaysSemester] = useState<Semester | null>(null);
+  const offDaysFor = (s: Semester) => offDays.filter((o) => o.semesterId === s.id);
 
   async function act(path: string, done: string) {
     const res = await apiFetch(path, { method: "POST", schema: Semester });
@@ -75,6 +78,7 @@ export function SemesterManager({ semesters }: { semesters: Semester[] }) {
               <div className="min-w-0 flex-1">
                 <p className="font-semibold">{s.name}</p>
                 <p className="text-sm text-muted-foreground tabular-nums">{range(s)}</p>
+                <OffDaySummary semester={s} offDays={offDaysFor(s)} />
               </div>
               {s.isCurrent && (
                 <Badge className="bg-primary-subtle text-primary">
@@ -97,6 +101,7 @@ export function SemesterManager({ semesters }: { semesters: Semester[] }) {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     {!s.isCurrent && <DropdownMenuItem onSelect={() => act(`/semesters/${s.id}/set-current`, `${s.name} is now current`)}>Set as current</DropdownMenuItem>}
+                    <DropdownMenuItem onSelect={() => setOffDaysSemester(s)}>Break Weeks and Holidays</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setArchiving(s)}>Archive</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -109,6 +114,8 @@ export function SemesterManager({ semesters }: { semesters: Semester[] }) {
       <ResponsiveDialog open={adding} onOpenChange={setAdding} title="Add Semester">
         <SemesterForm onDone={() => (setAdding(false), router.refresh())} />
       </ResponsiveDialog>
+
+      {offDaysSemester && <OffDaysDialog semester={offDaysSemester} offDays={offDaysFor(offDaysSemester)} open onOpenChange={(o) => !o && setOffDaysSemester(null)} />}
 
       <AlertDialog open={!!archiving} onOpenChange={(o) => !o && setArchiving(null)}>
         <AlertDialogContent>
