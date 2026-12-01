@@ -3,6 +3,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import * as classSessions from "@/app/api/v1/courses/[id]/class-sessions/route";
 import * as courses from "@/app/api/v1/courses/route";
+import * as dashboard from "@/app/api/v1/dashboard/route";
 import * as offDay from "@/app/api/v1/off-days/[id]/route";
 import * as offDays from "@/app/api/v1/semesters/[id]/off-days/route";
 import * as semesters from "@/app/api/v1/semesters/route";
@@ -11,6 +12,7 @@ import * as changes from "@/app/api/v1/session-changes/route";
 import * as timetable from "@/app/api/v1/timetable/route";
 import { db } from "@/server/db/client";
 import { pgAdapter } from "@/server/data/ai-context";
+import { addDays, todayIn } from "@/server/domain/time";
 import { client, resetData, seedStudent } from "./api";
 
 let a: ReturnType<typeof client>;
@@ -92,5 +94,12 @@ describe("off-day endpoints", () => {
     expect(res).toMatchObject({ status: 400, json: { error: { fieldErrors: { date: "That isn't a day this class meets in its Semester" } } } });
     expect(await week("2026-11-23")).toEqual(["2026-11-25 rescheduled"]); // still moved, not cancelled
     await a(offDay.DELETE, "DELETE", `/off-days/${holiday.id}`, { params: { id: holiday.id } });
+  });
+  it("name today's Holiday in the dashboard's Today block (#45)", async () => {
+    const today = todayIn();
+    const now = (await a(semesters.POST, "POST", "/semesters", { body: { name: "Now", startDate: addDays(today, -30), endDate: addDays(today, 30) } })).json.id;
+    expect((await a(dashboard.GET, "GET", "/dashboard")).json.todayOffDay).toBeNull();
+    await a(offDays.POST, "POST", `/semesters/${now}/off-days`, { params: { id: now }, body: { kind: "holiday", date: today, name: "Medin Poya" } });
+    expect((await a(dashboard.GET, "GET", "/dashboard")).json.todayOffDay).toEqual({ kind: "holiday", name: "Medin Poya" });
   });
 });

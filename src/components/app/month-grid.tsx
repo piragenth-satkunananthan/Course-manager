@@ -10,6 +10,7 @@ import { COLOUR_BG, COLOUR_LABEL } from "@/lib/course-colours";
 import { occurrenceKey } from "@/lib/occurrence-key";
 import { calendarHref, isOverdueDeadline } from "@/lib/deadline-date";
 import { formatDate, formatMonth, plural } from "@/lib/format";
+import { OFF_DAY_KIND, OFF_DAY_SHORT } from "@/lib/off-day";
 import type { CalendarMonth } from "@/shared/schemas/calendar";
 import type { Deadline } from "@/shared/schemas/dashboard";
 
@@ -24,7 +25,9 @@ function cellLabel(day: Day, today: string, now: Date | null) {
   const cancelled = day.occurrences.filter((o) => o.status === "cancelled").length;
   const classes = day.occurrences.length ? `${plural(day.occurrences.length, "class", "classes")}${cancelled ? `, ${cancelled} cancelled` : ""}` : "no classes";
   const deadlines = day.deadlines.map((d) => `${d.item.courseCode} ${d.item.title}${isOverdueDeadline(d, now) ? ", overdue" : isSubmitted(d) ? ", submitted" : ""}`);
-  return `${formatDate(day.date)}${day.date === today ? ", today" : ""}: ${classes}${deadlines.length ? `; ${plural(deadlines.length, "Deadline")}: ${deadlines.join("; ")}` : ""}`;
+  // The off-day by its full name (#45): "Thu 12 Nov, Medin Poya, Holiday".
+  const off = day.offDay ? `${day.offDay.name ? `, ${day.offDay.name}` : ""}, ${OFF_DAY_KIND[day.offDay.kind]}` : "";
+  return `${formatDate(day.date)}${off}${day.date === today ? ", today" : ""}: ${classes}${deadlines.length ? `; ${plural(deadlines.length, "Deadline")}: ${deadlines.join("; ")}` : ""}`;
 }
 
 function Chip({ d, now }: { d: Deadline; now: Date | null }) {
@@ -94,6 +97,11 @@ export function MonthGrid({ data, today, selected }: { data: CalendarMonth; toda
                   >
                     {Number(day.date.slice(8))}
                   </span>
+                  {day.offDay && (
+                    <span aria-hidden="true" className="truncate text-[11px] leading-4 text-muted-foreground">
+                      {OFF_DAY_SHORT[day.offDay.kind]}
+                    </span>
+                  )}
                   {day.occurrences.length > 0 && (
                     <span className="flex flex-wrap items-center gap-0.5" aria-hidden="true">
                       {day.occurrences.slice(0, MAX_DOTS).map((o) => (

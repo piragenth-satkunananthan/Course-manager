@@ -6,6 +6,7 @@ import { calendarHref, deadlineDate } from "@/lib/deadline-date";
 import { formatDate } from "@/lib/format";
 import { listDeadlinesIn } from "@/server/data/assessments";
 import { listCourseOptions } from "@/server/data/courses";
+import { offDaysIn } from "@/server/data/off-days";
 import { getOccurrences } from "@/server/data/timetable";
 import { getPrefs } from "@/server/data/settings";
 import { weekStartOf } from "@/server/domain/defaults";
@@ -13,6 +14,7 @@ import { addDays, todayIn } from "@/server/domain/time";
 import { requireStudentId } from "@/server/session";
 import { IsoDate } from "@/shared/schemas/common";
 import type { Deadline } from "@/shared/schemas/dashboard";
+import type { OffDayLabel } from "@/shared/schemas/semester";
 import type { Occurrence } from "@/shared/schemas/timetable";
 
 const dayHref = (date: string) => `/timetable?view=day&date=${date}`;
@@ -20,7 +22,7 @@ const weekHref = (week: string) => `/timetable?view=week&week=${week}`;
 const monthHref = (date: string) => calendarHref(date.slice(0, 7));
 
 /** The day list (design-system §6.7): that day's classes, then what's due. */
-function DayList({ date, today, occurrences, deadlines, courses }: { date: string; today: string; occurrences: Occurrence[]; deadlines: Deadline[]; courses: CourseOption[] }) {
+function DayList({ date, today, occurrences, deadlines, courses, offDay }: { date: string; today: string; occurrences: Occurrence[]; deadlines: Deadline[]; courses: CourseOption[]; offDay: OffDayLabel | null }) {
   return (
     <>
       <Pager
@@ -29,7 +31,7 @@ function DayList({ date, today, occurrences, deadlines, courses }: { date: strin
         home={dayHref(today)} homeLabel="Today" current={date === today}
       />
       <div className="mt-4">
-        <DayItems date={date} today={today} now={new Date()} occurrences={occurrences} deadlines={deadlines} courses={courses} />
+        <DayItems date={date} today={today} now={new Date()} occurrences={occurrences} deadlines={deadlines} courses={courses} offDay={offDay} />
       </div>
     </>
   );
@@ -50,10 +52,11 @@ export default async function TimetablePage({ searchParams }: { searchParams: Pr
   if (view === "day") {
     const date = valid(q.date) ?? today;
     const [occurrences, deadlines, courses] = await Promise.all([getOccurrences(studentId, date, date), listDeadlinesIn(studentId, date, date), listCourseOptions(studentId)]);
+    const offDays = await offDaysIn(studentId, date, date); // after, to stay inside the 5-connection pool
     return (
       <>
         <Header courses={courses} date={date} view="day" hrefs={{ day: dayHref(date), week: weekHref(firstDay(date)), month: monthHref(date) }} />
-        <DayList date={date} today={today} occurrences={occurrences} deadlines={deadlines} courses={courses} />
+        <DayList date={date} today={today} occurrences={occurrences} deadlines={deadlines} courses={courses} offDay={offDays[date] ?? null} />
       </>
     );
   }
@@ -62,6 +65,7 @@ export default async function TimetablePage({ searchParams }: { searchParams: Pr
   const days = Array.from({ length: 7 }, (_, i) => addDays(week, i));
   const focus = days.includes(today) ? today : week; // the day shown below 1024 px
   const [occurrences, deadlines, courses] = await Promise.all([getOccurrences(studentId, week, days[6]!), listDeadlinesIn(studentId, week, days[6]!), listCourseOptions(studentId)]);
+  const offDays = await offDaysIn(studentId, week, days[6]!); // after, to stay inside the 5-connection pool
   const thisWeek = firstDay(today);
   return (
     <>
@@ -72,12 +76,12 @@ export default async function TimetablePage({ searchParams }: { searchParams: Pr
           prev={weekHref(addDays(week, -7))} prevLabel="Previous week" next={weekHref(addDays(week, 7))} nextLabel="Next week"
           home={weekHref(thisWeek)} homeLabel="This week" current={week === thisWeek}
         />
-        <WeekGrid days={days} occurrences={occurrences} deadlines={deadlines} today={today} courses={courses} />
+        <WeekGrid days={days} occurrences={occurrences} deadlines={deadlines} today={today} courses={courses} offDays={offDays} />
       </div>
       {/* Under 1024 px there's no week grid: the day list instead (design-system §1). */}
       <div className="lg:hidden">
         <DayList
-          date={focus} today={today} courses={courses}
+          date={focus} today={today} courses={courses} offDay={offDays[focus] ?? null}
           occurrences={occurrences.filter((o) => o.date === focus)}
           deadlines={deadlines.filter((d) => deadlineDate(d) === focus)}
         />

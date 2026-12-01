@@ -39,3 +39,7 @@ export const OffDay = z.object({
   name: z.string().nullable(),
 });
 export type OffDay = z.infer<typeof OffDay>;
+
+/** What a date's off-day shows on the timetable screens (#45). */
+export const OffDayLabel = z.object({ kind: z.enum(OFF_DAY_KINDS), name: z.string().nullable() });
+export type OffDayLabel = z.infer<typeof OffDayLabel>;

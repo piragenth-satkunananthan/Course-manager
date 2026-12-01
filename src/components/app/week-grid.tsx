@@ -13,12 +13,13 @@ import { formatDate, SESSION_KIND_LABEL } from "@/lib/format";
 import { FIRST_HOUR, GRID_HEIGHT, HOUR_PX, LAST_HOUR, layoutDay, nowOffset } from "@/lib/week-layout";
 import { instantToLocal } from "@/server/domain/time";
 import type { Deadline } from "@/shared/schemas/dashboard";
+import type { OffDayLabel } from "@/shared/schemas/semester";
 import type { Occurrence } from "@/shared/schemas/timetable";
 import { DeadlineDetail } from "./deadline-item";
 import type { CourseOption } from "./form";
 import { OccurrenceSheet } from "./occurrence";
 
-type Props = { days: string[]; occurrences: Occurrence[]; deadlines: Deadline[]; today: string; courses: CourseOption[] };
+type Props = { days: string[]; occurrences: Occurrence[]; deadlines: Deadline[]; today: string; courses: CourseOption[]; offDays: Record<string, OffDayLabel> };
 const STATUS = { normal: "", cancelled: ", cancelled", rescheduled: ", moved", extra: ", extra session" } as const;
 const timeOf = (d: Deadline) => (d.type === "assignment" ? d.item.dueTime : d.item.startTime);
 
@@ -80,7 +81,9 @@ function DeadlineChip({ d, today, now, courses }: { d: Deadline; today: string; 
   );
 }
 
-export function WeekGrid({ days, occurrences, deadlines, today, courses }: Props) {
+export function WeekGrid({ days, occurrences, deadlines, today, courses, offDays }: Props) {
+  // A Holiday column is labelled and muted (#45); colour is never the only signal. Break Weeks get the week header (#46).
+  const holiday = (day: string) => (offDays[day]?.kind === "holiday" ? offDays[day] : null);
   const { t } = usePrefs();
   const now = useNow();
   const local = now && instantToLocal(now);
@@ -94,11 +97,13 @@ export function WeekGrid({ days, occurrences, deadlines, today, courses }: Props
         <span />
         {days.map((day) => {
           const due = deadlines.filter((d) => deadlineDate(d) === day);
+          const h = holiday(day);
           return (
-            <div key={day} className="min-w-0 border-l border-border p-1">
+            <div key={day} className={`min-w-0 border-l border-border p-1 ${h ? "bg-muted" : ""}`}>
               <p id={`day-${day}`} className={`text-center text-sm font-semibold ${day === today ? "text-primary" : ""}`}>
                 {formatDate(day)}
                 {day === today && <span className="sr-only"> (today)</span>}
+                {h && <span className="block text-xs font-normal text-muted-foreground">Holiday{h.name && ` · ${h.name}`}</span>}
               </p>
               {due.length > 0 && (
                 <ul aria-label={`Due ${formatDate(day)}`} className="mt-1 space-y-1">
@@ -124,7 +129,7 @@ export function WeekGrid({ days, occurrences, deadlines, today, courses }: Props
               key={day}
               role="group"
               aria-labelledby={`day-${day}`}
-              className="relative border-l border-border"
+              className={`relative border-l border-border ${holiday(day) ? "bg-muted" : ""}`}
               style={{ backgroundImage: `repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px ${HOUR_PX}px)` }}
             >
               {layoutDay(occurrences.filter((o) => o.date === day)).map((b) => (

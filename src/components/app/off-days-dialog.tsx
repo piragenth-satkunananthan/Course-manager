@@ -6,11 +6,11 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { apiFetch, toastApiError } from "@/lib/api-fetch";
 import { formatDate } from "@/lib/format";
+import { OFF_DAY_KIND } from "@/lib/off-day";
 import { OffDay, OffDayCreate, type Semester } from "@/shared/schemas/semester";
 import { applyServerError, ErrorSummary, SaveButton, SelectField, TextField, useAppForm } from "./form";
 import { ResponsiveDialog } from "./responsive-dialog";
 
-const KIND = { holiday: "Holiday", break_week: "Break Week" } as const; // in the order the Kind select lists them
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 // Kept when the Semester's dates change later, but they do nothing outside it.
 const outside = (o: OffDay, s: Semester) => o.endDate < s.startDate || o.date > s.endDate;
@@ -32,7 +32,7 @@ function AddOffDay({ semesterId }: { semesterId: string }) {
   async function onSubmit(values: OffDayCreate) {
     const res = await apiFetch(`/semesters/${semesterId}/off-days`, { method: "POST", body: values, schema: OffDay });
     if (!res.ok) return applyServerError(form, res.error);
-    toast.success(`${KIND[res.data.kind]} added`);
+    toast.success(`${OFF_DAY_KIND[res.data.kind]} added`);
     form.reset({ kind: values.kind, date: "", name: "" });
     router.refresh();
   }
@@ -41,7 +41,7 @@ function AddOffDay({ semesterId }: { semesterId: string }) {
     <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4 border-t border-border pt-4">
       <h3 className="text-heading font-semibold">Add a Break Week or Holiday</h3>
       <ErrorSummary errors={errors} submitCount={submitCount} labels={{ kind: "Kind", date: "Date", name: "Name" }} />
-      <SelectField control={form.control} name="kind" label="Kind" required options={Object.entries(KIND).map(([value, label]) => ({ value, label }))} />
+      <SelectField control={form.control} name="kind" label="Kind" required options={Object.entries(OFF_DAY_KIND).map(([value, label]) => ({ value, label }))} />
       <TextField control={form.control} name="date" label="Date" type="date" required help={breakWeek ? "Any day in that week" : undefined} />
       <TextField control={form.control} name="name" label="Name" help="For example Medin Poya" />
       <div className="flex justify-end">
@@ -55,7 +55,7 @@ function AddOffDay({ semesterId }: { semesterId: string }) {
 
 export function OffDaysDialog({ semester, offDays, open, onOpenChange }: { semester: Semester; offDays: OffDay[]; open: boolean; onOpenChange: (open: boolean) => void }) {
   const router = useRouter();
-  const label = (o: OffDay) => o.name ?? `${KIND[o.kind]} ${formatDate(o.date)}`;
+  const label = (o: OffDay) => o.name ?? `${OFF_DAY_KIND[o.kind]} ${formatDate(o.date)}`;
 
   async function remove(o: OffDay) {
     const res = await apiFetch(`/off-days/${o.id}`, { method: "DELETE" });
@@ -75,7 +75,7 @@ export function OffDaysDialog({ semester, offDays, open, onOpenChange }: { semes
               <li key={o.id} className="flex min-h-14 items-center gap-3 py-2">
                 <div className="min-w-0 flex-1">
                   <p className="tabular-nums">
-                    {o.kind === "break_week" ? `${formatDate(o.date)} – ${formatDate(o.endDate)}` : formatDate(o.date)} · {KIND[o.kind]}
+                    {o.kind === "break_week" ? `${formatDate(o.date)} – ${formatDate(o.endDate)}` : formatDate(o.date)} · {OFF_DAY_KIND[o.kind]}
                     {o.name && ` · ${o.name}`}
                   </p>
                   {outside(o, semester) && (

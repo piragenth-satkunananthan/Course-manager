@@ -338,9 +338,11 @@ A change that moves a Deadline later, or cancels something, shows a `--warning` 
 
 A vertical list of `session-item`s for one day, with "‹ Wed 18 Nov ›" date navigation (44 px arrow buttons with `aria-label`s) and a "Today" button. Deadlines due that day show under a "Due" subheading below the classes.
 
+On a Holiday or in a Break Week (M2, #45), the empty state is the off-day by name, with the `CalendarOff` icon: "Medin Poya (Holiday). No classes.", or "Holiday. No classes." / "Break Week. No classes." with no name. An extra or moved class that still meets that day lists above it. The dashboard's Today block uses the same words.
+
 ### 6.8 `week-grid` (desktop, 1024 px and up; M1b)
 
-Seven columns (Monday–Sunday) by hours 07:00–20:00, 48 px per hour. It's the timetable's default view from 1024 px; every block is at least 40 px tall (U18), overlapping classes sit side by side, and a class cut at 07:00 or 20:00 shows a small arrow at that edge. Each Occurrence is a block with its Course colour bar and code. Deadlines appear as chips in a strip across the top of each day. The current time is marked with a 2 px `--primary` line. The grid scrolls vertically inside the page; it never scrolls sideways.
+Seven columns (Monday–Sunday) by hours 07:00–20:00, 48 px per hour. It's the timetable's default view from 1024 px; every block is at least 40 px tall (U18), overlapping classes sit side by side, and a class cut at 07:00 or 20:00 shows a small arrow at that edge. Each Occurrence is a block with its Course colour bar and code. Deadlines appear as chips in a strip across the top of each day. The current time is marked with a 2 px `--primary` line. The grid scrolls vertically inside the page; it never scrolls sideways. A Holiday's column (M2, #45) has "Holiday · Medin Poya" (or just "Holiday") under its day name and a `--muted` background, so the colour is never the only signal.
 
 ### 6.9 `month-grid` and `day-sheet` (M1b)
 
@@ -360,9 +362,10 @@ Seven columns (Monday–Sunday) by hours 07:00–20:00, 48 px per hour. It's the
 - shows the date number in `text-caption`;
 - shows **one dot per class**, up to 4 and then "+n". Cancelled classes are hollow grey dots;
 - shows **Deadline chips**: on phones, the Course code only; from 768 px up, the code and a shortened title. An Overdue chip has a `--destructive` ring and an icon;
-- marks today with a `--primary` circle around the date. Days outside the month are in muted text.
+- marks today with a `--primary` circle around the date. Days outside the month are in muted text;
+- on an off-day (M2, #45), shows the fixed word "Holiday" or "Break" under the date in muted 11 px text. The cell's `aria-label` names it in full ("Thu 12 Nov, Medin Poya, Holiday: no classes").
 
-**`day-sheet`** opens when a day is tapped. It is a bottom sheet under 768 px and a side panel from 768 px (like every other dialog), showing that day's `day-list`: its classes first, then its Deadlines. The URL becomes `/calendar?month=YYYY-MM&day=YYYY-MM-DD`; `/calendar?day=YYYY-MM-DD` alone opens that day's month with the sheet. On phones the grid runs edge to edge, so seven 44 px cells fit at 320 px.
+**`day-sheet`** opens when a day is tapped. It is a bottom sheet under 768 px and a side panel from 768 px (like every other dialog), showing that day's `day-list`: its classes first (with the off-day by its full name, as in §6.7), then its Deadlines. The URL becomes `/calendar?month=YYYY-MM&day=YYYY-MM-DD`; `/calendar?day=YYYY-MM-DD` alone opens that day's month with the sheet. On phones the grid runs edge to edge, so seven 44 px cells fit at 320 px.
 
 ### 6.10 `banner`
 
@@ -435,6 +438,7 @@ The wireframes are at phone width (375 px), with notes on how each screen change
 ```
 
 - **Order** (fixed, deadlines first): Overdue → Today → Due soon → TBA Exams → Check these → Recent changes.
+- **Today on an off-day** (M2, #45): "Medin Poya (Holiday). No classes." with the `CalendarOff` icon instead of "No classes today.", under any extra or moved class (§6.7).
 - **Desktop:** two columns. The left column (8 of 12) holds Overdue, Today and Due soon. The right column (4 of 12) holds Check these, Recent changes and TBA Exams.
 - **Empty state** (a new account): "Add your Courses and the Deadlines you already know about." with the actions **Add Course** and **Link WhatsApp**.
 
