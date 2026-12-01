@@ -43,7 +43,7 @@ export default async function CoursePage({ params }: { params: Promise<{ id: str
           {course.lecturerName && <p className="text-sm text-muted-foreground">{course.lecturerName}</p>}
           {practicalOf && <Link href={`/courses/${practicalOf.id}`} className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline md:min-h-10">Practical of {practicalOf.code}</Link>}
           {practical && <Link href={`/courses/${practical.id}`} className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline md:min-h-10">Practical Course: {practical.code}</Link>}
-          {attendance && <AttendanceLine a={attendance} />}
+          {attendance && <AttendanceLine a={attendance} href={`/attendance?course=${course.id}`} />}
           {course.archivedAt && (
             <Badge variant="secondary" className="mt-2 text-muted-foreground">
               <Archive aria-hidden="true" />

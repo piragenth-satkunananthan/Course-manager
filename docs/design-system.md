@@ -214,13 +214,13 @@ Motion is subtle: it tells you something happened, and is never decorative.
 | **Timetable** | `/timetable` and `/calendar` | `CalendarDays` | Day, Week and Month views, switched with a segmented control |
 | **Courses** | `/courses` | `BookOpen` | Courses, their Class Sessions and their Nicknames |
 | **Deadlines** | `/assignments` and `/exams` | `ListChecks` | Assignments and Exams, switched with a segmented control (M1b; in M1a they live on the dashboard and the Course page) |
-| **More** | n/a (a sheet) | `Menu` | Activity, Notes & resources (M2), Settings |
+| **More** | n/a (a sheet) | `Menu` | Attendance (M2, #52, `UserCheck`), Activity, Notes & resources (M2), Settings. The agreed order once all exist: Search, Notes, Attendance, then the rest |
 
 **Navigation layout:**
 - **Phone, the bottom bar:**
   - icon and label for each item, never icon alone;
   - the current item uses `--primary` text and a `--primary-subtle` pill;
-  - the **More** sheet lists Activity (with a count badge for unresolved items), Notes & resources, and Settings.
+  - the **More** sheet lists Attendance (M2, #52), Activity (with a count badge for unresolved items), Notes & resources, and Settings.
 - **Tablet and desktop, the sidebar:**
   - the same order, with Activity, Notes & resources and Settings listed directly instead of under More;
   - the Course list collapses under Courses.
@@ -616,6 +616,13 @@ This screen is designed now, so M1's navigation already has a place for it. **It
 - **Activity** (`/activity`): a feed of `auto-change-item`, `unknown-course-item` and `possibly-missed-item` entries, newest first, with filter chips (All, Changes, Needs attention; a radio group kept in the URL, drawn as full-radius chips). M1b adds Undo batch, shown only here, and the event items: each kind has an icon and one sentence.
 
 ---
+
+### 7.9 Attendance (`/attendance`, M2, #52)
+
+Reached from More, and from each Course page's attendance line (`/attendance?course=<id>`). The filters are in the URL, so Back works: a Course `Select` ("All Courses") and a segmented control, **To mark** (the default, started classes with no mark) or **All** (every started class, so any mark can be changed).
+- **One summary row per active Course** of the current Semester: its colour bar, its code (a link to the Course), and the attendance line ("86% · min 80% · You can miss 4 more", amber "Close" and red "Below the minimum" with icon and word). A Course with Session Groups but none picked adds "Pick your Session Group on the Course page so only your classes count." Under the rows: "N assumes you attend every class left."
+- **The classes**, newest first, under sticky day headers ("Today", "Mon 30 Nov"), each a `session-item` with its attendance buttons. Marking one in To mark removes it and updates its Course's row.
+- **Empty:** "All caught up: every class so far is marked." (To mark), or "No classes have started yet." (All). No Courses: "No Courses in your current Semester yet." with a link to Courses. A loading skeleton and the app's error state as elsewhere.
 
 ## 8. Copy guidelines
 

@@ -111,3 +111,17 @@ describe("the Course's attendance numbers (#51)", () => {
     expect(await present()).toBe(1); // the cancel undone: it counts again
   });
 });
+
+describe("the Attendance page (#52)", () => {
+  it("lists started, not-cancelled classes of the current Semester, newest first, and drops a class from To mark once marked", async () => {
+    const page = async (query: Record<string, string> = {}) => (await a(attendance.GET, "GET", "/attendance", { query })).json as { courses: { courseCode: string; unmarked: number }[]; occurrences: { date: string; attendance: string | null; status: string }[] };
+    const before = await page();
+    expect(before.occurrences.length).toBeGreaterThan(0);
+    expect(before.occurrences.every((o) => o.attendance === null && o.status !== "cancelled")).toBe(true);
+    const dates = before.occurrences.map((o) => o.date);
+    expect(dates).toEqual([...dates].sort().reverse()); // newest first
+    const all = await page({ show: "all" });
+    expect(all.occurrences.length).toBeGreaterThan(before.occurrences.length); // the marked ones too
+    expect(before.courses.map((c) => c.courseCode)).toContain("PH1001");
+  });
+});

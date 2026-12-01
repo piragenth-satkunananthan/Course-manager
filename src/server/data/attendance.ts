@@ -1,13 +1,13 @@
 // Attendance marks (M2, #50; design M2 Attendance). The Student's own: no version or history, a later tap replaces the
 // mark (like Assignment status). Every query filters on studentId.
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/server/db/client";
-import { attendance, classSession, course, semester, sessionChange } from "@/server/db/schema";
+import { attendance, classSession, course, semester, sessionChange, sessionGroup } from "@/server/db/schema";
 import { attendanceSummary } from "@/server/domain/attendance";
 import { canMark } from "@/server/domain/occurrences";
 import { invalid, notFound } from "@/server/http/errors";
 import { attendanceKey, attendanceKeyString } from "@/lib/occurrence-key";
-import type { Attendance, AttendanceKey, AttendancePut } from "@/shared/schemas/attendance";
+import type { Attendance, AttendanceKey, AttendancePut, AttendanceSummary } from "@/shared/schemas/attendance";
 import { getOccurrences } from "./timetable";
 
 const NOT_A_CLASS_DAY = "That isn't a day this class meets in its Semester";
@@ -69,4 +69,26 @@ export async function courseAttendance(studentId: string, courseId: string, now 
   if (c.courseArchived || c.semesterArchived) return null;
   const occurrences = (await getOccurrences(studentId, c.start, c.end)).filter((o) => o.courseId === courseId);
   return { minPercent: c.min, ...attendanceSummary(occurrences, c.min, now) };
+}
+
+/**
+ * The Attendance page (#52): a summary per active Course of the current Semester, and its started, not-cancelled
+ * classes, newest first; "unmarked" keeps only those with no mark. One getOccurrences call over the whole Semester.
+ */
+export async function attendanceOverview(studentId: string, q: { courseId?: string; show: "unmarked" | "all" }, now = new Date()) {
+  const [sem] = await db.select().from(semester).where(and(eq(semester.studentId, studentId), eq(semester.isCurrent, true), isNull(semester.archivedAt)));
+  if (!sem) return { courses: [] as AttendanceSummary[], occurrences: [] };
+  const cs = await db.select().from(course).where(and(eq(course.studentId, studentId), eq(course.semesterId, sem.id), isNull(course.archivedAt))).orderBy(asc(course.code));
+  const ids = cs.map((c) => c.id);
+  const grouped = new Set(ids.length ? (await db.select({ courseId: sessionGroup.courseId }).from(sessionGroup).where(and(eq(sessionGroup.studentId, studentId), inArray(sessionGroup.courseId, ids)))).map((g) => g.courseId) : []);
+  const all = (await getOccurrences(studentId, sem.startDate, sem.endDate)).filter((o) => ids.includes(o.courseId));
+  const courses = cs.map((c): AttendanceSummary => ({
+    courseId: c.id, courseCode: c.code, colour: c.colour, minPercent: c.attendanceMinPercent,
+    ...attendanceSummary(all.filter((o) => o.courseId === c.id), c.attendanceMinPercent, now),
+    needsGroupPick: grouped.has(c.id) && !c.sessionGroupId,
+  }));
+  const occurrences = all
+    .filter((o) => canMark(o, now) && (!q.courseId || o.courseId === q.courseId) && (q.show === "all" || !o.attendance))
+    .sort((x, y) => y.date.localeCompare(x.date) || y.startTime.localeCompare(x.startTime));
+  return { courses, occurrences };
 }
