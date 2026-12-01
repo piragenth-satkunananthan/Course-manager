@@ -91,6 +91,9 @@ export function expandOccurrences(sessions: SessionInput[], changes: ChangeInput
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
 }
 
+/** A class can be marked once it has started (#50): not cancelled, and its start (the new one if moved) is past. */
+export const canMark = (o: Pick<Occurrence, "status" | "date" | "startTime">, now: Date) => o.status !== "cancelled" && localToInstant(o.date, o.startTime) <= now;
+
 /** The class happening now gets the "Now" badge (design-system §6.2). A cancelled class never is. */
 export const isHappeningNow = (o: Occurrence, now: Date) =>
   o.status !== "cancelled" && localToInstant(o.date, o.startTime) <= now && now < localToInstant(o.date, o.endTime);

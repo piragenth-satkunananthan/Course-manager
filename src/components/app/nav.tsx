@@ -1,6 +1,6 @@
 "use client";
 // Sidebar from 768 px, bottom bar below (design-system §4). One list of destinations for both.
-import { Activity, BookOpen, CalendarDays, LayoutDashboard, ListChecks, Menu, Settings, type LucideIcon } from "lucide-react";
+import { Activity, BookOpen, CalendarDays, LayoutDashboard, ListChecks, Menu, Settings, UserCheck, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -12,6 +12,7 @@ const MAIN: Item[] = [
   { href: "/assignments", label: "Deadlines", icon: ListChecks, also: ["/exams"] },
 ];
 const MORE: Item[] = [
+  { href: "/attendance", label: "Attendance", icon: UserCheck }, // #52; the agreed More order: Search, Notes, Attendance, …
   { href: "/activity", label: "Activity", icon: Activity },
   { href: "/settings", label: "Settings", icon: Settings },
 ];

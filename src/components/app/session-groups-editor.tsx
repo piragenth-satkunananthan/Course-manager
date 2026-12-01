@@ -99,7 +99,7 @@ export function SessionGroupsEditor({ course }: { course: Pick<Course, "id" | "c
               ))}
             </SelectContent>
           </Select>
-          <FieldDescription id="my-session-group-help">You&apos;ll see only your Session Group&apos;s classes, plus classes for everyone.</FieldDescription>
+          <FieldDescription id="my-session-group-help">You&apos;ll see only your Session Group&apos;s classes, plus classes for everyone. Attendance marks on classes that move stop counting until they move back.</FieldDescription>
         </Field>
       )}
 

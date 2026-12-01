@@ -1,0 +1,2 @@
+ALTER TABLE "course" ADD COLUMN "attendance_min_percent" integer DEFAULT 80 NOT NULL;--> statement-breakpoint
+ALTER TABLE "course" ADD CONSTRAINT "course_attendance_min_chk" CHECK ("course"."attendance_min_percent" between 1 and 100);

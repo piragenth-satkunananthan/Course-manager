@@ -1,4 +1,4 @@
-import { BookPlus, CalendarCheck, CalendarOff, Link as LinkIcon } from "lucide-react";
+import { BookPlus, CalendarCheck, CalendarOff, Link as LinkIcon, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { Fragment } from "react";
 import { AddMenu } from "@/components/app/add-menu";
@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/app/empty-state";
 import { SessionItem } from "@/components/app/occurrence";
 import { occurrenceKey } from "@/lib/occurrence-key";
 import { Button } from "@/components/ui/button";
-import { dayLabel, formatDate } from "@/lib/format";
+import { dayLabel, formatDate, plural } from "@/lib/format";
 import { offDayText } from "@/lib/off-day";
 import { listCourseOptions } from "@/server/data/courses";
 import { getDashboard } from "@/server/data/dashboard";
@@ -93,6 +93,31 @@ export default async function DashboardPage() {
             dashboard.todaySessions.length === 0 && <p className="mt-2 text-muted-foreground">No classes today.</p>
           )}
         </section>
+        {/* Attendance (#53, decision A3: right after Today), only when a Course is red or classes wait to be marked. */}
+        {(dashboard.attendance.red.length > 0 || dashboard.attendance.unmarked > 0) && (
+          <section aria-labelledby="attendance-heading" className="mt-6">
+            <h2 id="attendance-heading" className="text-title font-semibold">Attendance</h2>
+            <ul className="mt-2 space-y-2">
+              {dashboard.attendance.red.map((c) => (
+                <li key={c.courseId}>
+                  <Link href={`/attendance?course=${c.courseId}`} className="flex min-h-11 items-start gap-2 rounded-md border border-destructive bg-card p-3 text-sm">
+                    <TriangleAlert size={20} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-destructive" />
+                    <span>
+                      {c.courseCode} attendance: {c.ratePercent === null ? "no marks yet" : `${c.ratePercent}%`} (min {c.minPercent}%). You can&apos;t reach {c.minPercent}% even if you attend every class left.
+                    </span>
+                  </Link>
+                </li>
+              ))}
+              {dashboard.attendance.unmarked > 0 && (
+                <li>
+                  <Link href="/attendance" className="inline-flex min-h-11 items-center font-medium text-primary underline md:min-h-10">
+                    {plural(dashboard.attendance.unmarked, "class", "classes")} to mark ›
+                  </Link>
+                </li>
+              )}
+            </ul>
+          </section>
+        )}
       </Fragment>
     ),
     dueSoon: (

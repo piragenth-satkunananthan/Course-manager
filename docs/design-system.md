@@ -214,13 +214,13 @@ Motion is subtle: it tells you something happened, and is never decorative.
 | **Timetable** | `/timetable` and `/calendar` | `CalendarDays` | Day, Week and Month views, switched with a segmented control |
 | **Courses** | `/courses` | `BookOpen` | Courses, their Class Sessions and their Nicknames |
 | **Deadlines** | `/assignments` and `/exams` | `ListChecks` | Assignments and Exams, switched with a segmented control (M1b; in M1a they live on the dashboard and the Course page) |
-| **More** | n/a (a sheet) | `Menu` | Activity, Notes & resources (M2), Settings |
+| **More** | n/a (a sheet) | `Menu` | Attendance (M2, #52, `UserCheck`), Activity, Notes & resources (M2), Settings. The agreed order once all exist: Search, Notes, Attendance, then the rest |
 
 **Navigation layout:**
 - **Phone, the bottom bar:**
   - icon and label for each item, never icon alone;
   - the current item uses `--primary` text and a `--primary-subtle` pill;
-  - the **More** sheet lists Activity (with a count badge for unresolved items), Notes & resources, and Settings.
+  - the **More** sheet lists Attendance (M2, #52), Activity (with a count badge for unresolved items), Notes & resources, and Settings.
 - **Tablet and desktop, the sidebar:**
   - the same order, with Activity, Notes & resources and Settings listed directly instead of under More;
   - the Course list collapses under Courses.
@@ -239,7 +239,7 @@ Motion is subtle: it tells you something happened, and is never decorative.
 |---|---|
 | **Button hierarchy** | At most **one primary** (filled teal) button per view. Others are secondary (outlined), ghost (text only, for less important actions) or destructive (filled red, only inside a confirmation). |
 | **Adding things** | One "Add" button at the top right of the page, or in the top app bar on phones. It opens a **sheet** on phones (sliding up from the bottom) and a **dialog** on desktop, with the same form component inside. |
-| **Editing** | Tapping a row opens its detail sheet, which has an Edit button. There is no editing inside the row, except the one-tap **Mark Submitted** checkbox on Assignments. |
+| **Editing** | Tapping a row opens its detail sheet, which has an Edit button. There is no editing inside the row, except two one-tap controls: the **Mark Submitted** checkbox on Assignments, and the **attendance buttons** (Present, Absent, Excused) on a started class (M2, #50). |
 | **Saving** | The Save button shows a spinner and is disabled while saving. On success: the sheet closes and a toast says "Saved". On failure: the sheet stays open with the error summary. |
 | **Conflicts** | The AI changed the item while you were editing it. The form reloads with the latest values and a toast says "This item just changed. It has been reloaded with the latest values." You re-apply your edit if you still need it (U7). |
 | **Destructive actions** | Deleting a Course, deleting the account or unlinking WhatsApp opens a confirmation dialog that names the item. Deleting a Course also requires typing its code. Archiving is offered first. |
@@ -302,6 +302,8 @@ The UI primitives come from shadcn/ui (file 56 in the design document): Button, 
 
 A class tied to a Session Group (M2, #48) names it in the second line: "L3 · Group B". On the Course page, another group's class stays listed so it can be edited, in muted text with an "Other Session Group" badge (`Users` icon and the words).
 
+**Attendance (M2, #50).** Once a class has started (`canMark`: not cancelled, its start, the new one if moved, has passed), three toggle buttons sit in a row **under** the item's main button: Present (`CircleCheck`), Absent (`CircleX`), Excused (`CircleMinus`), with `aria-pressed` and a group label ("Attendance for CS2010 Lecture, Thu 19 Nov"), each 44 × 44 px at every width. The `<li>` is a column: the row button, then the buttons. The pressed one is filled; the tap shows at once and goes back with an error toast if it fails; tapping the pressed one clears it, with no toast. A marked class shows its badge (§6.4). The occurrence sheet has the same buttons (the week grid's blocks are too small). A cancelled class, or one not started, shows no buttons and no badge.
+
 ### 6.3 `course-chip`
 
 A dot in the Course colour, then the Course code in `text-small` weight 600 on a `--card` background, with an `--input` border and full rounding. It is used wherever a Course is named in a compact place.
@@ -317,6 +319,8 @@ Always an icon plus a word, from a fixed set:
 | Submitted, Connected | `--success` |
 | Cancelled, Archived, TBA | `--muted-foreground` on `--muted` |
 | Now | `--primary` |
+
+Attendance (M2, #50): **Present** (`CircleCheck`, `--success` on `--success-subtle`), **Absent** (`CircleX`, `--warning` on `--warning-subtle`), **Excused** (`CircleMinus`, `--muted-foreground` on `--muted`).
 
 ### 6.5 `auto-change-item` (Activity Log, dashboard)
 
@@ -439,9 +443,10 @@ The wireframes are at phone width (375 px), with notes on how each screen change
 │ ▣Dash   ▤Timetable  ▥Courses ☰More │  bottom nav
 ```
 
-- **Order** (fixed, deadlines first): Overdue → Today → Due soon → TBA Exams → Check these → Recent changes.
+- **Order** (fixed, deadlines first): Overdue → Today → Attendance (M2, #53) → Due soon → TBA Exams → Check these → Recent changes.
+- **Attendance** (M2, #53; decision A3), right after Today and moving with it, only when there's something to show: one warning row per red Course (`TriangleAlert` in `--destructive`, "CS2010 attendance: 74% (min 80%). You can't reach 80% even if you attend every class left.", linking to `/attendance?course=<id>`), and "6 classes to mark ›" linking to `/attendance` (hidden at 0). On desktop it stays in the left column under Today.
 - **Today on an off-day** (M2, #45): "Medin Poya (Holiday). No classes." with the `CalendarOff` icon instead of "No classes today.", under any extra or moved class (§6.7).
-- **Desktop:** two columns. The left column (8 of 12) holds Overdue, Today and Due soon. The right column (4 of 12) holds Check these, Recent changes and TBA Exams.
+- **Desktop:** two columns. The left column (8 of 12) holds Overdue, Today (with Attendance under it, #53) and Due soon. The right column (4 of 12) holds Check these, Recent changes and TBA Exams.
 - **Empty state** (a new account): "Add your Courses and the Deadlines you already know about." with the actions **Add Course** and **Link WhatsApp**.
 
 ### 7.2 Course management (`/courses`, `/courses/[id]`, M1a)
@@ -469,12 +474,13 @@ Courses list                         Course detail
 ```
 
 - **Semester picker:** a `Select` in the header. It defaults to the current Semester; Semesters themselves are managed in Settings.
-- **Course form:** code (required), name (required), lecturer, colour (radio swatches), Semester.
+- **Course form:** code (required), name (required), lecturer, colour (radio swatches), **Attendance minimum (%)** (a number, default 80, 1–100, helper "The share of classes you must attend to sit the exams."; M2, #51), Semester.
+- **Attendance line** (M2, #51), under an active Course's header: "Attendance: 86% · min 80% · You can miss 4 more" ("No marks yet" before any; "The minimum can't be reached" when N < 0). Amber (N 0–2) adds `TriangleAlert` + "Close"; red adds `OctagonX` + "Below the minimum": never colour alone. An archived Course shows none.
 - **Session Groups** (M2, #47), under Weekly classes: a chip per group (tap to rename or delete; deleting one that still has classes says "Group B has 2 classes. Change or delete them first."), an "Add a Session Group" field like Nicknames, and, only when the Course has groups, **Your Session Group** (Not picked, then the groups) with the helper "You'll see only your Session Group's classes, plus classes for everyone." With none: "No Session Groups. Every class is for everyone." The class form adds **Session Group** (Everyone, then the groups) when the Course has groups.
 - **Class form** (M2, #46): Kind, Day, Start, End, Location, **Repeats** (Every week | Every 2 weeks) and **Starts in week** (a number, default 1, helper "Week 1 is the first teaching week of the Semester"). A list row adds "Every 2 weeks from week 2" or "From week 3" under the time; a class every week from week 1 adds nothing. The week grid's header reads "Week 5 · 23–29 Nov" (the year only when it isn't this year), or "Break Week · …" in a Break Week.
 - **The ⋯ menu:**
   - Archive asks "Archive CS2010?", and the Course and its data stay available.
-  - **Delete** opens a destructive confirmation that requires typing the Course code. It explains that the Course's Class Sessions, Assignments, Exams and Nicknames are deleted, and its WhatsApp group is unlinked.
+  - **Delete** opens a destructive confirmation that requires typing the Course code. It explains that the Course's Class Sessions, Session Groups, Assignments, Exams, Nicknames and attendance marks are deleted, and its WhatsApp group is unlinked (Notes and their Attachments join the list with #55). The weekly class delete confirm adds "Its attendance marks are deleted too."
 - **Desktop:** the list and the detail sit side by side (list 4 of 12, detail 8 of 12).
 
 ### 7.3 Assignment management (M1a: on the Course page and dashboard; M1b: `/assignments`)
@@ -611,6 +617,14 @@ This screen is designed now, so M1's navigation already has a place for it. **It
 - **Activity** (`/activity`): a feed of `auto-change-item`, `unknown-course-item` and `possibly-missed-item` entries, newest first, with filter chips (All, Changes, Needs attention; a radio group kept in the URL, drawn as full-radius chips). M1b adds Undo batch, shown only here, and the event items: each kind has an icon and one sentence.
 
 ---
+
+### 7.9 Attendance (`/attendance`, M2, #52)
+
+Reached from More, and from each Course page's attendance line (`/attendance?course=<id>`). The filters are in the URL, so Back works: a Course `Select` ("All Courses") and a segmented control, **To mark** (the default, started classes with no mark) or **All** (every started class, so any mark can be changed).
+- **One summary row per active Course** of the current Semester: its colour bar, its code (a link to the Course), and the attendance line ("86% · min 80% · You can miss 4 more", amber "Close" and red "Below the minimum" with icon and word). A Course with Session Groups but none picked adds "Pick your Session Group on the Course page so only your classes count." Under the rows: "N assumes you attend every class left."
+- **The classes**, newest first, under sticky day headers ("Today", "Mon 30 Nov"), each a `session-item` with its attendance buttons. Marking one in To mark removes it and updates its Course's row.
+- **Mark all shown as Present** (M2, #54, decision A2), above the To mark list: a confirm names the count and the filter ("Mark 23 classes in CS2010 as Present?"); it marks only unmarked started classes, never overwriting a mark; a toast gives the count.
+- **Empty:** "All caught up: every class so far is marked." (To mark), or "No classes have started yet." (All). No Courses: "No Courses in your current Semester yet." with a link to Courses. A loading skeleton and the app's error state as elsewhere.
 
 ## 8. Copy guidelines
 

@@ -12,7 +12,7 @@ import { Course, COURSE_COLOURS, CourseCreate } from "@/shared/schemas/course";
 import type { Semester } from "@/shared/schemas/semester";
 import { applyServerError, ErrorSummary, SaveButton, TextField, useAppForm } from "./form";
 
-const LABELS = { semesterId: "Semester", code: "Code", name: "Name", lecturerName: "Lecturer", colour: "Colour", practicalOfCourseId: "Practical of" };
+const LABELS = { semesterId: "Semester", code: "Code", name: "Name", lecturerName: "Lecturer", colour: "Colour", practicalOfCourseId: "Practical of", attendanceMinPercent: "Attendance minimum" };
 const NONE = "none"; // Radix Select items can't have an empty value
 
 /**
@@ -33,8 +33,8 @@ export function CourseForm({ semesters, defaultSemesterId, course, semesterCours
   const form = useAppForm(
     CourseCreate,
     course
-      ? { semesterId: course.semesterId, code: course.code, name: course.name, lecturerName: course.lecturerName ?? "", colour: course.colour, practicalOfCourseId: course.practicalOfCourseId }
-      : { semesterId: defaultSemesterId ?? "", code: "", name: "", lecturerName: "", colour: undefined, practicalOfCourseId: null, ...initial },
+      ? { semesterId: course.semesterId, code: course.code, name: course.name, lecturerName: course.lecturerName ?? "", colour: course.colour, practicalOfCourseId: course.practicalOfCourseId, attendanceMinPercent: String(course.attendanceMinPercent) }
+      : { semesterId: defaultSemesterId ?? "", code: "", name: "", lecturerName: "", colour: undefined, practicalOfCourseId: null, attendanceMinPercent: "80", ...initial },
   );
   const { isSubmitting, errors, submitCount } = form.formState;
   const semesterId = form.watch("semesterId");
@@ -142,6 +142,7 @@ export function CourseForm({ semesters, defaultSemesterId, course, semesterCours
           </FieldSet>
         )}
       />
+      <TextField control={form.control} name="attendanceMinPercent" label="Attendance minimum (%)" type="number" help="The share of classes you must attend to sit the exams." />
       <div className="flex justify-end">
         <SaveButton pending={isSubmitting} className="max-md:w-full">
           {course ? "Save" : "Add Course"}

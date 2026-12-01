@@ -11,6 +11,7 @@ import { dashboardChanges } from "./activity";
 import { loadOpenDeadlines } from "./assessments";
 import { getBanners } from "./health";
 import { offDaysIn } from "./off-days";
+import { currentSemesterCourses, summaries } from "./attendance";
 import { getOccurrences } from "./timetable";
 
 type Item = DeadlineInput & { deadline: Deadline };
@@ -18,12 +19,17 @@ type Item = DeadlineInput & { deadline: Deadline };
 export async function getDashboard(studentId: string, now = new Date()): Promise<Dashboard> {
   const today = todayIn(now);
   // Exams dated before yesterday can't be upcoming. Today's off-day is read after, to stay inside the 5-connection pool.
-  const [open, todaySessions, banners, changes] = await Promise.all([
+  // One getOccurrences call (design M2, "Where the groups meet"): the current Semester's, today included, so today's
+  // classes and the attendance numbers (#53) come from the same result.
+  const sem = await currentSemesterCourses(studentId);
+  const [open, occurrences, banners, changes] = await Promise.all([
     loadOpenDeadlines(studentId, { examsFrom: addDays(today, -1), includeTba: true }),
-    getOccurrences(studentId, today, today),
+    getOccurrences(studentId, sem && sem.start < today ? sem.start : today, sem && sem.end > today ? sem.end : today),
     getBanners(studentId, now),
     dashboardChanges(studentId, now),
   ]);
+  const todaySessions = occurrences.filter((o) => o.date === today);
+  const numbers = sem ? summaries(sem, occurrences.filter((o) => sem.ids.includes(o.courseId)), now) : [];
   const items: Item[] = open.map(({ deadline: d }): Item =>
     d.type === "assignment"
       ? { type: "assignment", id: d.item.id, dueDate: d.item.dueDate, dueTime: d.item.dueTime, status: d.item.status, deadline: d }
@@ -38,6 +44,7 @@ export async function getDashboard(studentId: string, now = new Date()): Promise
     overdue: c.overdue.map((i) => i.deadline),
     todaySessions,
     todayOffDay: offDays[today] ?? null,
+    attendance: { unmarked: numbers.reduce((n, c) => n + c.unmarked, 0), red: numbers.filter((c) => c.state === "red") },
     upcoming: c.upcoming.map((i) => i.deadline),
     tbaExams: c.tbaExams.map((i) => i.deadline.item as Exam),
     ...changes,
