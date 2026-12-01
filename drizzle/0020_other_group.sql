@@ -1,0 +1,1 @@
+ALTER TYPE "public"."inbox_decision" ADD VALUE 'other_group';

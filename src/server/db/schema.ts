@@ -446,7 +446,7 @@ export const waGroup = pgTable(
 
 export const inboxKind = pgEnum("inbox_kind", ["text", "edit", "revoke", "other"]);
 export const inboxStatus = pgEnum("inbox_status", ["pending", "processing", "done"]);
-export const inboxDecision = pgEnum("inbox_decision", ["ignored", "question", "applied", "unknown_course", "possibly_missed", "rejected", "superseded"]);
+export const inboxDecision = pgEnum("inbox_decision", ["ignored", "question", "applied", "unknown_course", "possibly_missed", "rejected", "superseded", "other_group"]);
 
 /** Every message from a linked group. Text is encrypted and kept until its Semester is archived (D1). */
 export const inboxMessage = pgTable(

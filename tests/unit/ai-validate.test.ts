@@ -162,3 +162,16 @@ describe("validateOutput: the timetable and the Semester (#16)", () => {
     expect(reasons(validateOutput(out([extra("09:00"), extra("10:00")]), ctx))).toEqual(["repeats an existing item"]);
   });
 });
+
+describe("validateOutput: Session Groups (#49)", () => {
+  it("drops an operation naming another group's class, which is never in the context", () => {
+    // The loader lists only the Student's group's classes, so another group's lab (s-other) isn't in occurrences.
+    const r = validateOutput(out([{ op: "cancel_occurrence", classSessionId: "s-other", date: "2026-11-23", sourceMessageIds: ["m1"] }]), ctx);
+    expect(reasons(r)).toEqual(["not a class in the timetable"]);
+  });
+
+  it("accepts the other_group decision", () => {
+    const r = validateOutput(JSON.stringify({ messages: [{ id: "m1", decision: "other_group", reason: "Group A" }, { id: "m2", decision: "ignored", reason: "r" }], operations: [], unknownCourses: [] }), ctx);
+    expect(r.ok && r.decisions.get("m1")).toEqual({ decision: "other_group", reason: "Group A" });
+  });
+});

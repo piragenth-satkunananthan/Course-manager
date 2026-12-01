@@ -1,7 +1,10 @@
 // Seam: the worker's AI processor against a real Postgres, with a fake AI client returning canned ops.v1 output (#12).
 import { beforeEach, describe, expect, it } from "vitest";
 import * as assignmentStatus from "@/app/api/v1/assignments/[id]/status/route";
+import * as activity from "@/app/api/v1/activity/route";
 import * as assignments from "@/app/api/v1/assignments/route";
+import * as courseRoute from "@/app/api/v1/courses/[id]/route";
+import * as sessionGroups from "@/app/api/v1/courses/[id]/session-groups/route";
 import * as courses from "@/app/api/v1/courses/route";
 import * as undo from "@/app/api/v1/auto-changes/[id]/undo/route";
 import * as classSessions from "@/app/api/v1/courses/[id]/class-sessions/route";
@@ -228,6 +231,30 @@ describe("Possibly Missed and Unknown Courses (#14)", () => {
     ]);
   });
 
+  it("stores another Session Group's message as other_group, never Possibly Missed; an unpicked group is Possibly Missed (#49)", async () => {
+    const group = async (name: string) => (await a(sessionGroups.POST, "POST", `/courses/${courseId}/session-groups`, { params: { id: courseId }, body: { name } })).json.id;
+    await group("Group A");
+    // No pick yet: the AI says so, and the message is Possibly Missed with that reason.
+    await say("Group A lab moved to 3pm");
+    const notPicked = fakeAi((ctx) => ({ messages: ctx.messages.map((m) => ({ id: m.id, decision: "possibly_missed", reason: "CS2010: Session Group not picked" })), operations: [], unknownCourses: [] }));
+    await aiTick(notPicked, key, later());
+    // Pick Group B: the AI sees the names and the pick; Group A's message is other_group, with no flag even with a deadline word.
+    const b = await group("Group B");
+    await a(courseRoute.PATCH, "PATCH", `/courses/${courseId}`, { params: { id: courseId }, body: { mySessionGroupId: b } });
+    let seen: AiContext["courses"] = [];
+    await say("Group A report due 27th");
+    await aiTick(fakeAi((ctx) => ((seen = ctx.courses), { messages: decideAll(ctx, "other_group"), operations: [], unknownCourses: [] })), key, later());
+    expect(seen).toMatchObject([{ code: "CS2010", sessionGroups: ["Group A", "Group B"], mySessionGroup: "Group B" }]);
+    const rows = (await pool.query("select decision, possibly_missed, decision_reason from inbox_message order by sent_at")).rows;
+    expect(rows).toEqual([
+      { decision: "possibly_missed", possibly_missed: true, decision_reason: "CS2010: Session Group not picked" },
+      { decision: "other_group", possibly_missed: false, decision_reason: "test" },
+    ]);
+    // The Activity Log lists only the first (the digest reads the same possibly_missed flag).
+    const items = (await a(activity.GET, "GET", "/activity", { query: { filter: "attention" } })).json.items as { type: string; reason: string | null }[];
+    expect(items.filter((i) => i.type === "possibly_missed").map((i) => i.reason)).toEqual(["CS2010: Session Group not picked"]);
+  });
+
   const mentions = async () => (await pool.query("select name, name_key, status, jsonb_array_length(pending_ops) as ops, first_message_id is not null as first from unknown_course_mention")).rows;
   const unknown = (name: string) =>
     fakeAi((ctx) => ({
@@ -337,7 +364,7 @@ describe("the timetable and the Semester (#16)", () => {
     await tell("Tuesday's DS lecture is cancelled");
     let seen: AiContext | undefined;
     await aiTick(fakeAi((ctx) => ((seen = ctx), ops(ctx, [{ op: "cancel_occurrence", classSessionId: sessionId, date: day, sourceMessageIds: [ctx.messages[0]!.id] }]))), key, later());
-    expect(seen?.occurrences).toContainEqual({ classSessionId: sessionId, courseId, kind: "lecture", date: day, start: "08:00", end: "10:00", location: "Hall A", status: "normal", originalDate: null, sessionChangeId: null });
+    expect(seen?.occurrences).toContainEqual({ classSessionId: sessionId, courseId, kind: "lecture", date: day, start: "08:00", end: "10:00", location: "Hall A", status: "normal", originalDate: null, sessionChangeId: null, sessionGroup: null });
     expect(await on()).toMatchObject([{ status: "cancelled" }]);
     const change = await lastChange();
     expect(change).toMatchObject({ risk: "cancelled", entity_type: "session_change", summary: expect.stringMatching(/^CS2010 lecture .+ cancelled$/) });

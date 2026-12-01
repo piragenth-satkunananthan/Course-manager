@@ -3,7 +3,7 @@
 import { and, desc, eq, gte, inArray, isNull, ne, or } from "drizzle-orm";
 import { decrypt } from "@/server/crypto";
 import type { Tx } from "@/server/db/client";
-import { assignment, course, courseNickname, exam, inboxMessage, semester, suppression } from "@/server/db/schema";
+import { assignment, course, courseNickname, exam, inboxMessage, semester, sessionGroup, suppression } from "@/server/db/schema";
 import { expandOccurrences } from "@/server/domain/occurrences";
 import { addDays, localToInstant, todayIn } from "@/server/domain/time";
 import type { ContextAdapter } from "@/server/ai/context";
@@ -28,9 +28,10 @@ export function pgAdapter(db: Tx, studentId: string, groupId: string, batchIds: 
     async getCourses() {
       const ids = await courseIds();
       if (!ids.length) return [];
-      const [cs, nicks] = await Promise.all([
+      const [cs, nicks, groups] = await Promise.all([
         db.select().from(course).where(and(eq(course.studentId, studentId), inArray(course.id, ids))),
         db.select().from(courseNickname).where(and(eq(courseNickname.studentId, studentId), inArray(courseNickname.courseId, ids))),
+        db.select().from(sessionGroup).where(and(eq(sessionGroup.studentId, studentId), inArray(sessionGroup.courseId, ids))),
       ]);
       return cs.map((c) => ({
         id: c.id,
@@ -38,6 +39,9 @@ export function pgAdapter(db: Tx, studentId: string, groupId: string, batchIds: 
         name: c.name,
         nicknames: nicks.filter((n) => n.courseId === c.id).map((n) => n.nickname),
         ...(c.practicalOfCourseId && ids.includes(c.practicalOfCourseId) ? { practicalOf: c.practicalOfCourseId } : {}),
+        // #49: group names only; the Student's own when picked.
+        ...(groups.some((g) => g.courseId === c.id) ? { sessionGroups: groups.filter((g) => g.courseId === c.id).map((g) => g.name) } : {}),
+        ...(c.sessionGroupId ? { mySessionGroup: groups.find((g) => g.id === c.sessionGroupId)?.name } : {}),
       }));
     },
     async getOccurrences() {
@@ -48,9 +52,14 @@ export function pgAdapter(db: Tx, studentId: string, groupId: string, batchIds: 
       const { sessions, changes } = await loadTimetable(db, studentId, ids.map((c) => ({ ...c, semesterId: s.id, start: s.startDate, end: s.endDate })));
       const today = todayIn(now);
       const occ = expandOccurrences(sessions, changes, { from: today, to: addDays(today, 21) });
+      // #49: each class's Session Group name (only the Student's group's classes are here, through the loader).
+      const groupIds = [...new Set(sessions.flatMap((x) => (x.sessionGroupId ? [x.sessionGroupId] : [])))];
+      const names = new Map(groupIds.length ? (await db.select({ id: sessionGroup.id, name: sessionGroup.name }).from(sessionGroup).where(and(eq(sessionGroup.studentId, studentId), inArray(sessionGroup.id, groupIds)))).map((g) => [g.id, g.name]) : []);
+      const groupOf = new Map(sessions.map((x) => [x.id, x.sessionGroupId]));
       return occ.map((o) => ({
         classSessionId: o.classSessionId, courseId: o.courseId, kind: o.kind, date: o.date, start: o.startTime, end: o.endTime, location: o.location,
         status: o.status, originalDate: o.originalDate, sessionChangeId: o.sessionChangeId,
+        sessionGroup: (o.classSessionId && names.get(groupOf.get(o.classSessionId) ?? "")) ?? null,
       }));
     },
     async getOpenAndRecentAssessments() {
