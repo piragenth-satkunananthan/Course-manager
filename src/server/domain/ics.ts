@@ -8,7 +8,15 @@ import { addDays, localToInstant } from "./time";
 
 export type IcsEvent = { uid: string; summary: string; location?: string | null; start: Date | string; end: Date | string; sequence: number; url: string };
 
-export const icsText = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+// Escapes \ ; , and turns every line break (CRLF, CR, LF, NEL, U+2028/9) into \n; other control characters are
+// dropped. So a title or place can never start a new line in the file.
+export const icsText = (s: string) =>
+  s
+    .replace(/\\/g, "\\\\")
+    .replace(/;/g, "\\;")
+    .replace(/,/g, "\\,")
+    .replace(/\r\n|[\r\n\u0085\u2028\u2029]/g, "\\n")
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
 const utc = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 const day = (d: string) => d.replace(/-/g, "");
 

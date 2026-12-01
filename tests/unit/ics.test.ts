@@ -14,7 +14,8 @@ const now = new Date("2026-12-02T03:04:05.678Z");
 
 describe("ics", () => {
   it("escapes text and folds at 75 bytes without splitting a character", () => {
-    expect(icsText("a;b,c\\d\ne")).toBe("a\;b\\,c\\\\d\\ne");
+    expect(icsText("a;b,c\\d\ne")).toBe(String.raw`a\;b\,c\\d\ne`);
+    expect(icsText("x\rLOCATION:evil\r\ny\u2028z\u0007")).toBe(String.raw`x\nLOCATION:evil\ny\nz`); // no line can be injected
     const line = `SUMMARY:${"x".repeat(66)}தமிழ்`; // Tamil letters are 3 bytes each
     const parts = fold(line).split("\r\n");
     expect(parts.map((p) => new TextEncoder().encode(p).length).every((n) => n <= 75)).toBe(true);
