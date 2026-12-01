@@ -68,6 +68,12 @@ describe("Session Group endpoints", () => {
     expect(ctx.map((o) => o.classSessionId)).toEqual(expect.arrayContaining([labB, lecture]));
   });
 
+  it("name each tied class's Session Group on its Occurrences (#48)", async () => {
+    const occ = (await a(timetable.GET, "GET", "/timetable", { query: { week: "2026-11-09" } })).json as { classSessionId: string; sessionGroupName: string | null }[];
+    expect(occ.find((o) => o.classSessionId === labB)?.sessionGroupName).toBe("Group B");
+    expect(occ.find((o) => o.classSessionId === lecture)?.sessionGroupName).toBeNull();
+  });
+
   it("refuse to delete a group that still has classes; deleting your own group clears your pick", async () => {
     expect(await a(group.DELETE, "DELETE", `/session-groups/${B}`, { params: { id: B } })).toMatchObject({ status: 409, json: { error: { code: "CONFLICT", message: "Group B has 1 class. Change or delete it first." } } });
     const C = (await addGroup("Group C")).json.id;

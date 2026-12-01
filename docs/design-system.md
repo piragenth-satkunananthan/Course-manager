@@ -300,6 +300,8 @@ The UI primitives come from shadcn/ui (file 56 in the design document): Button, 
 | **Extra** | An "Extra session" badge with `PlusCircle` |
 | **Happening now** | A `--primary` "Now" badge |
 
+A class tied to a Session Group (M2, #48) names it in the second line: "L3 · Group B". On the Course page, another group's class stays listed so it can be edited, in muted text with an "Other Session Group" badge (`Users` icon and the words).
+
 ### 6.3 `course-chip`
 
 A dot in the Course colour, then the Course code in `text-small` weight 600 on a `--card` background, with an `--input` border and full rounding. It is used wherever a Course is named in a compact place.
