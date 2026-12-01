@@ -10,13 +10,14 @@ import type { Exam } from "@/shared/schemas/exam";
 import { dashboardChanges } from "./activity";
 import { loadOpenDeadlines } from "./assessments";
 import { getBanners } from "./health";
+import { offDaysIn } from "./off-days";
 import { getOccurrences } from "./timetable";
 
 type Item = DeadlineInput & { deadline: Deadline };
 
 export async function getDashboard(studentId: string, now = new Date()): Promise<Dashboard> {
   const today = todayIn(now);
-  // Exams dated before yesterday can't be upcoming.
+  // Exams dated before yesterday can't be upcoming. Today's off-day is read after, to stay inside the 5-connection pool.
   const [open, todaySessions, banners, changes] = await Promise.all([
     loadOpenDeadlines(studentId, { examsFrom: addDays(today, -1), includeTba: true }),
     getOccurrences(studentId, today, today),
@@ -28,11 +29,15 @@ export async function getDashboard(studentId: string, now = new Date()): Promise
       ? { type: "assignment", id: d.item.id, dueDate: d.item.dueDate, dueTime: d.item.dueTime, status: d.item.status, deadline: d }
       : { type: "exam", id: d.item.id, date: d.item.date, startTime: d.item.startTime, deadline: d },
   );
-  const [prefs] = await db.select({ days: user.dueSoonDays, layout: user.dashboardLayout }).from(user).where(eq(user.id, studentId));
+  const [[prefs], offDays] = await Promise.all([
+    db.select({ days: user.dueSoonDays, layout: user.dashboardLayout }).from(user).where(eq(user.id, studentId)),
+    offDaysIn(studentId, today, today),
+  ]);
   const c = classifyForDashboard(items, now, prefs?.days ?? DEFAULT_DUE_SOON_DAYS);
   return {
     overdue: c.overdue.map((i) => i.deadline),
     todaySessions,
+    todayOffDay: offDays[today] ?? null,
     upcoming: c.upcoming.map((i) => i.deadline),
     tbaExams: c.tbaExams.map((i) => i.deadline.item as Exam),
     ...changes,

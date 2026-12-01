@@ -32,7 +32,7 @@ export function DaySheet({ day, month, today, courses }: { day: CalendarMonth["d
             </SheetDescription>
           </SheetHeader>
           <div className="px-4 pb-4">
-            <DayItems date={day.date} today={today} now={now} occurrences={day.occurrences} deadlines={day.deadlines} courses={courses} heading="h3" />
+            <DayItems date={day.date} today={today} now={now} occurrences={day.occurrences} deadlines={day.deadlines} courses={courses} offDay={day.offDay} heading="h3" />
           </div>
         </SheetContent>
       )}

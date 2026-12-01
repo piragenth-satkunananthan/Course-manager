@@ -1,4 +1,4 @@
-import { BookPlus, CalendarCheck, Link as LinkIcon } from "lucide-react";
+import { BookPlus, CalendarCheck, CalendarOff, Link as LinkIcon } from "lucide-react";
 import Link from "next/link";
 import { Fragment } from "react";
 import { AddMenu } from "@/components/app/add-menu";
@@ -9,6 +9,7 @@ import { SessionItem } from "@/components/app/occurrence";
 import { occurrenceKey } from "@/lib/occurrence-key";
 import { Button } from "@/components/ui/button";
 import { dayLabel, formatDate } from "@/lib/format";
+import { offDayText } from "@/lib/off-day";
 import { listCourseOptions } from "@/server/data/courses";
 import { getDashboard } from "@/server/data/dashboard";
 import { isHappeningNow } from "@/server/domain/occurrences";
@@ -75,14 +76,21 @@ export default async function DashboardPage() {
       <Fragment key="today">
         <section aria-labelledby="today-heading" className="mt-6">
           <h2 id="today-heading" className="text-title font-semibold">Today · {formatDate(today)}</h2>
-          {dashboard.todaySessions.length === 0 ? (
-            <p className="mt-2 text-muted-foreground">No classes today.</p>
-          ) : (
+          {dashboard.todaySessions.length > 0 && (
             <ul className="mt-2 space-y-2" aria-label="Today's classes">
               {dashboard.todaySessions.map((o) => (
                 <SessionItem key={occurrenceKey(o)} o={o} now={isHappeningNow(o, new Date())} />
               ))}
             </ul>
+          )}
+          {/* Today's off-day by name (#45), under any extra or moved class that still meets. */}
+          {dashboard.todayOffDay ? (
+            <p className="mt-2 flex items-center gap-2 text-muted-foreground">
+              <CalendarOff size={20} strokeWidth={1.75} aria-hidden="true" />
+              {offDayText(dashboard.todayOffDay)}
+            </p>
+          ) : (
+            dashboard.todaySessions.length === 0 && <p className="mt-2 text-muted-foreground">No classes today.</p>
           )}
         </section>
       </Fragment>

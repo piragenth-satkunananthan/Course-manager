@@ -1,12 +1,12 @@
 // Break Weeks and Holidays of a Semester (M2, #44). The Student's own settings: the AI never writes them, so they need
 // no version or history. Every query filters on studentId.
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import { db, type Tx } from "@/server/db/client";
 import { semester, semesterOffDay } from "@/server/db/schema";
 import { mondayOf, NO_OFF_DAYS, type OffDays } from "@/server/domain/occurrences";
 import { addDays } from "@/server/domain/time";
 import { invalid, notFound } from "@/server/http/errors";
-import type { OffDay, OffDayCreate } from "@/shared/schemas/semester";
+import type { OffDay, OffDayCreate, OffDayLabel } from "@/shared/schemas/semester";
 import { isUniqueViolation } from "./util";
 
 const toOffDay = (r: typeof semesterOffDay.$inferSelect): OffDay => ({
@@ -25,6 +25,26 @@ export async function offDaysBySemester(dbOrTx: typeof db | Tx, studentId: strin
     calendars.set(r.semesterId, c);
   }
   return (semesterId) => calendars.get(semesterId) ?? NO_OFF_DAYS;
+}
+
+/**
+ * The off-day on each date in [from, to] (#45), from Semesters that aren't archived and contain the date: a Holiday, or
+ * each day of a Break Week. A Holiday added before a Break Week over it keeps its own name.
+ */
+export async function offDaysIn(studentId: string, from: string, to: string): Promise<Record<string, OffDayLabel>> {
+  const rows = await db
+    .select({ kind: semesterOffDay.kind, date: semesterOffDay.date, name: semesterOffDay.name, start: semester.startDate, end: semester.endDate })
+    .from(semesterOffDay)
+    .innerJoin(semester, eq(semester.id, semesterOffDay.semesterId))
+    .where(and(eq(semesterOffDay.studentId, studentId), isNull(semester.archivedAt), gte(semesterOffDay.date, addDays(from, -6)), lte(semesterOffDay.date, to)));
+  const out: Record<string, OffDayLabel> = {};
+  for (const r of rows.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "holiday" ? 1 : -1))) { // Break Weeks first, so a Holiday wins
+    for (let i = 0; i < (r.kind === "break_week" ? 7 : 1); i++) {
+      const d = addDays(r.date, i);
+      if (d >= from && d <= to && d >= r.start && d <= r.end) out[d] = { kind: r.kind, name: r.name };
+    }
+  }
+  return out;
 }
 
 async function ownSemester(studentId: string, id: string) {

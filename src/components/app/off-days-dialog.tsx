@@ -6,11 +6,11 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { apiFetch, toastApiError } from "@/lib/api-fetch";
 import { formatDate } from "@/lib/format";
+import { OFF_DAY_KIND as KIND } from "@/lib/off-day";
 import { OffDay, OffDayCreate, type Semester } from "@/shared/schemas/semester";
 import { applyServerError, ErrorSummary, SaveButton, SelectField, TextField, useAppForm } from "./form";
 import { ResponsiveDialog } from "./responsive-dialog";
 
-const KIND = { holiday: "Holiday", break_week: "Break Week" } as const; // in the order the Kind select lists them
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 // Kept when the Semester's dates change later, but they do nothing outside it.
 const outside = (o: OffDay, s: Semester) => o.endDate < s.startDate || o.date > s.endDate;

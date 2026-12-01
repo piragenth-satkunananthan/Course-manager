@@ -6,6 +6,7 @@ import { getPrefs } from "./settings";
 import { deadlineDate } from "@/lib/deadline-date";
 import type { CalendarMonth } from "@/shared/schemas/calendar";
 import { listDeadlinesIn } from "./assessments";
+import { offDaysIn } from "./off-days";
 import { getOccurrences } from "./timetable";
 
 /** The first day of the Student's week on or before the 1st (Monday by default; #83), and the 42 days from it. */
@@ -17,9 +18,9 @@ export function monthDays(month: string, weekStart: WeekStart = "monday") {
 
 export async function getMonth(studentId: string, month: string): Promise<CalendarMonth> {
   const days = monthDays(month, (await getPrefs(studentId)).weekStart);
-  const [occurrences, deadlines] = await Promise.all([getOccurrences(studentId, days[0]!, days[41]!), listDeadlinesIn(studentId, days[0]!, days[41]!)]);
+  const [occurrences, deadlines, offDays] = await Promise.all([getOccurrences(studentId, days[0]!, days[41]!), listDeadlinesIn(studentId, days[0]!, days[41]!), offDaysIn(studentId, days[0]!, days[41]!)]);
   return {
     month,
-    days: days.map((date) => ({ date, occurrences: occurrences.filter((o) => o.date === date), deadlines: deadlines.filter((d) => deadlineDate(d) === date) })),
+    days: days.map((date) => ({ date, occurrences: occurrences.filter((o) => o.date === date), deadlines: deadlines.filter((d) => deadlineDate(d) === date), offDay: offDays[date] ?? null })),
   };
 }

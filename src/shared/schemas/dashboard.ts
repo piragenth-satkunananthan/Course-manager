@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { OffDayLabel } from "./semester";
 import { DASHBOARD_SECTION_IDS } from "./settings";
 import { Assignment } from "./assignment";
 import { Exam } from "./exam";
@@ -17,6 +18,7 @@ export type Deadline = z.infer<typeof Deadline>;
 export const Dashboard = z.object({
   overdue: z.array(Deadline),
   todaySessions: z.array(Occurrence),
+  todayOffDay: OffDayLabel.nullable(), // #45: today's Holiday or Break Week, named in the Today block
   upcoming: z.array(Deadline),
   tbaExams: z.array(Exam),
   highlightedChanges: z.array(AutoChangeItem),
