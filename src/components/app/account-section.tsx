@@ -34,7 +34,7 @@ function ChangePasswordForm({ onDone }: { onDone: () => void }) {
   );
 }
 
-function DeleteAccountForm() {
+function DeleteAccountForm({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const form = useAppForm(AccountDelete, { password: "" });
   const { errors, submitCount, isSubmitting } = form.formState;
@@ -49,7 +49,9 @@ function DeleteAccountForm() {
     <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4 pb-4">
       <ErrorSummary errors={errors} submitCount={submitCount} labels={{ password: "Password" }} />
       <p className="text-sm">
-        This deletes your Semesters, Courses, timetable, Assignments, Exams, Notes, the stored WhatsApp messages and the Activity Log, and unlinks WhatsApp. It can&apos;t be undone. Backups age out within 7 days. You&apos;ll get a confirmation email.
+        This deletes your Semesters, Courses, timetable, Assignments, Exams, Notes, the stored WhatsApp messages and the Activity Log, and unlinks WhatsApp. It can&apos;t be undone. Backups age out within 7 days. You&apos;ll get a confirmation email.{" "}
+        {/* mousedown keeps focus in the field: a blur error would grow the centred dialog and move this link mid-click */}
+        <a href="#data" onClick={onClose} onMouseDown={(e) => e.preventDefault()} className="font-medium text-primary underline">Export my data first</a>
       </p>
       <TextField control={form.control} name="password" label="Your password" type="password" autoComplete="current-password" required />
       <div className="flex justify-end">
@@ -100,7 +102,7 @@ export function AccountSection({ email }: { email: string }) {
         <ChangePasswordForm onDone={() => setOpen(null)} />
       </ResponsiveDialog>
       <ResponsiveDialog open={open === "delete"} onOpenChange={(o) => !o && setOpen(null)} title="Delete your account?">
-        <DeleteAccountForm />
+        <DeleteAccountForm onClose={() => setOpen(null)} />
       </ResponsiveDialog>
     </>
   );

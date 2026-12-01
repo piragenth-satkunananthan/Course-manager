@@ -43,6 +43,6 @@ export function client(cookie: string) {
     const ctx = opts.params ? { params: Promise.resolve(opts.params) } : {};
     const res = await handler(new Request(url, { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) }), ctx);
     const text = await res.text();
-    return { status: res.status, json: text ? JSON.parse(text) : null };
+    return { status: res.status, headers: res.headers, json: text ? JSON.parse(text) : null };
   };
 }
