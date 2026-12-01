@@ -97,12 +97,13 @@ export function WeekGrid({ days, occurrences, deadlines, today, courses, offDays
         <span />
         {days.map((day) => {
           const due = deadlines.filter((d) => deadlineDate(d) === day);
+          const h = holiday(day);
           return (
-            <div key={day} className={`min-w-0 border-l border-border p-1 ${holiday(day) ? "bg-muted" : ""}`}>
+            <div key={day} className={`min-w-0 border-l border-border p-1 ${h ? "bg-muted" : ""}`}>
               <p id={`day-${day}`} className={`text-center text-sm font-semibold ${day === today ? "text-primary" : ""}`}>
                 {formatDate(day)}
                 {day === today && <span className="sr-only"> (today)</span>}
-                {holiday(day) && <span className="block text-xs font-normal text-muted-foreground">Holiday{holiday(day)!.name && ` · ${holiday(day)!.name}`}</span>}
+                {h && <span className="block text-xs font-normal text-muted-foreground">Holiday{h.name && ` · ${h.name}`}</span>}
               </p>
               {due.length > 0 && (
                 <ul aria-label={`Due ${formatDate(day)}`} className="mt-1 space-y-1">

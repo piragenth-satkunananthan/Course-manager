@@ -18,7 +18,8 @@ export function monthDays(month: string, weekStart: WeekStart = "monday") {
 
 export async function getMonth(studentId: string, month: string): Promise<CalendarMonth> {
   const days = monthDays(month, (await getPrefs(studentId)).weekStart);
-  const [occurrences, deadlines, offDays] = await Promise.all([getOccurrences(studentId, days[0]!, days[41]!), listDeadlinesIn(studentId, days[0]!, days[41]!), offDaysIn(studentId, days[0]!, days[41]!)]);
+  const [occurrences, deadlines] = await Promise.all([getOccurrences(studentId, days[0]!, days[41]!), listDeadlinesIn(studentId, days[0]!, days[41]!)]);
+  const offDays = await offDaysIn(studentId, days[0]!, days[41]!); // after, to stay inside the 5-connection pool
   return {
     month,
     days: days.map((date) => ({ date, occurrences: occurrences.filter((o) => o.date === date), deadlines: deadlines.filter((d) => deadlineDate(d) === date), offDay: offDays[date] ?? null })),

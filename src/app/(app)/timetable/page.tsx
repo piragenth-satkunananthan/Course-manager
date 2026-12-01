@@ -51,7 +51,8 @@ export default async function TimetablePage({ searchParams }: { searchParams: Pr
 
   if (view === "day") {
     const date = valid(q.date) ?? today;
-    const [occurrences, deadlines, courses, offDays] = await Promise.all([getOccurrences(studentId, date, date), listDeadlinesIn(studentId, date, date), listCourseOptions(studentId), offDaysIn(studentId, date, date)]);
+    const [occurrences, deadlines, courses] = await Promise.all([getOccurrences(studentId, date, date), listDeadlinesIn(studentId, date, date), listCourseOptions(studentId)]);
+    const offDays = await offDaysIn(studentId, date, date); // after, to stay inside the 5-connection pool
     return (
       <>
         <Header courses={courses} date={date} view="day" hrefs={{ day: dayHref(date), week: weekHref(firstDay(date)), month: monthHref(date) }} />
@@ -63,7 +64,8 @@ export default async function TimetablePage({ searchParams }: { searchParams: Pr
   const week = firstDay(valid(q.week) ?? today); // any date in the URL means its week
   const days = Array.from({ length: 7 }, (_, i) => addDays(week, i));
   const focus = days.includes(today) ? today : week; // the day shown below 1024 px
-  const [occurrences, deadlines, courses, offDays] = await Promise.all([getOccurrences(studentId, week, days[6]!), listDeadlinesIn(studentId, week, days[6]!), listCourseOptions(studentId), offDaysIn(studentId, week, days[6]!)]);
+  const [occurrences, deadlines, courses] = await Promise.all([getOccurrences(studentId, week, days[6]!), listDeadlinesIn(studentId, week, days[6]!), listCourseOptions(studentId)]);
+  const offDays = await offDaysIn(studentId, week, days[6]!); // after, to stay inside the 5-connection pool
   const thisWeek = firstDay(today);
   return (
     <>

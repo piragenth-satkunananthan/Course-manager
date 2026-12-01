@@ -439,14 +439,14 @@ The main ones:
 | `AutoChangeItem` | `id, createdAt, summary, risk, undoneAt, entityType, entityId, batchId, batchOpen (the batch's changes not undone yet), canUndo, undoBlockedReason, sources[{senderName, sentAt, text, groupSubject}]` |
 | `ActivityItem` | `{type: "auto_change", ...AutoChangeItem}` \| `{type: "unknown_course", id, name, status, operations, firstMessage, createdAt}` \| `{type: "possibly_missed", inboxMessageId, senderName, sentAt, text, groupSubject, reason, courseId, createdAt}` (`reason` is the AI's when it decided `possibly_missed`; `courseId` is the group's Course) \| `{type: "event", id, kind, payload, createdAt}` |
 | `Banner` | `{kind: "whatsapp_disconnected"\|"worker_unhealthy"\|"auto_changes_paused"\|"ai_unavailable", since}` |
-| `CalendarMonth` | `month ("YYYY-MM"), days: [{date, occurrences: Occurrence[], deadlines: Deadline[]}]`. It covers every day in the 6 displayed weeks, including the padding days from the months either side. |
-| `Dashboard` | `overdue: Deadline[], todaySessions: Occurrence[], upcoming: Deadline[], tbaExams: Exam[], highlightedChanges: AutoChangeItem[], recentAutoChanges: AutoChangeItem[], banners: Banner[]` | **Every PATCH or DELETE on an item the AI can change requires `expectedVersion`**: in the body for PATCH, in the query for DELETE. This is optimistic locking: the student and the AI may both change the same item, and neither may silently overwrite the other.
+| `CalendarMonth` | `month ("YYYY-MM"), days: [{date, occurrences: Occurrence[], deadlines: Deadline[], offDay: {kind, name} | null}]`. It covers every day in the 6 displayed weeks, including the padding days from the months either side. |
+| `Dashboard` | `overdue: Deadline[], todaySessions: Occurrence[], todayOffDay: {kind, name} | null, upcoming: Deadline[], tbaExams: Exam[], highlightedChanges: AutoChangeItem[], recentAutoChanges: AutoChangeItem[], banners: Banner[]` | **Every PATCH or DELETE on an item the AI can change requires `expectedVersion`**: in the body for PATCH, in the query for DELETE. This is optimistic locking: the student and the AI may both change the same item, and neither may silently overwrite the other.
 
 **Endpoints (M1)**
 
 | Method and path | Body or query | Returns |
 |---|---|---|
-| `GET /api/v1/dashboard` | none | `{ overdue[], todaySessions[], upcoming[] (14 days), tbaExams[], highlightedChanges[], recentAutoChanges[] (48 h), banners[] }` |
+| `GET /api/v1/dashboard` | none | `{ overdue[], todaySessions[], todayOffDay, upcoming[] (14 days), tbaExams[], highlightedChanges[], recentAutoChanges[] (48 h), banners[] }` |
 | `GET /api/v1/timetable?week=YYYY-MM-DD` | week start (Monday) | occurrences for that week, with Session Changes applied |
 | `GET /api/v1/calendar?month=YYYY-MM` | the month | `CalendarMonth`: the month view's Occurrences and Deadlines, grouped by day (M1b) |
 | `GET /api/v1/semesters` · `POST /api/v1/semesters` | `{name, startDate, endDate}` | list · created Semester |

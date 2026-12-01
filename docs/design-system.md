@@ -438,6 +438,7 @@ The wireframes are at phone width (375 px), with notes on how each screen change
 ```
 
 - **Order** (fixed, deadlines first): Overdue → Today → Due soon → TBA Exams → Check these → Recent changes.
+- **Today on an off-day** (M2, #45): "Medin Poya (Holiday). No classes." with the `CalendarOff` icon instead of "No classes today.", under any extra or moved class (§6.7).
 - **Desktop:** two columns. The left column (8 of 12) holds Overdue, Today and Due soon. The right column (4 of 12) holds Check these, Recent changes and TBA Exams.
 - **Empty state** (a new account): "Add your Courses and the Deadlines you already know about." with the actions **Add Course** and **Link WhatsApp**.
 

@@ -10,7 +10,7 @@ import { COLOUR_BG, COLOUR_LABEL } from "@/lib/course-colours";
 import { occurrenceKey } from "@/lib/occurrence-key";
 import { calendarHref, isOverdueDeadline } from "@/lib/deadline-date";
 import { formatDate, formatMonth, plural } from "@/lib/format";
-import { OFF_DAY_KIND } from "@/lib/off-day";
+import { OFF_DAY_KIND, OFF_DAY_SHORT } from "@/lib/off-day";
 import type { CalendarMonth } from "@/shared/schemas/calendar";
 import type { Deadline } from "@/shared/schemas/dashboard";
 
@@ -99,7 +99,7 @@ export function MonthGrid({ data, today, selected }: { data: CalendarMonth; toda
                   </span>
                   {day.offDay && (
                     <span aria-hidden="true" className="truncate text-[11px] leading-4 text-muted-foreground">
-                      {day.offDay.kind === "holiday" ? "Holiday" : "Break"}
+                      {OFF_DAY_SHORT[day.offDay.kind]}
                     </span>
                   )}
                   {day.occurrences.length > 0 && (
