@@ -18,6 +18,7 @@ import { loadKey } from "@/server/crypto";
 import { pool } from "@/server/db/client";
 import { addDays, todayIn, weekdayOf } from "@/server/domain/time";
 import { aiTick, claimBatch, resetStale } from "../../src/worker/ai/batcher";
+import { loadCheckThese } from "../../src/worker/scheduler/jobs";
 import { type AiClient, AiFatalError, AiRetryableError } from "../../src/worker/ai/nim-client";
 import { Ingest } from "../../src/worker/whatsapp/ingest";
 import { client, resetData, seedStudent } from "./api";
@@ -250,9 +251,10 @@ describe("Possibly Missed and Unknown Courses (#14)", () => {
       { decision: "possibly_missed", possibly_missed: true, decision_reason: "CS2010: Session Group not picked" },
       { decision: "other_group", possibly_missed: false, decision_reason: "test" },
     ]);
-    // The Activity Log lists only the first (the digest reads the same possibly_missed flag).
+    // The Activity Log and the digest's Check these list only the first.
     const items = (await a(activity.GET, "GET", "/activity", { query: { filter: "attention" } })).json.items as { type: string; reason: string | null }[];
     expect(items.filter((i) => i.type === "possibly_missed").map((i) => i.reason)).toEqual(["CS2010: Session Group not picked"]);
+    expect((await loadCheckThese(studentId, new Date(0), false)).possiblyMissed.map((m) => m.text)).toEqual(["Group A lab moved to 3pm"]);
   });
 
   const mentions = async () => (await pool.query("select name, name_key, status, jsonb_array_length(pending_ops) as ops, first_message_id is not null as first from unknown_course_mention")).rows;

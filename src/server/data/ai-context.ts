@@ -31,7 +31,7 @@ export function pgAdapter(db: Tx, studentId: string, groupId: string, batchIds: 
       const [cs, nicks, groups] = await Promise.all([
         db.select().from(course).where(and(eq(course.studentId, studentId), inArray(course.id, ids))),
         db.select().from(courseNickname).where(and(eq(courseNickname.studentId, studentId), inArray(courseNickname.courseId, ids))),
-        db.select().from(sessionGroup).where(and(eq(sessionGroup.studentId, studentId), inArray(sessionGroup.courseId, ids))),
+        db.select().from(sessionGroup).where(and(eq(sessionGroup.studentId, studentId), inArray(sessionGroup.courseId, ids))).orderBy(sessionGroup.name), // stable prompt input
       ]);
       return cs.map((c) => ({
         id: c.id,
