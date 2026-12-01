@@ -73,6 +73,33 @@ describe("autosave", () => {
     expect(calls[1]!.d).toEqual({ body: "mine2", expectedVersion: 5 });
   });
 
+  it("a keepalive save waits its turn and the next save uses its version", async () => {
+    const { a, calls, pending } = setup(["hang"]);
+    a.change({ body: "a" });
+    a.hidden();
+    expect(calls[0]).toEqual({ d: { body: "a", expectedVersion: 1 }, keepalive: true });
+    a.change({ body: "ab" }); // back in the app, typing while the keepalive save is out
+    a.hidden(); // can't send now: one save at a time
+    expect(a.leaveWarning()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(calls).toHaveLength(1);
+    pending[0]!({ ok: true, version: 2 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls[1]!.d).toEqual({ body: "ab", expectedVersion: 2 });
+  });
+
+  it("stops retrying text the server refuses, and tries again on the next change", async () => {
+    const { a, calls, statuses } = setup([{ ok: false, refused: "This Note is nested too deeply" }]);
+    a.change({ body: "deep" });
+    await vi.advanceTimersByTimeAsync(1_500);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(calls).toHaveLength(1);
+    expect(statuses.at(-1)).toBe("refused");
+    a.change({ title: "T" });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(calls[1]!.d).toEqual({ body: "deep", title: "T", expectedVersion: 1 });
+  });
+
   it("sends a small body with keepalive when the page is hidden, never a large one", async () => {
     const { a, calls } = setup();
     a.change({ body: "x".repeat(100) });

@@ -8,8 +8,8 @@
 // this happens in practice.
 
 export type Draft = { title?: string; body?: unknown };
-export type SaveResult = { ok: true; version: number } | { ok: false; conflict?: unknown };
-export type Status = { kind: "idle" } | { kind: "saving" } | { kind: "saved"; at: Date } | { kind: "retrying" } | { kind: "conflict" };
+export type SaveResult = { ok: true; version: number } | { ok: false; conflict?: unknown; refused?: string };
+export type Status = { kind: "idle" } | { kind: "saving" } | { kind: "saved"; at: Date } | { kind: "retrying" } | { kind: "conflict" } | { kind: "refused"; message: string };
 
 export const KEEPALIVE_LIMIT = 60 * 1024;
 const RETRIES = [2_000, 4_000, 8_000];
@@ -36,13 +36,15 @@ export function createAutosave(o: {
     timer = setTimeout(run, ms);
   };
 
-  async function run() {
+  // Every save goes through here, keepalive ones too, so only one is ever in flight and each uses the latest version.
+  async function run(keepalive = false) {
     if (stopped || inFlight || !draft) return;
+    clearTimeout(timer);
     const sending = draft;
     draft = null;
     inFlight = true;
     o.onStatus({ kind: "saving" });
-    const res = await o.save({ ...sending, expectedVersion: version }, false).catch((): SaveResult => ({ ok: false }));
+    const res = await o.save({ ...sending, expectedVersion: version }, keepalive).catch((): SaveResult => ({ ok: false }));
     inFlight = false;
     if (res.ok) {
       version = res.version;
@@ -54,7 +56,11 @@ export function createAutosave(o: {
       draft = { ...sending, ...(draft ?? {}) }; // keep the unsaved text for "Keep mine"
       o.onStatus({ kind: "conflict" });
       o.onConflict(res.conflict);
-    } else {
+    } else if (res.refused !== undefined) {
+      // The server won't take this text (too long, nested too deeply): retrying can't help; the next change tries again.
+      draft = { ...sending, ...(draft ?? {}) };
+      o.onStatus({ kind: "refused", message: res.refused });
+    } else if (!stopped) {
       draft = { ...sending, ...(draft ?? {}) };
       o.onStatus({ kind: "retrying" });
       schedule(RETRIES[failures++] ?? 30_000);
@@ -69,14 +75,10 @@ export function createAutosave(o: {
     },
     /** The page is being hidden: send what's waiting now with keepalive, if it's small enough. */
     hidden() {
-      if (stopped || !draft || inFlight || size(draft) >= KEEPALIVE_LIMIT) return;
-      clearTimeout(timer);
-      const sending = draft;
-      draft = null;
-      void o.save({ ...sending, expectedVersion: version }, true).then((r) => (r.ok ? (version = r.version) : (draft = { ...sending, ...(draft ?? {}) })));
+      if (draft && size(draft) < KEEPALIVE_LIMIT) void run(true);
     },
-    /** Whether leaving now could lose text: a save is waiting that keepalive can't carry. */
-    leaveWarning: () => !!draft && size(draft) >= KEEPALIVE_LIMIT,
+    /** Whether leaving now could lose text: a save is waiting that keepalive can't carry, or that waits on another save. */
+    leaveWarning: () => !!draft && (inFlight || size(draft) >= KEEPALIVE_LIMIT),
     /** "Keep mine": save the local text over the other version. "Load the other version": start again from it. */
     resume(fromVersion: number, keepMine: boolean) {
       version = fromVersion;

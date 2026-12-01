@@ -25,7 +25,13 @@ const STATUS: Record<Status["kind"], (s: Status) => string> = {
   saved: (s) => `Saved ${(s as { at: Date }).at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`,
   retrying: () => "Couldn't save. Retrying…",
   conflict: () => "Not saved",
+  refused: (s) => `Couldn't save: ${(s as { message: string }).message}`,
 };
+
+// Fixed for the page's life: if these change between renders, Tiptap re-applies its options, which redraws the text
+// and drops keystrokes not yet read from the page (a status change while typing lost words).
+const EXTENSIONS = [StarterKit.configure({ heading: { levels: [2, 3] }, link: { openOnClick: false, autolink: true } })];
+const EDITOR_PROPS = { attributes: { "aria-label": "Note text", class: "note-text min-h-64 rounded-md border border-input bg-card p-4 focus-visible:outline-2 focus-visible:outline-ring" } };
 
 async function save(id: string, d: object, keepalive: boolean): Promise<SaveResult> {
   try {
@@ -33,7 +39,7 @@ async function save(id: string, d: object, keepalive: boolean): Promise<SaveResu
     const json = await res.json().catch(() => null);
     if (res.ok) return { ok: true, version: json.version };
     if (res.status === 409) return { ok: false, conflict: json?.error?.current };
-    if (res.status === 400) toast.error(json?.error?.fieldErrors?.body ?? json?.error?.fieldErrors?.title ?? json?.error?.message ?? "Couldn't save");
+    if (res.status === 400) return { ok: false, refused: json?.error?.fieldErrors?.body ?? json?.error?.fieldErrors?.title ?? json?.error?.message ?? "the server refused it" };
     return { ok: false };
   } catch {
     return { ok: false };
@@ -50,10 +56,10 @@ export function NoteEditor({ note, listHref }: { note: Note; listHref: string })
   autosave.current ??= createAutosave({ version: note.version, save: (d, k) => save(note.id, d, k), onStatus: setStatus, onConflict: (c) => setOther(c as Note) });
 
   const editor = useEditor({
-    extensions: [StarterKit.configure({ heading: { levels: [2, 3] }, link: { openOnClick: false, autolink: true } })],
+    extensions: EXTENSIONS,
     content: note.body as object,
     immediatelyRender: false,
-    editorProps: { attributes: { "aria-label": "Note text", class: "note-text min-h-64 rounded-md border border-input bg-card p-4 focus-visible:outline-2 focus-visible:outline-ring" } },
+    editorProps: EDITOR_PROPS,
     onUpdate: ({ editor }) => autosave.current?.change({ body: toStoredDoc(editor.getJSON()) }),
   });
   const active = useEditorState({
@@ -70,8 +76,9 @@ export function NoteEditor({ note, listHref }: { note: Note; listHref: string })
     return () => {
       document.removeEventListener("visibilitychange", hidden);
       window.removeEventListener("beforeunload", leave);
-      a.hidden(); // leaving within the app: send what's waiting
-      a.stop();
+      // Leaving within the app: send what's waiting now. Not stop(): a larger Note still saves when its timer fires, and
+      // StrictMode's test unmount in dev must leave autosave working.
+      a.hidden();
     };
   }, []);
 
@@ -97,16 +104,18 @@ export function NoteEditor({ note, listHref }: { note: Note; listHref: string })
   }
 
   async function remove() {
-    autosave.current!.stop();
     const res = await apiFetch(`/notes/${note.id}`, { method: "DELETE" });
     if (!res.ok) return toastApiError(res.error);
+    autosave.current!.stop();
     toast.success(`"${title}" deleted`);
     router.push(listHref);
     router.refresh();
   }
 
+  // A click keeps focus in the text (Tiptap's focus() only returns it a frame later, and the first letters typed would
+  // be lost); keyboard users still reach the buttons with Tab.
   const tool = (label: string, Icon: typeof Bold, pressed: boolean, run: () => void) => (
-    <Button type="button" variant="ghost" size="icon" className="size-11" aria-label={label} title={label} aria-pressed={pressed} onClick={run} disabled={!editor}>
+    <Button type="button" variant="ghost" size="icon" className="size-11" aria-label={label} title={label} aria-pressed={pressed} onClick={run} disabled={!editor} onMouseDown={(e) => e.preventDefault()}>
       <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
     </Button>
   );
