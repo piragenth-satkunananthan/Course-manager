@@ -19,11 +19,16 @@ import { ResponsiveDialog } from "./responsive-dialog";
 export const KIND_ICON = { lecture: Presentation, tutorial: Users, lab: FlaskConical } as const;
 const kindOptions = SESSION_KINDS.map((k) => ({ value: k, label: SESSION_KIND_LABEL[k] }));
 const dayOptions = WEEKDAYS.map((d, i) => ({ value: String(i + 1), label: d }));
+const repeatOptions = [{ value: "1", label: "Every week" }, { value: "2", label: "Every 2 weeks" }];
+/** "Every 2 weeks from week 2", "From week 3", or nothing for a class every week from week 1 (#46). */
+const rhythm = (s: Pick<ClassSession, "repeatEveryWeeks" | "startsWeek">) =>
+  s.repeatEveryWeeks === 2 ? `Every 2 weeks from week ${s.startsWeek}` : s.startsWeek > 1 ? `From week ${s.startsWeek}` : null;
 
 function ClassSessionForm({ courseId, existing, onDone }: { courseId: string; existing?: ClassSession; onDone: () => void }) {
   const form = useAppForm(ClassSessionCreate, {
     kind: existing?.kind, weekday: existing ? String(existing.weekday) : undefined,
     startTime: existing?.startTime ?? "", endTime: existing?.endTime ?? "", location: existing?.location ?? "",
+    repeatEveryWeeks: String(existing?.repeatEveryWeeks ?? 1), startsWeek: String(existing?.startsWeek ?? 1),
   } as z.input<typeof ClassSessionCreate>);
   const { isSubmitting, errors, submitCount } = form.formState;
   async function onSubmit(values: ClassSessionCreate) {
@@ -36,12 +41,14 @@ function ClassSessionForm({ courseId, existing, onDone }: { courseId: string; ex
   }
   return (
     <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4 pb-4">
-      <ErrorSummary errors={errors} submitCount={submitCount} labels={{ kind: "Kind", weekday: "Day", startTime: "Start", endTime: "End" }} />
+      <ErrorSummary errors={errors} submitCount={submitCount} labels={{ kind: "Kind", weekday: "Day", startTime: "Start", endTime: "End", repeatEveryWeeks: "Repeats", startsWeek: "Starts in week" }} />
       <SelectField control={form.control} name="kind" label="Kind" options={kindOptions} required />
       <SelectField control={form.control} name="weekday" label="Day" options={dayOptions} required />
       <TextField control={form.control} name="startTime" label="Start" type="time" required />
       <TextField control={form.control} name="endTime" label="End" type="time" required />
       <TextField control={form.control} name="location" label="Location" help="For example Hall B2" />
+      <SelectField control={form.control} name="repeatEveryWeeks" label="Repeats" options={repeatOptions} required />
+      <TextField control={form.control} name="startsWeek" label="Starts in week" type="number" required help="Week 1 is the first teaching week of the Semester" />
       <div className="flex justify-end">
         <SaveButton pending={isSubmitting} className="max-md:w-full">Save class</SaveButton>
       </div>
@@ -86,7 +93,7 @@ export function WeeklyClasses({ courseId, code, sessions }: { courseId: string; 
                 <Icon size={20} strokeWidth={1.75} aria-hidden="true" className="text-muted-foreground" />
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold tabular-nums">{describe(s, t)}</span>
-                  {s.location && <span className="block text-sm text-muted-foreground">{s.location}</span>}
+                  {(s.location || rhythm(s)) && <span className="block text-sm text-muted-foreground">{[rhythm(s), s.location].filter(Boolean).join(" · ")}</span>}
                 </span>
                 <Button variant="ghost" onClick={() => setEditing(s)} aria-label={`Edit ${describe(s, t)}`}>Edit</Button>
                 <Button variant="ghost" onClick={() => setDeleting(s)} aria-label={`Delete ${describe(s, t)}`}>Delete</Button>

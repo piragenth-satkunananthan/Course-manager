@@ -278,11 +278,15 @@ export const classSession = pgTable(
     startTime: time("start_time").notNull(),
     endTime: time("end_time").notNull(),
     location: text("location"),
+    // #46: every week or every 2 weeks, from Teaching Week N (the defaults keep every existing class as it was).
+    repeatEveryWeeks: integer("repeat_every_weeks").default(1).notNull(),
+    startsWeek: integer("starts_week").default(1).notNull(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     check("class_session_time_chk", sql`${t.endTime} > ${t.startTime} and ${t.weekday} between 1 and 7`),
+    check("class_session_repeat_chk", sql`${t.repeatEveryWeeks} in (1, 2) and ${t.startsWeek} between 1 and 30`),
     index("class_session_course_idx").on(t.courseId),
   ],
 );

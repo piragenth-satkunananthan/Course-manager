@@ -8,6 +8,7 @@ export const NO_OFF_DAYS: OffDays = { holidays: new Set(), breakWeeks: new Set()
 export type SessionInput = {
   id: string; courseId: string; kind: Kind; weekday: number; startTime: string; endTime: string; location: string | null;
   semesterStart: string; semesterEnd: string; offDays: OffDays; // required, so a class built by hand can't skip the off-days
+  repeatEveryWeeks: number; startsWeek: number; // #46: 1 or 2, and 1-30; required for the same reason
 };
 export type ChangeInput = {
   id: string; version: number; courseId: string; classSessionId: string | null; kind: "cancel" | "reschedule" | "extra";
@@ -23,12 +24,32 @@ export type Occurrence = {
 /** The Monday of the Monday-to-Sunday week a date is in. */
 export const mondayOf = (date: string) => addDays(date, 1 - weekdayOf(date));
 
-/** Is `date` an Occurrence of the weekly class (design M2, rules 1-4): in its Semester, on its weekday, not a Holiday, not in a Break Week. */
-export function isOccurrenceDate(s: Pick<SessionInput, "weekday" | "semesterStart" | "semesterEnd" | "offDays">, date: string) {
-  return (
-    date >= s.semesterStart && date <= s.semesterEnd && weekdayOf(date) === s.weekday &&
-    !s.offDays.holidays.has(date) && !s.offDays.breakWeeks.has(mondayOf(date))
-  );
+type Semesterly = Pick<SessionInput, "semesterStart" | "semesterEnd" | "offDays">;
+
+/**
+ * The Teaching Week a date is in (M2, #46): the Semester's Monday-to-Sunday weeks numbered from 1, where a week counts
+ * if any of its days is in the Semester. Break Weeks have no number, so the count carries on after a break (U25).
+ * Null in a Break Week or outside the Semester.
+ */
+export function teachingWeekOf(s: Semesterly, date: string): number | null {
+  const week = mondayOf(date);
+  if (addDays(week, 6) < s.semesterStart || week > s.semesterEnd || s.offDays.breakWeeks.has(week)) return null;
+  let n = 0;
+  for (let m = mondayOf(s.semesterStart); m <= week; m = addDays(m, 7)) if (!s.offDays.breakWeeks.has(m)) n++;
+  return n;
+}
+
+/**
+ * Is `date` an Occurrence of the weekly class (design M2, rules 1-6): in its Semester, on its weekday, not a Holiday,
+ * not in a Break Week, and in one of its Teaching Weeks (every week or every 2 weeks, from week N).
+ */
+export function isOccurrenceDate(s: Pick<SessionInput, "weekday" | "repeatEveryWeeks" | "startsWeek"> & Semesterly, date: string) {
+  if (date < s.semesterStart || date > s.semesterEnd || weekdayOf(date) !== s.weekday) return false;
+  if (s.offDays.holidays.has(date) || s.offDays.breakWeeks.has(mondayOf(date))) return false;
+  const every = s.repeatEveryWeeks, from = s.startsWeek;
+  if (every === 1 && from === 1) return true;
+  const w = teachingWeekOf(s, date)!;
+  return w >= from && (w - from) % every === 0;
 }
 
 /** Every Occurrence in [from, to] (local dates), with active Session Changes applied. Off-days hide weekly classes, not changes. */
@@ -50,8 +71,10 @@ export function expandOccurrences(sessions: SessionInput[], changes: ChangeInput
       else if (c.kind === "cancel") out.push({ ...base(s, d, c), status: "cancelled" });
     }
     for (const c of changes) {
-      // An announced move beats the general rule: it shows even if its original day later became an off-day.
-      if (c.kind !== "reschedule" || c.classSessionId !== s.id || !inRange(c.newDate) || !isOccurrenceDate({ ...s, offDays: NO_OFF_DAYS }, c.originalDate!)) continue;
+      // An announced move beats the general rule: it shows even if its original day later became an off-day or a week
+      // the class no longer meets (only the M1 check: in the Semester, on its weekday).
+      const m1 = { ...s, offDays: NO_OFF_DAYS, repeatEveryWeeks: 1, startsWeek: 1 };
+      if (c.kind !== "reschedule" || c.classSessionId !== s.id || !inRange(c.newDate) || !isOccurrenceDate(m1, c.originalDate!)) continue;
       out.push({
         ...base(s, c.newDate, c), status: "rescheduled", startTime: c.newStartTime ?? s.startTime, endTime: c.newEndTime ?? s.endTime,
         location: c.newLocation ?? s.location, originalDate: c.originalDate, originalStartTime: s.startTime,

@@ -50,6 +50,10 @@ _Avoid_: Class, slot, period
 One dated instance of a Class Session, after any Session Change is applied.
 _Avoid_: Instance, lesson, meeting
 
+**Teaching Week**:
+A Monday-to-Sunday week of a Semester that isn't a Break Week, numbered from 1. Week 1 is the first such week; a week counts if any of its days is in the Semester. Break Weeks have no number, so the count carries on after a break; Holidays don't change it. Moving the Semester's start date renumbers the weeks.
+_Avoid_: Semester week, calendar week
+
 **Session Group**:
 A subset of a Course's students who attend their own Class Sessions, such as "Group A" for labs. A Student belongs to at most one per Course.
 _Avoid_: Group (clashes with WhatsApp groups), lab group, batch, section

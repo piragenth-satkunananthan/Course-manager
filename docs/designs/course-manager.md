@@ -267,7 +267,7 @@ PostgreSQL 16, managed by Drizzle migrations. Every table, index, partial index 
 | `semester` | `name`, `start_date`, `end_date`, `is_current`, `archived_at`, `version`, `field_set_at` | Partial unique index: one `is_current` per Student. The AI may change only `end_date` (extensions). |
 | `course` | `semester_id`, `code`, `name`, `lecturer_name`, `colour`, `practical_of_course_id` (nullable, the theory Course this is the Practical Course of; `ON DELETE SET NULL`), `archived_at` | Unique `(student_id, semester_id, lower(code))`. Unique `practical_of_course_id` where not null (one Practical Course per theory Course); a check stops it pointing at itself. The app also requires the same Semester and no chains (a Practical Course can't have its own). The AI never writes here. Deleting a Course cascades to its Class Sessions, Session Changes, Assignments, Exams, Nicknames, suppressions and Unknown Course mappings, and unlinks its WhatsApp group. |
 | `course_nickname` | `course_id`, `nickname` (stored lowercase), `source` (`manual` or `unknown_course`) | Unique `(student_id, course_id, nickname)`. Matching considers only Courses in the current Semester. |
-| `class_session` | `course_id`, `kind` (`lecture`, `tutorial` or `lab`), `weekday` (1–7, ISO), `start_time`, `end_time`, `location` | Repeats every week of the Semester. M2 adds alternate weeks, start weeks and Session Groups as new columns (decision U8). |
+| `class_session` | `course_id`, `kind` (`lecture`, `tutorial` or `lab`), `weekday` (1–7, ISO), `start_time`, `end_time`, `location`, `repeat_every_weeks` (1 or 2, default 1), `starts_week` (1–30, default 1) | Meets every week or every 2 weeks, from Teaching Week `starts_week` (M2, #46; Break Weeks have no number). M2 adds Session Groups as a new column (decision U8). |
 | `session_change` | `course_id`, `class_session_id` (null for extras), `kind` (`cancel`, `reschedule` or `extra`), `original_date`, `new_date`, `new_start_time`, `new_end_time`, `new_location`, `deleted_at`, `version`, `field_set_at` | Partial unique index on `(class_session_id, original_date)` where `deleted_at` is null and `kind` is cancel or reschedule. Each occurrence has at most one active change, which is **updated** (never duplicated) when a correction arrives. |
 
 **An Occurrence is never stored.** It is identified by `(class_session_id, date)` and calculated by expanding each Class Session across the Semester's dates, then applying `session_change` rows. M2's Attendance table will use the same key.
@@ -336,7 +336,7 @@ An Auto Change writes a field only if its message's time is later than that fiel
 
 **`semester_off_day`** (M2, #44): `semester_id` (cascade), `kind` (`break_week` or `holiday`), `date` (the Holiday, or the Break Week's Monday; a check enforces Monday), optional `name` (max 60); unique per Semester, kind and date. Weekly classes don't meet on these days; changes and extras still show (design M2, Timetable accuracy).
 
-**Reserved for M2, not created in M1:** `session_group`, `attendance (class_session_id, occurrence_date)`, `note`, `attachment`, `calendar_feed_token`. M2 adds these tables, plus the `class_session` columns `repeat_every_weeks`, `starts_week` and `session_group_id` (decision U8).
+**Reserved for M2, not created in M1:** `session_group`, `attendance (class_session_id, occurrence_date)`, `note`, `attachment`, `calendar_feed_token`. M2 adds these tables, plus the `class_session` column `session_group_id` (decision U8).
 
 ### 4. Data relationships
 
@@ -458,7 +458,7 @@ The main ones:
 | `PATCH /api/v1/courses/:id` | `{code?, name?, lecturerName?, colour?, practicalOfCourseId?}` (`null` clears it) | Course (the AI never writes Courses, so no version check) |
 | `POST /api/v1/courses/:id/archive` · `DELETE /api/v1/courses/:id?confirmCode=CS2010` | none | Course · 204 |
 | `POST /api/v1/courses/:id/nicknames` · `DELETE /api/v1/nicknames/:id` | `{nickname}` | Nickname · 204 |
-| `POST /api/v1/courses/:id/class-sessions` | `{kind, weekday, startTime, endTime, location?}` | Class Session |
+| `POST /api/v1/courses/:id/class-sessions` | `{kind, weekday, startTime, endTime, location?, repeatEveryWeeks? (1 or 2), startsWeek? (1–30)}` | Class Session (with `repeatEveryWeeks`, `startsWeek`) |
 | `PATCH /api/v1/class-sessions/:id` · `DELETE /api/v1/class-sessions/:id` | same fields, all optional | Class Session · 204 |
 | `POST /api/v1/session-changes` | `{kind:"cancel", classSessionId, date}` or `{kind:"reschedule", classSessionId, date, newDate, newStart, newEnd, newLocation?}` or `{kind:"extra", courseId, sessionKind, date, start, end, location?}` | Session Change (or 409 `CONFLICT` with `existingId`) |
 | `PATCH /api/v1/session-changes/:id` | `{expectedVersion, kind?, newDate?, newStart?, newEnd?, newLocation?}` | Session Change |
@@ -1373,8 +1373,7 @@ Every file M0 and M1 create or change is listed below with what it holds and why
 ##### 22. `src/server/domain/occurrences.ts` (Create)
 *   **Type / Scope**: Domain library.
 *   **Proposed Changes**: `expandOccurrences(classSessions, sessionChanges, semester, range)` returns a list of `{classSessionId|null, courseId, date, start, end, location, kind, status: normal|cancelled|rescheduled|extra, sessionChangeId?}`.
-    - Every Class Session repeats weekly in M1. M2 adds alternate weeks and start weeks.
-    - Leaves a hook to skip off-days in M2.
+    - M2: `isOccurrenceDate` skips Holidays and Break Weeks (#44) and meets only in its Teaching Weeks, every week or every 2 weeks from week N (#46, `teachingWeekOf`); a reschedule still shows if its original date was in the Semester on the class's weekday.
     - An occurrence's identity is `(classSessionId, original date)`.
 
 ##### 23. `src/server/domain/deadlines.ts` (Create)

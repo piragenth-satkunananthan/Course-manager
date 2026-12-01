@@ -27,7 +27,9 @@ export function useAppForm<S extends z.ZodType<FieldValues, FieldValues>>(schema
 /** Saving shows a spinner and disables the button (design-system §5). */
 export function SaveButton({ pending, children, variant, className }: { pending: boolean; children: React.ReactNode; variant?: "default" | "outline" | "destructive"; className?: string }) {
   return (
-    <Button type="submit" disabled={pending} variant={variant} className={className}>
+    // Keep focus in the field until the click lands: a field error shown on blur would otherwise push this button down
+    // between press and release, and the click would be lost. Submitting checks every field anyway.
+    <Button type="submit" disabled={pending} variant={variant} className={className} onMouseDown={(e) => e.preventDefault()}>
       {pending && <LoaderCircle size={20} className="animate-spin" aria-hidden="true" />}
       {children}
     </Button>

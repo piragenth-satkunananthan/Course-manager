@@ -142,3 +142,22 @@ describe("the dashboard", () => {
     expect(d.todaySessions.filter((s: { courseCode: string }) => s.courseCode === "NOW1")).toMatchObject([{ courseCode: "NOW1", date: today, kind: "lab", status: "normal" }]);
   });
 });
+
+describe("every 2 weeks and from week N (#46)", () => {
+  it("validate the fields, show the class only in its weeks, and refuse a manual cancel in a week it doesn't meet", async () => {
+    const add = (body: object) => a(classSessions.POST, "POST", `/courses/${courseId}/class-sessions`, { params: { id: courseId }, body });
+    const lab = { kind: "lab", weekday: 1, startTime: "14:00", endTime: "16:00" };
+    expect((await add({ ...lab, repeatEveryWeeks: 3 })).json.error.fieldErrors.repeatEveryWeeks).toBe("Choose every week or every 2 weeks");
+    expect((await add({ ...lab, startsWeek: 31 })).json.error.fieldErrors.startsWeek).toBe("Use week 30 at most");
+    const res = await add({ ...lab, repeatEveryWeeks: 2, startsWeek: 2 }); // Semester weeks: 2 Nov = 1, 9 = 2, 16 = 3, 23 = 4
+    expect(res).toMatchObject({ status: 201, json: { repeatEveryWeeks: 2, startsWeek: 2 } });
+    const labs = async () => (await Promise.all(["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"].map((m) => week(m)))).flat().filter((o) => o.classSessionId === res.json.id).map((o) => o.date);
+    expect(await labs()).toEqual(["2026-11-09", "2026-11-23"]);
+    const cancel = await post({ kind: "cancel", classSessionId: res.json.id, date: "2026-11-16" });
+    expect(cancel).toMatchObject({ status: 400, json: { error: { fieldErrors: { date: "That isn't a day this class meets in its Semester" } } } });
+    const edit = await a(classSession.PATCH, "PATCH", `/class-sessions/${res.json.id}`, { params: { id: res.json.id }, body: { startsWeek: 1 } });
+    expect(edit.json).toMatchObject({ repeatEveryWeeks: 2, startsWeek: 1 });
+    expect(await labs()).toEqual(["2026-11-02", "2026-11-16"]);
+    await a(classSession.DELETE, "DELETE", `/class-sessions/${res.json.id}`, { params: { id: res.json.id } });
+  });
+});
