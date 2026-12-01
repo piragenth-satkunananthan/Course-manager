@@ -37,6 +37,7 @@ export function validateOutput(raw: string, ctx: AiContext): Validated {
   const inSemester = (d: string | null | undefined, exam = false) => !d || !sem || (d >= sem.startDate && d <= (exam ? addDays(sem.endDate, 60) : sem.endDate));
   // A weekly class is named by its original date; a rescheduled one shows on its new date with originalDate set.
   // Weeks an extension in this batch adds aren't in the context yet: there, a class is its usual weekday.
+  // shortcut: extension weeks ignore off-days and repeat rules, upgrade if an extension batch ever cancels a biweekly class
   const weekday = new Map(ctx.occurrences.flatMap((o) => (o.classSessionId && o.status === "normal" ? [[o.classSessionId, weekdayOf(o.date)] as const] : [])));
   const isClass = (classSessionId: string, date: string) =>
     ctx.occurrences.some((o) => o.classSessionId === classSessionId && (o.originalDate ?? o.date) === date) ||

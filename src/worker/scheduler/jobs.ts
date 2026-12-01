@@ -24,7 +24,8 @@ const students = () =>
     .then((rows) => rows.map((r) => ({ ...r, email: recipient({ email: r.login, notifyEmail: r.notifyEmail }) })));
 
 /** Check these (#14): risky changes not undone and Possibly Missed messages since the last digest, and every open Unknown Course. */
-async function loadCheckThese(studentId: string, since: Date, paused: boolean): Promise<CheckTheseInput> {
+/** The digest's Check these (exported for the AI worker's test: another group's message never reaches it, #49). */
+export async function loadCheckThese(studentId: string, since: Date, paused: boolean): Promise<CheckTheseInput> {
   const key = loadKey();
   const [riskyChanges, missed, unknownCourses] = await Promise.all([
     db

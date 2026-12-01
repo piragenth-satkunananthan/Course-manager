@@ -8,7 +8,8 @@ export type AiContext = {
   semester: { id: string; startDate: string; endDate: string } | null;
   // A Course Group also covers its Course's Practical Course (U13); buildContext fills practicalCourseId.
   linkedTo: { courseId: string; practicalCourseId?: string } | { semester: true };
-  courses: { id: string; code: string; name: string; nicknames: string[]; practicalOf?: string }[];
+  // #49: a Course's Session Group names, and the Student's own (absent when not picked).
+  courses: { id: string; code: string; name: string; nicknames: string[]; practicalOf?: string; sessionGroups?: string[]; mySessionGroup?: string }[];
   /**
    * Class occurrences for today and the next 21 days (#16): weekly ones by classSessionId and their original date
    * (`originalDate` when rescheduled), extras with no classSessionId; `sessionChangeId` names an existing change.
@@ -16,6 +17,7 @@ export type AiContext = {
   occurrences: {
     classSessionId: string | null; courseId: string; kind: "lecture" | "tutorial" | "lab"; date: string; start: string; end: string; location: string | null;
     status: "normal" | "cancelled" | "rescheduled" | "extra"; originalDate: string | null; sessionChangeId: string | null;
+    sessionGroup?: string | null; // #49: the class's Session Group name; null for everyone (only the Student's group's classes are listed)
   }[];
   assignments: { id: string; courseId: string; title: string; dueDate: string; dueTime: string | null; status: string }[];
   exams: { id: string; courseId: string; title: string; kindLabel: string | null; date: string | null; startTime: string | null }[];

@@ -65,7 +65,8 @@ const proposed = z.discriminatedUnion("op", [
 /** update_session_change speaks "cancelled|rescheduled|extra"; the session_change table stores these. */
 export const CHANGE_KIND = { cancelled: "cancel", rescheduled: "reschedule", extra: "extra" } as const;
 
-export const DECISIONS = ["applied", "question", "ignored", "unknown_course", "possibly_missed"] as const;
+// other_group (#49, U26): a message for another Session Group of the Course, dropped quietly (not Possibly Missed).
+export const DECISIONS = ["applied", "question", "ignored", "unknown_course", "possibly_missed", "other_group"] as const;
 
 export const opsV1 = z.strictObject({
   messages: z.array(z.strictObject({ id, decision: z.enum(DECISIONS), reason: z.string() })),
