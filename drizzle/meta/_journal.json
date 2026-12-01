@@ -155,6 +155,20 @@
       "when": 1796146606290,
       "tag": "0021_attendance",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796145837895,
+      "tag": "0021_attendance_min",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796146612427,
+      "tag": "0022_attendance_min",
+      "breakpoints": true
     }
   ]
 }

@@ -2,12 +2,14 @@ import { Archive, ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import * as z from "zod";
+import { AttendanceLine } from "@/components/app/attendance-line";
 import { CourseActions } from "@/components/app/course-actions";
 import { NicknameEditor } from "@/components/app/nickname-editor";
 import { SessionGroupsEditor } from "@/components/app/session-groups-editor";
 import { WeeklyClasses } from "@/components/app/weekly-classes";
 import { Badge } from "@/components/ui/badge";
 import { COLOUR_BG } from "@/lib/course-colours";
+import { courseAttendance } from "@/server/data/attendance";
 import { getCourse, listCourses } from "@/server/data/courses";
 import { listClassSessions } from "@/server/data/timetable";
 import { AppError } from "@/server/http/errors";
@@ -25,6 +27,7 @@ export default async function CoursePage({ params }: { params: Promise<{ id: str
   const semesterCourses = await listCourses(studentId, { semesterId: course.semesterId });
   const practicalOf = semesterCourses.find((c) => c.id === course.practicalOfCourseId);
   const practical = semesterCourses.find((c) => c.practicalOfCourseId === course.id);
+  const attendance = await courseAttendance(studentId, course.id); // null for an archived Course (#51)
 
   return (
     <>
@@ -40,6 +43,7 @@ export default async function CoursePage({ params }: { params: Promise<{ id: str
           {course.lecturerName && <p className="text-sm text-muted-foreground">{course.lecturerName}</p>}
           {practicalOf && <Link href={`/courses/${practicalOf.id}`} className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline md:min-h-10">Practical of {practicalOf.code}</Link>}
           {practical && <Link href={`/courses/${practical.id}`} className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline md:min-h-10">Practical Course: {practical.code}</Link>}
+          {attendance && <AttendanceLine a={attendance} />}
           {course.archivedAt && (
             <Badge variant="secondary" className="mt-2 text-muted-foreground">
               <Archive aria-hidden="true" />

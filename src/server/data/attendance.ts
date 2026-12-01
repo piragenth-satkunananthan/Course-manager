@@ -3,6 +3,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/server/db/client";
 import { attendance, classSession, course, semester, sessionChange } from "@/server/db/schema";
+import { attendanceSummary } from "@/server/domain/attendance";
 import { canMark } from "@/server/domain/occurrences";
 import { invalid, notFound } from "@/server/http/errors";
 import { attendanceKey, attendanceKeyString } from "@/lib/occurrence-key";
@@ -56,3 +57,16 @@ export async function clearAttendance(studentId: string, key: AttendanceKey) {
   return null;
 }
 
+
+/** One active Course's attendance numbers (#51), from every Occurrence of its Semester; null for an archived one. */
+export async function courseAttendance(studentId: string, courseId: string, now = new Date()) {
+  const [c] = await db
+    .select({ min: course.attendanceMinPercent, start: semester.startDate, end: semester.endDate, courseArchived: course.archivedAt, semesterArchived: semester.archivedAt })
+    .from(course)
+    .innerJoin(semester, eq(semester.id, course.semesterId))
+    .where(and(eq(course.studentId, studentId), eq(course.id, courseId)));
+  if (!c) throw notFound("Course");
+  if (c.courseArchived || c.semesterArchived) return null;
+  const occurrences = (await getOccurrences(studentId, c.start, c.end)).filter((o) => o.courseId === courseId);
+  return { minPercent: c.min, ...attendanceSummary(occurrences, c.min, now) };
+}

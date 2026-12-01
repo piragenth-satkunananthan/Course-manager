@@ -20,11 +20,13 @@ const practicalOfCourseId = z
   .nullish()
   .transform((v) => v || null);
 
-export const CourseCreate = z.strictObject({ semesterId: z.uuid({ error: "Choose a Semester" }), code, name, lecturerName, colour: CourseColour, practicalOfCourseId });
+// #51: the share of classes the Student must attend to sit the exams.
+const attendanceMinPercent = z.coerce.number({ error: "Enter a percentage" }).int("Use a whole number").min(1, "Use at least 1%").max(100, "Use at most 100%");
+export const CourseCreate = z.strictObject({ semesterId: z.uuid({ error: "Choose a Semester" }), code, name, lecturerName, colour: CourseColour, practicalOfCourseId, attendanceMinPercent: attendanceMinPercent.optional() }); // absent: the database default, 80
 export type CourseCreate = z.output<typeof CourseCreate>;
 // #47: the Student's own Session Group in this Course; null clears the pick.
 const mySessionGroupId = z.union([Id, z.literal("")]).nullish().transform((v) => v || null);
-export const CourseUpdate = z.strictObject({ code, name, lecturerName, colour: CourseColour, practicalOfCourseId, mySessionGroupId }).partial();
+export const CourseUpdate = z.strictObject({ code, name, lecturerName, colour: CourseColour, practicalOfCourseId, mySessionGroupId, attendanceMinPercent }).partial();
 export type CourseUpdate = z.output<typeof CourseUpdate>;
 export const CourseListQuery = z.strictObject({ semesterId: Id.optional() });
 export const CourseDeleteQuery = z.strictObject({ confirmCode: z.string().default("") });
@@ -60,5 +62,6 @@ export const Course = z.object({
   nicknames: z.array(Nickname),
   sessionGroups: z.array(SessionGroup), // #47, by name
   mySessionGroupId: Id.nullable(),
+  attendanceMinPercent: z.number().int(), // #51
 });
 export type Course = z.infer<typeof Course>;

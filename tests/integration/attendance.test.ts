@@ -7,13 +7,17 @@ import * as courseArchive from "@/app/api/v1/courses/[id]/archive/route";
 import * as classSessions from "@/app/api/v1/courses/[id]/class-sessions/route";
 import * as courses from "@/app/api/v1/courses/route";
 import * as semesters from "@/app/api/v1/semesters/route";
+import * as changeRoute from "@/app/api/v1/session-changes/[id]/route";
 import * as changes from "@/app/api/v1/session-changes/route";
+import * as courseRoute from "@/app/api/v1/courses/[id]/route";
 import * as timetable from "@/app/api/v1/timetable/route";
+import { courseAttendance } from "@/server/data/attendance";
 import { pool } from "@/server/db/client";
 import { addDays, todayIn, weekdayOf } from "@/server/domain/time";
 import { client, resetData, seedStudent } from "./api";
 
 let a: ReturnType<typeof client>;
+let studentId: string;
 let b: ReturnType<typeof client>;
 let courseId: string;
 let lecture: string; // meets on yesterday's weekday, so last week's and yesterday's have started
@@ -28,7 +32,9 @@ const error = (res: { status: number; json: { error: { code: string; message: st
 
 beforeAll(async () => {
   await resetData();
-  a = client((await seedStudent("a@example.com")).cookie);
+  const me = await seedStudent("a@example.com");
+  a = client(me.cookie);
+  studentId = me.id;
   b = client((await seedStudent("b@example.com")).cookie);
   const semesterId = (await a(semesters.POST, "POST", "/semesters", { body: { name: "S", startDate: addDays(today, -60), endDate: addDays(today, 60) } })).json.id;
   courseId = (await a(courses.POST, "POST", "/courses", { body: { semesterId, code: "CS2010", name: "DS", colour: "blue" } })).json.id;
@@ -84,5 +90,24 @@ describe("marking a class", () => {
     expect((await pool.query("select count(*)::int as n from attendance where class_session_id = $1", [lecture])).rows[0].n).toBeGreaterThan(0);
     await a(classSession.DELETE, "DELETE", `/class-sessions/${lecture}`, { params: { id: lecture } });
     expect((await pool.query("select count(*)::int as n from attendance where class_session_id = $1", [lecture])).rows[0].n).toBe(0);
+  });
+});
+
+describe("the Course's attendance numbers (#51)", () => {
+  it("validate the minimum, and stop counting a marked class while it's cancelled", async () => {
+    const semesterId = (await pool.query("select semester_id from course where id = $1", [courseId])).rows[0].semester_id;
+    expect((await a(courses.POST, "POST", "/courses", { body: { semesterId, code: "PH1001", name: "Physics", colour: "olive", attendanceMinPercent: 0 } })).json.error.fieldErrors.attendanceMinPercent).toBe("Use at least 1%");
+    const c = (await a(courses.POST, "POST", "/courses", { body: { semesterId, code: "PH1001", name: "Physics", colour: "olive" } })).json;
+    expect(c.attendanceMinPercent).toBe(80);
+    expect((await a(courseRoute.PATCH, "PATCH", `/courses/${c.id}`, { params: { id: c.id }, body: { attendanceMinPercent: 101 } })).json.error.fieldErrors.attendanceMinPercent).toBe("Use at most 100%");
+    expect((await a(courseRoute.PATCH, "PATCH", `/courses/${c.id}`, { params: { id: c.id }, body: { attendanceMinPercent: 75 } })).json.attendanceMinPercent).toBe(75);
+    const lab = (await a(classSessions.POST, "POST", `/courses/${c.id}/class-sessions`, { params: { id: c.id }, body: { kind: "lab", weekday: weekdayOf(yesterday), startTime: "00:00", endTime: "00:01" } })).json.id;
+    await put({ classSessionId: lab, date: yesterday, status: "present" });
+    const present = async () => (await courseAttendance(studentId, c.id))!.present;
+    expect(await present()).toBe(1);
+    const cancel = (await a(changes.POST, "POST", "/session-changes", { body: { kind: "cancel", classSessionId: lab, date: yesterday } })).json;
+    expect(await present()).toBe(0); // kept, not counted
+    await a(changeRoute.DELETE, "DELETE", `/session-changes/${cancel.id}`, { params: { id: cancel.id }, query: { expectedVersion: String(cancel.version) } });
+    expect(await present()).toBe(1); // the cancel undone: it counts again
   });
 });

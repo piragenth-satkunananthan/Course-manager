@@ -166,6 +166,8 @@ export const course = pgTable(
     practicalOfCourseId: uuid("practical_of_course_id").references((): AnyPgColumn => course.id, { onDelete: "set null" }),
     // The Student's own Session Group in this Course (#47); one of its own groups, checked in the data layer.
     sessionGroupId: uuid("session_group_id").references((): AnyPgColumn => sessionGroup.id, { onDelete: "set null" }),
+    // #51: the share of classes the Student must attend, in whole percent.
+    attendanceMinPercent: integer("attendance_min_percent").default(80).notNull(),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -174,6 +176,7 @@ export const course = pgTable(
     uniqueIndex("course_code_unique").on(t.studentId, t.semesterId, sql`lower(${t.code})`),
     uniqueIndex("course_practical_unique").on(t.practicalOfCourseId), // one Practical Course per theory Course
     check("course_practical_not_self_chk", sql`${t.practicalOfCourseId} <> ${t.id}`),
+    check("course_attendance_min_chk", sql`${t.attendanceMinPercent} between 1 and 100`),
   ],
 );
 

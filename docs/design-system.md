@@ -473,7 +473,8 @@ Courses list                         Course detail
 ```
 
 - **Semester picker:** a `Select` in the header. It defaults to the current Semester; Semesters themselves are managed in Settings.
-- **Course form:** code (required), name (required), lecturer, colour (radio swatches), Semester.
+- **Course form:** code (required), name (required), lecturer, colour (radio swatches), **Attendance minimum (%)** (a number, default 80, 1–100, helper "The share of classes you must attend to sit the exams."; M2, #51), Semester.
+- **Attendance line** (M2, #51), under an active Course's header: "Attendance: 86% · min 80% · You can miss 4 more" ("No marks yet" before any; "The minimum can't be reached" when N < 0). Amber (N 0–2) adds `TriangleAlert` + "Close"; red adds `OctagonX` + "Below the minimum": never colour alone. An archived Course shows none.
 - **Session Groups** (M2, #47), under Weekly classes: a chip per group (tap to rename or delete; deleting one that still has classes says "Group B has 2 classes. Change or delete them first."), an "Add a Session Group" field like Nicknames, and, only when the Course has groups, **Your Session Group** (Not picked, then the groups) with the helper "You'll see only your Session Group's classes, plus classes for everyone." With none: "No Session Groups. Every class is for everyone." The class form adds **Session Group** (Everyone, then the groups) when the Course has groups.
 - **Class form** (M2, #46): Kind, Day, Start, End, Location, **Repeats** (Every week | Every 2 weeks) and **Starts in week** (a number, default 1, helper "Week 1 is the first teaching week of the Semester"). A list row adds "Every 2 weeks from week 2" or "From week 3" under the time; a class every week from week 1 adds nothing. The week grid's header reads "Week 5 · 23–29 Nov" (the year only when it isn't this year), or "Break Week · …" in a Break Week.
 - **The ⋯ menu:**
