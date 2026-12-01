@@ -9,6 +9,7 @@ import * as groups from "@/app/api/v1/courses/[id]/session-groups/route";
 import * as courses from "@/app/api/v1/courses/route";
 import * as semesters from "@/app/api/v1/semesters/route";
 import * as group from "@/app/api/v1/session-groups/[id]/route";
+import * as changes from "@/app/api/v1/session-changes/route";
 import * as timetable from "@/app/api/v1/timetable/route";
 import { db, pool } from "@/server/db/client";
 import { pgAdapter } from "@/server/data/ai-context";
@@ -72,6 +73,9 @@ describe("Session Group endpoints", () => {
     const occ = (await a(timetable.GET, "GET", "/timetable", { query: { week: "2026-11-09" } })).json as { classSessionId: string; sessionGroupName: string | null }[];
     expect(occ.find((o) => o.classSessionId === labB)?.sessionGroupName).toBe("Group B");
     expect(occ.find((o) => o.classSessionId === lecture)?.sessionGroupName).toBeNull();
+    const extra = await a(changes.POST, "POST", "/session-changes", { body: { kind: "extra", courseId, sessionKind: "lab", date: "2026-11-13", start: "08:00", end: "10:00" } });
+    const withExtra = (await a(timetable.GET, "GET", "/timetable", { query: { week: "2026-11-09" } })).json as { sessionChangeId: string | null; sessionGroupName: string | null }[];
+    expect(withExtra.find((o) => o.sessionChangeId === extra.json.id)?.sessionGroupName).toBeNull();
   });
 
   it("refuse to delete a group that still has classes; deleting your own group clears your pick", async () => {

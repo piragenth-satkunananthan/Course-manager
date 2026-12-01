@@ -176,12 +176,15 @@ export async function deleteSessionChange(studentId: string, id: string, expecte
 
 // ---- Reading -------------------------------------------------------------------------------
 
+/** A weekly class as the loader returns it: what expandOccurrences needs, plus its Session Group (#48). */
+type LoadedSession = SessionInput & { sessionGroupId: string | null };
+
 /**
  * The one loader of what expandOccurrences needs (design M2, Timetable accuracy): every screen (getOccurrences) and
  * the AI's context (pgAdapter) read through it, so off-days apply everywhere. Never expand raw table rows instead.
  */
 export async function loadTimetable(dbOrTx: DbOrTx, studentId: string, courses: { id: string; semesterId: string; start: string; end: string; groupId: string | null }[]) {
-  if (!courses.length) return { sessions: [] as (SessionInput & { sessionGroupId: string | null })[], changes: [] as SessionChange[] };
+  if (!courses.length) return { sessions: [] as LoadedSession[], changes: [] as SessionChange[] };
   const info = new Map(courses.map((c) => [c.id, c]));
   const ids = [...info.keys()];
   const [sessions, changes, offDays] = await Promise.all([
@@ -192,7 +195,7 @@ export async function loadTimetable(dbOrTx: DbOrTx, studentId: string, courses: 
   // Rule 7 (#47): a class for a Session Group shows only when its Course has no pick, or the pick is that group.
   const mineOnly = sessions.filter((r) => !r.sessionGroupId || !info.get(r.courseId)!.groupId || r.sessionGroupId === info.get(r.courseId)!.groupId);
   return {
-    sessions: mineOnly.map((r): SessionInput & { sessionGroupId: string | null } => {
+    sessions: mineOnly.map((r): LoadedSession => {
       const c = info.get(r.courseId)!;
       return { ...toSession(r), semesterStart: c.start, semesterEnd: c.end, offDays: offDays(c.semesterId) };
     }),
