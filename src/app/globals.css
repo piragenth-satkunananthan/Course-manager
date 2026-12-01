@@ -125,3 +125,17 @@
     *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
   }
 }
+
+/* A Note's text (#55): Tailwind's reset removes these, and the editor's HTML can't take utility classes. */
+@layer components {
+  .note-text { @apply space-y-3 leading-relaxed break-words; }
+  .note-text h2 { @apply text-xl font-semibold; }
+  .note-text h3 { @apply text-lg font-semibold; }
+  .note-text ul { @apply list-disc pl-6; }
+  .note-text ol { @apply list-decimal pl-6; }
+  .note-text a { @apply text-primary underline; }
+  .note-text pre { @apply overflow-x-auto rounded-sm bg-muted p-3 font-mono text-sm; }
+  .note-text code { @apply rounded-sm bg-muted px-1 font-mono text-sm; }
+  .note-text pre code { @apply bg-transparent p-0; }
+  .note-text blockquote { @apply border-l-4 border-border pl-4 text-muted-foreground; }
+}

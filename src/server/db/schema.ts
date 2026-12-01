@@ -194,6 +194,24 @@ export const sessionGroup = pgTable(
   (t) => [uniqueIndex("session_group_name_unique").on(t.courseId, sql`lower(${t.name})`)],
 );
 
+// Notes (M2, #55): formatted text on a Course. body is Tiptap JSON the server has checked (note.ts); body_text is its
+// plain text, worked out by the server on every save, for search. version stops two devices overwriting each other.
+export const note = pgTable(
+  "note",
+  {
+    id: id(),
+    studentId: studentId(),
+    courseId: uuid("course_id").notNull().references(() => course.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    body: jsonb("body").default({ type: "doc", content: [{ type: "paragraph" }] }).notNull(),
+    bodyText: text("body_text").default("").notNull(),
+    version: integer("version").default(1).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("note_course_updated_idx").on(t.studentId, t.courseId, t.updatedAt.desc())],
+);
+
 export const nicknameSource = pgEnum("nickname_source", ["manual", "unknown_course"]);
 
 export const courseNickname = pgTable(

@@ -214,13 +214,13 @@ Motion is subtle: it tells you something happened, and is never decorative.
 | **Timetable** | `/timetable` and `/calendar` | `CalendarDays` | Day, Week and Month views, switched with a segmented control |
 | **Courses** | `/courses` | `BookOpen` | Courses, their Class Sessions and their Nicknames |
 | **Deadlines** | `/assignments` and `/exams` | `ListChecks` | Assignments and Exams, switched with a segmented control (M1b; in M1a they live on the dashboard and the Course page) |
-| **More** | n/a (a sheet) | `Menu` | Attendance (M2, #52, `UserCheck`), Activity, Notes & resources (M2), Settings. The agreed order once all exist: Search, Notes, Attendance, then the rest |
+| **More** | n/a (a sheet) | `Menu` | Notes (M2, #55, `NotebookText`), Attendance (M2, #52, `UserCheck`), Activity, Settings. The agreed order once all exist: Search, Notes, Attendance, then the rest |
 
 **Navigation layout:**
 - **Phone, the bottom bar:**
   - icon and label for each item, never icon alone;
   - the current item uses `--primary` text and a `--primary-subtle` pill;
-  - the **More** sheet lists Attendance (M2, #52), Activity (with a count badge for unresolved items), Notes & resources, and Settings.
+  - the **More** sheet lists Notes (M2, #55), Attendance (M2, #52), Activity (with a count badge for unresolved items), and Settings.
 - **Tablet and desktop, the sidebar:**
   - the same order, with Activity, Notes & resources and Settings listed directly instead of under More;
   - the Course list collapses under Courses.
@@ -241,7 +241,7 @@ Motion is subtle: it tells you something happened, and is never decorative.
 | **Adding things** | One "Add" button at the top right of the page, or in the top app bar on phones. It opens a **sheet** on phones (sliding up from the bottom) and a **dialog** on desktop, with the same form component inside. |
 | **Editing** | Tapping a row opens its detail sheet, which has an Edit button. There is no editing inside the row, except two one-tap controls: the **Mark Submitted** checkbox on Assignments, and the **attendance buttons** (Present, Absent, Excused) on a started class (M2, #50). |
 | **Saving** | The Save button shows a spinner and is disabled while saving. On success: the sheet closes and a toast says "Saved". On failure: the sheet stays open with the error summary. |
-| **Conflicts** | The AI changed the item while you were editing it. The form reloads with the latest values and a toast says "This item just changed. It has been reloaded with the latest values." You re-apply your edit if you still need it (U7). |
+| **Conflicts** | The AI changed the item while you were editing it. The form reloads with the latest values and a toast says "This item just changed. It has been reloaded with the latest values." You re-apply your edit if you still need it (U7). **Exception: Notes** (M2, #55): a reload would throw away text you just typed, so a 409 stops autosave and a banner (`role="alert"`) says "This Note was changed on another device." with **Keep mine** (saves your text over the other version) and **Load the other version** (asks first: "Replace your text with the other version? Your unsaved text will be lost."). |
 | **Destructive actions** | Deleting a Course, deleting the account or unlinking WhatsApp opens a confirmation dialog that names the item. Deleting a Course also requires typing its code. Archiving is offered first. |
 | **Undo** | Every Auto Change row has an **Undo** button (secondary, with an icon and a label). When Undo isn't allowed, the button is disabled and the reason is shown underneath in muted text ("You edited this after the change"). An Undo is confirmed with a toast. Toasts never offer an "undo the undo". |
 | **Toasts** | Bottom centre on phones (above the nav), bottom right on desktop. They disappear after 5 seconds, or stay until closed if they contain an action. Errors that need action are banners, not toasts. |
@@ -538,7 +538,7 @@ Day (M1a, all widths)                Month (M1b)
 
 ### 7.5 Notes and resources (`/courses/[id]/notes`, M2, not in M1)
 
-This screen is designed now, so M1's navigation already has a place for it. **It isn't built until M2** (CONTEXT.md).
+**Built in M2** (#55 Notes; Attachments follow in #57–#59). The sketch below is the original plan; the bullets after it are what was built.
 
 ```text
 ┌───────────────────────────────┐
@@ -564,7 +564,12 @@ This screen is designed now, so M1's navigation already has a place for it. **It
 
 - **Editor:** a toolbar of 44 px buttons (Heading, Bold, List, Link, Code), each with an `aria-label`.
 - **Uploading:** a progress bar during upload. A file over 20 MB shows the inline error "Files must be 20 MB or smaller".
-- **More menu:** in M1 the "Notes & resources" item reads "Coming soon" and is disabled. It still has a visible label, because a disabled item that vanishes would be confusing.
+- **Built (#55):**
+  - `/notes` (More → Notes): "Recently edited" (the last 5 anywhere), then "This Semester's Courses" with each Note count, then "Notes for older Semesters: open the Course from Courses, or use Search."
+  - The Course page has a **Notes** row with the count, linking to `/courses/[id]/notes`.
+  - `/courses/[id]/notes`: back link to the Course, **Add Note** (the one primary button; a sheet on phones, a dialog on desktop, with a Title), rows of title and date at least 56 px tall, newest edit first. Empty: "No Notes yet. Add your first Note."
+  - The Note: back link "‹ CS2010 · Notes", the title as an input inside the page's `<h1>`, the ⋯ menu with Delete Note (confirmed, no Undo), the save status in `aria-live="polite"` ("Saving…", "Saved 14:02", "Couldn't save. Retrying…"), a sticky `role="toolbar"` of the five buttons (`aria-pressed` on the toggles; Link opens a dialog that accepts https, http or mailto, and an empty address removes the link), then the text (`aria-label="Note text"`), at most 720 px wide.
+  - Autosave 1.5 s after typing stops, one save at a time; retries after 2, 4 and 8 s, then every 30 s. The conflict banner follows §5 "Conflicts" (the Notes exception).
 
 ### 7.6 User settings (`/settings`, M1a)
 

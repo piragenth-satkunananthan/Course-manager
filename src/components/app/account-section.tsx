@@ -49,7 +49,7 @@ function DeleteAccountForm() {
     <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4 pb-4">
       <ErrorSummary errors={errors} submitCount={submitCount} labels={{ password: "Password" }} />
       <p className="text-sm">
-        This deletes your Semesters, Courses, timetable, Assignments, Exams, the stored WhatsApp messages and the Activity Log, and unlinks WhatsApp. It can&apos;t be undone. Backups age out within 7 days. You&apos;ll get a confirmation email.
+        This deletes your Semesters, Courses, timetable, Assignments, Exams, Notes, the stored WhatsApp messages and the Activity Log, and unlinks WhatsApp. It can&apos;t be undone. Backups age out within 7 days. You&apos;ll get a confirmation email.
       </p>
       <TextField control={form.control} name="password" label="Your password" type="password" autoComplete="current-password" required />
       <div className="flex justify-end">
