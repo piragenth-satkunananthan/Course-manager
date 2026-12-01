@@ -2,6 +2,7 @@
 // so a later token change can't quietly break contrast in either scheme (design M2, Setup and extras: Tests).
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { THEME_COLOURS } from "@/lib/theme";
 import { COURSE_COLOURS } from "@/shared/schemas/course";
 
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
@@ -42,15 +43,14 @@ it("measures contrast like WCAG", () => {
 it("writes every colour token once, as a light-dark() pair, and follows the device", () => {
   expect(root).toMatch(/color-scheme:\s*light dark;/);
   expect(root.match(/--[\w-]+:\s*#[0-9a-f]{3,8}\s*;/gi) ?? []).toEqual([]); // no colour outside a pair
-  expect(css).not.toContain('[data-theme="dark"]');
+  // A theme block only pins color-scheme (#106); colours come from the pairs alone, so no block redefines a token.
+  expect(css).not.toMatch(/\[data-theme="(dark|light)"\]\s*{[^}]*--[\w-]+\s*:/);
   for (const t of ["background", "card", "muted", "border", "primary-subtle", ...TEXT, ...TEXT_ON_FILL.flat(), ...NON_TEXT]) expect(tokens.has(t), t).toBe(true);
 });
 
 it("gives the phone's browser bar the page background in each scheme", () => {
   const [light, dark] = tokens.get("background")!;
-  const layout = read("src/app/layout.tsx").toLowerCase();
-  expect(layout).toContain(`{ media: "(prefers-color-scheme: light)", color: "${light}" }`);
-  expect(layout).toContain(`{ media: "(prefers-color-scheme: dark)", color: "${dark}" }`);
+  expect([THEME_COLOURS.light.toLowerCase(), THEME_COLOURS.dark.toLowerCase()]).toEqual([light, dark]);
 });
 
 describe.each([

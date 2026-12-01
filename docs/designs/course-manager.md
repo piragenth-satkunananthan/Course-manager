@@ -925,7 +925,7 @@ The author decided each of these after the five-stage review. Each one has been 
 | U33 | (2026-11-24, product owner, M2) Search covers every Semester; results from other Semesters show the Semester's name. |
 | U34 | (2026-11-24, product owner, M2) The setup wizard has five steps: Semester, Courses, Class Sessions (with Session Groups), open Deadlines, WhatsApp. |
 | U35 | (2026-11-24, product owner, M2) The setup wizard can be run again from Settings → Semesters for a new Semester. |
-| U36 | (2026-11-24, product owner, M2) Dark mode follows the device's light or dark setting, with no switch. |
+| U36 | (2026-11-24, product owner, M2) Dark mode follows the device's light or dark setting, with no switch. (**Replaced** by U51 on 2026-12-01: there is now a switch; following the device stays the default.) |
 | U37 | (2026-11-24, product owner, M2) The Calendar Feed link is shown only once, when made or reset; only its hash is stored. |
 | U38 | (2026-11-24, product owner, M2) "Export my data" covers what the Student made or can see, not internal records. |
 | U39 | (2026-11-24, product owner, #65) `badSession` (code 500) reconnects with backoff instead of logging out. Baileys reports any unknown stream error from WhatsApp as 500, and treating it as a logout wiped the keys while the phone was still linked. Only `loggedOut` and `forbidden` wipe the keys. |
@@ -939,6 +939,7 @@ The author decided each of these after the five-stage review. Each one has been 
 | U48 | (2026-11-28, product owner) The model keeps thinking on: turned off it scored 72% on the eval (100% on). Its answers get room instead: up to 12,000 output tokens and 240 s per call, and at most 10 messages per batch, because a real batch was cut off at 4,096 tokens. |
 | U49 | (2026-11-28, product owner) The AI names a Course only by its code, name or a nickname, never by a similar name ("IA" is not "IAD"). A CA or Exam postponed to an unknown day goes back to date TBA. A class-wide deadline with no Course goes to the General Course. A practical for a subject with no Practical Course belongs to the subject's own Course, as a lab (replacing U13's Possibly Missed for that case). A message that changes nothing (classes as usual, how to submit with no new date) is ignored; a message that is only a link, or a deadline change talked about but not decided, goes to Possibly Missed. |
 | U43 | (2026-11-25, product owner, #73) The class may use more than one Class Group (for example CA notices and timetable changes in separate common groups). Each is kept for the whole degree, never one per Semester or per year; setting a new Semester as current moves all of them, with no relinking. The app already allowed it; this records it. |
+| U51 | (2026-12-01, product owner, #106) Settings → Appearance lets the Student force Light or Dark on one device (System, the default, follows the device), kept in a per-device cookie read by the root layout. Replaces U36's "no switch". |
 
 ## Risks and Mitigations
 

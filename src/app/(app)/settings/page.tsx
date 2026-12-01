@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { AccountSection } from "@/components/app/account-section";
 import { AiSection } from "@/components/app/ai-section";
 import { EmailAlertsSection } from "@/components/app/email-alerts-section";
@@ -7,6 +8,8 @@ import { getAiStatus } from "@/server/data/ai-status";
 import { getAiKeyView } from "@/server/data/nim";
 import { NotificationsSection } from "@/components/app/notifications-section";
 import { SemesterManager } from "@/components/app/semester-manager";
+import { AppearanceSection } from "@/components/app/appearance-section";
+import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 import { WhatsAppSection } from "@/components/app/whatsapp-section";
 import { listCourses } from "@/server/data/courses";
 import { getWhatsApp } from "@/server/data/whatsapp";
@@ -25,6 +28,7 @@ const SECTIONS = [
   { id: "defaults", label: "Defaults" },
   { id: "semesters", label: "Semesters" },
   { id: "whatsapp", label: "WhatsApp" },
+  { id: "appearance", label: "Appearance" },
   { id: "account", label: "Account" },
 ];
 
@@ -63,6 +67,7 @@ export default async function SettingsPage() {
           autoChangesPaused={settings.autoChangesPaused}
           courses={courses.map((c) => ({ id: c.id, label: `${c.code} ${c.name}`, code: c.practicalOfCourseId ? undefined : c.code }))}
         />
+        <AppearanceSection initial={parseTheme((await cookies()).get(THEME_COOKIE)?.value)} />
         <AccountSection email={email} />
         </div>
       </div>

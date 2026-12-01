@@ -52,7 +52,7 @@ The pain to remove is **missed Assignment deadlines**. The product owner saw the
 - A "WhatsApp disconnected" banner with a link to re-link through a pairing code. It also shows when the worker is down.
 - The timetable is a week grid on desktop and a list for each day on mobile.
 - A month view shows classes, Assignments and Exams together. Each day shows Deadline chips and a dot per class, and tapping a day opens its full list (M1b).
-- Light and dark mode: the app follows the device's setting.
+- Light and dark mode: the app follows the device's setting, and Settings → Appearance can force Light or Dark on one device.
 
 ### Daily Digest
 - Sent to the Student's email through Resend (see ADR-0005; the product owner uses Gmail, which they check daily).

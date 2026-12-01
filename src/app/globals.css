@@ -2,7 +2,17 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (@media (prefers-color-scheme: dark));
+/* Dark is an explicit Dark choice, or System on a dark device without an explicit Light (#106, U51). */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:not([data-theme="light"], [data-theme="light"] *)) {
+      @slot;
+    }
+  }
+}
 
 /* Semantic tokens from docs/design-system.md §2.1 and §9. Components use these only, never raw hex or palette classes.
    Each colour is written once as light-dark(<light>, <dark>): the app follows the device's setting (U36), and the
@@ -45,6 +55,14 @@
   --secondary-foreground: var(--foreground);
   --accent: var(--muted);
   --accent-foreground: var(--foreground);
+}
+
+/* An explicit choice pins the scheme, so every light-dark() token follows it (#106). */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 @theme inline {
