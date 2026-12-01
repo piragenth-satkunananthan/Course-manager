@@ -40,8 +40,9 @@ test("add a Semester, a Course and a Nickname, with inline errors and a focused 
   // Nickname, on the Course page
   await row.click();
   await expect(page.getByRole("heading", { level: 1, name: `${tag}2010` })).toBeVisible();
-  await page.getByLabel("Add a nickname").fill("DS");
-  await page.getByRole("button", { name: "Add", exact: true }).click();
+  const nicknames = page.getByRole("region", { name: "Nicknames" }); // the Session Groups block has an Add too (#47)
+  await nicknames.getByLabel("Add a nickname").fill("DS");
+  await nicknames.getByRole("button", { name: "Add", exact: true }).click();
   const chip = page.getByRole("list", { name: "Nicknames" }).getByRole("listitem");
   await expect(chip).toHaveText("ds");
   await page.getByRole("button", { name: "Remove ds" }).click();

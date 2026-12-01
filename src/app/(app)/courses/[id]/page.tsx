@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import * as z from "zod";
 import { CourseActions } from "@/components/app/course-actions";
 import { NicknameEditor } from "@/components/app/nickname-editor";
+import { SessionGroupsEditor } from "@/components/app/session-groups-editor";
 import { WeeklyClasses } from "@/components/app/weekly-classes";
 import { Badge } from "@/components/ui/badge";
 import { COLOUR_BG } from "@/lib/course-colours";
@@ -49,7 +50,8 @@ export default async function CoursePage({ params }: { params: Promise<{ id: str
         <CourseActions course={course} semesterCourses={semesterCourses} />
       </div>
       <div className="mt-6 space-y-6">
-        <WeeklyClasses courseId={course.id} code={course.code} sessions={await listClassSessions(studentId, course.id)} />
+        <WeeklyClasses courseId={course.id} code={course.code} sessions={await listClassSessions(studentId, course.id)} groups={course.sessionGroups} />
+        <SessionGroupsEditor course={course} />
         <NicknameEditor courseId={course.id} code={course.code} nicknames={course.nicknames} />
       </div>
     </>

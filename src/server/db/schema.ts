@@ -164,6 +164,8 @@ export const course = pgTable(
     colour: courseColour("colour").notNull(),
     // The theory Course this is the Practical Course of (U13). Same Semester and no chains: checked in the data layer.
     practicalOfCourseId: uuid("practical_of_course_id").references((): AnyPgColumn => course.id, { onDelete: "set null" }),
+    // The Student's own Session Group in this Course (#47); one of its own groups, checked in the data layer.
+    sessionGroupId: uuid("session_group_id").references((): AnyPgColumn => sessionGroup.id, { onDelete: "set null" }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -173,6 +175,20 @@ export const course = pgTable(
     uniqueIndex("course_practical_unique").on(t.practicalOfCourseId), // one Practical Course per theory Course
     check("course_practical_not_self_chk", sql`${t.practicalOfCourseId} <> ${t.id}`),
   ],
+);
+
+// Session Groups (M2, #47): a Course's lab or tutorial groups. A name is unique within its Course, ignoring case.
+export const sessionGroup = pgTable(
+  "session_group",
+  {
+    id: id(),
+    studentId: studentId(),
+    courseId: uuid("course_id").notNull().references(() => course.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("session_group_name_unique").on(t.courseId, sql`lower(${t.name})`)],
 );
 
 export const nicknameSource = pgEnum("nickname_source", ["manual", "unknown_course"]);
@@ -281,6 +297,9 @@ export const classSession = pgTable(
     // #46: every week or every 2 weeks, from Teaching Week N (the defaults keep every existing class as it was).
     repeatEveryWeeks: integer("repeat_every_weeks").default(1).notNull(),
     startsWeek: integer("starts_week").default(1).notNull(),
+    // #47: the Session Group the class is for; null is everyone. NO ACTION (checked at the end of the statement), so a
+    // Course's or account's cascades can delete groups and classes in any order; "still has classes" is the data layer's.
+    sessionGroupId: uuid("session_group_id").references(() => sessionGroup.id),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

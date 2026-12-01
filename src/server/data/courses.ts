@@ -1,7 +1,7 @@
 // Courses and their Nicknames, scoped to the Student (design file 39). The AI never writes here.
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/server/db/client";
-import { course, courseNickname, semester, waSession } from "@/server/db/schema";
+import { course, courseNickname, semester, sessionGroup, waSession } from "@/server/db/schema";
 import { invalid, notFound } from "@/server/http/errors";
 import type { Course, CourseCreate, CourseUpdate, Nickname } from "@/shared/schemas/course";
 import { isUniqueViolation, iso } from "./util";
@@ -10,13 +10,12 @@ type Row = typeof course.$inferSelect;
 
 async function toCourses(studentId: string, rows: Row[]): Promise<Course[]> {
   const ids = rows.map((r) => r.id);
-  const nicks = ids.length
-    ? await db
-        .select()
-        .from(courseNickname)
-        .where(and(eq(courseNickname.studentId, studentId), inArray(courseNickname.courseId, ids)))
-        .orderBy(asc(courseNickname.nickname))
-    : [];
+  const [nicks, groups] = ids.length
+    ? await Promise.all([
+        db.select().from(courseNickname).where(and(eq(courseNickname.studentId, studentId), inArray(courseNickname.courseId, ids))).orderBy(asc(courseNickname.nickname)),
+        db.select().from(sessionGroup).where(and(eq(sessionGroup.studentId, studentId), inArray(sessionGroup.courseId, ids))).orderBy(asc(sessionGroup.name)),
+      ])
+    : [[], []];
   return rows.map((r) => ({
     id: r.id,
     semesterId: r.semesterId,
@@ -27,6 +26,8 @@ async function toCourses(studentId: string, rows: Row[]): Promise<Course[]> {
     practicalOfCourseId: r.practicalOfCourseId,
     archivedAt: iso(r.archivedAt),
     nicknames: nicks.filter((n) => n.courseId === r.id).map((n) => ({ id: n.id, nickname: n.nickname })),
+    sessionGroups: groups.filter((g) => g.courseId === r.id).map((g) => ({ id: g.id, courseId: g.courseId, name: g.name })),
+    mySessionGroupId: r.sessionGroupId,
   }));
 }
 const toCourse = async (studentId: string, row: Row) => (await toCourses(studentId, [row]))[0]!;
@@ -84,7 +85,13 @@ export async function createCourse(studentId: string, input: CourseCreate) {
   return toCourse(studentId, row!);
 }
 
-export async function updateCourse(studentId: string, id: string, input: CourseUpdate) {
+export async function updateCourse(studentId: string, id: string, { mySessionGroupId, ...input }: CourseUpdate) {
+  // #47: the Student's own group must be one of this Course's groups.
+  if (mySessionGroupId) {
+    const [g] = await db.select({ id: sessionGroup.id }).from(sessionGroup).where(and(eq(sessionGroup.studentId, studentId), eq(sessionGroup.id, mySessionGroupId), eq(sessionGroup.courseId, id)));
+    if (!g) throw invalid("mySessionGroupId", "Choose a Session Group of this Course");
+  }
+  if (mySessionGroupId !== undefined) Object.assign(input, { sessionGroupId: mySessionGroupId });
   if (input.practicalOfCourseId) {
     const [self] = await db.select({ id: course.id, semesterId: course.semesterId, practicalOfCourseId: course.practicalOfCourseId }).from(course).where(mine(studentId, id));
     if (!self) throw notFound("Course");

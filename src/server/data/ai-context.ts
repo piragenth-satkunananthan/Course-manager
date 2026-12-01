@@ -43,7 +43,8 @@ export function pgAdapter(db: Tx, studentId: string, groupId: string, batchIds: 
       const ids = await courseIds();
       if (!s || !ids.length) return [];
       // The same loader as every screen, so Break Weeks and Holidays hide classes here too (#44).
-      const { sessions, changes } = await loadTimetable(db, studentId, ids.map((id) => ({ id, semesterId: s.id, start: s.startDate, end: s.endDate })));
+      const picks = await db.select({ id: course.id, groupId: course.sessionGroupId }).from(course).where(and(eq(course.studentId, studentId), inArray(course.id, ids)));
+      const { sessions, changes } = await loadTimetable(db, studentId, picks.map((c) => ({ ...c, semesterId: s.id, start: s.startDate, end: s.endDate })));
       const today = todayIn(now);
       const occ = expandOccurrences(sessions, changes, { from: today, to: addDays(today, 21) });
       return occ.map((o) => ({
