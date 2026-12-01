@@ -22,7 +22,9 @@ const practicalOfCourseId = z
 
 export const CourseCreate = z.strictObject({ semesterId: z.uuid({ error: "Choose a Semester" }), code, name, lecturerName, colour: CourseColour, practicalOfCourseId });
 export type CourseCreate = z.output<typeof CourseCreate>;
-export const CourseUpdate = z.strictObject({ code, name, lecturerName, colour: CourseColour, practicalOfCourseId }).partial();
+// #47: the Student's own Session Group in this Course; null clears the pick.
+const mySessionGroupId = z.union([Id, z.literal("")]).nullish().transform((v) => v || null);
+export const CourseUpdate = z.strictObject({ code, name, lecturerName, colour: CourseColour, practicalOfCourseId, mySessionGroupId }).partial();
 export type CourseUpdate = z.output<typeof CourseUpdate>;
 export const CourseListQuery = z.strictObject({ semesterId: Id.optional() });
 export const CourseDeleteQuery = z.strictObject({ confirmCode: z.string().default("") });
@@ -40,6 +42,12 @@ export type NicknameCreate = z.output<typeof NicknameCreate>;
 export const Nickname = z.object({ id: Id, nickname: z.string() });
 export type Nickname = z.infer<typeof Nickname>;
 
+/** Session Groups (M2, #47): a Course's lab or tutorial groups, such as "Group B". */
+export const SessionGroupCreate = z.strictObject({ name: z.string().trim().min(1, "Enter a name").max(30, "Use at most 30 characters") });
+export type SessionGroupCreate = z.output<typeof SessionGroupCreate>;
+export const SessionGroup = z.object({ id: Id, courseId: Id, name: z.string() });
+export type SessionGroup = z.infer<typeof SessionGroup>;
+
 export const Course = z.object({
   id: Id,
   semesterId: Id,
@@ -50,5 +58,7 @@ export const Course = z.object({
   practicalOfCourseId: Id.nullable(),
   archivedAt: z.string().nullable(),
   nicknames: z.array(Nickname),
+  sessionGroups: z.array(SessionGroup), // #47, by name
+  mySessionGroupId: Id.nullable(),
 });
 export type Course = z.infer<typeof Course>;

@@ -14,6 +14,8 @@ const sessionFields = {
   // #46: every week or every 2 weeks, from Teaching Week N (1-30).
   repeatEveryWeeks: z.coerce.number().int().refine((n) => n === 1 || n === 2, "Choose every week or every 2 weeks").default(1),
   startsWeek: z.coerce.number({ error: "Enter a week number" }).int("Enter a whole week number").min(1, "Week 1 is the first").max(30, "Use week 30 at most").default(1),
+  // #47: the Session Group the class is for; null, empty or "everyone" (the class form's choice) is everyone.
+  sessionGroupId: z.union([Id, z.literal(""), z.literal("everyone")]).nullish().transform((v) => (v && v !== "everyone" ? v : null)),
 };
 const sessionTimes = (v: { startTime?: string; endTime?: string }) => !v.startTime || !v.endTime || v.endTime > v.startTime;
 const sessionTimeRule = { path: ["endTime"], message: "The end time must be after the start time" };
@@ -28,7 +30,7 @@ export type ClassSessionUpdate = z.output<typeof ClassSessionUpdate>;
 
 export const ClassSession = z.object({
   id: Id, courseId: Id, kind: SessionKind, weekday: z.number().int(), startTime: z.string(), endTime: z.string(), location: z.string().nullable(),
-  repeatEveryWeeks: z.number().int(), startsWeek: z.number().int(),
+  repeatEveryWeeks: z.number().int(), startsWeek: z.number().int(), sessionGroupId: Id.nullable(),
 });
 export type ClassSession = z.infer<typeof ClassSession>;
 

@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { apiFetch, toastApiError } from "@/lib/api-fetch";
 import { SESSION_KIND_LABEL, WEEKDAYS } from "@/lib/format";
+import type { SessionGroup } from "@/shared/schemas/course";
 import { ClassSession, ClassSessionCreate, SESSION_KINDS } from "@/shared/schemas/timetable";
 import { applyServerError, ErrorSummary, SaveButton, SelectField, TextField, useAppForm } from "./form";
 import { ResponsiveDialog } from "./responsive-dialog";
@@ -19,16 +20,17 @@ import { ResponsiveDialog } from "./responsive-dialog";
 export const KIND_ICON = { lecture: Presentation, tutorial: Users, lab: FlaskConical } as const;
 const kindOptions = SESSION_KINDS.map((k) => ({ value: k, label: SESSION_KIND_LABEL[k] }));
 const dayOptions = WEEKDAYS.map((d, i) => ({ value: String(i + 1), label: d }));
+const EVERYONE = "everyone"; // the class form's "Everyone" (#47); a Select item can't be empty
 const repeatOptions = [{ value: "1", label: "Every week" }, { value: "2", label: "Every 2 weeks" }];
 /** "Every 2 weeks from week 2", "From week 3", or nothing for a class every week from week 1 (#46). */
 const rhythm = (s: Pick<ClassSession, "repeatEveryWeeks" | "startsWeek">) =>
   s.repeatEveryWeeks === 2 ? `Every 2 weeks from week ${s.startsWeek}` : s.startsWeek > 1 ? `From week ${s.startsWeek}` : null;
 
-function ClassSessionForm({ courseId, existing, onDone }: { courseId: string; existing?: ClassSession; onDone: () => void }) {
+function ClassSessionForm({ courseId, existing, groups, onDone }: { courseId: string; existing?: ClassSession; groups: SessionGroup[]; onDone: () => void }) {
   const form = useAppForm(ClassSessionCreate, {
     kind: existing?.kind, weekday: existing ? String(existing.weekday) : undefined,
     startTime: existing?.startTime ?? "", endTime: existing?.endTime ?? "", location: existing?.location ?? "",
-    repeatEveryWeeks: String(existing?.repeatEveryWeeks ?? 1), startsWeek: String(existing?.startsWeek ?? 1),
+    repeatEveryWeeks: String(existing?.repeatEveryWeeks ?? 1), startsWeek: String(existing?.startsWeek ?? 1), sessionGroupId: existing?.sessionGroupId ?? EVERYONE,
   } as z.input<typeof ClassSessionCreate>);
   const { isSubmitting, errors, submitCount } = form.formState;
   async function onSubmit(values: ClassSessionCreate) {
@@ -41,7 +43,7 @@ function ClassSessionForm({ courseId, existing, onDone }: { courseId: string; ex
   }
   return (
     <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4 pb-4">
-      <ErrorSummary errors={errors} submitCount={submitCount} labels={{ kind: "Kind", weekday: "Day", startTime: "Start", endTime: "End", repeatEveryWeeks: "Repeats", startsWeek: "Starts in week" }} />
+      <ErrorSummary errors={errors} submitCount={submitCount} labels={{ kind: "Kind", weekday: "Day", startTime: "Start", endTime: "End", repeatEveryWeeks: "Repeats", startsWeek: "Starts in week", sessionGroupId: "Session Group" }} />
       <SelectField control={form.control} name="kind" label="Kind" options={kindOptions} required />
       <SelectField control={form.control} name="weekday" label="Day" options={dayOptions} required />
       <TextField control={form.control} name="startTime" label="Start" type="time" required />
@@ -49,6 +51,10 @@ function ClassSessionForm({ courseId, existing, onDone }: { courseId: string; ex
       <TextField control={form.control} name="location" label="Location" help="For example Hall B2" />
       <SelectField control={form.control} name="repeatEveryWeeks" label="Repeats" options={repeatOptions} required />
       <TextField control={form.control} name="startsWeek" label="Starts in week" type="number" required help="Week 1 is the first teaching week of the Semester" />
+      {/* #47: shown only when the Course has groups; "Everyone" is a class for every group. */}
+      {groups.length > 0 && (
+        <SelectField control={form.control} name="sessionGroupId" label="Session Group" options={[{ value: EVERYONE, label: "Everyone" }, ...groups.map((g) => ({ value: g.id, label: g.name }))]} />
+      )}
       <div className="flex justify-end">
         <SaveButton pending={isSubmitting} className="max-md:w-full">Save class</SaveButton>
       </div>
@@ -56,7 +62,7 @@ function ClassSessionForm({ courseId, existing, onDone }: { courseId: string; ex
   );
 }
 
-export function WeeklyClasses({ courseId, code, sessions }: { courseId: string; code: string; sessions: ClassSession[] }) {
+export function WeeklyClasses({ courseId, code, sessions, groups }: { courseId: string; code: string; sessions: ClassSession[]; groups: SessionGroup[] }) {
   const { t } = usePrefs();
   const router = useRouter();
   const [editing, setEditing] = useState<ClassSession | "new" | null>(null);
@@ -103,7 +109,7 @@ export function WeeklyClasses({ courseId, code, sessions }: { courseId: string; 
         </ul>
       )}
       <ResponsiveDialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)} title={editing === "new" ? "Add weekly class" : "Edit weekly class"}>
-        {editing && <ClassSessionForm courseId={courseId} existing={editing === "new" ? undefined : editing} onDone={done} />}
+        {editing && <ClassSessionForm courseId={courseId} existing={editing === "new" ? undefined : editing} groups={groups} onDone={done} />}
       </ResponsiveDialog>
       <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <AlertDialogContent>

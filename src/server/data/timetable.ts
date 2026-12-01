@@ -7,6 +7,7 @@ import { addDays } from "@/server/domain/time";
 import { AppError, invalid, notFound } from "@/server/http/errors";
 import type { ClassSession, ClassSessionCreate, ClassSessionUpdate, Occurrence, SessionChange, SessionChangeCreate, SessionChangeUpdate } from "@/shared/schemas/timetable";
 import { offDaysBySemester } from "./off-days";
+import { assertGroupOf } from "./session-groups";
 import { isUniqueViolation } from "./util";
 import { snapshot, writeEntity } from "./write-entity";
 
@@ -19,7 +20,7 @@ const OUTSIDE_SEMESTER = "Choose a date inside the Semester";
 
 const toSession = (r: typeof classSession.$inferSelect): ClassSession => ({
   id: r.id, courseId: r.courseId, kind: r.kind, weekday: r.weekday, startTime: hhmm(r.startTime)!, endTime: hhmm(r.endTime)!, location: r.location,
-  repeatEveryWeeks: r.repeatEveryWeeks, startsWeek: r.startsWeek,
+  repeatEveryWeeks: r.repeatEveryWeeks, startsWeek: r.startsWeek, sessionGroupId: r.sessionGroupId,
 });
 
 /** The Course with its Semester's dates, or 404. */
@@ -44,6 +45,7 @@ export async function listClassSessions(studentId: string, courseId: string) {
 
 export async function createClassSession(studentId: string, courseId: string, input: ClassSessionCreate) {
   await ownCourse(studentId, courseId);
+  await assertGroupOf(studentId, courseId, input.sessionGroupId, "sessionGroupId");
   const [row] = await db.insert(classSession).values({ studentId, courseId, ...input }).returning();
   return toSession(row!);
 }
@@ -55,6 +57,7 @@ export async function updateClassSession(studentId: string, id: string, input: C
   const startTime = input.startTime ?? hhmm(current.startTime)!;
   const endTime = input.endTime ?? hhmm(current.endTime)!;
   if (endTime <= startTime) throw invalid("endTime", "The end time must be after the start time");
+  await assertGroupOf(studentId, current.courseId, input.sessionGroupId, "sessionGroupId");
   const [row] = Object.keys(input).length ? await db.update(classSession).set(input).where(mine).returning() : [current];
   return toSession(row!);
 }
@@ -177,7 +180,7 @@ export async function deleteSessionChange(studentId: string, id: string, expecte
  * The one loader of what expandOccurrences needs (design M2, Timetable accuracy): every screen (getOccurrences) and
  * the AI's context (pgAdapter) read through it, so off-days apply everywhere. Never expand raw table rows instead.
  */
-export async function loadTimetable(dbOrTx: DbOrTx, studentId: string, courses: { id: string; semesterId: string; start: string; end: string }[]) {
+export async function loadTimetable(dbOrTx: DbOrTx, studentId: string, courses: { id: string; semesterId: string; start: string; end: string; groupId: string | null }[]) {
   if (!courses.length) return { sessions: [] as SessionInput[], changes: [] as SessionChange[] };
   const info = new Map(courses.map((c) => [c.id, c]));
   const ids = [...info.keys()];
@@ -186,8 +189,10 @@ export async function loadTimetable(dbOrTx: DbOrTx, studentId: string, courses: 
     dbOrTx.select().from(sessionChange).where(and(eq(sessionChange.studentId, studentId), isNull(sessionChange.deletedAt), inArray(sessionChange.courseId, ids))),
     offDaysBySemester(dbOrTx, studentId, [...new Set(courses.map((c) => c.semesterId))]),
   ]);
+  // Rule 7 (#47): a class for a Session Group shows only when its Course has no pick, or the pick is that group.
+  const mineOnly = sessions.filter((r) => !r.sessionGroupId || !info.get(r.courseId)!.groupId || r.sessionGroupId === info.get(r.courseId)!.groupId);
   return {
-    sessions: sessions.map((r): SessionInput => {
+    sessions: mineOnly.map((r): SessionInput => {
       const c = info.get(r.courseId)!;
       return { ...toSession(r), semesterStart: c.start, semesterEnd: c.end, offDays: offDays(c.semesterId) };
     }),
@@ -199,7 +204,7 @@ export async function loadTimetable(dbOrTx: DbOrTx, studentId: string, courses: 
 export async function getOccurrences(studentId: string, from: string, to: string): Promise<Occurrence[]> {
   const active = and(eq(course.studentId, studentId), isNull(course.archivedAt), isNull(semester.archivedAt));
   const courses = await db
-    .select({ id: course.id, code: course.code, colour: course.colour, semesterId: semester.id, start: semester.startDate, end: semester.endDate })
+    .select({ id: course.id, code: course.code, colour: course.colour, groupId: course.sessionGroupId, semesterId: semester.id, start: semester.startDate, end: semester.endDate })
     .from(course)
     .innerJoin(semester, eq(semester.id, course.semesterId))
     .where(active);
