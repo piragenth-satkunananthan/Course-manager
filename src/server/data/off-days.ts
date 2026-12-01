@@ -1,9 +1,9 @@
 // Break Weeks and Holidays of a Semester (M2, #44). The Student's own settings: the AI never writes them, so they need
 // no version or history. Every query filters on studentId.
-import { and, asc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import { db, type Tx } from "@/server/db/client";
 import { semester, semesterOffDay } from "@/server/db/schema";
-import { mondayOf, NO_OFF_DAYS, type OffDays } from "@/server/domain/occurrences";
+import { mondayOf, NO_OFF_DAYS, type OffDays, teachingWeekOf } from "@/server/domain/occurrences";
 import { addDays } from "@/server/domain/time";
 import { invalid, notFound } from "@/server/http/errors";
 import type { OffDay, OffDayCreate, OffDayLabel } from "@/shared/schemas/semester";
@@ -45,6 +45,22 @@ export async function offDaysIn(studentId: string, from: string, to: string): Pr
     }
   }
   return out;
+}
+
+/**
+ * The week grid header's Teaching Week (#46) for the Monday-to-Sunday week starting `monday`: its number, "break" in a
+ * Break Week, or null when no Semester that isn't archived covers it. The current Semester wins if two overlap.
+ */
+export async function teachingWeekAt(studentId: string, monday: string): Promise<number | "break" | null> {
+  const [s] = await db
+    .select({ id: semester.id, start: semester.startDate, end: semester.endDate })
+    .from(semester)
+    .where(and(eq(semester.studentId, studentId), isNull(semester.archivedAt), lte(semester.startDate, addDays(monday, 6)), gte(semester.endDate, monday)))
+    .orderBy(desc(semester.isCurrent))
+    .limit(1);
+  if (!s) return null;
+  const offDays = (await offDaysBySemester(db, studentId, [s.id]))(s.id);
+  return offDays.breakWeeks.has(monday) ? "break" : teachingWeekOf({ semesterStart: s.start, semesterEnd: s.end, offDays }, monday);
 }
 
 async function ownSemester(studentId: string, id: string) {

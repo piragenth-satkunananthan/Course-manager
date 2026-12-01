@@ -19,6 +19,7 @@ const OUTSIDE_SEMESTER = "Choose a date inside the Semester";
 
 const toSession = (r: typeof classSession.$inferSelect): ClassSession => ({
   id: r.id, courseId: r.courseId, kind: r.kind, weekday: r.weekday, startTime: hhmm(r.startTime)!, endTime: hhmm(r.endTime)!, location: r.location,
+  repeatEveryWeeks: r.repeatEveryWeeks, startsWeek: r.startsWeek,
 });
 
 /** The Course with its Semester's dates, or 404. */
@@ -110,14 +111,17 @@ const student = () => ({ actor: "student" as const, setAt: new Date().toISOStrin
 /** The weekly class, if `date` is one of its Occurrences (rules 1-4: Semester, weekday, not an off-day); otherwise 400. */
 async function assertOccurrence(dbOrTx: DbOrTx, studentId: string, classSessionId: string, date: string) {
   const [s] = await dbOrTx
-    .select({ courseId: classSession.courseId, weekday: classSession.weekday, semesterId: semester.id, start: semester.startDate, end: semester.endDate })
+    .select({
+      courseId: classSession.courseId, weekday: classSession.weekday, repeatEveryWeeks: classSession.repeatEveryWeeks, startsWeek: classSession.startsWeek,
+      semesterId: semester.id, start: semester.startDate, end: semester.endDate,
+    })
     .from(classSession)
     .innerJoin(course, eq(course.id, classSession.courseId))
     .innerJoin(semester, eq(semester.id, course.semesterId))
     .where(and(eq(classSession.studentId, studentId), eq(classSession.id, classSessionId)));
   if (!s) throw notFound("Class");
   const offDays = (await offDaysBySemester(dbOrTx, studentId, [s.semesterId]))(s.semesterId);
-  if (!isOccurrenceDate({ weekday: s.weekday, semesterStart: s.start, semesterEnd: s.end, offDays }, date)) throw invalid("date", NOT_A_CLASS_DAY);
+  if (!isOccurrenceDate({ ...s, semesterStart: s.start, semesterEnd: s.end, offDays }, date)) throw invalid("date", NOT_A_CLASS_DAY);
   return s;
 }
 

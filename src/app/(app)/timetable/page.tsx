@@ -6,11 +6,11 @@ import { calendarHref, deadlineDate } from "@/lib/deadline-date";
 import { formatDate } from "@/lib/format";
 import { listDeadlinesIn } from "@/server/data/assessments";
 import { listCourseOptions } from "@/server/data/courses";
-import { offDaysIn } from "@/server/data/off-days";
+import { offDaysIn, teachingWeekAt } from "@/server/data/off-days";
 import { getOccurrences } from "@/server/data/timetable";
 import { getPrefs } from "@/server/data/settings";
 import { weekStartOf } from "@/server/domain/defaults";
-import { addDays, todayIn } from "@/server/domain/time";
+import { addDays, todayIn, weekdayOf } from "@/server/domain/time";
 import { requireStudentId } from "@/server/session";
 import { IsoDate } from "@/shared/schemas/common";
 import type { Deadline } from "@/shared/schemas/dashboard";
@@ -66,13 +66,16 @@ export default async function TimetablePage({ searchParams }: { searchParams: Pr
   const focus = days.includes(today) ? today : week; // the day shown below 1024 px
   const [occurrences, deadlines, courses] = await Promise.all([getOccurrences(studentId, week, days[6]!), listDeadlinesIn(studentId, week, days[6]!), listCourseOptions(studentId)]);
   const offDays = await offDaysIn(studentId, week, days[6]!); // after, to stay inside the 5-connection pool
+  // The Teaching Week of the Monday shown (#46): a week that starts on Sunday (#83) still numbers by its Monday.
+  const teaching = await teachingWeekAt(studentId, days.find((d) => weekdayOf(d) === 1)!);
+  const weekWord = teaching === "break" ? "Break Week · " : teaching ? `Week ${teaching} · ` : "";
   const thisWeek = firstDay(today);
   return (
     <>
       <Header courses={courses} date={focus} view="week" hrefs={{ day: dayHref(focus), week: weekHref(week), month: monthHref(focus) }} />
       <div className="max-lg:hidden">
         <Pager
-          label={`${formatDate(week, { weekday: false })} – ${formatDate(days[6]!, { weekday: false, year: true })}`}
+          label={`${weekWord}${formatDate(week, { weekday: false })} – ${formatDate(days[6]!, { weekday: false, year: true })}`}
           prev={weekHref(addDays(week, -7))} prevLabel="Previous week" next={weekHref(addDays(week, 7))} nextLabel="Next week"
           home={weekHref(thisWeek)} homeLabel="This week" current={week === thisWeek}
         />

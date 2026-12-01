@@ -9,17 +9,26 @@ const endAfterStart = <T extends { start?: string | null; end?: string | null }>
 const timeRule = { path: ["end"], message: "The end time must be after the start time" };
 
 // ---- Class Sessions (weekly) ----
-const sessionFields = { kind: SessionKind, weekday: Weekday, startTime: LocalTime, endTime: LocalTime, location: optionalText(100) };
+const sessionFields = {
+  kind: SessionKind, weekday: Weekday, startTime: LocalTime, endTime: LocalTime, location: optionalText(100),
+  // #46: every week or every 2 weeks, from Teaching Week N (1-30).
+  repeatEveryWeeks: z.coerce.number().int().refine((n) => n === 1 || n === 2, "Choose every week or every 2 weeks").default(1),
+  startsWeek: z.coerce.number({ error: "Enter a week number" }).int("Enter a whole week number").min(1, "Week 1 is the first").max(30, "Use week 30 at most").default(1),
+};
 const sessionTimes = (v: { startTime?: string; endTime?: string }) => !v.startTime || !v.endTime || v.endTime > v.startTime;
 const sessionTimeRule = { path: ["endTime"], message: "The end time must be after the start time" };
 export const ClassSessionCreate = z.strictObject(sessionFields).refine(sessionTimes, sessionTimeRule);
 export type ClassSessionCreate = z.output<typeof ClassSessionCreate>;
 // A partial edit is checked against the stored times in the data layer.
-export const ClassSessionUpdate = z.strictObject(sessionFields).partial().refine(sessionTimes, sessionTimeRule);
+export const ClassSessionUpdate = z
+  .strictObject({ ...sessionFields, repeatEveryWeeks: sessionFields.repeatEveryWeeks.removeDefault(), startsWeek: sessionFields.startsWeek.removeDefault() })
+  .partial()
+  .refine(sessionTimes, sessionTimeRule);
 export type ClassSessionUpdate = z.output<typeof ClassSessionUpdate>;
 
 export const ClassSession = z.object({
   id: Id, courseId: Id, kind: SessionKind, weekday: z.number().int(), startTime: z.string(), endTime: z.string(), location: z.string().nullable(),
+  repeatEveryWeeks: z.number().int(), startsWeek: z.number().int(),
 });
 export type ClassSession = z.infer<typeof ClassSession>;
 

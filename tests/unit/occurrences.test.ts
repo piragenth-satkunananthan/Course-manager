@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expandOccurrences, isHappeningNow, NO_OFF_DAYS, type ChangeInput, type SessionInput } from "@/server/domain/occurrences";
+import { expandOccurrences, isHappeningNow, NO_OFF_DAYS, teachingWeekOf, type ChangeInput, type SessionInput } from "@/server/domain/occurrences";
 
 // Semester Mon 2 Nov – Fri 27 Nov 2026. Thursday lecture 10:00–12:00, Monday lab 14:00–16:00.
 const sem = { semesterStart: "2026-11-02", semesterEnd: "2026-11-27", offDays: NO_OFF_DAYS };
@@ -80,6 +80,45 @@ describe("expandOccurrences, Break Weeks and Holidays (#44)", () => {
   it("shows an extra session on a Holiday", () => {
     const changes = [change({ id: "x", kind: "extra", classSessionId: null, sessionKind: "lab", newDate: "2026-11-12", newStartTime: "08:00", newEndTime: "10:00" })];
     expect(expandOccurrences([off(lecture)], changes, { from: "2026-11-12", to: "2026-11-12" }).map(brief)).toEqual(["2026-11-12 08:00 extra extra"]);
+  });
+});
+
+describe("expandOccurrences, every 2 weeks and from week N (#46)", () => {
+  // An 8-week Semester, Mon 2 Nov – Fri 25 Dec 2026; a Monday lab. Teaching Weeks skip Break Weeks (U25).
+  const long = { semesterStart: "2026-11-02", semesterEnd: "2026-12-25", offDays: NO_OFF_DAYS };
+  const mondays = (s: Partial<SessionInput>) =>
+    expandOccurrences([{ ...lab, ...long, ...s }], [], { from: "2026-11-01", to: "2027-01-10" }).map((o) => o.date);
+  const breakOn = (...weeks: string[]) => ({ holidays: new Set<string>(), breakWeeks: new Set(weeks) });
+
+  it("every 2 weeks from week 1, and from week 2", () => {
+    expect(mondays({ repeatEveryWeeks: 2 })).toEqual(["2026-11-02", "2026-11-16", "2026-11-30", "2026-12-14"]);
+    expect(mondays({ repeatEveryWeeks: 2, startsWeek: 2 })).toEqual(["2026-11-09", "2026-11-23", "2026-12-07", "2026-12-21"]);
+  });
+
+  it("starts in week 3", () => {
+    expect(mondays({ startsWeek: 3 })).toEqual(["2026-11-16", "2026-11-23", "2026-11-30", "2026-12-07", "2026-12-14", "2026-12-21"]);
+  });
+
+  it("keeps its rhythm across a Break Week instead of flipping", () => {
+    // Weeks: 2 Nov = 1, 9 Nov = 2, 16 Nov = break, 23 Nov = 3, 30 Nov = 4, 7 Dec = 5, 14 Dec = 6, 21 Dec = 7.
+    expect(mondays({ repeatEveryWeeks: 2, offDays: breakOn("2026-11-16") })).toEqual(["2026-11-02", "2026-11-23", "2026-12-07", "2026-12-21"]);
+  });
+
+  it("counts week 1 from the first week that isn't a Break Week", () => {
+    expect(mondays({ repeatEveryWeeks: 2, offDays: breakOn("2026-11-02") })).toEqual(["2026-11-09", "2026-11-23", "2026-12-07", "2026-12-21"]);
+  });
+
+  it("carries the numbering on when the Semester is extended", () => {
+    expect(mondays({ repeatEveryWeeks: 2, startsWeek: 2, semesterEnd: "2027-01-08" })).toEqual(["2026-11-09", "2026-11-23", "2026-12-07", "2026-12-21", "2027-01-04"]);
+  });
+
+  it("renumbers the weeks when the start date moves", () => {
+    expect(mondays({ repeatEveryWeeks: 2, startsWeek: 2, semesterStart: "2026-11-09" })).toEqual(["2026-11-16", "2026-11-30", "2026-12-14"]);
+  });
+
+  it("numbers Teaching Weeks, with none in a Break Week or outside the Semester", () => {
+    const sem = { ...long, offDays: breakOn("2026-11-16") };
+    expect(["2026-11-04", "2026-11-16", "2026-11-26", "2027-01-04"].map((d) => teachingWeekOf(sem, d))).toEqual([1, null, 3, null]);
   });
 });
 
