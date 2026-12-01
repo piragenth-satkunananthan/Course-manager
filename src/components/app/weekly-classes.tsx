@@ -127,7 +127,7 @@ export function WeeklyClasses({ courseId, code, sessions, groups, myGroupId }: {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {deleting && describe(deleting, t)}?</AlertDialogTitle>
-            <AlertDialogDescription>Every week of it leaves the timetable, with any changes to single classes. This can&apos;t be undone.</AlertDialogDescription>
+            <AlertDialogDescription>Every week of it leaves the timetable, with any changes to single classes. Its attendance marks are deleted too. This can&apos;t be undone.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>

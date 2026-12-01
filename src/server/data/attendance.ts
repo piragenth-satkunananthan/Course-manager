@@ -1,0 +1,58 @@
+// Attendance marks (M2, #50; design M2 Attendance). The Student's own: no version or history, a later tap replaces the
+// mark (like Assignment status). Every query filters on studentId.
+import { and, eq, sql } from "drizzle-orm";
+import { db } from "@/server/db/client";
+import { attendance, classSession, course, semester, sessionChange } from "@/server/db/schema";
+import { canMark } from "@/server/domain/occurrences";
+import { invalid, notFound } from "@/server/http/errors";
+import { attendanceKey, attendanceKeyString } from "@/lib/occurrence-key";
+import type { Attendance, AttendanceKey, AttendancePut } from "@/shared/schemas/attendance";
+import { getOccurrences } from "./timetable";
+
+const NOT_A_CLASS_DAY = "That isn't a day this class meets in its Semester";
+
+/**
+ * The class a mark names, as the timetable shows it, checked in the design's order: not the Student's or archived (404),
+ * a cancel or reschedule named as an extra, not one of the class's days, cancelled, not started yet.
+ */
+async function markable(studentId: string, key: AttendanceKey, now: Date) {
+  const where = "classSessionId" in key
+    ? and(eq(classSession.studentId, studentId), eq(classSession.id, key.classSessionId))
+    : and(eq(sessionChange.studentId, studentId), eq(sessionChange.id, key.sessionChangeId));
+  const [c] = "classSessionId" in key
+    ? await db.select({ start: semester.startDate, end: semester.endDate, kind: classSession.kind, courseArchived: course.archivedAt, semesterArchived: semester.archivedAt }).from(classSession).innerJoin(course, eq(course.id, classSession.courseId)).innerJoin(semester, eq(semester.id, course.semesterId)).where(where)
+    : await db.select({ start: semester.startDate, end: semester.endDate, kind: sessionChange.kind, courseArchived: course.archivedAt, semesterArchived: semester.archivedAt }).from(sessionChange).innerJoin(course, eq(course.id, sessionChange.courseId)).innerJoin(semester, eq(semester.id, course.semesterId)).where(where);
+  if (!c || c.courseArchived || c.semesterArchived) throw notFound("Class");
+  if ("sessionChangeId" in key && c.kind !== "extra") throw invalid("sessionChangeId", "Mark the weekly class instead");
+  // The class as every screen shows it (don't trust the browser): its Semester's Occurrences, matched by key. A moved
+  // class can be on another day than its key's, so the whole Semester is read, not just that day.
+  const want = attendanceKeyString(key);
+  const o = (await getOccurrences(studentId, c.start, c.end)).find((x) => attendanceKeyString(attendanceKey(x)) === want);
+  if (!o) throw invalid("date", NOT_A_CLASS_DAY);
+  if (o.status === "cancelled") throw invalid("date", "A cancelled class can't be marked");
+  if (!canMark(o, now)) throw invalid("date", "This class hasn't started yet");
+}
+
+export async function putAttendance(studentId: string, input: AttendancePut, now = new Date()): Promise<Attendance> {
+  const { status, ...key } = input;
+  await markable(studentId, key, now);
+  const values = "classSessionId" in key
+    ? { studentId, classSessionId: key.classSessionId, occurrenceDate: key.date, sessionChangeId: null, status }
+    : { studentId, classSessionId: null, occurrenceDate: null, sessionChangeId: key.sessionChangeId, status };
+  // The upsert targets the partial unique index of that key.
+  const target = "classSessionId" in key
+    ? { target: [attendance.classSessionId, attendance.occurrenceDate], targetWhere: sql`${attendance.classSessionId} is not null` }
+    : { target: [attendance.sessionChangeId], targetWhere: sql`${attendance.sessionChangeId} is not null` };
+  const [row] = await db.insert(attendance).values(values).onConflictDoUpdate({ ...target, set: { status, updatedAt: new Date() } }).returning();
+  return { status: row!.status, classSessionId: row!.classSessionId, date: row!.occurrenceDate, sessionChangeId: row!.sessionChangeId };
+}
+
+/** Clears a mark; fine with no mark (204 either way). */
+export async function clearAttendance(studentId: string, key: AttendanceKey) {
+  const where = "classSessionId" in key
+    ? and(eq(attendance.studentId, studentId), eq(attendance.classSessionId, key.classSessionId), eq(attendance.occurrenceDate, key.date))
+    : and(eq(attendance.studentId, studentId), eq(attendance.sessionChangeId, key.sessionChangeId));
+  await db.delete(attendance).where(where);
+  return null;
+}
+

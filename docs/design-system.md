@@ -239,7 +239,7 @@ Motion is subtle: it tells you something happened, and is never decorative.
 |---|---|
 | **Button hierarchy** | At most **one primary** (filled teal) button per view. Others are secondary (outlined), ghost (text only, for less important actions) or destructive (filled red, only inside a confirmation). |
 | **Adding things** | One "Add" button at the top right of the page, or in the top app bar on phones. It opens a **sheet** on phones (sliding up from the bottom) and a **dialog** on desktop, with the same form component inside. |
-| **Editing** | Tapping a row opens its detail sheet, which has an Edit button. There is no editing inside the row, except the one-tap **Mark Submitted** checkbox on Assignments. |
+| **Editing** | Tapping a row opens its detail sheet, which has an Edit button. There is no editing inside the row, except two one-tap controls: the **Mark Submitted** checkbox on Assignments, and the **attendance buttons** (Present, Absent, Excused) on a started class (M2, #50). |
 | **Saving** | The Save button shows a spinner and is disabled while saving. On success: the sheet closes and a toast says "Saved". On failure: the sheet stays open with the error summary. |
 | **Conflicts** | The AI changed the item while you were editing it. The form reloads with the latest values and a toast says "This item just changed. It has been reloaded with the latest values." You re-apply your edit if you still need it (U7). |
 | **Destructive actions** | Deleting a Course, deleting the account or unlinking WhatsApp opens a confirmation dialog that names the item. Deleting a Course also requires typing its code. Archiving is offered first. |
@@ -302,6 +302,8 @@ The UI primitives come from shadcn/ui (file 56 in the design document): Button, 
 
 A class tied to a Session Group (M2, #48) names it in the second line: "L3 · Group B". On the Course page, another group's class stays listed so it can be edited, in muted text with an "Other Session Group" badge (`Users` icon and the words).
 
+**Attendance (M2, #50).** Once a class has started (`canMark`: not cancelled, its start, the new one if moved, has passed), three toggle buttons sit in a row **under** the item's main button: Present (`CircleCheck`), Absent (`CircleX`), Excused (`CircleMinus`), with `aria-pressed` and a group label ("Attendance for CS2010 Lecture, Thu 19 Nov"), each 44 × 44 px at every width. The `<li>` is a column: the row button, then the buttons. The pressed one is filled; the tap shows at once and goes back with an error toast if it fails; tapping the pressed one clears it, with no toast. A marked class shows its badge (§6.4). The occurrence sheet has the same buttons (the week grid's blocks are too small). A cancelled class, or one not started, shows no buttons and no badge.
+
 ### 6.3 `course-chip`
 
 A dot in the Course colour, then the Course code in `text-small` weight 600 on a `--card` background, with an `--input` border and full rounding. It is used wherever a Course is named in a compact place.
@@ -317,6 +319,8 @@ Always an icon plus a word, from a fixed set:
 | Submitted, Connected | `--success` |
 | Cancelled, Archived, TBA | `--muted-foreground` on `--muted` |
 | Now | `--primary` |
+
+Attendance (M2, #50): **Present** (`CircleCheck`, `--success` on `--success-subtle`), **Absent** (`CircleX`, `--warning` on `--warning-subtle`), **Excused** (`CircleMinus`, `--muted-foreground` on `--muted`).
 
 ### 6.5 `auto-change-item` (Activity Log, dashboard)
 
@@ -474,7 +478,7 @@ Courses list                         Course detail
 - **Class form** (M2, #46): Kind, Day, Start, End, Location, **Repeats** (Every week | Every 2 weeks) and **Starts in week** (a number, default 1, helper "Week 1 is the first teaching week of the Semester"). A list row adds "Every 2 weeks from week 2" or "From week 3" under the time; a class every week from week 1 adds nothing. The week grid's header reads "Week 5 · 23–29 Nov" (the year only when it isn't this year), or "Break Week · …" in a Break Week.
 - **The ⋯ menu:**
   - Archive asks "Archive CS2010?", and the Course and its data stay available.
-  - **Delete** opens a destructive confirmation that requires typing the Course code. It explains that the Course's Class Sessions, Assignments, Exams and Nicknames are deleted, and its WhatsApp group is unlinked.
+  - **Delete** opens a destructive confirmation that requires typing the Course code. It explains that the Course's Class Sessions, Session Groups, Assignments, Exams, Nicknames and attendance marks are deleted, and its WhatsApp group is unlinked (Notes and their Attachments join the list with #55). The weekly class delete confirm adds "Its attendance marks are deleted too."
 - **Desktop:** the list and the detail sit side by side (list 4 of 12, detail 8 of 12).
 
 ### 7.3 Assignment management (M1a: on the Course page and dashboard; M1b: `/assignments`)

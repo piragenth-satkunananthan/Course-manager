@@ -1,7 +1,7 @@
 "use client";
 // One class on one day (design-system §6.2) and its sheet (§7.4): cancel, reschedule, or edit or remove a change.
 import { usePrefs } from "./prefs";
-import { ArrowRightLeft, Ban, CircleDot, CirclePlus, Plus } from "lucide-react";
+import { ArrowRightLeft, Ban, CircleCheck, CircleDot, CircleMinus, CirclePlus, CircleX, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -16,6 +16,9 @@ import { ExtraForm, type Occurrence, RescheduleForm, SESSION_KINDS, SessionChang
 import { applyServerError, CourseField, type CourseOption, ErrorSummary, SaveButton, SelectField, TextField, useAppForm } from "./form";
 import { ResponsiveDialog } from "./responsive-dialog";
 import { KIND_ICON } from "./weekly-classes";
+import { useNow } from "@/hooks/use-now";
+import { canMark } from "@/server/domain/occurrences";
+import { AttendanceButtons } from "./attendance-buttons";
 
 const title = (o: Occurrence) => `${o.courseCode} ${SESSION_KIND_LABEL[o.kind]}`;
 
@@ -60,6 +63,8 @@ function RescheduleChangeForm({ o, onDone }: { o: Occurrence; onDone: () => void
 
 /** A class's sheet (design-system §7.4): its time and place, and the actions that fit its state. */
 export function OccurrenceSheet({ o, open, onOpenChange }: { o: Occurrence; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const clock = useNow();
+  const markable = !!clock && canMark(o, clock); // #50: also from the week grid, whose blocks open this sheet
   const { t } = usePrefs();
   const router = useRouter();
   const [mode, setMode] = useState<"view" | "reschedule">("view");
@@ -95,6 +100,13 @@ export function OccurrenceSheet({ o, open, onOpenChange }: { o: Occurrence; open
       {mode === "reschedule" ? (
         <RescheduleChangeForm o={o} onDone={refresh} />
       ) : (
+        <>
+        {/* #50: marking from the sheet too (the week grid's blocks are too small for buttons) */}
+        {markable && (
+          <div className="pb-4">
+            <AttendanceButtons o={o} />
+          </div>
+        )}
         <div className="flex flex-col gap-2 pb-4 md:flex-row md:flex-wrap md:justify-end">
           {o.status === "normal" && (
             <>
@@ -126,17 +138,28 @@ export function OccurrenceSheet({ o, open, onOpenChange }: { o: Occurrence; open
             </Button>
           )}
         </div>
+        </>
       )}
     </ResponsiveDialog>
   );
 }
 
+const MARK_BADGE = {
+  present: { label: "Present", Icon: CircleCheck, className: "bg-success-subtle text-success" },
+  absent: { label: "Absent", Icon: CircleX, className: "bg-warning-subtle text-warning" },
+  excused: { label: "Excused", Icon: CircleMinus, className: "bg-muted text-muted-foreground" },
+} as const;
+
 export function SessionItem({ o, now }: { o: Occurrence; now: boolean }) {
   const { t } = usePrefs();
   const [open, setOpen] = useState(false);
   const Icon = KIND_ICON[o.kind];
+  const clock = useNow();
+  const markable = !!clock && canMark(o, clock); // started and not cancelled (#50)
+  const mark = markable && o.attendance ? MARK_BADGE[o.attendance] : null;
   return (
-    <li className="flex min-h-14 items-stretch rounded-md border border-border bg-card">
+    // A column (#50): the row button, then the attendance buttons as siblings (a button can't hold buttons).
+    <li className="flex min-h-14 flex-col rounded-md border border-border bg-card">
       <button type="button" onClick={() => setOpen(true)} className="flex min-w-0 flex-1 items-stretch gap-3 py-2 pr-2 pl-3 text-left">
         <span className="w-12 shrink-0 text-sm tabular-nums">
           <span className="block font-semibold">{t(o.startTime)}</span>
@@ -166,9 +189,17 @@ export function SessionItem({ o, now }: { o: Occurrence; now: boolean }) {
             {o.status === "extra" && (
               <Badge className="bg-primary-subtle text-primary"><CirclePlus aria-hidden="true" />Extra session</Badge>
             )}
+            {mark && (
+              <Badge className={mark.className}><mark.Icon aria-hidden="true" />{mark.label}</Badge>
+            )}
           </span>
         </span>
       </button>
+      {markable && (
+        <div className="px-3 pb-3">
+          <AttendanceButtons o={o} />
+        </div>
+      )}
       <OccurrenceSheet o={o} open={open} onOpenChange={setOpen} />
     </li>
   );

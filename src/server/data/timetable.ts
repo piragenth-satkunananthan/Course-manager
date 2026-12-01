@@ -1,11 +1,12 @@
 // Class Sessions, Session Changes and the occurrences built from them (design files 40, 41, 45).
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/server/db/client";
-import { classSession, course, semester, sessionChange, sessionGroup } from "@/server/db/schema";
+import { attendance, classSession, course, semester, sessionChange, sessionGroup } from "@/server/db/schema";
 import { expandOccurrences, isOccurrenceDate, type SessionInput } from "@/server/domain/occurrences";
 import { addDays } from "@/server/domain/time";
 import { AppError, invalid, notFound } from "@/server/http/errors";
 import type { ClassSession, ClassSessionCreate, ClassSessionUpdate, Occurrence, SessionChange, SessionChangeCreate, SessionChangeUpdate } from "@/shared/schemas/timetable";
+import { attendanceKey, attendanceKeyString } from "@/lib/occurrence-key";
 import { offDaysBySemester } from "./off-days";
 import { assertGroupOf } from "./session-groups";
 import { isUniqueViolation } from "./util";
@@ -219,9 +220,16 @@ export async function getOccurrences(studentId: string, from: string, to: string
     groupIds.length ? (await db.select({ id: sessionGroup.id, name: sessionGroup.name }).from(sessionGroup).where(and(eq(sessionGroup.studentId, studentId), inArray(sessionGroup.id, groupIds)))).map((g) => [g.id, g.name]) : [],
   );
   const groupOf = new Map(sessions.map((s) => [s.id, s.sessionGroupId]));
+  // #50: the Student's marks, read here only (never in loadTimetable, so the AI's context has no attendance).
+  const marks = new Map(
+    (await db.select().from(attendance).where(eq(attendance.studentId, studentId))).map((r) => [
+      attendanceKeyString(r.classSessionId ? { classSessionId: r.classSessionId, date: r.occurrenceDate! } : { sessionChangeId: r.sessionChangeId! }), r.status,
+    ]),
+  );
   return expandOccurrences(sessions, changes, { from, to }).map((o) => ({
     ...o, courseCode: info.get(o.courseId)!.code, colour: info.get(o.courseId)!.colour,
     sessionGroupName: (o.classSessionId && names.get(groupOf.get(o.classSessionId) ?? "")) ?? null,
+    attendance: marks.get(attendanceKeyString(attendanceKey(o))) ?? null,
   }));
 }
 

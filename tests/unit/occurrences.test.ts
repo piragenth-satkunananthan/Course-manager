@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { expandOccurrences, isHappeningNow, NO_OFF_DAYS, teachingWeekOf, type ChangeInput, type SessionInput } from "@/server/domain/occurrences";
+import { attendanceKey } from "@/lib/occurrence-key";
+import { canMark, expandOccurrences, isHappeningNow, NO_OFF_DAYS, teachingWeekOf, type ChangeInput, type SessionInput } from "@/server/domain/occurrences";
 
 // Semester Mon 2 Nov – Fri 27 Nov 2026. Thursday lecture 10:00–12:00, Monday lab 14:00–16:00.
 const sem = { semesterStart: "2026-11-02", semesterEnd: "2026-11-27", offDays: NO_OFF_DAYS, repeatEveryWeeks: 1, startsWeek: 1 };
@@ -128,5 +129,24 @@ describe("isHappeningNow", () => {
     expect(isHappeningNow(occ, new Date("2026-11-05T04:30:00Z"))).toBe(true); // 10:00
     expect(isHappeningNow(occ, new Date("2026-11-05T06:30:00Z"))).toBe(false); // 12:00, ended
     expect(isHappeningNow({ ...occ, status: "cancelled" }, new Date("2026-11-05T05:00:00Z"))).toBe(false);
+  });
+});
+
+describe("canMark and attendanceKey (#50)", () => {
+  // Thu 5 Nov 2026, 10:00 in Colombo is 04:30 UTC.
+  const o = { status: "normal" as const, date: "2026-11-05", startTime: "10:00" };
+  it("allows marking from the class's start, never for a cancelled one, and by the new time when moved", () => {
+    expect(canMark(o, new Date("2026-11-05T04:29:00Z"))).toBe(false); // a minute before
+    expect(canMark(o, new Date("2026-11-05T04:31:00Z"))).toBe(true); // a minute after
+    expect(canMark({ ...o, status: "cancelled" }, new Date("2026-11-06T00:00:00Z"))).toBe(false);
+    const moved = { status: "rescheduled" as const, date: "2026-11-06", startTime: "14:00" }; // from Thursday to Friday 14:00
+    expect(canMark(moved, new Date("2026-11-05T05:00:00Z"))).toBe(false); // the old time has passed, the new one hasn't
+    expect(canMark(moved, new Date("2026-11-06T08:31:00Z"))).toBe(true);
+  });
+
+  it("keys a weekly class by its original date, even when moved or cancelled, and an extra by its change", () => {
+    expect(attendanceKey({ classSessionId: "s1", date: "2026-11-06", originalDate: "2026-11-05", sessionChangeId: "sc1" })).toEqual({ classSessionId: "s1", date: "2026-11-05" });
+    expect(attendanceKey({ classSessionId: "s1", date: "2026-11-05", originalDate: null, sessionChangeId: null })).toEqual({ classSessionId: "s1", date: "2026-11-05" });
+    expect(attendanceKey({ classSessionId: null, date: "2026-11-07", originalDate: null, sessionChangeId: "sc2" })).toEqual({ sessionChangeId: "sc2" });
   });
 });

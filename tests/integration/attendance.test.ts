@@ -1,0 +1,76 @@
+// Seam: attendance marks (#50) against a real Postgres: PUT and DELETE /attendance, the marks on every Occurrence, each
+// PUT error in the design's order, a moved class keeping its mark, an extra session, and the Class Session delete cascade.
+import { beforeAll, describe, expect, it } from "vitest";
+import * as attendance from "@/app/api/v1/attendance/route";
+import * as classSession from "@/app/api/v1/class-sessions/[id]/route";
+import * as courseArchive from "@/app/api/v1/courses/[id]/archive/route";
+import * as classSessions from "@/app/api/v1/courses/[id]/class-sessions/route";
+import * as courses from "@/app/api/v1/courses/route";
+import * as semesters from "@/app/api/v1/semesters/route";
+import * as changes from "@/app/api/v1/session-changes/route";
+import * as timetable from "@/app/api/v1/timetable/route";
+import { pool } from "@/server/db/client";
+import { addDays, todayIn, weekdayOf } from "@/server/domain/time";
+import { client, resetData, seedStudent } from "./api";
+
+let a: ReturnType<typeof client>;
+let b: ReturnType<typeof client>;
+let courseId: string;
+let lecture: string; // meets on yesterday's weekday, so last week's and yesterday's have started
+const today = todayIn();
+const yesterday = addDays(today, -1);
+const weekBefore = addDays(yesterday, -7);
+const put = (body: object, who = a) => who(attendance.PUT, "PUT", "/attendance", { body });
+const clear = (query: Record<string, string>) => a(attendance.DELETE, "DELETE", "/attendance", { query });
+const monday = (d: string) => addDays(d, 1 - weekdayOf(d));
+const occurrencesOn = async (d: string) => ((await a(timetable.GET, "GET", "/timetable", { query: { week: monday(d) } })).json as { classSessionId: string | null; sessionChangeId: string | null; date: string; attendance: string | null }[]).filter((o) => o.date === d);
+const error = (res: { status: number; json: { error: { code: string; message: string; fieldErrors?: Record<string, string> } } }) => [res.status, res.json.error.code, res.json.error.fieldErrors ? Object.entries(res.json.error.fieldErrors)[0] : res.json.error.message];
+
+beforeAll(async () => {
+  await resetData();
+  a = client((await seedStudent("a@example.com")).cookie);
+  b = client((await seedStudent("b@example.com")).cookie);
+  const semesterId = (await a(semesters.POST, "POST", "/semesters", { body: { name: "S", startDate: addDays(today, -60), endDate: addDays(today, 60) } })).json.id;
+  courseId = (await a(courses.POST, "POST", "/courses", { body: { semesterId, code: "CS2010", name: "DS", colour: "blue" } })).json.id;
+  lecture = (await a(classSessions.POST, "POST", `/courses/${courseId}/class-sessions`, { params: { id: courseId }, body: { kind: "lecture", weekday: weekdayOf(yesterday), startTime: "00:00", endTime: "00:01" } })).json.id;
+});
+
+describe("marking a class", () => {
+  it("saves a mark, replaces it with a later tap, shows it on the Occurrence, and clears it (204, even twice)", async () => {
+    expect((await put({ classSessionId: lecture, date: yesterday, status: "present" })).json).toEqual({ status: "present", classSessionId: lecture, date: yesterday, sessionChangeId: null });
+    expect((await put({ classSessionId: lecture, date: yesterday, status: "absent" })).json.status).toBe("absent");
+    expect((await occurrencesOn(yesterday))[0]!.attendance).toBe("absent");
+    expect((await clear({ classSessionId: lecture, date: yesterday })).status).toBe(204);
+    expect((await clear({ classSessionId: lecture, date: yesterday })).status).toBe(204);
+    expect((await occurrencesOn(yesterday))[0]!.attendance).toBeNull();
+  });
+
+  it("refuses, in order: another Student's or an archived class, a cancel or reschedule as an extra, a day it doesn't meet, a cancelled class, one not started", async () => {
+    expect(error(await put({ classSessionId: lecture, date: yesterday, status: "present" }, b))).toEqual([404, "NOT_FOUND", "Class not found"]);
+    const cancel = (await a(changes.POST, "POST", "/session-changes", { body: { kind: "cancel", classSessionId: lecture, date: weekBefore } })).json.id;
+    expect(error(await put({ sessionChangeId: cancel, status: "present" }))).toEqual([400, "VALIDATION", ["sessionChangeId", "Mark the weekly class instead"]]);
+    expect(error(await put({ classSessionId: lecture, date: today, status: "present" }))).toEqual([400, "VALIDATION", ["date", "That isn't a day this class meets in its Semester"]]);
+    expect(error(await put({ classSessionId: lecture, date: weekBefore, status: "present" }))).toEqual([400, "VALIDATION", ["date", "A cancelled class can't be marked"]]);
+    expect(error(await put({ classSessionId: lecture, date: addDays(yesterday, 7), status: "present" }))).toEqual([400, "VALIDATION", ["date", "This class hasn't started yet"]]);
+    // An archived Course's classes are read-only.
+    const other = (await a(courses.POST, "POST", "/courses", { body: { semesterId: (await pool.query("select semester_id from course where id = $1", [courseId])).rows[0].semester_id, code: "MA2001", name: "Stats", colour: "pink" } })).json.id;
+    const lab = (await a(classSessions.POST, "POST", `/courses/${other}/class-sessions`, { params: { id: other }, body: { kind: "lab", weekday: weekdayOf(yesterday), startTime: "00:00", endTime: "00:01" } })).json.id;
+    await a(courseArchive.POST, "POST", `/courses/${other}/archive`, { params: { id: other } });
+    expect(error(await put({ classSessionId: lab, date: yesterday, status: "present" }))).toEqual([404, "NOT_FOUND", "Class not found"]);
+  });
+
+  it("keeps a moved class's mark, and marks an extra session", async () => {
+    await put({ classSessionId: lecture, date: yesterday, status: "present" });
+    await a(changes.POST, "POST", "/session-changes", { body: { kind: "reschedule", classSessionId: lecture, date: yesterday, newDate: addDays(today, -2), newStart: "00:00", newEnd: "00:01" } });
+    expect((await occurrencesOn(addDays(today, -2))).find((o) => o.classSessionId === lecture)?.attendance).toBe("present");
+    const extra = (await a(changes.POST, "POST", "/session-changes", { body: { kind: "extra", courseId, sessionKind: "lab", date: yesterday, start: "00:00", end: "00:01" } })).json.id;
+    expect((await put({ sessionChangeId: extra, status: "excused" })).json).toMatchObject({ status: "excused", sessionChangeId: extra, classSessionId: null });
+    expect((await occurrencesOn(yesterday)).find((o) => o.sessionChangeId === extra)?.attendance).toBe("excused");
+  });
+
+  it("deletes a weekly class's marks with it", async () => {
+    expect((await pool.query("select count(*)::int as n from attendance where class_session_id = $1", [lecture])).rows[0].n).toBe(1);
+    await a(classSession.DELETE, "DELETE", `/class-sessions/${lecture}`, { params: { id: lecture } });
+    expect((await pool.query("select count(*)::int as n from attendance where class_session_id = $1", [lecture])).rows[0].n).toBe(0);
+  });
+});

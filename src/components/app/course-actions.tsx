@@ -80,7 +80,7 @@ export function CourseActions({ course, semesterCourses }: { course: Course; sem
             <AlertDialogHeader>
               <AlertDialogTitle>Delete {course.code}?</AlertDialogTitle>
               <AlertDialogDescription>
-                This deletes its Class Sessions, Assignments, Exams and Nicknames, and unlinks its WhatsApp group. It can&apos;t be undone. To keep its history, archive it instead.
+                This deletes its Class Sessions, Session Groups, Assignments, Exams, Nicknames and attendance marks, and unlinks its WhatsApp group. It can&apos;t be undone. To keep its history, archive it instead.
               </AlertDialogDescription>
             </AlertDialogHeader>
             {deleteError && (
