@@ -1,11 +1,11 @@
 // Attachments (M2, #57; design M2 Attachments). Upload in three steps: the server writes an "uploading" row and hands
 // out a create-only link; the browser sends the file straight to Blob storage; the server checks the first bytes and
 // the real size, then marks it ready. Blobs are always deleted before their rows, so no blob is ever left without one.
-import { and, eq, inArray } from "drizzle-orm";
+import { and, count, eq, gt, inArray, sql } from "drizzle-orm";
 import { db } from "@/server/db/client";
 import { attachment, note } from "@/server/db/schema";
 import { blobConfig, deleteBlob, firstBytes, readUrl, uploadUrl } from "@/server/files/blob";
-import { cleanFileName, contentDisposition, fileProblem, kindOf, matchesMagic, MAX_BYTES } from "@/server/files/rules";
+import { cleanFileName, contentDisposition, extensionOf, fileProblem, kindOf, matchesMagic, MAX_BYTES } from "@/server/files/rules";
 import { AppError, notFound } from "@/server/http/errors";
 import type { Attachment, AttachmentRequest } from "@/shared/schemas/note";
 
@@ -20,14 +20,25 @@ export async function requestUpload(studentId: string, noteId: string, { fileNam
   const name = cleanFileName(fileName);
   const problem = fileProblem(name, sizeBytes);
   if (problem) throw fileError(problem);
+  // A link can't cap what is written through it, so only a few may be live at once (they last 10 minutes). The count
+  // and the insert run under a per-Student lock, so parallel requests can't both slip under the cap.
   const id = crypto.randomUUID();
   const blobName = `${studentId}/${id}`; // never the real file name
-  await db.insert(attachment).values({ id, studentId, noteId, fileName: name, contentType: kindOf(name)!.contentType, sizeBytes, blobName });
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`attachment-upload:${studentId}`}))`);
+    const [{ live }] = (await tx.select({ live: count() }).from(attachment).where(and(eq(attachment.studentId, studentId), eq(attachment.status, "uploading"), gt(attachment.createdAt, new Date(Date.now() - 10 * 60_000))))) as [{ live: number }];
+    if (Number(live) >= 10) throw fileError("Wait for the Attachments being added to finish, then try again.");
+    await tx.insert(attachment).values({ id, studentId, noteId, fileName: name, contentType: kindOf(name)!.contentType, sizeBytes, blobName });
+  });
   const { url, expiresAt } = uploadUrl(blobConfig(), blobName);
   return { attachmentId: id, uploadUrl: url, expiresAt: expiresAt.toISOString() };
 }
 
-/** Checks the uploaded blob: missing → a field error, the row stays; wrong size or bytes → blob and row deleted. */
+/**
+ * Checks the uploaded blob: missing → a field error, the row stays; wrong size or bytes → the blob is deleted but the
+ * row stays "uploading" (hidden), because its create-only link may still be used: a blob written again through it is
+ * then still erased with its Note, Course or account.
+ */
 export async function completeUpload(studentId: string, id: string) {
   const [row] = await db.select().from(attachment).where(mine(studentId, id));
   if (!row) throw notFound("Attachment");
@@ -39,11 +50,10 @@ export async function completeUpload(studentId: string, id: string) {
   const problem =
     got.size > MAX_BYTES ? "Attachments must be 20 MB or smaller"
     : got.size !== row.sizeBytes ? "The file changed while it was being added. Try again."
-    : !matchesMagic(kind, got.bytes) ? `This file isn't a real ${kind.label}`
+    : !matchesMagic(kind, got.bytes) ? `This file isn't a real ${kind.label === "Photo" ? extensionOf(row.fileName).toUpperCase() : kind.label} file`
     : null;
   if (problem) {
     await deleteBlob(cfg, row.blobName);
-    await db.delete(attachment).where(mine(studentId, id));
     throw fileError(problem);
   }
   const [ready] = await db.update(attachment).set({ status: "ready" }).where(mine(studentId, id)).returning();
@@ -61,6 +71,8 @@ export async function deleteAttachment(studentId: string, id: string) {
   const [row] = await db.select({ blobName: attachment.blobName }).from(attachment).where(mine(studentId, id));
   if (!row) throw notFound("Attachment");
   await deleteBlobsOrThrow([row.blobName], "Couldn't delete the Attachment. Try again.");
+  // shortcut: the upload link lives 10 minutes, so a blob re-written through it right after this delete has no row and
+  // isn't erased later; only the Student holds the link. Add a sweep by prefix if Attachments ever get shared links.
   await db.delete(attachment).where(mine(studentId, id));
   return null;
 }

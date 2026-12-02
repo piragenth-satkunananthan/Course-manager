@@ -71,17 +71,26 @@ describe("Attachments", () => {
   });
 
   it("refuses kinds and sizes before uploading, and checks the real file after", async () => {
-    expect((await upload(a.c, a.noteId, "x.svg", PDF(10))).ask).toMatchObject({ status: 400, json: { error: { fieldErrors: { file: "Only PDF Attachments can be added" } } } });
+    expect((await upload(a.c, a.noteId, "x.svg", PDF(10))).ask).toMatchObject({ status: 400, json: { error: { fieldErrors: { file: "Only PDF, Word, Excel, PowerPoint and photo (PNG or JPG) Attachments can be added" } } } });
     expect((await upload(a.c, a.noteId, "x.pdf", PDF(10), 20971521)).ask.status).toBe(400);
     expect((await b.c(noteAttachments.POST, "POST", `/notes/${a.noteId}/attachments`, { params: { id: a.noteId }, body: { fileName: "x.pdf", sizeBytes: 10 } })).status).toBe(404);
     for (const [bytes, declared, message] of [
-      [PNG, PNG.length, "This file isn't a real PDF"],
+      [PNG, PNG.length, "This file isn't a real PDF file"],
       [PDF(500), 400, "The file changed while it was being added. Try again."],
       [PDF(20971521), 20971520, "Attachments must be 20 MB or smaller"],
     ] as const) {
       const { done, id } = await upload(a.c, a.noteId, "lecture.pdf", bytes, declared);
       expect(done).toMatchObject({ status: 400, json: { error: { fieldErrors: { file: message } } } });
-      expect(await blobOf(id!)).toBeUndefined();
+      expect(await exists(`${a.id}/${id}`)).toBe(false); // the blob is gone; the hidden row stays for later clean-up
+    }
+    // #58: a .docx that is really a PDF, and a .jpg that is really a PNG.
+    for (const [name, bytes, message] of [
+      ["report.docx", PDF(300), "This file isn't a real Word file"],
+      ["board.jpg", PNG, "This file isn't a real JPG file"],
+    ] as const) {
+      const { done, id } = await upload(a.c, a.noteId, name, bytes);
+      expect(done).toMatchObject({ status: 400, json: { error: { fieldErrors: { file: message } } } });
+      expect((await pool.query("select status from attachment where id = $1", [id])).rows[0].status).toBe("uploading"); // hidden
       expect(await exists(`${a.id}/${id}`)).toBe(false);
     }
     // A blob that never arrived: the row stays "uploading" and isn't listed.
@@ -131,4 +140,12 @@ describe("Attachments", () => {
     expect((await b.c(accountDelete.POST, "POST", "/account/delete", { body: { password: PASSWORD } })).status).toBe(204);
     expect(await exists(blob)).toBe(false);
   }, 30_000); // real uploads plus two account deletions
+
+  it("allows at most 10 live upload links per Student", async () => {
+    const c = await setup("c@example.com");
+    const ask = () => c.c(noteAttachments.POST, "POST", `/notes/${c.noteId}/attachments`, { params: { id: c.noteId }, body: { fileName: "x.pdf", sizeBytes: 10 } });
+    const statuses = (await Promise.all(Array.from({ length: 14 }, ask))).map((r) => r.status); // all at once
+    expect(statuses.filter((s) => s === 201)).toHaveLength(10);
+    expect(await ask()).toMatchObject({ status: 400, json: { error: { fieldErrors: { file: "Wait for the Attachments being added to finish, then try again." } } } });
+  });
 });

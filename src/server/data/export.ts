@@ -1,9 +1,12 @@
-// Export my data (#61; design M2 Setup and extras): what the Student made or can see, as one JSON snapshot.
-// shortcut: the whole export is built in memory; move to paged streaming if exports pass about 20 MB.
+// Export my data (#61, #62; design M2 Setup and extras): what the Student made or can see, as a zip holding every
+// Attachment (streamed from Blob storage one at a time) and data.json.
+// shortcut: data.json is built in memory; move to paged streaming if it passes about 20 MB.
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/server/db/client";
 import { user } from "@/server/db/schema";
 import { EXPORTED } from "@/server/domain/export-tables";
+import { blobConfig, openBlob } from "@/server/files/blob";
+import { type ZipEntry, zipStream } from "@/server/files/zip";
 import { APP_TIME_ZONE, todayIn } from "@/server/domain/time";
 
 export async function exportData(studentId: string, now = new Date()) {
@@ -19,4 +22,40 @@ export async function exportData(studentId: string, now = new Date()) {
   );
 }
 
-export const exportFileName = (now = new Date()) => `course-manager-export-${todayIn(now)}.json`;
+export const exportFileName = (now = new Date()) => `course-manager-export-${todayIn(now)}.zip`;
+
+type AttachmentRow = { id: string; file_name: string; blob_name: string; status: string };
+
+/**
+ * The export archive: files/<attachmentId>-<file name> for every ready Attachment, then data.json. A file that can't be
+ * opened is listed under data.json's missingFiles instead of failing the export; an error part-way through a file ends
+ * the stream, so the browser marks the download as failed.
+ */
+export async function exportArchive(studentId: string, now = new Date()) {
+  const data = await exportData(studentId, now);
+  const ready = (data.tables.attachment as AttachmentRow[]).filter((a) => a.status === "ready");
+  const missingFiles: { attachmentId: string; fileName: string }[] = [];
+  async function* entries(): AsyncGenerator<ZipEntry> {
+    const cfg = ready.length ? blobConfig() : null;
+    for (const a of ready) {
+      const body = await openBlob(cfg!, a.blob_name).catch(() => null);
+      if (!body) {
+        missingFiles.push({ attachmentId: a.id, fileName: a.file_name });
+        continue;
+      }
+      yield { name: `files/${a.id}-${a.file_name}`, data: body as unknown as AsyncIterable<Uint8Array> };
+    }
+    yield { name: "data.json", data: [new TextEncoder().encode(JSON.stringify({ ...data, missingFiles }, null, 2))] as unknown as AsyncIterable<Uint8Array> };
+  }
+  const chunks = zipStream(entries());
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const next = await chunks.next(); // a thrown error here errors the stream, so the download fails
+      if (next.done) controller.close();
+      else controller.enqueue(next.value);
+    },
+    async cancel() {
+      await chunks.return(undefined);
+    },
+  });
+}

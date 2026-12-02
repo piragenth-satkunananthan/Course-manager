@@ -59,6 +59,14 @@ export async function firstBytes(cfg: BlobConfig, blobName: string) {
   return { bytes: new Uint8Array(await res.arrayBuffer()), size: total };
 }
 
+/** The blob's bytes as a stream (never buffered), or null when it doesn't exist. */
+export async function openBlob(cfg: BlobConfig, blobName: string) {
+  const res = await fetch(`${blobUrl(cfg, blobName)}?${sign(cfg, blobName, { permissions: "r", expiry: new Date(Date.now() + 10 * 60_000) })}`, { headers: { "x-ms-version": VERSION } });
+  if (res.status === 404) return null;
+  if (!res.ok || !res.body) throw new Error(`Blob read failed (${res.status})`);
+  return res.body;
+}
+
 /** Deletes a blob; "not found" counts as done. */
 export async function deleteBlob(cfg: BlobConfig, blobName: string) {
   const res = await fetch(`${blobUrl(cfg, blobName)}?${sign(cfg, blobName, { permissions: "d", expiry: new Date(Date.now() + 60_000) })}`, {

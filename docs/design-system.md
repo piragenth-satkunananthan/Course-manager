@@ -536,14 +536,13 @@ Day (M1a, all widths)                Month (M1b)
 - **In M1b, under 1024 px,** the segmented control shows Day and Month only.
 - **Tapping a class** opens its Occurrence sheet. It shows the times, location and any change, plus the actions **Cancel this class**, **Reschedule** and **Edit weekly class**. These are for the Student to correct the timetable; the AI usually makes these changes.
 
-### 7.5 Notes and resources (`/courses/[id]/notes`, M2, not in M1)
+### 7.5 Notes (`/courses/[id]/notes`, M2)
 
 **Built in M2** (#55 Notes; Attachments follow in #57–#59). The sketch below is the original plan; the bullets after it are what was built.
 
 ```text
 ┌───────────────────────────────┐
 │ ‹ CS2010 · Notes       [+ Add]│
-│ [Search notes…              ] │  search box, 44px
 ├───────────────────────────────┤
 │ 📌 From WhatsApp (auto)     › │  pinned note: files posted in groups (M3)
 │   12 files · updated today    │
@@ -564,17 +563,18 @@ Day (M1a, all widths)                Month (M1b)
 
 - **Editor:** a toolbar of 44 px buttons (Heading, Bold, List, Link, Code), each with an `aria-label`.
 - **Uploading:** a progress bar during upload. A file over 20 MB shows the inline error "Files must be 20 MB or smaller".
+- The sketch's search box and pinned WhatsApp Note are not built: Search (§7.10) covers Notes, and the pinned Note is M3.
 - **Built (#55):**
   - `/notes` (More → Notes): "Recently edited" (the last 5 anywhere), then "This Semester's Courses" with each Note count, then "Notes for older Semesters: open the Course from Courses, or use Search."
   - The Course page has a **Notes** row with the count, linking to `/courses/[id]/notes`.
   - `/courses/[id]/notes`: back link to the Course, **Add Note** (the one primary button; a sheet on phones, a dialog on desktop, with a Title), rows of title and date at least 56 px tall, newest edit first. Empty: "No Notes yet. Add your first Note."
   - The Note: back link "‹ CS2010 · Notes", the title as an input inside the page's `<h1>`, the ⋯ menu with Delete Note (confirmed, no Undo), the save status in `aria-live="polite"` ("Saving…", "Saved 14:02", "Couldn't save. Retrying…"), a sticky `role="toolbar"` of the five buttons (`aria-pressed` on the toggles; Link opens a dialog that accepts https, http or mailto, and an empty address removes the link), then the text (`aria-label="Note text"`), at most 720 px wide.
-  - **Attachments (#57)** sit under the text at every width: rows of `FileText`, name, "PDF · 2.1 MB · 2 Dec" (the whole row opens the file in a new tab through a 5-minute link), ⋯ → Delete with a confirmation; **Add Attachment** (secondary) picks one PDF, shows a `role="progressbar"` with `aria-valuenow`, and shows inline errors ("Attachments must be 20 MB or smaller", "Only PDF Attachments can be added", "Couldn't add the Attachment. Check your connection and try again." with Retry, "Couldn't delete the Attachment. Try again."). The Note list rows read "2 Attachments · 18 Nov".
+  - **Attachments (#57, #58)** sit under the text at every width: rows of a kind icon (`FileText` for PDF and Word, `FileSpreadsheet` Excel, `Presentation` PowerPoint, `Image` photos) with the kind as text too, name, "PDF · 2.1 MB · 2 Dec" (the whole row opens the file in a new tab through a 5-minute link), ⋯ → Delete with a confirmation; **Add Attachment** (secondary) picks one or several files (PDF, Word, Excel, PowerPoint, PNG, JPG; decision 4), added one after another, each with its own `role="progressbar"` (`aria-valuenow`) and its own inline error with Retry or Dismiss; one failure doesn't stop the others. PDFs and photos open in the browser, Office files download. Errors: ("Attachments must be 20 MB or smaller", "Only PDF, Word, Excel, PowerPoint and photo (PNG or JPG) Attachments can be added", "Wait for the Attachments being added to finish, then try again.", "Couldn't add the Attachment. Check your connection and try again." with Retry, "Couldn't delete the Attachment. Try again."). The Note list rows read "2 Attachments · 18 Nov".
   - Autosave 1.5 s after typing stops, one save at a time; retries after 2, 4 and 8 s, then every 30 s. The conflict banner follows §5 "Conflicts" (the Notes exception).
 
 ### 7.6 User settings (`/settings`, M1a)
 
-**Your data** (M2, #61, `#data`, before Account): Export my data (secondary) saves `course-manager-export-YYYY-MM-DD.json` through `fetch`, so an error shows as a toast instead of being saved; the helper says what's in it, that WhatsApp messages aren't, and that the file isn't encrypted. The Delete my account dialog links to it ("Export my data first").
+**Your data** (M2, #61, `#data`, before Account): Export my data (secondary, a plain download link since #62) saves `course-manager-export-YYYY-MM-DD.zip` (`data.json` plus every Attachment under `files/`); the helper says what's in it, that WhatsApp messages aren't, and that the file isn't encrypted. The Delete my account dialog links to it ("Export my data first").
 
 **Calendar Feed** (M2, #60, `#calendar-feed`, after WhatsApp): says what the calendar app will store, then "Create calendar link" (secondary). The new link shows once in a read-only field (select-all on focus) with Copy link (toast "Copied"), the warning "Anyone with this link can see your timetable. You won't see the full link again." and the Google Calendar steps with the "can take up to a day" note. Later: "On · made 2 Dec · last fetched 2 Dec, 14:02" with Reset link and Turn off, each behind a confirm dialog.
 

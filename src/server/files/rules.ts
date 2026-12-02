@@ -1,20 +1,28 @@
-// What an Attachment may be (M2, #57; design M2 Attachments, decision 4): one table of allowed kinds, each with a fixed
-// content type (never the browser's) and the first bytes the file must start with. #57 ships PDF; #58 adds the rest.
+// What an Attachment may be (M2, #57/#58; design M2 Attachments, decision 4): the shared kind table, plus the first bytes
+// each kind must start with. The content type always comes from the table, never from the browser.
+import { attachmentKind, extensionOf, NOT_ALLOWED_MESSAGE } from "@/shared/attachment-kinds";
+
 export const MAX_BYTES = 20 * 1024 * 1024;
-
-type Kind = { contentType: string; magic: number[]; inline: boolean; label: string };
-export const KINDS: Record<string, Kind> = {
-  pdf: { contentType: "application/pdf", magic: [0x25, 0x50, 0x44, 0x46, 0x2d], inline: true, label: "PDF" }, // %PDF-
+const ZIP = [0x50, 0x4b, 0x03, 0x04]; // Office Open XML files are zip archives
+const OLE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]; // the old Office formats
+const MAGIC: Record<string, number[]> = {
+  pdf: [0x25, 0x50, 0x44, 0x46, 0x2d], // %PDF-
+  docx: ZIP, xlsx: ZIP, pptx: ZIP,
+  doc: OLE, xls: OLE, ppt: OLE,
+  png: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+  jpg: [0xff, 0xd8, 0xff], jpeg: [0xff, 0xd8, 0xff],
 };
-export const ALLOWED_LABEL = "PDF";
 
-export const extensionOf = (name: string) => /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? "";
-export const kindOf = (name: string) => KINDS[extensionOf(name)] ?? null;
-export const matchesMagic = (kind: Kind, bytes: Uint8Array) => kind.magic.every((b, i) => bytes[i] === b);
+export { extensionOf };
+export const kindOf = (name: string) => {
+  const k = attachmentKind(name);
+  return k && { ...k, magic: MAGIC[extensionOf(name)]! };
+};
+export const matchesMagic = (kind: { magic: number[] }, bytes: Uint8Array) => kind.magic.every((b, i) => bytes[i] === b);
 
 /** Why a file can't be added before it's uploaded, or null. */
 export function fileProblem(name: string, size: number) {
-  if (!kindOf(name)) return `Only ${ALLOWED_LABEL} Attachments can be added`;
+  if (!attachmentKind(name)) return NOT_ALLOWED_MESSAGE;
   if (!Number.isInteger(size) || size < 1 || size > MAX_BYTES) return "Attachments must be 20 MB or smaller";
   return null;
 }

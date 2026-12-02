@@ -338,7 +338,7 @@ An Auto Change writes a field only if its message's time is later than that fiel
 
 **`session_group`** (M2, #47): `course_id` (cascade), `name` (max 30), unique per Course ignoring case. `course.session_group_id` (SET NULL) is the Student's own group. Rule 7 (in `loadTimetable`): a class tied to a group shows only when its Course has no pick, or the pick is that group. Deleting a group that still has classes is refused (409).
 
-**Reserved for M2, not created in M1:** `attendance (class_session_id, occurrence_date)`, `note`, `attachment`, `calendar_feed_token`. M2 adds these tables (decision U8). **Added:** `attendance` (#50), `note` (#55, migration 0023), `calendar_feed_token` (#60, migration 0024: `student_id` primary key, cascade; `token_hash` unique, the SHA-256 of a 256-bit token; `created_at`; `last_used_at`).
+**Reserved for M2, not created in M1:** `attendance (class_session_id, occurrence_date)`, `note`, `attachment`, `calendar_feed_token`. M2 adds these tables (decision U8). **Added:** `attendance` (#50), `note` (#55, migration 0023), `attachment` (#57, migration 0026: `note_id` cascade, `file_name`, `content_type` from the allow-list, `size_bytes` 1–20971520, unique `blob_name` = `<student_id>/<id>`, `status` uploading or ready; every blob has a row), `calendar_feed_token` (#60, migration 0024: `student_id` primary key, cascade; `token_hash` unique, the SHA-256 of a 256-bit token; `created_at`; `last_used_at`).
 
 ### 4. Data relationships
 
@@ -486,7 +486,9 @@ The main ones:
 | `GET /api/feed/:token` (with or without `.ics`, M2 #60) | no session, the token is the key; unversioned so a subscribed link keeps working | `200 text/calendar`, `Cache-Control: private, max-age=300`, `X-Robots-Tag: noindex`; unknown, reset or turned-off tokens get an empty 404. Path and token are never logged |
 | `POST /api/v1/calendar-feed` · `DELETE /api/v1/calendar-feed` (M2 #60) | none | 201 `{url, createdAt}` (create or reset; the only reply with the link) · 204 (turn off) |
 | `GET /api/v1/search?q=` (M2 #56) | `q` 2–100 characters | `SearchResults` |
-| Notes (M2 #55) | | `GET/POST /api/v1/courses/:id/notes`, `GET/PATCH/DELETE /api/v1/notes/:id` (PATCH carries `expectedVersion`; 409 `CONFLICT` with `current`) |
+| Notes (M2 #55) | | `GET/POST /api/v1/courses/:id/notes`, `GET/PATCH/DELETE /api/v1/notes/:id` (PATCH carries `expectedVersion`; 409 `CONFLICT` with `current`; DELETE erases its Attachments' blobs first) |
+| Attachments (M2 #57, #58) | | `POST /api/v1/notes/:id/attachments` `{fileName, sizeBytes}` → 201 `{attachmentId, uploadUrl, expiresAt}` (a 10-minute create-only link; at most 10 live per Student); `POST /api/v1/attachments/:id/complete` → `Attachment` or 400 (first bytes and real size checked); `GET /api/v1/attachments/:id/file` → 302 to a 5-minute read link; `DELETE /api/v1/attachments/:id` → 204 (blob first) |
+| `GET /api/v1/export` (M2 #61, #62) | session | streamed `course-manager-export-YYYY-MM-DD.zip`: `files/<id>-<name>` for every Attachment, then `data.json` (`formatVersion`, `exportedAt`, `timeZone`, `student`, `tables`, `missingFiles`) |
 
 The worker exposes no endpoints; it communicates only through the database. The `/api/v1` prefix means a future breaking change can ship as `/api/v2` while `v1` keeps working.
 
@@ -904,7 +906,7 @@ The author decided each of these after the five-stage review. Each one has been 
 | U3 | Risky Auto Changes stay highlighted for 7 days, or until undone. There is no "opened" tracking. |
 | U4 | M1 ships as M1a, then M1b (Releases, in the Detailed Implementation Plan). The basic timetable stays in M1a, so class-change messages are applied. |
 | U5 | Final Reminders are calculated on each scheduler tick from the Deadlines and `email_log`. There is no reminder table. |
-| U7 | A conflicting edit reloads the item and shows a toast. There is no side-by-side dialog. |
+| U7 | A conflicting edit reloads the item and shows a toast. There is no side-by-side dialog. (Notes are the one exception: see U29.) |
 | U8 | The M2 columns (`repeat_every_weeks`, `starts_week`, `session_group_id`) are added in M2, not now. |
 | U9 | Backups stay in Azure only, and the student downloads the latest one each month. This is an accepted risk. |
 | U10 | Unlinked chats are dropped inside Baileys, before decryption. The first messages of a group linked later may fail to decrypt until WhatsApp re-sends its keys; tested in M0. |

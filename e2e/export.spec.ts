@@ -1,6 +1,6 @@
-// Settings → Your data (#61) at phone and desktop sizes: Export my data downloads one JSON file holding an Assignment
+// Settings → Your data (#61, #62) at phone and desktop sizes: Export my data downloads a zip whose data.json holds an Assignment
 // made in this test; the Delete my account dialog links to it.
-import { readFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
 import { auditLayout, ownStudent, seedCourse, signIn } from "./helpers";
 
@@ -16,9 +16,9 @@ test("export my data downloads the Student's Assignments", async ({ page }, info
   const section = page.getByRole("region", { name: "Your data" });
   await expect(section).toContainText("The file isn't encrypted on your device.");
   expect(await auditLayout(page, phone ? 44 : 40)).toMatchObject({ sidewaysScroll: 0, small: [] });
-  const [download] = await Promise.all([page.waitForEvent("download"), section.getByRole("button", { name: "Export my data" }).click()]);
-  expect(download.suggestedFilename()).toMatch(/^course-manager-export-\d{4}-\d{2}-\d{2}\.json$/);
-  const data = JSON.parse(await readFile((await download.path())!, "utf8"));
+  const [download] = await Promise.all([page.waitForEvent("download"), section.getByRole("link", { name: "Export my data" }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^course-manager-export-\d{4}-\d{2}-\d{2}\.zip$/);
+  const data = JSON.parse(execFileSync("unzip", ["-p", (await download.path())!, "data.json"]).toString("utf8"));
   expect(data).toMatchObject({ formatVersion: 1, student: { email: me.email } });
   expect(data.tables.assignment.map((a: { title: string }) => a.title)).toContain("Export me lab");
 
