@@ -22,12 +22,13 @@ test("add, open and delete a PDF Attachment", async ({ page, context }, info) =>
   page.on("request", (r) => r.url().includes("/attachments") && r.method() === "POST" && (asked = true));
   const [big] = await Promise.all([page.waitForEvent("filechooser"), section.getByRole("button", { name: "Add Attachment" }).click()]);
   await big.setFiles({ name: "huge.pdf", mimeType: "application/pdf", buffer: pdf(21 * 1024 * 1024) });
-  await expect(section.getByRole("alert")).toHaveText("Attachments must be 20 MB or smaller");
+  await expect(section.getByRole("alert")).toContainText("Attachments must be 20 MB or smaller");
+  await section.getByRole("button", { name: "Dismiss" }).click();
   expect(asked).toBe(false);
 
   // A real one, with a progress bar, straight to storage.
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), section.getByRole("button", { name: "Add Attachment" }).click()]);
-  const progressSeen = page.getByRole("progressbar", { name: "Adding the Attachment" }).waitFor({ timeout: 5_000 }).then(() => true, () => false);
+  const progressSeen = page.getByRole("progressbar", { name: "Adding Lecture 5 – trees.pdf" }).waitFor({ timeout: 5_000 }).then(() => true, () => false);
   const stored = page.waitForResponse((r) => r.url().startsWith(AZURITE_ENV.ATTACHMENTS_BLOB_ENDPOINT) && r.request().method() === "PUT");
   await chooser.setFiles({ name: "Lecture 5 – trees.pdf", mimeType: "application/pdf", buffer: pdf(2 * 1024 * 1024) });
   expect((await stored).status()).toBe(201);
@@ -53,4 +54,39 @@ test("add, open and delete a PDF Attachment", async ({ page, context }, info) =>
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(section).toContainText("No Attachments yet.");
   expect((await page.request.get(href, { maxRedirects: 0 })).status()).toBe(404);
+});
+
+// #58: Office files and photos, several at a time.
+const zip = (bytes: number) => Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(bytes - 4, 0x20)]);
+
+test("add a .pptx and a .docx in one pick, each with its own progress bar; Office files download", async ({ page }, info) => {
+  const me = ownStudent(`attach2-${info.project.name}`);
+  await signIn(page, me.password, me.email);
+  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+  const { courseId } = await seedCourse(page, info.project.name === "phone" ? "AKP" : "AKD");
+  const note = await (await page.request.post(`/api/v1/courses/${courseId}/notes`, { headers: { origin: new URL(page.url()).origin }, data: { title: "Week 6" } })).json();
+  await page.goto(`/courses/${courseId}/notes/${note.id}`);
+  const section = page.getByRole("region", { name: "Attachments" });
+
+  // Slow the uploads a little so both bars can be seen together.
+  await page.route(`${AZURITE_ENV.ATTACHMENTS_BLOB_ENDPOINT}/**`, async (r) => (await new Promise((d) => setTimeout(d, 400)), r.continue()));
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), section.getByRole("button", { name: "Add Attachment" }).click()]);
+  await chooser.setFiles([
+    { name: "Week 6 slides.pptx", mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation", buffer: zip(50_000) },
+    { name: "Lab sheet.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", buffer: zip(20_000) },
+  ]);
+  await expect(section.getByRole("progressbar")).toHaveCount(2);
+  await expect(section.getByRole("link", { name: /Week 6 slides\.pptx/ })).toContainText("PowerPoint");
+  await expect(section.getByRole("link", { name: /Lab sheet\.docx/ })).toContainText("Word");
+  await expect(section.getByRole("progressbar")).toHaveCount(0);
+  await page.unroute(`${AZURITE_ENV.ATTACHMENTS_BLOB_ENDPOINT}/**`);
+
+  // The row opens a new tab; the browser saves the file from whichever page receives it.
+  const downloaded = new Promise<import("@playwright/test").Download>((done) => {
+    page.on("download", done);
+    page.context().on("page", (p) => p.on("download", done));
+  });
+  await section.getByRole("link", { name: /Lab sheet\.docx/ }).click();
+  const download = await downloaded;
+  expect(download.suggestedFilename()).toBe("Lab sheet.docx");
 });

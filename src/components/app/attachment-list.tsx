@@ -1,7 +1,8 @@
 "use client";
-// A Note's Attachments (#57; design M2 Screens): rows that open the file in a new tab, Add Attachment with a progress
-// bar, inline errors with Retry, and Delete behind a confirmation. Interface text says "Attachment", never "file".
-import { EllipsisVertical, FileText, LoaderCircle, Paperclip } from "lucide-react";
+// A Note's Attachments (#57, #58; design M2 Screens): rows that open the file in a new tab, Add Attachment for one or
+// several files (added one after another, each with its own progress bar and error with Retry; one failure doesn't stop
+// the others), and Delete behind a confirmation. Interface text says "Attachment", never "file".
+import { EllipsisVertical, FileSpreadsheet, FileText, Image, LoaderCircle, Paperclip, Presentation, type LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -10,10 +11,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { apiFetch } from "@/lib/api-fetch";
+import { ACCEPT, attachmentKind, type KindLabel, labelForType, NOT_ALLOWED_MESSAGE } from "@/shared/attachment-kinds";
 import { Attachment, UploadTicket } from "@/shared/schemas/note";
 
 const MAX = 20 * 1024 * 1024;
-const ACCEPT = ".pdf,application/pdf";
+const ICON: Record<KindLabel, LucideIcon> = { PDF: FileText, Word: FileText, Excel: FileSpreadsheet, PowerPoint: Presentation, Photo: Image };
+type Job = { key: number; file: File; progress: number | null; error: string | null; retry: boolean };
+let nextKey = 0;
 const size = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const day = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Colombo", day: "numeric", month: "short" }).format(new Date(iso));
 const CONNECTION = "Couldn't add the Attachment. Check your connection and try again.";
@@ -34,30 +38,62 @@ function put(url: string, file: File, onProgress: (p: number) => void) {
 
 export function AttachmentList({ noteId, initial }: { noteId: string; initial: Attachment[] }) {
   const [items, setItems] = useState(initial);
-  const [progress, setProgress] = useState<number | null>(null);
-  const [error, setError] = useState<{ message: string; retry?: File } | null>(null);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Attachment | null>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const busy = useRef(false);
+  const queue = useRef<Job[]>([]);
+  const update = (key: number, patch: Partial<Job>) => setJobs((js) => js.map((j) => (j.key === key ? { ...j, ...patch } : j)));
 
-  async function add(file: File) {
-    setError(null);
-    if (!/\.pdf$/i.test(file.name)) return setError({ message: "Only PDF Attachments can be added" });
-    if (file.size > MAX || file.size < 1) return setError({ message: "Attachments must be 20 MB or smaller" });
-    setProgress(0);
+  /** One file: ask, send, complete. Returns an error message, or null when it was added. */
+  async function send(job: Job): Promise<{ error: string; retry: boolean } | null> {
+    const { file, key } = job;
+    if (!attachmentKind(file.name)) return { error: NOT_ALLOWED_MESSAGE, retry: false };
+    if (file.size > MAX || file.size < 1) return { error: "Attachments must be 20 MB or smaller", retry: false };
+    update(key, { progress: 0, error: null });
     const ticket = await apiFetch(`/notes/${noteId}/attachments`, { method: "POST", body: { fileName: file.name, sizeBytes: file.size }, schema: UploadTicket });
-    if (!ticket.ok) return (setProgress(null), setError({ message: ticket.error.fieldErrors?.file ?? CONNECTION, retry: ticket.error.fieldErrors?.file ? undefined : file }));
-    if (!(await put(ticket.data.uploadUrl, file, setProgress))) return (setProgress(null), setError({ message: CONNECTION, retry: file }));
+    if (!ticket.ok) return { error: ticket.error.fieldErrors?.file ?? CONNECTION, retry: !ticket.error.fieldErrors?.file };
+    if (!(await put(ticket.data.uploadUrl, file, (p) => update(key, { progress: p })))) return { error: CONNECTION, retry: true };
     const done = await apiFetch(`/attachments/${ticket.data.attachmentId}/complete`, { method: "POST", schema: Attachment });
-    setProgress(null);
-    if (!done.ok) return setError({ message: done.error.fieldErrors?.file ?? CONNECTION, retry: done.error.fieldErrors?.file ? undefined : file });
+    if (!done.ok) return { error: done.error.fieldErrors?.file ?? CONNECTION, retry: !done.error.fieldErrors?.file };
     setItems((xs) => [...xs, done.data]);
-    toast.success(`Added ${done.data.fileName}`);
+    return null;
+  }
+
+  /** Works through the queue one file at a time; a failure stays on its row and the next file goes on. */
+  async function drain() {
+    if (busy.current) return;
+    busy.current = true;
+    for (let job = queue.current.shift(); job; job = queue.current.shift()) {
+      const failed = await send(job);
+      if (failed) {
+        update(job.key, { progress: null, ...failed });
+        continue;
+      }
+      const done = job.key;
+      setJobs((js) => js.filter((j) => j.key !== done)); // the new row is the confirmation: a toast would cover it on phones
+    }
+    busy.current = false;
+  }
+
+  function add(files: File[]) {
+    const fresh = files.map((file) => ({ key: nextKey++, file, progress: null, error: null, retry: false }));
+    setJobs((js) => [...js, ...fresh]);
+    queue.current.push(...fresh);
+    void drain();
+  }
+
+  function retry(job: Job) {
+    update(job.key, { error: null });
+    queue.current.push(job);
+    void drain();
   }
 
   async function remove(a: Attachment) {
     setDeleting(null);
     const res = await apiFetch(`/attachments/${a.id}`, { method: "DELETE" });
-    if (!res.ok) return setError({ message: "Couldn't delete the Attachment. Try again." });
+    if (!res.ok) return setError("Couldn't delete the Attachment. Try again.");
     setItems((xs) => xs.filter((x) => x.id !== a.id));
     toast.success(`Deleted ${a.fileName}`);
   }
@@ -70,10 +106,13 @@ export function AttachmentList({ noteId, initial }: { noteId: string; initial: A
           {items.map((a) => (
             <li key={a.id} className="flex items-center gap-1 pr-1">
               <a href={`/api/v1/attachments/${a.id}/file`} target="_blank" rel="noopener" className="flex min-h-14 min-w-0 flex-1 items-center gap-3 px-4 py-2 hover:bg-muted">
-                <FileText size={20} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+                {(() => {
+                  const Icon = ICON[labelForType(a.contentType)];
+                  return <Icon size={20} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-muted-foreground" />;
+                })()}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{a.fileName}</span>
-                  <span className="text-sm text-muted-foreground">PDF · {size(a.sizeBytes)} · {day(a.createdAt)}</span>
+                  <span className="text-sm text-muted-foreground">{labelForType(a.contentType)} · {size(a.sizeBytes)} · {day(a.createdAt)}</span>
                 </span>
               </a>
               <DropdownMenu>
@@ -90,33 +129,41 @@ export function AttachmentList({ noteId, initial }: { noteId: string; initial: A
           ))}
         </ul>
       ) : (
-        <p className="mt-2 text-sm text-muted-foreground">No Attachments yet. Add lecture slides or handouts as PDFs of up to 20 MB.</p>
+        <p className="mt-2 text-sm text-muted-foreground">No Attachments yet. Add PDFs, Word, Excel or PowerPoint files, or photos, up to 20 MB each.</p>
       )}
 
-      {progress !== null && (
-        <div className="mt-3 flex items-center gap-3">
-          <LoaderCircle size={20} className="animate-spin text-muted-foreground" aria-hidden="true" />
-          <div role="progressbar" aria-label="Adding the Attachment" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-            <div className="h-full bg-primary transition-[width]" style={{ width: `${progress}%` }} />
-          </div>
-          <span className="w-10 text-right text-sm tabular-nums">{progress}%</span>
-        </div>
+      {jobs.length > 0 && (
+        <ul aria-label="Attachments being added" className="mt-3 space-y-2">
+          {jobs.map((j) => (
+            <li key={j.key} className="rounded-md border border-border bg-card p-3">
+              <p className="truncate text-sm font-medium">{j.file.name}</p>
+              {j.error ? (
+                <p role="alert" className="mt-1 flex flex-wrap items-center gap-2 text-sm font-medium text-destructive">
+                  {j.error}
+                  {j.retry && <Button variant="outline" size="sm" className="min-h-11 md:min-h-10" onClick={() => retry(j)}>Retry</Button>}
+                  <Button variant="ghost" size="sm" className="min-h-11 md:min-h-10" onClick={() => setJobs((js) => js.filter((x) => x.key !== j.key))}>Dismiss</Button>
+                </p>
+              ) : (
+                <div className="mt-2 flex items-center gap-3">
+                  <LoaderCircle size={20} className="animate-spin text-muted-foreground" aria-hidden="true" />
+                  <div role="progressbar" aria-label={`Adding ${j.file.name}`} aria-valuenow={j.progress ?? 0} aria-valuemin={0} aria-valuemax={100} className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                    <div className="h-full bg-primary transition-[width]" style={{ width: `${j.progress ?? 0}%` }} />
+                  </div>
+                  <span className="w-10 text-right text-sm tabular-nums">{j.progress === null ? "…" : `${j.progress}%`}</span>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
-      {error && (
-        <p role="alert" className="mt-3 flex flex-wrap items-center gap-2 rounded-sm bg-destructive-subtle p-3 text-sm font-medium text-destructive">
-          {error.message}
-          {error.retry && (
-            <Button variant="outline" size="sm" className="min-h-11 md:min-h-10" onClick={() => add(error.retry!)}>Retry</Button>
-          )}
-        </p>
-      )}
+      {error && <p role="alert" className="mt-3 rounded-sm bg-destructive-subtle p-3 text-sm font-medium text-destructive">{error}</p>}
 
-      <input ref={picker} type="file" accept={ACCEPT} className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => {
-        const f = e.target.files?.[0];
+      <input ref={picker} type="file" multiple accept={ACCEPT} className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => {
+        const files = [...(e.target.files ?? [])];
         e.target.value = "";
-        if (f) void add(f);
+        if (files.length) add(files);
       }} />
-      <Button variant="outline" className="mt-3" onClick={() => picker.current?.click()} disabled={progress !== null}>
+      <Button variant="outline" className="mt-3" onClick={() => picker.current?.click()}>
         <Paperclip size={20} strokeWidth={1.75} aria-hidden="true" />
         Add Attachment
       </Button>
