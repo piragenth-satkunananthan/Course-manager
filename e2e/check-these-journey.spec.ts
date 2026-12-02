@@ -33,6 +33,8 @@ test("an empty Activity Log, reached from the navigation behind a loading skelet
     await nav.getByRole("button", { name: "More" }).click(); // Activity sits under More on phones
     // The link starts prefetching its loading skeleton only once More shows it; tapping before that finishes makes
     // Next fetch the whole page in one (slowed) request with no skeleton, so let the prefetch land first.
+    // Hovering starts Next's prefetch for certain (a link in a just-opened popover isn't always seen as visible).
+    await page.getByRole("link", { name: "Activity" }).hover();
     await page.waitForLoadState("networkidle");
     await page.getByRole("link", { name: "Activity" }).click();
   } else {
