@@ -2,7 +2,7 @@
 /** Every table is on exactly one list (tests/unit/export-tables.test.ts checks this against schema.ts). */
 export const EXPORTED = [
   "semester", "semester_off_day", "course", "course_nickname", "session_group", "class_session", "session_change",
-  "assignment", "exam", "attendance", "note", "wa_group", "auto_change", "activity_event",
+  "assignment", "exam", "attendance", "note", "attachment", "wa_group", "auto_change", "activity_event",
 ] as const;
 export const NOT_EXPORTED = [
   // secrets

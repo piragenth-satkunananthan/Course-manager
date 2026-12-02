@@ -96,5 +96,13 @@ export type NoteUpdate = z.output<typeof NoteUpdate>;
 
 export const NoteSummary = z.object({ id: Id, courseId: Id, title: z.string(), attachmentCount: z.number().int(), updatedAt: z.string() });
 export type NoteSummary = z.infer<typeof NoteSummary>;
-export const Note = z.object({ id: Id, courseId: Id, courseCode: z.string(), title: z.string(), body: z.unknown(), version: z.number().int(), updatedAt: z.string() });
+// Attachments (#57): only "ready" ones are listed or counted.
+export const Attachment = z.object({ id: Id, noteId: Id, fileName: z.string(), contentType: z.string(), sizeBytes: z.number().int(), createdAt: z.string() });
+export type Attachment = z.infer<typeof Attachment>;
+export const AttachmentRequest = z.strictObject({ fileName: z.string().min(1, "Choose a file").max(1000), sizeBytes: z.number().int() });
+export type AttachmentRequest = z.output<typeof AttachmentRequest>;
+export const UploadTicket = z.object({ attachmentId: Id, uploadUrl: z.string(), expiresAt: z.string() });
+export type UploadTicket = z.infer<typeof UploadTicket>;
+
+export const Note = z.object({ id: Id, courseId: Id, courseCode: z.string(), title: z.string(), body: z.unknown(), version: z.number().int(), updatedAt: z.string(), attachments: z.array(Attachment) });
 export type Note = z.infer<typeof Note>;

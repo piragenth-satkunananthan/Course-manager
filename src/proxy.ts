@@ -1,6 +1,14 @@
 // Per-request CSP nonce (§12). Next.js 16 calls this file proxy.ts (it was middleware.ts).
 import { NextResponse, type NextRequest } from "next/server";
 
+function blobOrigin() {
+  try {
+    return process.env.ATTACHMENTS_BLOB_ENDPOINT ? ` ${new URL(process.env.ATTACHMENTS_BLOB_ENDPOINT).origin}` : "";
+  } catch {
+    return "";
+  }
+}
+
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const dev = process.env.NODE_ENV === "development";
@@ -11,7 +19,8 @@ export function proxy(request: NextRequest) {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data:",
     "font-src 'self'",
-    "connect-src 'self'",
+    // The browser sends Attachments straight to Blob storage (#57): Azure in production, Azurite in development and tests.
+    `connect-src 'self'${blobOrigin()}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

@@ -69,7 +69,7 @@ test("change password in Settings, then delete the account", async ({ page }, in
   expect((await auditLayout(page, phone ? 44 : 40)).small).toEqual([]);
   await page.getByRole("button", { name: "Delete my account" }).click();
   const dialog = page.getByRole("dialog", { name: "Delete your account?" });
-  await expect(dialog).toContainText("Backups age out within 7 days.");
+  await expect(dialog).toContainText("Backups and deleted Attachments are erased within 7 days.");
   await dialog.getByLabel("Your password (required)").fill(PASSWORD); // the old one no longer works
   await dialog.getByRole("button", { name: "Delete my account" }).click();
   await expect(dialog.getByLabel("Your password (required)")).toHaveAccessibleDescription("That password isn't right");

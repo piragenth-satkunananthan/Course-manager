@@ -46,6 +46,11 @@ services:
       NIM_BASE_URL: ${NIM_BASE_URL:-https://integrate.api.nvidia.com/v1}
       NIM_API_KEY: ${NIM_API_KEY:-}
       NIM_MODEL: ${NIM_MODEL:-}
+      # Attachments (#57): only the web container gets the storage key; the worker never touches files in M2.
+      ATTACHMENTS_BLOB_ENDPOINT: ${ATTACHMENTS_BLOB_ENDPOINT:-}
+      ATTACHMENTS_ACCOUNT: ${ATTACHMENTS_ACCOUNT:-}
+      ATTACHMENTS_ACCOUNT_KEY: ${ATTACHMENTS_ACCOUNT_KEY:-}
+      ATTACHMENTS_CONTAINER: ${ATTACHMENTS_CONTAINER:-attachments}
     depends_on:
       postgres: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }

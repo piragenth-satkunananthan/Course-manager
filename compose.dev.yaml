@@ -1,4 +1,5 @@
-# Local development and tests: Postgres only, with a dev and a test database (design file 76).
+# Local development and tests: Postgres (a dev and a test database, design file 76) and Azurite, Microsoft's local
+# Blob storage emulator, for Attachments (M2, #57). Azurite never runs on the VM.
 name: course-manager-dev
 services:
   postgres:
@@ -15,5 +16,12 @@ services:
       test: ["CMD", "pg_isready", "-U", "app", "-d", "course_manager"]
       interval: 2s
       retries: 30
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.35.0
+    command: azurite-blob --blobHost 0.0.0.0 --blobPort 10000 --location /data --skipApiVersionCheck
+    ports: ["127.0.0.1:10010:10000"] # 10010 on the host: 10000 is often taken by other local tools
+    volumes:
+      - azurite-dev:/data
 volumes:
   pgdata-dev:
+  azurite-dev:

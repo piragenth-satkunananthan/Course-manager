@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import { TEST_DATABASE_URL } from "./tests/test-db";
+import { AZURITE_ENV, TEST_DATABASE_URL } from "./tests/test-db";
 
 const PORT = 3100;
 export const EMAIL_PORT = 3101; // e2e/support/fake-resend.ts
@@ -16,6 +16,7 @@ export const E2E_ENV = {
   NIM_BASE_URL: `http://127.0.0.1:${EMAIL_PORT}`,
   NIM_API_KEY: "nim_e2e",
   NIM_MODEL: "nvidia/e2e-model",
+  ...AZURITE_ENV, // Attachments (#57) go to the local Blob emulator
   AI_TEST_MIN_INTERVAL_MS: "0", // the 10 s limit is covered by the integration test
 };
 
