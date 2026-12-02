@@ -215,6 +215,25 @@ export const note = pgTable(
   (t) => [index("note_course_updated_idx").on(t.studentId, t.courseId, t.updatedAt.desc())],
 );
 
+// Attachments (M2, #57): files on a Note, kept in Blob storage under <student_id>/<id>. The row is written before an
+// upload link exists, so every blob we could have stored has a row; "uploading" ones are never shown or counted.
+export const attachmentStatus = pgEnum("attachment_status", ["uploading", "ready"]);
+export const attachment = pgTable(
+  "attachment",
+  {
+    id: id(),
+    studentId: studentId(),
+    noteId: uuid("note_id").notNull().references(() => note.id, { onDelete: "cascade" }),
+    fileName: text("file_name").notNull(),
+    contentType: text("content_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    blobName: text("blob_name").notNull().unique(),
+    status: attachmentStatus("status").default("uploading").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("attachment_note_idx").on(t.noteId), check("attachment_size_chk", sql`${t.sizeBytes} between 1 and 20971520`)],
+);
+
 // The Calendar Feed (M2, #60): one private link per Student. Only the SHA-256 of the token is kept; turning the feed off
 // deletes the row and resetting replaces it.
 export const calendarFeedToken = pgTable("calendar_feed_token", {

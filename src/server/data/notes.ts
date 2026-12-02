@@ -1,8 +1,9 @@
 // Notes (M2, #55; design M2 Notes and files). The Student's own: the AI never writes them, so there is no history,
 // only a version that stops two devices overwriting each other. Every query filters on studentId.
-import { and, count, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/server/db/client";
 import { course, note, semester } from "@/server/db/schema";
+import { eraseAttachmentBlobs, listAttachments } from "@/server/data/attachments";
 import { AppError, notFound } from "@/server/http/errors";
 import { type Note, type NoteCreate, type NoteSummary, type NoteUpdate, noteText } from "@/shared/schemas/note";
 
@@ -18,14 +19,18 @@ async function ownCourse(studentId: string, courseId: string) {
 
 async function toNote(studentId: string, r: Row): Promise<Note> {
   const [c] = await db.select({ code: course.code }).from(course).where(and(eq(course.studentId, studentId), eq(course.id, r.courseId)));
-  return { id: r.id, courseId: r.courseId, courseCode: c?.code ?? "", title: r.title, body: r.body, version: r.version, updatedAt: r.updatedAt.toISOString() };
+  return { id: r.id, courseId: r.courseId, courseCode: c?.code ?? "", title: r.title, body: r.body, version: r.version, updatedAt: r.updatedAt.toISOString(), attachments: await listAttachments(studentId, r.id) };
 }
 
 /** A Course's Notes, most recently edited first. Archived Courses' Notes stay readable and editable. */
 export async function listNotes(studentId: string, courseId: string) {
   await ownCourse(studentId, courseId);
-  const rows = await db.select({ id: note.id, courseId: note.courseId, title: note.title, updatedAt: note.updatedAt }).from(note).where(and(eq(note.studentId, studentId), eq(note.courseId, courseId))).orderBy(desc(note.updatedAt));
-  return rows.map(summary);
+  const rows = await db
+    .select({ id: note.id, courseId: note.courseId, title: note.title, updatedAt: note.updatedAt, attachmentCount: sql<number>`(select count(*)::int from "attachment" a where a.note_id = "note"."id" and a.status = 'ready')` })
+    .from(note)
+    .where(and(eq(note.studentId, studentId), eq(note.courseId, courseId)))
+    .orderBy(desc(note.updatedAt));
+  return rows.map((r) => ({ ...summary(r), attachmentCount: r.attachmentCount }));
 }
 
 export async function createNote(studentId: string, courseId: string, { title }: NoteCreate) {
@@ -57,6 +62,8 @@ export async function updateNote(studentId: string, id: string, { expectedVersio
 }
 
 export async function deleteNote(studentId: string, id: string) {
+  await getNote(studentId, id); // 404 first
+  await eraseAttachmentBlobs(studentId, { noteIds: [id] }, "Couldn't delete the Note: some Attachments couldn't be erased. Try again.");
   const deleted = await db.delete(note).where(mine(studentId, id)).returning({ id: note.id });
   if (!deleted.length) throw notFound("Note");
   return null;

@@ -88,6 +88,21 @@ mkdir -p ~/course-manager-backups && az storage blob download --account-name "$S
 
 It stays encrypted; only `backup.agekey` opens it.
 
+**Attachments (M2, #57)** live in their own account (ADR-0001), not in the nightly backup. Download them in the same monthly step, and encrypt them with the same age key before they sit on your laptop:
+
+```bash
+AA=cmattach89f391   # the Attachments account
+KEY=$(az storage account keys list -n "$AA" -g course-manager-rg --query "[0].value" -o tsv)
+D=$(mktemp -d) && az storage blob download-batch --account-name "$AA" --account-key "$KEY" -s attachments -d "$D" -o none
+tar -C "$D" -cf - . | age -r "$(age-keygen -y backup.agekey)" > ~/course-manager-backups/attachments-$(date +%F).tar.age && rm -rf "$D"; unset KEY
+```
+
+Deleted Attachments stay recoverable for 7 days through blob soft delete (Azure portal → the account → Containers → attachments → Show deleted blobs → Undelete).
+
+### Attachments account (created 2026-12-02, approved in #114)
+
+Standard LRS, Hot, TLS 1.2, no public access, in `course-manager-rg` (indiasouthcentral); private container `attachments`; CORS `PUT` from `https://course-manager.piragenth.dev` with `content-type`, `x-ms-blob-type`, `x-ms-version`; soft delete 7 days. The four `ATTACHMENTS_*` settings are in `/opt/course-manager/.env` (root-only). To rotate the key: `az storage account keys renew -n cmattach89f391 -g course-manager-rg --key key1`, then replace `ATTACHMENTS_ACCOUNT_KEY` in `.env` and restart `web`.
+
 ## Part 3: restore
 
 **Prerequisites, both offline (from your password manager):**

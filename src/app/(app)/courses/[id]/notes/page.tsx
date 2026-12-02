@@ -39,7 +39,7 @@ export default async function CourseNotesPage({ params }: { params: Promise<{ id
             <li key={n.id}>
               <Link href={`/courses/${id}/notes/${n.id}`} className="flex min-h-14 flex-col justify-center px-4 py-2 hover:bg-muted">
                 <span className="font-medium">{n.title}</span>
-                <span className="text-sm text-muted-foreground">{formatDate(instantToLocal(new Date(n.updatedAt)).date, { weekday: false })}</span>
+                <span className="text-sm text-muted-foreground">{n.attachmentCount ? `${n.attachmentCount} Attachment${n.attachmentCount === 1 ? "" : "s"} · ` : ""}{formatDate(instantToLocal(new Date(n.updatedAt)).date, { weekday: false })}</span>
               </Link>
             </li>
           ))}

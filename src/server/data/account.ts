@@ -3,6 +3,7 @@
 import { eq } from "drizzle-orm";
 import { auth } from "@/server/auth";
 import { db } from "@/server/db/client";
+import { eraseAttachmentBlobs } from "@/server/data/attachments";
 import { user, waSession } from "@/server/db/schema";
 import { sendEmail } from "@/server/email/resend";
 import { accountDeletedEmail } from "@/server/email/templates/account-deleted";
@@ -28,6 +29,8 @@ export async function deleteAccount(studentId: string, password: string, { waitM
   failures.delete(studentId);
   const [me] = await db.select({ email: user.email }).from(user).where(eq(user.id, studentId));
   if (!me) throw notFound("Account");
+  // Files first (#57): if any can't be erased, nothing else happens, so "deletes all data and files" stays true.
+  await eraseAttachmentBlobs(studentId, "all", "Couldn't delete your Attachments. Try again.");
 
   await sendEmail(studentId, "account_deleted", { to: me.email, ...accountDeletedEmail() });
 

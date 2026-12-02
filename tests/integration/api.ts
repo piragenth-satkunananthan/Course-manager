@@ -3,7 +3,7 @@ import { auth } from "@/server/auth";
 import { pool } from "@/server/db/client";
 
 export const ORIGIN = process.env.APP_ORIGIN!;
-const PASSWORD = "correct horse battery";
+export const PASSWORD = "correct horse battery";
 let ipCounter = 0;
 
 /** Empties every table that hangs off the user, so each test file starts clean. */

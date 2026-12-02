@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { apiFetch, toastApiError } from "@/lib/api-fetch";
 import { createAutosave, type SaveResult, type Status } from "@/lib/autosave";
 import { LINK_PROTOCOLS, type Note, toStoredDoc } from "@/shared/schemas/note";
+import { AttachmentList } from "./attachment-list";
 import { ResponsiveDialog } from "./responsive-dialog";
 
 const STATUS: Record<Status["kind"], (s: Status) => string> = {
@@ -165,6 +166,7 @@ export function NoteEditor({ note, listHref }: { note: Note; listHref: string })
         {tool("Code block", Code, !!active?.code, () => editor?.chain().focus().toggleCodeBlock().run())}
       </div>
       <div className="mt-3">{editor ? <EditorContent editor={editor} /> : <div className="min-h-64 rounded-md border border-input bg-card" />}</div>
+      <AttachmentList noteId={note.id} initial={note.attachments} />
 
       <LinkDialog
         key={dialog === "link" ? "open" : "closed"} // a fresh field each time it opens
@@ -196,7 +198,9 @@ export function NoteEditor({ note, listHref }: { note: Note; listHref: string })
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete &quot;{title.trim() || note.title}&quot;?</AlertDialogTitle>
-            <AlertDialogDescription>The Note is deleted. It can&apos;t be undone.</AlertDialogDescription>
+            <AlertDialogDescription>
+              {note.attachments.length ? `The Note and its ${note.attachments.length === 1 ? "Attachment are" : `${note.attachments.length} Attachments are`} deleted.` : "The Note is deleted."} It can&apos;t be undone.
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>

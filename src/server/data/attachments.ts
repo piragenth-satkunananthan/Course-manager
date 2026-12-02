@@ -1,0 +1,97 @@
+// Attachments (M2, #57; design M2 Attachments). Upload in three steps: the server writes an "uploading" row and hands
+// out a create-only link; the browser sends the file straight to Blob storage; the server checks the first bytes and
+// the real size, then marks it ready. Blobs are always deleted before their rows, so no blob is ever left without one.
+import { and, eq, inArray } from "drizzle-orm";
+import { db } from "@/server/db/client";
+import { attachment, note } from "@/server/db/schema";
+import { blobConfig, deleteBlob, firstBytes, readUrl, uploadUrl } from "@/server/files/blob";
+import { cleanFileName, contentDisposition, fileProblem, kindOf, matchesMagic, MAX_BYTES } from "@/server/files/rules";
+import { AppError, notFound } from "@/server/http/errors";
+import type { Attachment, AttachmentRequest } from "@/shared/schemas/note";
+
+type Row = typeof attachment.$inferSelect;
+export const toAttachment = (r: Row): Attachment => ({ id: r.id, noteId: r.noteId, fileName: r.fileName, contentType: r.contentType, sizeBytes: r.sizeBytes, createdAt: r.createdAt.toISOString() });
+const fileError = (message: string) => new AppError("VALIDATION", message, { fieldErrors: { file: message } });
+const mine = (studentId: string, id: string) => and(eq(attachment.studentId, studentId), eq(attachment.id, id));
+
+export async function requestUpload(studentId: string, noteId: string, { fileName, sizeBytes }: AttachmentRequest) {
+  const [n] = await db.select({ id: note.id }).from(note).where(and(eq(note.studentId, studentId), eq(note.id, noteId)));
+  if (!n) throw notFound("Note");
+  const name = cleanFileName(fileName);
+  const problem = fileProblem(name, sizeBytes);
+  if (problem) throw fileError(problem);
+  const id = crypto.randomUUID();
+  const blobName = `${studentId}/${id}`; // never the real file name
+  await db.insert(attachment).values({ id, studentId, noteId, fileName: name, contentType: kindOf(name)!.contentType, sizeBytes, blobName });
+  const { url, expiresAt } = uploadUrl(blobConfig(), blobName);
+  return { attachmentId: id, uploadUrl: url, expiresAt: expiresAt.toISOString() };
+}
+
+/** Checks the uploaded blob: missing → a field error, the row stays; wrong size or bytes → blob and row deleted. */
+export async function completeUpload(studentId: string, id: string) {
+  const [row] = await db.select().from(attachment).where(mine(studentId, id));
+  if (!row) throw notFound("Attachment");
+  if (row.status === "ready") return toAttachment(row);
+  const cfg = blobConfig();
+  const got = await firstBytes(cfg, row.blobName);
+  if (!got) throw fileError("Couldn't add the Attachment. Check your connection and try again.");
+  const kind = kindOf(row.fileName)!;
+  const problem =
+    got.size > MAX_BYTES ? "Attachments must be 20 MB or smaller"
+    : got.size !== row.sizeBytes ? "The file changed while it was being added. Try again."
+    : !matchesMagic(kind, got.bytes) ? `This file isn't a real ${kind.label}`
+    : null;
+  if (problem) {
+    await deleteBlob(cfg, row.blobName);
+    await db.delete(attachment).where(mine(studentId, id));
+    throw fileError(problem);
+  }
+  const [ready] = await db.update(attachment).set({ status: "ready" }).where(mine(studentId, id)).returning();
+  return toAttachment(ready!);
+}
+
+/** A 5-minute read link with our own content type and a download name that survives Tamil, Sinhala and quotes. */
+export async function attachmentFileUrl(studentId: string, id: string) {
+  const [row] = await db.select().from(attachment).where(and(mine(studentId, id), eq(attachment.status, "ready")));
+  if (!row) throw notFound("Attachment");
+  return readUrl(blobConfig(), row.blobName, row.contentType, contentDisposition(row.fileName, kindOf(row.fileName)?.inline ?? false));
+}
+
+export async function deleteAttachment(studentId: string, id: string) {
+  const [row] = await db.select({ blobName: attachment.blobName }).from(attachment).where(mine(studentId, id));
+  if (!row) throw notFound("Attachment");
+  await deleteBlobsOrThrow([row.blobName], "Couldn't delete the Attachment. Try again.");
+  await db.delete(attachment).where(mine(studentId, id));
+  return null;
+}
+
+/** Ready Attachments of a Note, oldest first. */
+export async function listAttachments(studentId: string, noteId: string) {
+  const rows = await db.select().from(attachment).where(and(eq(attachment.studentId, studentId), eq(attachment.noteId, noteId), eq(attachment.status, "ready"))).orderBy(attachment.createdAt);
+  return rows.map(toAttachment);
+}
+
+/**
+ * Deletes the blobs of every Attachment (any status) matching `where`, 4 at a time, before the caller deletes the rows
+ * (directly, or by cascade from a Note, Course or account). Throws `message` if any blob couldn't be deleted.
+ */
+export async function eraseAttachmentBlobs(studentId: string, scope: { noteIds?: string[]; courseId?: string } | "all", message: string) {
+  const base = eq(attachment.studentId, studentId);
+  const where =
+    scope === "all" ? base
+    : scope.courseId ? and(base, inArray(attachment.noteId, db.select({ id: note.id }).from(note).where(and(eq(note.studentId, studentId), eq(note.courseId, scope.courseId)))))
+    : and(base, inArray(attachment.noteId, scope.noteIds ?? []));
+  const rows = await db.select({ blobName: attachment.blobName }).from(attachment).where(where);
+  await deleteBlobsOrThrow(rows.map((r) => r.blobName), message);
+}
+
+async function deleteBlobsOrThrow(names: string[], message: string) {
+  if (!names.length) return; // no storage needed (and none configured in older tests)
+  const cfg = blobConfig();
+  let failed = false;
+  for (let i = 0; i < names.length; i += 4) {
+    const results = await Promise.allSettled(names.slice(i, i + 4).map((n) => deleteBlob(cfg, n)));
+    failed ||= results.some((r) => r.status === "rejected");
+  }
+  if (failed) throw new AppError("INTERNAL", message);
+}
