@@ -15,9 +15,6 @@ jobs:
         env: { POSTGRES_USER: app, POSTGRES_PASSWORD: app, POSTGRES_DB: course_manager_test }
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U app" --health-interval 2s --health-retries 30
-      azurite: # Attachments (#57): Microsoft's local Blob emulator
-        image: mcr.microsoft.com/azure-storage/azurite:3.35.0
-        ports: ["10010:10000"]
     env:
       DATABASE_URL_TEST: postgres://app:app@localhost:5432/course_manager_test
     steps:
@@ -29,6 +26,9 @@ jobs:
       - run: npm run typecheck
       - run: npm run audit
       - run: npm test
+      # Attachments (#57): Azurite, Microsoft's local Blob emulator, started as a step because a service container can't
+      # take --skipApiVersionCheck (the az CLI speaks a newer API version than Azurite knows).
+      - run: docker run -d --name azurite -p 10010:10000 mcr.microsoft.com/azure-storage/azurite:3.35.0 azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck && sleep 3
       - run: ./scripts/azurite-setup.sh
       - run: npm run test:int
       - run: npm run build
