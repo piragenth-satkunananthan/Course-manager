@@ -1,6 +1,14 @@
-// Seam: Export my data (#61) against a real Postgres: the file's shape and name, only the Student's own rows, and no
-// WhatsApp message text or sender name, ever.
+// Seam: Export my data (#61, #62) against Postgres and Azurite: a zip with data.json and every Attachment's bytes,
+// only the Student's own rows, no WhatsApp message text or sender name, and missing files listed instead of failing.
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
+import * as complete from "@/app/api/v1/attachments/[id]/complete/route";
+import * as courseNotes from "@/app/api/v1/courses/[id]/notes/route";
+import * as noteAttachments from "@/app/api/v1/notes/[id]/attachments/route";
+import { blobConfig, deleteBlob } from "@/server/files/blob";
 import * as assignments from "@/app/api/v1/assignments/route";
 import * as courses from "@/app/api/v1/courses/route";
 import * as exportRoute from "@/app/api/v1/export/route";
@@ -10,12 +18,25 @@ import { todayIn } from "@/server/domain/time";
 import { client, resetData, seedStudent } from "./api";
 
 let a: ReturnType<typeof client>;
+let aCookie: string;
 const bIds: string[] = [];
+const PDF = Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.from("trees and rotations ".repeat(500))]);
+
+/** Downloads the export like the browser does and unpacks it with the system's unzip. */
+async function download() {
+  const res = await exportRoute.GET(new Request("http://localhost:3100/api/v1/export", { headers: { cookie: aCookie } }), {});
+  const dir = mkdtempSync(join(tmpdir(), "export-"));
+  writeFileSync(join(dir, "x.zip"), Buffer.from(await res.arrayBuffer()));
+  execFileSync("unzip", ["-q", join(dir, "x.zip"), "-d", join(dir, "out")]);
+  const read = (name: string) => readFileSync(join(dir, "out", name));
+  return { res, data: JSON.parse(read("data.json").toString("utf8")), read, list: execFileSync("unzip", ["-Z1", join(dir, "x.zip")]).toString().trim().split("\n") };
+}
 
 beforeAll(async () => {
   await resetData();
   const sa = await seedStudent("a@example.com");
   a = client(sa.cookie);
+  aCookie = sa.cookie;
   const sb = await seedStudent("b@example.com");
   const b = client(sb.cookie);
   for (const [who, code] of [[a, "CS2010"], [b, "MA9999"]] as const) {
@@ -32,19 +53,32 @@ beforeAll(async () => {
 });
 
 describe("export", () => {
-  it("downloads the Student's own tables as one named JSON file", async () => {
-    const res = await a(exportRoute.GET, "GET", "/export");
-    expect(res.status).toBe(200);
-    expect(res.headers.get("content-disposition")).toBe(`attachment; filename="course-manager-export-${todayIn()}.json"`);
-    expect(res.json).toMatchObject({ formatVersion: 1, timeZone: "Asia/Colombo", student: { email: "a@example.com" } });
-    expect(Object.keys(res.json.tables)).toContain("assignment");
-    expect(res.json.tables.assignment).toMatchObject([{ title: "Lab for CS2010", due_date: "2026-12-20" }]); // database column names
-    expect(res.json.tables.wa_group).toMatchObject([{ subject: "Class group" }]);
-  });
+  it("downloads a zip of data.json and every Attachment, with the Student's own rows", async () => {
+    const courseId = (await pool.query("select id from course where code = 'CS2010'")).rows[0].id;
+    const noteId = (await a(courseNotes.POST, "POST", `/courses/${courseId}/notes`, { params: { id: courseId }, body: { title: "Week 5" } })).json.id;
+    const ask = (await a(noteAttachments.POST, "POST", `/notes/${noteId}/attachments`, { params: { id: noteId }, body: { fileName: "விரிவுரை 5.pdf", sizeBytes: PDF.length } })).json;
+    await fetch(ask.uploadUrl, { method: "PUT", headers: { "x-ms-blob-type": "BlockBlob" }, body: new Blob([new Uint8Array(PDF)]) });
+    await a(complete.POST, "POST", `/attachments/${ask.attachmentId}/complete`, { params: { id: ask.attachmentId } });
 
-  it("never holds another Student's rows, message text or sender names", async () => {
-    const text = JSON.stringify((await a(exportRoute.GET, "GET", "/export")).json);
+    const { res, data, read, list } = await download();
+    expect(res.headers.get("content-type")).toBe("application/zip");
+    expect(res.headers.get("content-disposition")).toBe(`attachment; filename="course-manager-export-${todayIn()}.zip"`);
+    expect(list).toEqual([`files/${ask.attachmentId}-விரிவுரை 5.pdf`, "data.json"]);
+    expect(read(`files/${ask.attachmentId}-விரிவுரை 5.pdf`).equals(PDF)).toBe(true);
+    expect(data).toMatchObject({ formatVersion: 1, timeZone: "Asia/Colombo", student: { email: "a@example.com" }, missingFiles: [] });
+    expect(data.tables.assignment).toMatchObject([{ title: "Lab for CS2010", due_date: "2026-12-20" }]); // database column names
+    expect(data.tables.wa_group).toMatchObject([{ subject: "Class group" }]);
+    expect(data.tables.note).toMatchObject([{ title: "Week 5" }]);
+    expect(data.tables.attachment).toMatchObject([{ id: ask.attachmentId, file_name: "விரிவுரை 5.pdf" }]);
+
+    const text = JSON.stringify(data);
     for (const id of bIds) expect(text).not.toContain(id);
     expect(text).not.toMatch(/MA9999|Nimal Perera|Lab moved to Friday|inbox_message|text_enc/);
+
+    // A file that can't be read is listed, and the rest still downloads.
+    await deleteBlob(blobConfig(), (await pool.query("select blob_name from attachment where id = $1", [ask.attachmentId])).rows[0].blob_name);
+    const again = await download();
+    expect(again.list).toEqual(["data.json"]);
+    expect(again.data.missingFiles).toEqual([{ attachmentId: ask.attachmentId, fileName: "விரிவுரை 5.pdf" }]);
   });
 });

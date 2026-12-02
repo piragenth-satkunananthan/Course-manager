@@ -574,7 +574,7 @@ Day (M1a, all widths)                Month (M1b)
 
 ### 7.6 User settings (`/settings`, M1a)
 
-**Your data** (M2, #61, `#data`, before Account): Export my data (secondary) saves `course-manager-export-YYYY-MM-DD.json` through `fetch`, so an error shows as a toast instead of being saved; the helper says what's in it, that WhatsApp messages aren't, and that the file isn't encrypted. The Delete my account dialog links to it ("Export my data first").
+**Your data** (M2, #61, `#data`, before Account): Export my data (secondary, a plain download link since #62) saves `course-manager-export-YYYY-MM-DD.zip` (`data.json` plus every Attachment under `files/`); the helper says what's in it, that WhatsApp messages aren't, and that the file isn't encrypted. The Delete my account dialog links to it ("Export my data first").
 
 **Calendar Feed** (M2, #60, `#calendar-feed`, after WhatsApp): says what the calendar app will store, then "Create calendar link" (secondary). The new link shows once in a read-only field (select-all on focus) with Copy link (toast "Copied"), the warning "Anyone with this link can see your timetable. You won't see the full link again." and the Google Calendar steps with the "can take up to a day" note. Later: "On · made 2 Dec · last fetched 2 Dec, 14:02" with Reset link and Turn off, each behind a confirm dialog.
 

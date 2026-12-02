@@ -1,7 +1,7 @@
 // Attachments (M2, #57; design M2 Attachments). Upload in three steps: the server writes an "uploading" row and hands
 // out a create-only link; the browser sends the file straight to Blob storage; the server checks the first bytes and
 // the real size, then marks it ready. Blobs are always deleted before their rows, so no blob is ever left without one.
-import { and, count, eq, gt, inArray } from "drizzle-orm";
+import { and, count, eq, gt, inArray, sql } from "drizzle-orm";
 import { db } from "@/server/db/client";
 import { attachment, note } from "@/server/db/schema";
 import { blobConfig, deleteBlob, firstBytes, readUrl, uploadUrl } from "@/server/files/blob";
@@ -20,12 +20,16 @@ export async function requestUpload(studentId: string, noteId: string, { fileNam
   const name = cleanFileName(fileName);
   const problem = fileProblem(name, sizeBytes);
   if (problem) throw fileError(problem);
-  // A link can't cap what is written through it, so only a few may be live at once (they last 10 minutes).
-  const [{ live }] = (await db.select({ live: count() }).from(attachment).where(and(eq(attachment.studentId, studentId), eq(attachment.status, "uploading"), gt(attachment.createdAt, new Date(Date.now() - 10 * 60_000))))) as [{ live: number }];
-  if (Number(live) >= 10) throw fileError("Wait for the Attachments being added to finish, then try again.");
+  // A link can't cap what is written through it, so only a few may be live at once (they last 10 minutes). The count
+  // and the insert run under a per-Student lock, so parallel requests can't both slip under the cap.
   const id = crypto.randomUUID();
   const blobName = `${studentId}/${id}`; // never the real file name
-  await db.insert(attachment).values({ id, studentId, noteId, fileName: name, contentType: kindOf(name)!.contentType, sizeBytes, blobName });
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`attachment-upload:${studentId}`}))`);
+    const [{ live }] = (await tx.select({ live: count() }).from(attachment).where(and(eq(attachment.studentId, studentId), eq(attachment.status, "uploading"), gt(attachment.createdAt, new Date(Date.now() - 10 * 60_000))))) as [{ live: number }];
+    if (Number(live) >= 10) throw fileError("Wait for the Attachments being added to finish, then try again.");
+    await tx.insert(attachment).values({ id, studentId, noteId, fileName: name, contentType: kindOf(name)!.contentType, sizeBytes, blobName });
+  });
   const { url, expiresAt } = uploadUrl(blobConfig(), blobName);
   return { attachmentId: id, uploadUrl: url, expiresAt: expiresAt.toISOString() };
 }

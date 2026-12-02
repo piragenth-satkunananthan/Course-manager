@@ -144,7 +144,8 @@ describe("Attachments", () => {
   it("allows at most 10 live upload links per Student", async () => {
     const c = await setup("c@example.com");
     const ask = () => c.c(noteAttachments.POST, "POST", `/notes/${c.noteId}/attachments`, { params: { id: c.noteId }, body: { fileName: "x.pdf", sizeBytes: 10 } });
-    for (let i = 0; i < 10; i++) expect((await ask()).status).toBe(201);
+    const statuses = (await Promise.all(Array.from({ length: 14 }, ask))).map((r) => r.status); // all at once
+    expect(statuses.filter((s) => s === 201)).toHaveLength(10);
     expect(await ask()).toMatchObject({ status: 400, json: { error: { fieldErrors: { file: "Wait for the Attachments being added to finish, then try again." } } } });
   });
 });
