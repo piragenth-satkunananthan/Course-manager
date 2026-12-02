@@ -536,14 +536,13 @@ Day (M1a, all widths)                Month (M1b)
 - **In M1b, under 1024 px,** the segmented control shows Day and Month only.
 - **Tapping a class** opens its Occurrence sheet. It shows the times, location and any change, plus the actions **Cancel this class**, **Reschedule** and **Edit weekly class**. These are for the Student to correct the timetable; the AI usually makes these changes.
 
-### 7.5 Notes and resources (`/courses/[id]/notes`, M2, not in M1)
+### 7.5 Notes (`/courses/[id]/notes`, M2)
 
 **Built in M2** (#55 Notes; Attachments follow in #57–#59). The sketch below is the original plan; the bullets after it are what was built.
 
 ```text
 ┌───────────────────────────────┐
 │ ‹ CS2010 · Notes       [+ Add]│
-│ [Search notes…              ] │  search box, 44px
 ├───────────────────────────────┤
 │ 📌 From WhatsApp (auto)     › │  pinned note: files posted in groups (M3)
 │   12 files · updated today    │
@@ -564,6 +563,7 @@ Day (M1a, all widths)                Month (M1b)
 
 - **Editor:** a toolbar of 44 px buttons (Heading, Bold, List, Link, Code), each with an `aria-label`.
 - **Uploading:** a progress bar during upload. A file over 20 MB shows the inline error "Files must be 20 MB or smaller".
+- The sketch's search box and pinned WhatsApp Note are not built: Search (§7.10) covers Notes, and the pinned Note is M3.
 - **Built (#55):**
   - `/notes` (More → Notes): "Recently edited" (the last 5 anywhere), then "This Semester's Courses" with each Note count, then "Notes for older Semesters: open the Course from Courses, or use Search."
   - The Course page has a **Notes** row with the count, linking to `/courses/[id]/notes`.
