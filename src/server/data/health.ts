@@ -29,7 +29,13 @@ export async function readAiState(studentId: string, now: Date) {
 /** At most two, most severe first (design-system §6.10): WhatsApp disconnected, the worker, the AI, paused. */
 export async function getBanners(studentId: string, now = new Date()) {
   const [s] = await db.select({ status: waSession.status, disconnectedAt: waSession.disconnectedAt }).from(waSession).where(eq(waSession.studentId, studentId));
+  const signals = await readSignals();
+  // Reconnecting keeps status "connected"; failing for over 30 minutes means messages aren't being read (Dec 2026 405s).
+  const ws = signals.wa_socket;
+  const stuckSince = s?.status === "connected" && ws?.lastErrorAt && ws.lastOkAt && +ws.lastErrorAt > +ws.lastOkAt && +now - +ws.lastOkAt > 30 * 60_000 ? ws.lastOkAt : null;
   const whatsapp =
-    s && (s.status === "logged_out" || (s.status === "error" && s.disconnectedAt)) ? [{ kind: "whatsapp_disconnected" as const, since: s.disconnectedAt?.toISOString() ?? null }] : [];
-  return [...whatsapp, ...evaluateHealth(await readSignals(), now, await readAiState(studentId, now)).banners].slice(0, 2);
+    s && (s.status === "logged_out" || (s.status === "error" && s.disconnectedAt)) ? [{ kind: "whatsapp_disconnected" as const, since: s.disconnectedAt?.toISOString() ?? null }]
+    : stuckSince ? [{ kind: "whatsapp_disconnected" as const, since: stuckSince.toISOString() }]
+    : [];
+  return [...whatsapp, ...evaluateHealth(signals, now, await readAiState(studentId, now)).banners].slice(0, 2);
 }

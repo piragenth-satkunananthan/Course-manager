@@ -28,7 +28,7 @@ test("add a Holiday and a Break Week from Settings, then delete one", async ({ p
   await dialog.getByRole("combobox", { name: "Kind (required)" }).click();
   await page.getByRole("option", { name: "Break Week" }).click();
   await expect(dialog.getByText("Any day in that week")).toBeVisible();
-  await dialog.getByLabel("Date (required)").fill(shift(14));
+  await dialog.getByLabel("Date (required)").fill(shift(45)); // far from other tests' days: the month grid labels any Semester's Break Week on the shared Student
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(dialog.getByText(/· Break Week$/)).toBeVisible();
   expect(await auditLayout(page, phone ? 44 : 40)).toMatchObject({ sidewaysScroll: 0, small: [] });
@@ -43,7 +43,7 @@ test("add a Holiday and a Break Week from Settings, then delete one", async ({ p
   // A Holiday inside that Break Week is refused, on the Date field.
   await dialog.getByRole("combobox", { name: "Kind (required)" }).click();
   await page.getByRole("option", { name: "Holiday" }).click();
-  await dialog.getByLabel("Date (required)").fill(shift(14));
+  await dialog.getByLabel("Date (required)").fill(shift(45));
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(dialog.getByText("That day is already in a Break Week").first()).toBeVisible();
 

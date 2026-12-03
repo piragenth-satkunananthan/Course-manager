@@ -84,6 +84,23 @@ describe("the WhatsApp banner and archiving", () => {
     expect(banners).toContainEqual({ kind: "whatsapp_disconnected", since: expect.stringMatching(/Z$/) });
   });
 
+  it("shows 'WhatsApp disconnected' when reconnecting has failed for over 30 minutes, not before", async () => {
+    await a(whatsapp.GET, "GET", "/whatsapp");
+    await pool.query("update wa_session set status = 'connected' where student_id = $1", [me.id]); // linked, now reconnecting
+    const kinds = async () => (await a(dashboard.GET, "GET", "/dashboard")).json.banners.map((b: { kind: string }) => b.kind);
+    const failing = (okMinutesAgo: number) =>
+      pool.query(
+        `insert into health_signal (component, last_ok_at, last_error_at, detail) values ('wa_socket', now() - make_interval(mins => $1), now(), 'reconnecting after 405')
+         on conflict (component) do update set last_ok_at = excluded.last_ok_at, last_error_at = excluded.last_error_at`,
+        [okMinutesAgo],
+      );
+    await failing(10); // a short blip: reconnecting on its own
+    expect(await kinds()).not.toContain("whatsapp_disconnected");
+    await failing(45);
+    expect(await kinds()).toContain("whatsapp_disconnected");
+    await pool.query("delete from health_signal where component = 'wa_socket'");
+  });
+
   it("shows no banner when a first pairing failed (nothing was ever linked)", async () => {
     await a(whatsapp.GET, "GET", "/whatsapp");
     await pool.query("update wa_session set status = 'error', last_error = 'Pairing timed out; try again.' where student_id = $1", [me.id]);
