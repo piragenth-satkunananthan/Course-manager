@@ -1,7 +1,7 @@
 // The WhatsApp Link (design files 60, 61, 62): the only code that opens or closes the socket. It pairs by phone
 // code, follows the disconnect table (§8), syncs group names, and feeds messages to Ingest. It never sends
 // messages, presence or read receipts.
-import makeWASocket, { jidNormalizedUser, makeCacheableSignalKeyStore, type WASocket } from "baileys";
+import makeWASocket, { fetchLatestWaWebVersion, jidNormalizedUser, makeCacheableSignalKeyStore, type WASocket } from "baileys";
 import { eq } from "drizzle-orm";
 import pino from "pino";
 import { db } from "@/server/db/client";
@@ -84,7 +84,13 @@ export class WhatsAppLink {
     const auth = (this.auth ??= await loadAuthState(this.studentId, this.key));
     await auth.flush();
     const logger = pino({ level: "error" }); // Baileys' own logs: errors only, to keep message content out of them
+    // WhatsApp refuses an out-of-date web client with 405, and Baileys' bundled version ages (Dec 2026 outage).
+    // Falls back to the bundled version when web.whatsapp.com can't be reached.
+    const { version, error } = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(10_000) });
+    if (gen !== this.generation) return; // closed or replaced while fetching
+    if (error) log.warn("whatsapp web version not fetched; using Baileys' own", { error });
     const sock = makeWASocket({
+      version,
       auth: { creds: auth.creds, keys: makeCacheableSignalKeyStore(auth.keys, logger) },
       logger,
       markOnlineOnConnect: false, // keeps notifications on the phone
