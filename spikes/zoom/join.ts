@@ -25,6 +25,15 @@ const shot = (page: Page, name: string) => page.screenshot({ path: `${out}/${nam
 
 const browser = await chromium.launch({ headless: !values.headed, args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, permissions: ["camera", "microphone"] });
+// Zoom's own replies around joining (status and error codes only; never bodies with tokens).
+page.on("response", async (r) => {
+  const url = r.url();
+  if (!/recaptcha|\/wc\/.*(join|validate|captcha)|\/api\/.*meeting|zoom\.us\/.*(auth|token)/i.test(url) || /\.(js|css|png|svg|woff2?)(\?|$)/.test(url)) return;
+  const body = /json/.test(r.headers()["content-type"] ?? "") ? await r.text().catch(() => "") : "";
+  const pick = (k: string) => body.match(new RegExp(`"${k}"\\s*:\\s*("[^"]{0,160}"|-?\\w+)`))?.[1];
+  const code = ["status", "errorCode", "errorMessage", "message"].map((k) => [k, pick(k)]).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join(" ");
+  log("zoom reply", { status: r.status(), url: url.replace(/\?.*/, "").slice(0, 100), ...(code ? { code } : {}) });
+});
 page.on("framenavigated", (f) => f === page.mainFrame() && log("navigated", { url: f.url().replace(/pwd=[^&]+/, "pwd=…") }));
 
 try {
@@ -51,7 +60,8 @@ try {
   while (Date.now() < deadline) {
     const text = (await page.locator("body").innerText().catch(() => "")).slice(0, 4000);
     const state =
-      /captcha|verify you are human|i'm not a robot/i.test(text) || (await page.locator("iframe[src*='recaptcha'], iframe[title*='captcha' i]").count()) ? "captcha shown"
+      // "Zoom is protected by reCAPTCHA" is the normal footer; a challenge is a visible bframe or a "verify" prompt.
+      /verify you are human|i'm not a robot|security check/i.test(text) || (await page.locator("iframe[src*='recaptcha/api2/bframe'], iframe[title*='challenge' i]").filter({ visible: true }).count()) ? "captcha challenge shown"
       : /waiting room|host will let you in|please wait.*host/i.test(text) ? "in waiting room"
       : /meeting has been ended|this meeting has ended|removed you from the meeting/i.test(text) ? "meeting ended or removed"
       : /invalid meeting id|meeting.*not.*exist/i.test(text) ? "invalid meeting"
