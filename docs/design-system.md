@@ -578,6 +578,8 @@ Day (M1a, all widths)                Month (M1b)
 
 **Calendar Feed** (M2, #60, `#calendar-feed`, after WhatsApp): says what the calendar app will store, then "Create calendar link" (secondary). The new link shows once in a read-only field (select-all on focus) with Copy link (toast "Copied"), the warning "Anyone with this link can see your timetable. You won't see the full link again." and the Google Calendar steps with the "can take up to a day" note. Later: "On · made 2 Dec · last fetched 2 Dec, 14:02" with Reset link and Turn off, each behind a confirm dialog.
 
+**Online classes** (#126, `#online-classes`, after Calendar Feed): what is saved where ("a Course-manager folder with one folder per Course; Course-manager can see only the files it adds"). Google Drive: "Connect Google Drive" (secondary, a link to the connect route), then "Connected to <email> · since 4 Dec 2026" with Disconnect behind a confirm dialog ("Recordings already in your Drive stay there"); when Google refused the connection, a warning box "Google Drive disconnected on …" with "Connect again". When the server has no Google client: "Google Drive isn't set up on this server yet." Below, "Record online classes": one switch per Course of the current Semester, off by default; turning one on opens a confirm dialog ("Only turn this on if the lecturer and the class agreed", primary "They agreed: record"); turning off needs no confirmation. Back from Google, a toast says how it went and `?drive=` is removed from the address.
+
 ```text
 ┌───────────────────────────────┐
 │ Settings                      │

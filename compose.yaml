@@ -51,6 +51,9 @@ services:
       ATTACHMENTS_ACCOUNT: ${ATTACHMENTS_ACCOUNT:-}
       ATTACHMENTS_ACCOUNT_KEY: ${ATTACHMENTS_ACCOUNT_KEY:-}
       ATTACHMENTS_CONTAINER: ${ATTACHMENTS_CONTAINER:-attachments}
+      # Google Drive for online class recordings (#126): the OAuth client; empty until the setup step is done.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     depends_on:
       postgres: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
@@ -78,6 +81,9 @@ services:
       NIM_BASE_URL: ${NIM_BASE_URL:-https://integrate.api.nvidia.com/v1}
       NIM_API_KEY: ${NIM_API_KEY:-}
       NIM_MODEL: ${NIM_MODEL:-}
+      # The scheduler checks the Google Drive connection every 6 hours (#126).
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     # No container healthcheck: health_signal(scheduler), the banner and the healthchecks.io ping cover it (§10).
     depends_on:
       postgres: { condition: service_healthy }

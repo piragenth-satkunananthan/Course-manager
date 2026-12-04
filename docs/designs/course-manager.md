@@ -60,7 +60,7 @@ The weak point of this design is the first part. It depends on an unofficial Wha
 *   **Push notifications, a phone-installable app (PWA), or sending anything through WhatsApp.** Email is the only reminder channel.
 *   **Designing M2 and M3 in detail.** This covers the setup wizard, Break Weeks and Holidays, Session Groups, alternate-week sessions, Attendance, Notes and Attachments, search, dark mode, the Calendar Feed, export, and saving files posted in groups. This document reserves database space for them but does not design their screens or flows.
 *   **Images, voice notes, and Tamil or Sinhala script** in messages.
-*   **Grades; imports from the university's learning system or calendar files; online class recording.**
+*   **Grades; imports from the university's learning system or calendar files.** (Online class recording was a non-goal until spec #124 added it.)
 
 ## Open Questions
 
@@ -338,7 +338,7 @@ An Auto Change writes a field only if its message's time is later than that fiel
 
 **`session_group`** (M2, #47): `course_id` (cascade), `name` (max 30), unique per Course ignoring case. `course.session_group_id` (SET NULL) is the Student's own group. Rule 7 (in `loadTimetable`): a class tied to a group shows only when its Course has no pick, or the pick is that group. Deleting a group that still has classes is refused (409).
 
-**Reserved for M2, not created in M1:** `attendance (class_session_id, occurrence_date)`, `note`, `attachment`, `calendar_feed_token`. M2 adds these tables (decision U8). **Added:** `attendance` (#50), `note` (#55, migration 0023), `attachment` (#57, migration 0026: `note_id` cascade, `file_name`, `content_type` from the allow-list, `size_bytes` 1–20971520, unique `blob_name` = `<student_id>/<id>`, `status` uploading or ready; every blob has a row), `calendar_feed_token` (#60, migration 0024: `student_id` primary key, cascade; `token_hash` unique, the SHA-256 of a 256-bit token; `created_at`; `last_used_at`).
+**Reserved for M2, not created in M1:** `attendance (class_session_id, occurrence_date)`, `note`, `attachment`, `calendar_feed_token`. M2 adds these tables (decision U8). **Added:** `attendance` (#50), `note` (#55, migration 0023), `attachment` (#57, migration 0026: `note_id` cascade, `file_name`, `content_type` from the allow-list, `size_bytes` 1–20971520, unique `blob_name` = `<student_id>/<id>`, `status` uploading or ready; every blob has a row), `calendar_feed_token` (#60, migration 0024: `student_id` primary key, cascade; `token_hash` unique, the SHA-256 of a 256-bit token; `created_at`; `last_used_at`). **Online classes (#126, migration 0027):** `google_drive_link` (`student_id` primary key, cascade; `refresh_token_enc` encrypted with the data key; `email`; `root_folder_id`; `connected_at`; `disconnected_at`, set when Google refuses the token; `checked_at`), and on `course`: `record_online` (default false) and `drive_folder_id`.
 
 ### 4. Data relationships
 
@@ -485,10 +485,13 @@ The main ones:
 | `GET /api/health` | no auth | `200 {db:"ok"}`, used by the Docker health check |
 | `GET /api/feed/:token` (with or without `.ics`, M2 #60) | no session, the token is the key; unversioned so a subscribed link keeps working | `200 text/calendar`, `Cache-Control: private, max-age=300`, `X-Robots-Tag: noindex`; unknown, reset or turned-off tokens get an empty 404. Path and token are never logged |
 | `POST /api/v1/calendar-feed` · `DELETE /api/v1/calendar-feed` (M2 #60) | none | 201 `{url, createdAt}` (create or reset; the only reply with the link) · 204 (turn off) |
+| `GET /api/v1/google-drive` · `DELETE /api/v1/google-drive` (#126) | none | `{available, email, connectedAt, disconnectedAt}` · 204 (revokes the token at Google, then deletes the row) |
+| `GET /api/v1/google-drive/connect` · `GET /api/v1/google-drive/callback` (#126) | browser navigations | 302 to Google's consent screen (drive.file, offline, PKCE S256; the verifier, state and Student sealed with the data key in a 10-minute HttpOnly cookie) · 303 to `/settings?drive=connected\|denied\|no-drive\|failed#online-classes` |
+| `PATCH /api/v1/courses/:id` `{recordOnline}` (#126) | boolean | the Course; the client asks the Student to confirm the class agreed first (D6) |
 | `GET /api/v1/search?q=` (M2 #56) | `q` 2–100 characters | `SearchResults` |
 | Notes (M2 #55) | | `GET/POST /api/v1/courses/:id/notes`, `GET/PATCH/DELETE /api/v1/notes/:id` (PATCH carries `expectedVersion`; 409 `CONFLICT` with `current`; DELETE erases its Attachments' blobs first) |
 | Attachments (M2 #57, #58) | | `POST /api/v1/notes/:id/attachments` `{fileName, sizeBytes}` → 201 `{attachmentId, uploadUrl, expiresAt}` (a 10-minute create-only link; at most 10 live per Student); `POST /api/v1/attachments/:id/complete` → `Attachment` or 400 (first bytes and real size checked); `GET /api/v1/attachments/:id/file` → 302 to a 5-minute read link; `DELETE /api/v1/attachments/:id` → 204 (blob first) |
-| `GET /api/v1/export` (M2 #61, #62) | session | streamed `course-manager-export-YYYY-MM-DD.zip`: `files/<id>-<name>` for every Attachment, then `data.json` (`formatVersion`, `exportedAt`, `timeZone`, `student`, `tables`, `missingFiles`) |
+| `GET /api/v1/export` (M2 #61, #62) | session | streamed `course-manager-export-YYYY-MM-DD.zip`: `files/<id>-<name>` for every Attachment, then `data.json` (`formatVersion`, `exportedAt`, `timeZone`, `student`, `googleDrive` (`{email}` or null, #126; never the token), `tables`, `missingFiles`) |
 
 The worker exposes no endpoints; it communicates only through the database. The `/api/v1` prefix means a future breaking change can ship as `/api/v2` while `v1` keeps working.
 
@@ -751,7 +754,8 @@ Every change is logged and can be undone, singly or by batch. Risky ones are hig
   - `connectionReplaced`;
   - NIM failing with 401 or 403, or missing the pinned model (`ai_auth`), or failing for more than 1 hour (`ai_outage`, counted from the group's first failed call since its last answered one);
   - AI output overflow;
-  - a Final Reminder that couldn't be sent before its due instant.
+  - a Final Reminder that couldn't be sent before its due instant;
+  - Google Drive disconnected (`drive_disconnected`, #126): the scheduler checks each connection every 6 hours by getting an access token; `invalid_grant` marks it disconnected and alerts once. Google being unreachable isn't a disconnection.
 
   The same cause is emailed at most once every 12 hours.
 - **Logging:** JSON lines to stdout. **Message text, AI prompts and email bodies are never logged**; only ids and counts. Docker rotates logs at 10 MB × 3 files per container.
@@ -800,6 +804,7 @@ Every change is logged and can be undone, singly or by batch. Risky ones are hig
   - The Activity Log shows sender names only for messages that caused a change.
 - **Account deletion:**
   - logs out the WhatsApp session (Baileys `logout`);
+  - revokes the Google Drive connection if Google answers (#126); recordings stay in the Student's Drive (D12);
   - deletes the user row, which cascades to every other row;
   - confirms by email;
   - backups age out within 7 days through a Blob lifecycle rule.
