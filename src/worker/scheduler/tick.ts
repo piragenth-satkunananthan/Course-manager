@@ -4,11 +4,11 @@ import { db } from "@/server/db/client";
 import { readAiState, readSignals, recordHealth } from "@/server/data/health";
 import { evaluateHealth } from "@/server/domain/health";
 import { log } from "@/server/log";
-import { runDigest, runFinalReminders } from "./jobs";
+import { runDigest, runDriveCheck, runFinalReminders } from "./jobs";
 
 export async function tick(now = new Date()) {
   const failed: string[] = [];
-  for (const [name, job] of [["final reminders", runFinalReminders], ["digest", runDigest]] as const) {
+  for (const [name, job] of [["final reminders", runFinalReminders], ["digest", runDigest], ["drive check", runDriveCheck]] as const) {
     try {
       await job(now);
     } catch (e) {

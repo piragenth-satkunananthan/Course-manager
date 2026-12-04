@@ -3,7 +3,7 @@
 // shortcut: data.json is built in memory; move to paged streaming if it passes about 20 MB.
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/server/db/client";
-import { user } from "@/server/db/schema";
+import { googleDriveLink, user } from "@/server/db/schema";
 import { EXPORTED } from "@/server/domain/export-tables";
 import { blobConfig, openBlob } from "@/server/files/blob";
 import { type ZipEntry, zipStream } from "@/server/files/zip";
@@ -16,7 +16,9 @@ export async function exportData(studentId: string, now = new Date()) {
       const [me] = await tx.select({ email: user.email, name: user.name, createdAt: user.createdAt }).from(user).where(eq(user.id, studentId));
       const tables: Record<string, unknown[]> = {};
       for (const t of EXPORTED) tables[t] = (await tx.execute(sql`select * from ${sql.identifier(t)} where student_id = ${studentId} order by 1`)).rows;
-      return { formatVersion: 1, exportedAt: now.toISOString(), timeZone: APP_TIME_ZONE, student: me, tables };
+      // #126: which Google account recordings go to; never the token.
+      const [drive] = await tx.select({ email: googleDriveLink.email, connectedAt: googleDriveLink.connectedAt, disconnectedAt: googleDriveLink.disconnectedAt }).from(googleDriveLink).where(eq(googleDriveLink.studentId, studentId));
+      return { formatVersion: 1, exportedAt: now.toISOString(), timeZone: APP_TIME_ZONE, student: me, googleDrive: drive ?? null, tables };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );

@@ -17,6 +17,8 @@ export const E2E_ENV = {
   NIM_API_KEY: "nim_e2e",
   NIM_MODEL: "nvidia/e2e-model",
   ...AZURITE_ENV, // Attachments (#57) go to the local Blob emulator
+  GOOGLE_CLIENT_ID: "e2e-client.apps.googleusercontent.com", // #126: Connect only redirects; Google itself is never reached
+  GOOGLE_CLIENT_SECRET: "e2e-secret",
   AI_TEST_MIN_INTERVAL_MS: "0", // the 10 s limit is covered by the integration test
 };
 
