@@ -17,7 +17,7 @@ export async function exportData(studentId: string, now = new Date()) {
       const tables: Record<string, unknown[]> = {};
       for (const t of EXPORTED) tables[t] = (await tx.execute(sql`select * from ${sql.identifier(t)} where student_id = ${studentId} order by 1`)).rows;
       // #126: which Google account recordings go to; never the token.
-      const [drive] = await tx.select({ email: googleDriveLink.email, connectedAt: googleDriveLink.connectedAt, disconnectedAt: googleDriveLink.disconnectedAt }).from(googleDriveLink).where(eq(googleDriveLink.studentId, studentId));
+      const [drive] = await tx.select({ email: googleDriveLink.email }).from(googleDriveLink).where(eq(googleDriveLink.studentId, studentId));
       return { formatVersion: 1, exportedAt: now.toISOString(), timeZone: APP_TIME_ZONE, student: me, googleDrive: drive ?? null, tables };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },

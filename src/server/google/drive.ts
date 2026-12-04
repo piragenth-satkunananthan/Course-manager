@@ -118,10 +118,13 @@ export async function uploadFile(token: string, folderId: string, name: string, 
       const res = await fetch(session, { method: "PUT", headers: { "content-range": size ? `bytes ${offset}-${end - 1}/${size}` : "bytes */0" }, body: buf, signal: AbortSignal.timeout(120_000) }).catch(() => null);
       if (res && (res.status === 200 || res.status === 201)) return await done(res);
       if (res?.status === 308) {
-        offset = received(res);
-        failures = 0;
+        const next = received(res);
+        if (next > offset) failures = 0; // only progress resets the count, so a stuck session can't loop forever
+        else if (++failures > retries) throw new Error("Drive upload made no progress");
+        offset = next;
         continue;
       }
+      if (res?.status === 401) throw new DriveDisconnected("Drive refused the access token");
       if (res && res.status === 404) throw new Error("The Drive upload session expired");
       if (res && res.status < 500) throw new Error(`Drive answered ${res.status} to an upload chunk`);
       if (++failures > retries) throw new Error("Drive upload kept failing");

@@ -15,8 +15,11 @@ const COOKIE_PATH = "/api/v1/google-drive";
 const COOKIE_MAX_AGE = 600;
 const ROOT_FOLDER = "Course-manager";
 
+const linkOf = async (studentId: string) => (await db.select().from(googleDriveLink).where(eq(googleDriveLink.studentId, studentId)))[0];
+const forgetFolders = (studentId: string) => db.update(course).set({ driveFolderId: null }).where(eq(course.studentId, studentId));
+
 export async function getDrive(studentId: string): Promise<DriveView> {
-  const [row] = await db.select().from(googleDriveLink).where(eq(googleDriveLink.studentId, studentId));
+  const row = await linkOf(studentId);
   return { available: !!oauthClient(), email: row?.email ?? null, connectedAt: row?.connectedAt.toISOString() ?? null, disconnectedAt: row?.disconnectedAt?.toISOString() ?? null };
 }
 
@@ -26,7 +29,8 @@ const cookie = (value: string, maxAge: number) =>
 /** Sends the Student to Google's consent screen. */
 export async function startConnect(studentId: string) {
   const c = oauthClient();
-  if (!c) throw new AppError("CONFLICT", "Google Drive isn't set up on this server yet");
+  // Opened by the browser: send it back to Settings rather than showing a JSON error.
+  if (!c) return new Response(null, { status: 303, headers: { location: `${process.env.APP_ORIGIN}/settings?drive=failed#online-classes` } });
   const state = randomBytes(24).toString("base64url");
   const verifier = randomBytes(48).toString("base64url");
   const sealed = encrypt(JSON.stringify({ state, verifier, studentId, exp: Date.now() + COOKIE_MAX_AGE * 1000 }), loadKey()).toString("base64url");
@@ -63,7 +67,7 @@ export async function finishConnect(studentId: string, query: { code?: string; s
     // Not revoking a replaced token: for the same Google account that would revoke the new grant too.
     await db.insert(googleDriveLink).values(values).onConflictDoUpdate({ target: googleDriveLink.studentId, set: values });
     // Connecting again (maybe another Google account): the old folders may not be visible to the new token.
-    await db.update(course).set({ driveFolderId: null }).where(eq(course.studentId, studentId));
+    await forgetFolders(studentId);
     return back("connected");
   } catch (e) {
     log.warn("google drive connect failed", { error: e });
@@ -73,7 +77,7 @@ export async function finishConnect(studentId: string, query: { code?: string; s
 
 /** Revokes the token at Google, then deletes the connection. Recordings already in Drive stay there (D12). */
 export async function disconnectDrive(studentId: string) {
-  const [row] = await db.select().from(googleDriveLink).where(eq(googleDriveLink.studentId, studentId));
+  const row = await linkOf(studentId);
   if (!row) return null;
   try {
     await revoke(decrypt(row.refreshTokenEnc, loadKey()));
@@ -82,7 +86,7 @@ export async function disconnectDrive(studentId: string) {
     throw new AppError("INTERNAL", "Couldn't reach Google to disconnect. Try again.");
   }
   await db.delete(googleDriveLink).where(eq(googleDriveLink.studentId, studentId));
-  await db.update(course).set({ driveFolderId: null }).where(eq(course.studentId, studentId));
+  await forgetFolders(studentId);
   return null;
 }
 
@@ -97,10 +101,10 @@ export async function revokeDriveQuietly(studentId: string) {
  */
 export async function driveAccess(studentId: string, now = new Date()) {
   const c = oauthClient();
-  const [row] = await db.select().from(googleDriveLink).where(and(eq(googleDriveLink.studentId, studentId), isNull(googleDriveLink.disconnectedAt)));
-  if (!c || !row) return { token: null, newlyDisconnected: false };
+  const row = await linkOf(studentId);
+  if (!c || !row || row.disconnectedAt) return { token: null, newlyDisconnected: false };
   try {
-    return { token: await accessToken(c, decrypt(row.refreshTokenEnc, loadKey())), newlyDisconnected: false, row };
+    return { token: await accessToken(c, decrypt(row.refreshTokenEnc, loadKey())), newlyDisconnected: false };
   } catch (e) {
     if (!(e instanceof DriveDisconnected)) throw e;
     const marked = await db.update(googleDriveLink).set({ disconnectedAt: now }).where(and(eq(googleDriveLink.studentId, studentId), isNull(googleDriveLink.disconnectedAt))).returning();
@@ -120,10 +124,13 @@ export async function ensureCourseFolder(studentId: string, courseId: string, to
   return folder;
 }
 
-/** Uploads a local file into the Course's Drive folder. Throws DriveDisconnected when the connection is gone. */
+/**
+ * Uploads a local file into the Course's Drive folder. Throws DriveDisconnected when the connection is gone, with
+ * `newlyDisconnected` set when this call found it, so the caller raises the drive_disconnected alert once.
+ */
 export async function uploadToCourse(studentId: string, courseId: string, path: string, name: string, mimeType = "video/mp4") {
-  const { token } = await driveAccess(studentId);
-  if (!token) throw new DriveDisconnected("Google Drive isn't connected");
+  const { token, newlyDisconnected } = await driveAccess(studentId);
+  if (!token) throw Object.assign(new DriveDisconnected("Google Drive isn't connected"), { newlyDisconnected });
   return uploadFile(token, await ensureCourseFolder(studentId, courseId, token), name, mimeType, path);
 }
 
