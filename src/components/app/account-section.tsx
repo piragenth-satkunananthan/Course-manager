@@ -49,7 +49,7 @@ function DeleteAccountForm({ onClose }: { onClose: () => void }) {
     <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4 pb-4">
       <ErrorSummary errors={errors} submitCount={submitCount} labels={{ password: "Password" }} />
       <p className="text-sm">
-        This deletes your Semesters, Courses, timetable, Assignments, Exams, Notes and their Attachments, the stored WhatsApp messages and the Activity Log, and unlinks WhatsApp. It can&apos;t be undone. Backups and deleted Attachments are erased within 7 days. You&apos;ll get a confirmation email.{" "}
+        This deletes your Semesters, Courses, timetable, Assignments, Exams, Notes and their Attachments, the stored WhatsApp messages and the Activity Log, and unlinks WhatsApp and Google Drive (recordings already in your Drive stay there). It can&apos;t be undone. Backups and deleted Attachments are erased within 7 days. You&apos;ll get a confirmation email.{" "}
         {/* mousedown keeps focus in the field: a blur error would grow the centred dialog and move this link mid-click */}
         <a href="#data" onClick={onClose} onMouseDown={(e) => e.preventDefault()} className="font-medium text-primary underline">Export my data first</a>
       </p>

@@ -36,6 +36,10 @@ const CAUSES = {
     title: "the AI service has been failing for over an hour",
     whatToDo: "NVIDIA NIM keeps timing out or refusing (busy or down). Auto Changes are delayed; messages are queued and retried every hour, and nothing is lost. If it lasts, check NIM's status page.",
   },
+  drive_disconnected: {
+    title: "Google Drive disconnected",
+    whatToDo: "Google no longer accepts Course-manager's access to your Drive (it was removed, or it expired), so online classes can't be saved there. Open Settings → Online classes and connect Google Drive again.",
+  },
   final_reminder_undeliverable: {
     title: "a Final Reminder couldn't be sent",
     whatToDo: "A reminder email failed until its Deadline passed. Check the dashboard for what's due, and check the Resend key and account.",

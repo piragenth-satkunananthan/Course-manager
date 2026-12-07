@@ -31,6 +31,7 @@ async function toCourses(studentId: string, rows: Row[]): Promise<Course[]> {
     sessionGroups: groups.filter((g) => g.courseId === r.id).map((g) => ({ id: g.id, courseId: g.courseId, name: g.name })),
     mySessionGroupId: r.sessionGroupId,
     attendanceMinPercent: r.attendanceMinPercent,
+    recordOnline: r.recordOnline,
   }));
 }
 const toCourse = async (studentId: string, row: Row) => (await toCourses(studentId, [row]))[0]!;

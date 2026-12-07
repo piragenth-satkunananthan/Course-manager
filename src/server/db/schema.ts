@@ -171,6 +171,9 @@ export const course = pgTable(
     sessionGroupId: uuid("session_group_id").references((): AnyPgColumn => sessionGroup.id, { onDelete: "set null" }),
     // #51: the share of classes the Student must attend, in whole percent.
     attendanceMinPercent: integer("attendance_min_percent").default(80).notNull(),
+    // Online classes (#126): recorded only when the Student turns this on (D6); the Drive folder is made on first use.
+    recordOnline: boolean("record_online").default(false).notNull(),
+    driveFolderId: text("drive_folder_id"),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -413,6 +416,18 @@ export const attendance = pgTable(
     index("attendance_student_idx").on(t.studentId),
   ],
 );
+
+// Google Drive (#126, spec #124 D5): one connection per Student, drive.file scope. The refresh token is encrypted with
+// the data key. disconnected_at is set when Google refuses the token (revoked or expired); Disconnect deletes the row.
+export const googleDriveLink = pgTable("google_drive_link", {
+  studentId: text("student_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  refreshTokenEnc: bytea("refresh_token_enc").notNull(),
+  email: text("email").notNull(),
+  rootFolderId: text("root_folder_id"), // "Course-manager", made on first use
+  connectedAt: timestamp("connected_at", { withTimezone: true }).defaultNow().notNull(),
+  disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
+  checkedAt: timestamp("checked_at", { withTimezone: true }), // the scheduler's last check that Google still accepts it
+});
 
 // Email and health (§3, #9).
 export const emailKind = pgEnum("email_kind", ["digest", "final_reminder", "alert", "password_reset", "account_deleted", "second_reminder", "email_confirm"]);

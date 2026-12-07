@@ -26,7 +26,7 @@ export const CourseCreate = z.strictObject({ semesterId: z.uuid({ error: "Choose
 export type CourseCreate = z.output<typeof CourseCreate>;
 // #47: the Student's own Session Group in this Course; null clears the pick.
 const mySessionGroupId = z.union([Id, z.literal("")]).nullish().transform((v) => v || null);
-export const CourseUpdate = z.strictObject({ code, name, lecturerName, colour: CourseColour, practicalOfCourseId, mySessionGroupId, attendanceMinPercent }).partial();
+export const CourseUpdate = z.strictObject({ code, name, lecturerName, colour: CourseColour, practicalOfCourseId, mySessionGroupId, attendanceMinPercent, recordOnline: z.boolean() }).partial(); // recordOnline: #126, the client asks for consent first (D6)
 export type CourseUpdate = z.output<typeof CourseUpdate>;
 export const CourseListQuery = z.strictObject({ semesterId: Id.optional() });
 export const CourseDeleteQuery = z.strictObject({ confirmCode: z.string().default("") });
@@ -63,5 +63,6 @@ export const Course = z.object({
   sessionGroups: z.array(SessionGroup), // #47, by name
   mySessionGroupId: Id.nullable(),
   attendanceMinPercent: z.number().int(), // #51
+  recordOnline: z.boolean(), // #126: online classes are recorded to Drive
 });
 export type Course = z.infer<typeof Course>;

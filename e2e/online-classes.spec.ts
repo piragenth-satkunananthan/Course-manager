@@ -1,0 +1,45 @@
+// Settings → Online classes (#126) at phone and desktop sizes: Connect sends the browser to Google's consent screen with
+// PKCE, and a Course's "Record online classes" turns on only after confirming the class agreed.
+import { expect, test } from "@playwright/test";
+import { auditLayout, ownStudent, seedCourse, signIn } from "./helpers";
+
+test("connect Google Drive and turn recording on for a Course", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  const me = ownStudent(`online-${info.project.name}`);
+  await signIn(page, me.password, me.email);
+  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+  const code = phone ? "OCP" : "OCD";
+  await seedCourse(page, code);
+
+  await page.goto("/settings#online-classes");
+  const section = page.getByRole("region", { name: "Online classes" });
+  const connect = section.getByRole("link", { name: "Connect Google Drive" });
+  await expect(connect).toBeVisible();
+  const toGoogle = await page.request.get((await connect.getAttribute("href"))!, { maxRedirects: 0 });
+  expect(toGoogle.status()).toBe(302);
+  const google = new URL(toGoogle.headers().location!);
+  expect(google.origin).toBe("https://accounts.google.com");
+  expect(google.searchParams.get("code_challenge_method")).toBe("S256");
+
+  const record = section.getByRole("switch", { name: `${code} Data Structures` });
+  await expect(record).not.toBeChecked();
+  await record.click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("Only turn this on if the lecturer and the class agreed");
+  expect(await auditLayout(page, phone ? 44 : 40)).toMatchObject({ sidewaysScroll: 0, small: [] });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(record).not.toBeChecked();
+  await record.click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "They agreed: record" }).click();
+  await expect(record).toBeChecked();
+  await page.screenshot({ path: `test-results/screenshots/${info.project.name}-online-classes.png`, fullPage: true });
+  await page.reload();
+  await expect(record).toBeChecked();
+  await record.click(); // turning off needs no confirmation
+  await expect(record).not.toBeChecked();
+
+  // Back from Google having refused: a message, and the address is cleaned up.
+  await page.goto("/settings?drive=denied#online-classes");
+  await expect(page.getByText("access wasn't allowed")).toBeVisible();
+  await expect(page).not.toHaveURL(/drive=/);
+});
