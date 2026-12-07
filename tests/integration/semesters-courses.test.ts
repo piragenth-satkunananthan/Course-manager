@@ -5,7 +5,9 @@ import * as nicknames from "@/app/api/v1/courses/[id]/nicknames/route";
 import * as course from "@/app/api/v1/courses/[id]/route";
 import * as courses from "@/app/api/v1/courses/route";
 import * as nickname from "@/app/api/v1/nicknames/[id]/route";
+import * as offDays from "@/app/api/v1/semesters/[id]/off-days/route";
 import * as semesterArchive from "@/app/api/v1/semesters/[id]/archive/route";
+import * as semester from "@/app/api/v1/semesters/[id]/route";
 import * as setCurrent from "@/app/api/v1/semesters/[id]/set-current/route";
 import * as semesters from "@/app/api/v1/semesters/route";
 import * as groupLink from "@/app/api/v1/whatsapp/groups/[id]/link/route";
@@ -31,6 +33,20 @@ const newCourse = async (semesterId: string, code = "CS2010") =>
   (await api(courses.POST, "POST", "/courses", { body: { semesterId, code, name: "Data Structures", colour: "blue" } })).json;
 
 describe("Semesters", () => {
+  it("edits a Semester's name and dates with its version, and keeps Break Weeks and Holidays inside it", async () => {
+    const s = await newSemester("Old name");
+    const patch = (body: object) => api(semester.PATCH, "PATCH", `/semesters/${s.id}`, { params: { id: s.id }, body });
+    const renamed = await patch({ expectedVersion: s.version, name: "Year 2 · Semester 2", endDate: "2026-12-31" });
+    expect(renamed.json).toMatchObject({ name: "Year 2 · Semester 2", startDate: sem.startDate, endDate: "2026-12-31", version: s.version + 1 });
+    expect((await patch({ expectedVersion: s.version, name: "Stale" })).status).toBe(409); // another tab changed it
+    expect((await patch({ expectedVersion: renamed.json.version, endDate: "2026-08-01" })).json.error.fieldErrors.endDate).toBe("The end date must be on or after the start date");
+    await api(offDays.POST, "POST", `/semesters/${s.id}/off-days`, { params: { id: s.id }, body: { kind: "holiday", date: "2026-12-25" } });
+    expect((await patch({ expectedVersion: renamed.json.version, endDate: "2026-12-20" })).json.error.fieldErrors.endDate).toMatch(/Break Week or Holiday/);
+    await api(semesterArchive.POST, "POST", `/semesters/${s.id}/archive`, { params: { id: s.id } });
+    expect((await patch({ expectedVersion: renamed.json.version, name: "Again" })).status).toBe(400);
+  });
+
+
   it("creates a Semester; the first one becomes current", async () => {
     const res = await api(semesters.POST, "POST", "/semesters", { body: sem });
     expect(res.status).toBe(201);

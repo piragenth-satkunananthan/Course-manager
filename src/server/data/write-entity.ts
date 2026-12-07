@@ -29,7 +29,7 @@ const ENTITIES = {
   },
   semester: {
     table: semester as unknown as VersionedTable,
-    fields: ["endDate"],
+    fields: ["name", "startDate", "endDate"],
     ai: ["endDate"], // §9 extend_semester; validation allows only a later date
   },
 } as const;

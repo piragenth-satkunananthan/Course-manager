@@ -1,14 +1,17 @@
 import * as z from "zod";
-import { Id, IsoDate, optionalText } from "./common";
+import { Id, IsoDate, optionalText, Version } from "./common";
 
-export const SemesterCreate = z
-  .strictObject({
-    name: z.string().trim().min(1, "Enter a name").max(100, "Use at most 100 characters"),
-    startDate: IsoDate,
-    endDate: IsoDate,
-  })
-  .refine((s) => s.endDate >= s.startDate, { path: ["endDate"], message: "The end date must be on or after the start date" });
+const semesterFields = {
+  name: z.string().trim().min(1, "Enter a name").max(100, "Use at most 100 characters"),
+  startDate: IsoDate,
+  endDate: IsoDate,
+};
+export const END_BEFORE_START = "The end date must be on or after the start date";
+export const SemesterCreate = z.strictObject(semesterFields).refine((s) => s.endDate >= s.startDate, { path: ["endDate"], message: END_BEFORE_START });
 export type SemesterCreate = z.infer<typeof SemesterCreate>;
+// Design §7: PATCH /semesters/:id. The dates are checked together on the server, against the stored ones.
+export const SemesterUpdate = z.strictObject({ expectedVersion: Version, ...z.object(semesterFields).partial().shape });
+export type SemesterUpdate = z.infer<typeof SemesterUpdate>;
 
 export const Semester = z.object({
   id: Id,

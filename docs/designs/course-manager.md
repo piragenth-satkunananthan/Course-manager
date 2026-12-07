@@ -258,7 +258,7 @@ PostgreSQL 16, managed by Drizzle migrations. Every table, index, partial index 
 - **Every domain table has `student_id`**, even though v1 has one Student.
 - Every table the AI can change also has `version int` and `field_set_at jsonb`.
 
-**Auth (owned by Better Auth):** `user`, `session`, `account`, `verification`, `rateLimit`. The Student is the `user` row. One column is added: `auto_changes_paused boolean default false`, a kill switch. While it is set, the inbox keeps filling but nothing is applied.
+**Auth (owned by Better Auth):** `user`, `session`, `account`, `verification`, `rateLimit`. The Student is the `user` row. It gains `auto_changes_paused boolean default false`, a kill switch: while it is set, the inbox keeps filling but nothing is applied. It also holds the Student's settings (`docs/designs/settings.md`: digest, reminder, quiet-hours, AI key and model, email and alert, default and dashboard columns) and `setup_step` (M2 #63).
 
 **Timetable and courses**
 
@@ -331,7 +331,7 @@ An Auto Change writes a field only if its message's time is later than that fiel
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `email_log` | `kind` (`digest`, `final_reminder`, `alert`, `password_reset` or `account_deleted`), `digest_date`, `entity_type`, `entity_id`, `due_at` (for Final Reminders), `subject`, `status` (`sending`, `sent`, `failed` or `skipped`), `provider_message_id`, `error`, `scheduled_for`, `sent_at` | The row is written with `status = sending` **before** the provider call, and its id is sent as the idempotency key. Two partial unique indexes: `(student_id, digest_date)` where `kind = 'digest'` (at most one digest row per day, sent or skipped), and `(entity_type, entity_id, due_at)` where `kind = 'final_reminder'` (at most one Final Reminder per Deadline per due instant; decision U5). |
+| `email_log` | `kind` (`digest`, `final_reminder`, `second_reminder`, `alert`, `password_reset`, `account_deleted` or `email_confirm`), `digest_date`, `entity_type`, `entity_id`, `due_at` (for Final Reminders), `subject`, `status` (`sending`, `sent`, `failed` or `skipped`), `provider_message_id`, `error`, `scheduled_for`, `sent_at` | The row is written with `status = sending` **before** the provider call, and its id is sent as the idempotency key. Two partial unique indexes: `(student_id, digest_date)` where `kind = 'digest'` (at most one digest row per day, sent or skipped), and `(entity_type, entity_id, due_at)` where `kind = 'final_reminder'` (at most one Final Reminder per Deadline per due instant; decision U5). |
 | `health_signal` | `component` (`wa_socket`, `ai`, `scheduler`, `email` or `backup`), `last_ok_at`, `last_error_at`, `detail` | Read by the dashboard banners and the heartbeat decision (§10). `backup` is written only by `ops/backup.sh`. |
 
 **`semester_off_day`** (M2, #44): `semester_id` (cascade), `kind` (`break_week` or `holiday`), `date` (the Holiday, or the Break Week's Monday; a check enforces Monday), optional `name` (max 60); unique per Semester, kind and date. Weekly classes don't meet on these days; changes and extras still show (design M2, Timetable accuracy).
@@ -488,6 +488,7 @@ The main ones:
 | `GET /api/v1/google-drive` · `DELETE /api/v1/google-drive` (#126) | none | `{available, email, connectedAt, disconnectedAt}` · 204 (revokes the token at Google, then deletes the row) |
 | `GET /api/v1/google-drive/connect` · `GET /api/v1/google-drive/callback` (#126) | browser navigations | 302 to Google's consent screen (drive.file, offline, PKCE S256; the verifier, state and Student sealed with the data key in a 10-minute HttpOnly cookie) · 303 to `/settings?drive=connected\|denied\|no-drive\|failed#online-classes` |
 | `PATCH /api/v1/courses/:id` `{recordOnline}` (#126) | boolean | the Course; the client asks the Student to confirm the class agreed first (D6) |
+| Settings (`docs/designs/settings.md`, #80–#82) | | `GET /api/v1/ai/models` (the models the key can use) · `POST /api/v1/ai/test` ("Test AI now", once per 10 s) · `PUT/DELETE /api/v1/settings/ai-key` · `PUT /api/v1/settings/ai-model` · `PUT/DELETE /api/v1/settings/email` (a new address, confirmed by link) · `POST /api/v1/email-confirm` `{token}` (no session: the Confirm page's button) |
 | `GET /api/v1/search?q=` (M2 #56) | `q` 2–100 characters | `SearchResults` |
 | Notes (M2 #55) | | `GET/POST /api/v1/courses/:id/notes`, `GET/PATCH/DELETE /api/v1/notes/:id` (PATCH carries `expectedVersion`; 409 `CONFLICT` with `current`; DELETE erases its Attachments' blobs first) |
 | Attachments (M2 #57, #58) | | `POST /api/v1/notes/:id/attachments` `{fileName, sizeBytes}` → 201 `{attachmentId, uploadUrl, expiresAt}` (a 10-minute create-only link; at most 10 live per Student); `POST /api/v1/attachments/:id/complete` → `Attachment` or 400 (first bytes and real size checked); `GET /api/v1/attachments/:id/file` → 302 to a 5-minute read link; `DELETE /api/v1/attachments/:id` → 204 (blob first) |
@@ -501,7 +502,7 @@ One package, with no monorepo tooling. Domain rules are plain functions, so they
 
 ```text
 src/
-  middleware.ts           per-request CSP nonce (§12)
+  proxy.ts                per-request CSP nonce (§12; Next.js 16's name for middleware.ts)
   app/                    Next.js pages and layouts; app/api/v1/** route handlers (§7)
   server/
     auth.ts               Better Auth config
@@ -752,12 +753,13 @@ Every change is logged and can be undone, singly or by batch. Risky ones are hig
 - **Direct alerts from the worker.** For causes the Student must act on, the worker also sends its own email naming the cause, and writes an `activity_event` of kind `alert` with `payload.cause`. The causes are:
   - WhatsApp logged out;
   - `connectionReplaced`;
+  - WhatsApp reading couldn't start, for example the encryption key is missing (`whatsapp_not_started`), and a multi-device mismatch (`whatsapp_mismatch`);
   - NIM failing with 401 or 403, or missing the pinned model (`ai_auth`), or failing for more than 1 hour (`ai_outage`, counted from the group's first failed call since its last answered one);
   - AI output overflow;
   - a Final Reminder that couldn't be sent before its due instant;
   - Google Drive disconnected (`drive_disconnected`, #126): the scheduler checks each connection every 6 hours by getting an access token; `invalid_grant` marks it disconnected and alerts once. Google being unreachable isn't a disconnection.
 
-  The same cause is emailed at most once every 12 hours.
+  The same cause is emailed at most once every 12 hours. In the Student's quiet hours (Settings), `ai_overflow` and `ai_outage` are held and emailed when quiet hours end (`sendWaitingAlerts`); the others need action now and go at once.
 - **Logging:** JSON lines to stdout. **Message text, AI prompts and email bodies are never logged**; only ids and counts. Docker rotates logs at 10 MB × 3 files per container.
 
 ### 11. Frontend architecture
@@ -849,7 +851,7 @@ CI runs lint, typecheck, unit, integration and end-to-end tests on every push. T
   3. On success, records `health_signal(backup)` with `psql`, and pings the backup check.
 
   A Blob lifecycle rule deletes backups older than 7 days. Each month, the student downloads the latest backup to their own machine (accepted risk; decision U9).
-- **Restore:** `docs/runbooks/restore.md` documents it:
+- **Restore:** `docs/runbooks/backups-and-restore.md` documents it:
   1. Download the backup and decrypt it.
   2. `pg_restore` into a fresh volume.
   3. Put back the `.env`.
@@ -1188,6 +1190,16 @@ Every file M0 and M1 create or change is listed below with what it holds and why
 
 ### Target Files to Create/Modify
 
+**As built (synced 2026-12-07).** Some planned files were merged while building; the plan below is kept as written:
+- `src/worker/lock.ts` → the advisory lock is in `src/worker/main.ts`.
+- `src/worker/whatsapp/socket.ts`, `pairing.ts`, `groups.ts` → `link.ts` (with `disconnect.ts`, `auth-store.ts`, `classify.ts`, `ingest.ts`).
+- `src/worker/ai/validate.ts`, `apply.ts` → the worker imports `src/server/ai/validate.ts` and `apply-operations.ts` directly (no re-exporting files).
+- `src/worker/scheduler/final-reminders.ts`, `digest.ts`, `health.ts` → `jobs.ts` and `tick.ts` (plus `claim.ts`, `alerts.ts`).
+- `src/server/data/assignments.ts`, `exams.ts` → `assessments.ts`; `class-sessions.ts`, `session-changes.ts` → `timetable.ts`.
+- `src/middleware.ts` → `src/proxy.ts`. `docs/runbooks/restore.md` → `docs/runbooks/backups-and-restore.md`.
+- `tests/fixtures/baileys/*.json` → the Baileys events are built inline in `tests/unit/classify.test.ts` and `tests/integration/ingest.test.ts`.
+- `scripts/seed-dev.ts` → not built (file 68).
+
 #### Group 1: M0 test run (spike code is deleted after M0; the report is kept)
 
 ##### 1. `spikes/m0/README.md` (Create)
@@ -1259,7 +1271,6 @@ Every file M0 and M1 create or change is listed below with what it holds and why
       | `db:migrate` | `tsx tools/migrate.ts` |
       | `ai-eval` | `tsx scripts/ai-eval.ts` |
       | `create-student` | `tsx tools/create-student.ts` |
-      | `db:seed` | `tsx scripts/seed-dev.ts` |
       | `start:standalone` | `node .next/standalone/server.js` (what the end-to-end tests run against) |
 
 ##### 6. `package-lock.json` (Create)
@@ -1313,13 +1324,13 @@ Every file M0 and M1 create or change is listed below with what it holds and why
     - **`unit`:** `tests/unit/**/*.test.ts`, with no database.
     - **`integration`:** `tests/integration/**/*.test.ts`, using `DATABASE_URL_TEST`. Its global setup is `tests/integration/setup.ts`, which isn't itself a test file.
 
-    Coverage thresholds: 90% branches for `src/server/domain/**` and `src/worker/ai/validate.ts`.
+    Coverage thresholds: 90% branches for `src/server/domain/**` and `src/server/ai/validate.ts`. Enforced by `npm run test:coverage` in CI.
 
 ##### 14. `playwright.config.ts` (Create)
 *   **Type / Scope**: End-to-end test configuration.
 *   **Proposed Changes**:
     - Runs against `http://localhost:3000`, served by `npm run start:standalone` after `npm run build`, with `NODE_ENV=test` (raised rate limits) and Postgres from `compose.dev.yaml`.
-    - Each run starts with a fresh database, migrated and then seeded by `npm run db:seed`, which creates the test Student without prompting.
+    - Each run starts with a fresh database, migrated; `e2e/global-setup.ts` creates the test Students with `tools/create-student.ts --email --password` and `e2e/support/seed-empty-student.ts` (each spec seeds its own data through the API).
     - A global setup signs in once per project and saves the session with `storageState`, so the specs don't sign in again.
     - One phone-sized project and one desktop project.
     - Starts the fake email server (file 73) as a web-server dependency, and sets `EMAIL_API_BASE_URL` to point at it.
@@ -1768,7 +1779,7 @@ Every file M0 and M1 create or change is listed below with what it holds and why
 ##### 66. `tools/create-student.ts` (Create)
 *   **Type / Scope**: Command-line tool, bundled to `dist/create-student.js` in the worker image.
 *   **Proposed Changes**:
-    - Prompts for an email address and a password; with `--email` and `--password` flags, it runs without prompting (used by `scripts/seed-dev.ts`). It refuses to run if a user already exists.
+    - Prompts for an email address and a password; with `--email` and `--password` flags, it runs without prompting (used by the end-to-end setup). It refuses to run if a user already exists.
     - Also inserts the Student's `wa_session` row, with `status = unlinked`.
     - Through `auth.$context`, it hashes the password with `password.hash()`, creates the user with `internalAdapter.createUser()`, and adds the credential with `internalAdapter.linkAccount({ providerId: "credential", accountId: user.id, password: hash })`. `disableSignUp` doesn't block this path (checked through Context7).
     - Run with `docker compose run --rm worker node dist/create-student.js`.
@@ -1785,9 +1796,9 @@ Every file M0 and M1 create or change is listed below with what it holds and why
     - **Scoring:** results are compared with the expected operations, ignoring the order of operations and generated ids.
     - **Report:** the deadline-case score and the overall score. It exits with code 1 below the pass bar: 100% on deadline cases and at least 95% overall.
 
-##### 68. `scripts/seed-dev.ts` (Create)
+##### 68. `scripts/seed-dev.ts` (not built)
 *   **Type / Scope**: Development script.
-*   **Proposed Changes**: Creates a demo Semester, 4 Courses with Nicknames, weekly Class Sessions, Assignments (one Overdue, some due soon) and Exams (one TBA), plus a sample Auto Change and an Unknown Course entry. Used by local development and by the end-to-end tests.
+*   **Proposed Changes**: Creates a demo Semester, 4 Courses with Nicknames, weekly Class Sessions, Assignments (one Overdue, some due soon) and Exams (one TBA), plus a sample Auto Change and an Unknown Course entry. Used by local development and by the end-to-end tests. **Not built:** the end-to-end specs seed their own data through the API, so nothing needed it.
 
 #### Group 12: Tests
 
@@ -1807,7 +1818,7 @@ Every file M0 and M1 create or change is listed below with what it holds and why
     - **calendar (M1b):** `getMonth` puts an Occurrence, a rescheduled Occurrence (on its new date), an Assignment due at 23:59, and an Exam on the right local days. It includes the padding days and leaves TBA Exams out.
     - **digest:** one digest per day under concurrent ticks; nothing sent outside the 07:00–09:00 window; a `skipped` row on an empty day.
 
-##### 71. `tests/fixtures/baileys/*.json` (Create, 12 files)
+##### 71. `tests/fixtures/baileys/*.json` (Create, 12 files; built inline in the tests instead, see "As built")
 *   **Type / Scope**: Test fixtures. Synthetic Baileys events, with no real data. The files:
     - `upsert-text-notify.json`, `upsert-text-append.json`, `upsert-extended-text.json`
     - `update-edit.json` (`editedMessage`, with its own `messageTimestamp`)
@@ -1817,7 +1828,7 @@ Every file M0 and M1 create or change is listed below with what it holds and why
     - `disconnect-reasons.json` (one entry per reason in §8)
     - `pairing-restart-required.json`
 
-##### 72. `tests/ai-eval/synthetic/*.json` (Create, 24 files)
+##### 72. `tests/ai-eval/synthetic/*.json` (Create, 24 files; 64 as of 2026-12-07. Renamed or replaced: `edit-corrects-due` → `edit-corrects-due-date`, `semester-extension-plus-due` → `extension-and-due-date`, `session-group-message` → the `group-*` cases; `delete-undoes` isn't an AI case because a deleted message is undone without the AI (`src/worker/ai/edits.ts`), and `delete-then-repost` covers the repost)
 *   **Type / Scope**: AI evaluation cases (committed), in the file 67 format. The files:
     - **Times and dates:** `time-4-30-afternoon.json`, `time-9-30-morning.json`, `relative-date-tomorrow.json`, `relative-date-next-friday.json`
     - **Corrections, edits and deletes:** `correction-new-message.json`, `edit-corrects-due.json`, `delete-undoes.json`, `delete-then-repost.json`
@@ -1925,7 +1936,7 @@ Every file M0 and M1 create or change is listed below with what it holds and why
     12. Note the monthly task: download the latest backup to the student's own machine (U9).
 
 
-##### 83. `docs/runbooks/restore.md` (Create)
+##### 83. `docs/runbooks/backups-and-restore.md` (Create)
 *   **Type / Scope**: Runbook.
 *   **Proposed Changes**:
     - Prerequisites: both offline keys.
@@ -1991,13 +2002,13 @@ Every file M0 and M1 create or change is listed below with what it holds and why
 *   **Compilation/Build**: `npm run typecheck`, `npm run build` (Next.js), and the worker bundle. `docker build --target web` and `--target worker` must succeed in CI.
 *   **Unit Tests**: `npm test`, covering the domain, the validator, crypto and ingest.
 *   **Static Analysis & Linting**: `npm run lint`, including the two restricted-import and restricted-syntax rules, and `npm audit --audit-level=high`.
-*   **Test Coverage Requirement**: at least 90% branch coverage for `src/server/domain/**` and `src/worker/ai/validate.ts`. Other code has no threshold. The integration and end-to-end tests cover the data layer, routes and main screens, but not every component, scheduler branch or socket path.
+*   **Test Coverage Requirement**: at least 90% branch coverage for `src/server/domain/**` and `src/server/ai/validate.ts`. Other code has no threshold. The integration and end-to-end tests cover the data layer, routes and main screens, but not every component, scheduler branch or socket path.
 *   **E2E/Integration**: `npm run test:int` (Postgres) and `npm run e2e` (Playwright, phone and desktop) in CI.
 *   **AI evaluation**: `npm run ai-eval` on the held-out half of the private set. It must pass (100% on deadline cases, at least 95% of all cases) before M1's WhatsApp processing is turned on, and again on every model, prompt or schema change. The report is attached to the pull request.
 *   **M0 exit**: `docs/m0-report.md` records a "go" against the §15 criteria.
 *   **Operational checks before calling M1 done**:
     - **Memory:** the total resident memory of all containers, sampled with `docker stats` every 5 minutes for 24 hours, averages 750 MB or less.
-    - **Restore:** the restore test is recorded in `docs/runbooks/restore.md`.
+    - **Restore:** the restore test is recorded in `docs/runbooks/backups-and-restore.md`.
     - **Alerts:** stopping the worker produces healthchecks.io emails from both the reminders and capture checks within 70 minutes.
     - **Email:** a Final Reminder and a Daily Digest for a real Assignment are received in Gmail's Primary inbox.
     - **Baseline:** the student has recorded the G1 baseline (last semester's Missed Deadlines).

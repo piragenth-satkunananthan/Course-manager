@@ -9,7 +9,7 @@ import * as semesters from "@/app/api/v1/semesters/route";
 import * as emailSetting from "@/app/api/v1/settings/email/route";
 import * as settings from "@/app/api/v1/settings/route";
 import { pool } from "@/server/db/client";
-import { raiseAlert } from "../../src/worker/scheduler/alerts";
+import { raiseAlert, sendWaitingAlerts } from "../../src/worker/scheduler/alerts";
 import { runFinalReminders } from "../../src/worker/scheduler/jobs";
 import { client, resetData, seedStudent } from "./api";
 
@@ -91,6 +91,21 @@ describe("turning alerts off (#82)", () => {
     const causes = (await pool.query("select payload->>'cause' as cause from activity_event where kind = 'alert' order by created_at")).rows.map((r) => r.cause);
     expect(causes).toEqual(["ai_outage", "final_reminder_undeliverable"]);
     expect(sent).toHaveLength(1);
+  });
+});
+
+describe("alerts in quiet hours (settings design, Rules)", () => {
+  it("emails 'needs action now' alerts at once, and holds the others until quiet hours end", async () => {
+    await a(settings.PATCH, "PATCH", "/settings", { body: { notify: { quietStart: "22:00", quietEnd: "06:30" } } });
+    const night = new Date("2027-01-15T23:30:00+05:30");
+    await raiseAlert(studentId, "whatsapp_logged_out", {}, night);
+    await raiseAlert(studentId, "ai_overflow", {}, night);
+    expect(sent.map((m) => m.subject)).toEqual(["Course-manager needs you: WhatsApp logged the app out"]);
+    await sendWaitingAlerts(new Date("2027-01-16T05:00:00+05:30")); // still quiet
+    expect(sent).toHaveLength(1);
+    await sendWaitingAlerts(new Date("2027-01-16T06:31:00+05:30"));
+    await sendWaitingAlerts(new Date("2027-01-16T06:32:00+05:30")); // once only
+    expect(sent.map((m) => m.subject)).toEqual(["Course-manager needs you: WhatsApp logged the app out", "Course-manager needs you: one batch of messages asked for too many changes"]);
   });
 });
 
