@@ -1,5 +1,5 @@
 "use client";
-// Settings → Semesters: list, create, set current, archive, and each one's Break Weeks and Holidays (design-system §7.6).
+// Settings → Semesters: list, create, edit, set current, archive, and each one's Break Weeks and Holidays (design-system §7.6).
 import { Archive, CircleCheck, EllipsisVertical, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -19,12 +19,15 @@ import { ResponsiveDialog } from "./responsive-dialog";
 
 const range = (s: Semester) => `${formatDate(s.startDate, { weekday: false, year: true })} – ${formatDate(s.endDate, { weekday: false, year: true })}`;
 
-function SemesterForm({ onDone }: { onDone: () => void }) {
-  const form = useAppForm(SemesterCreate, { name: "", startDate: "", endDate: "" });
+/** Adds a Semester, or edits `semester` (its name and dates; design §7). */
+function SemesterForm({ semester, onDone }: { semester?: Semester; onDone: () => void }) {
+  const form = useAppForm(SemesterCreate, { name: semester?.name ?? "", startDate: semester?.startDate ?? "", endDate: semester?.endDate ?? "" });
   const { isSubmitting, errors, submitCount } = form.formState;
 
   async function onSubmit(values: SemesterCreate) {
-    const res = await apiFetch("/semesters", { method: "POST", body: values, schema: Semester });
+    const res = semester
+      ? await apiFetch(`/semesters/${semester.id}`, { method: "PATCH", body: { ...values, expectedVersion: semester.version }, schema: Semester })
+      : await apiFetch("/semesters", { method: "POST", body: values, schema: Semester });
     if (!res.ok) return applyServerError(form, res.error);
     toast.success("Saved");
     onDone();
@@ -38,7 +41,7 @@ function SemesterForm({ onDone }: { onDone: () => void }) {
       <TextField control={form.control} name="endDate" label="End date" type="date" required help="Weekly classes repeat until this date" />
       <div className="flex justify-end">
         <SaveButton pending={isSubmitting} className="max-md:w-full">
-          Add Semester
+          {semester ? "Save" : "Add Semester"}
         </SaveButton>
       </div>
     </form>
@@ -50,6 +53,7 @@ export function SemesterManager({ semesters, offDays, inSettings }: { semesters:
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   const [archiving, setArchiving] = useState<Semester | null>(null);
+  const [editing, setEditing] = useState<Semester | null>(null);
   const [offDaysSemester, setOffDaysSemester] = useState<Semester | null>(null);
   const offDaysFor = (s: Semester) => offDays.filter((o) => o.semesterId === s.id);
 
@@ -108,6 +112,7 @@ export function SemesterManager({ semesters, offDays, inSettings }: { semesters:
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     {!s.isCurrent && <DropdownMenuItem onSelect={() => act(`/semesters/${s.id}/set-current`, `${s.name} is now current`)}>Set as current</DropdownMenuItem>}
+                    <DropdownMenuItem onSelect={() => setEditing(s)}>Edit</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setOffDaysSemester(s)}>Break Weeks and Holidays</DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setArchiving(s)}>Archive</DropdownMenuItem>
                   </DropdownMenuContent>
@@ -120,6 +125,9 @@ export function SemesterManager({ semesters, offDays, inSettings }: { semesters:
 
       <ResponsiveDialog open={adding} onOpenChange={setAdding} title="Add Semester">
         <SemesterForm onDone={() => (setAdding(false), router.refresh())} />
+      </ResponsiveDialog>
+      <ResponsiveDialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)} title={`Edit ${editing?.name ?? "Semester"}`}>
+        {editing && <SemesterForm key={editing.id} semester={editing} onDone={() => (setEditing(null), router.refresh())} />}
       </ResponsiveDialog>
 
       {offDaysSemester && <OffDaysDialog semester={offDaysSemester} offDays={offDaysFor(offDaysSemester)} open onOpenChange={(o) => !o && setOffDaysSemester(null)} />}

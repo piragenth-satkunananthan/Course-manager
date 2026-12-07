@@ -31,10 +31,9 @@ test("12-hour times and weeks from Sunday, then back to the defaults", async ({ 
   await page.screenshot({ path: `test-results/screenshots/${info.project.name}-defaults-12h-sunday.png`, fullPage: true });
 
   await page.goto("/settings#defaults");
-  await pick("Time format", "24-hour (14:00)");
-  await pick("Week starts on", "Monday");
-  await s.getByRole("button", { name: "Save defaults" }).click();
+  await s.getByRole("button", { name: "Reset to default" }).click(); // back to 24-hour, Monday, no due time
   await expect(page.getByText("Defaults saved")).toBeVisible();
+  await expect(s.getByLabel("Time format")).toHaveText("24-hour (14:00)");
   await page.goto("/calendar");
   await expect(page.getByRole("columnheader").first()).toHaveText("Mon");
 });

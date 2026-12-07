@@ -1,6 +1,7 @@
 "use client";
 // Settings → Defaults (U47, #83): the due time for a new Assignment announced with none, the first day of the week,
 // and 12- or 24-hour times. Existing Assignments keep their times.
+import { RotateCcw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +12,7 @@ import { formatTime } from "@/lib/format";
 import type { DefaultsSettings } from "@/shared/schemas/settings";
 
 const NO_TIME = "23:59";
+const DEFAULTS: DefaultsSettings = { dueTime: NO_TIME, weekStart: "monday", timeFormat: "24h" }; // the original behaviour
 const TIMES = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
 
 function Choice({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
@@ -36,9 +38,10 @@ export function DefaultsSection({ initial }: { initial: DefaultsSettings }) {
   const router = useRouter();
   const [d, setD] = useState(initial);
   const [busy, setBusy] = useState(false);
-  async function save() {
+  async function save(next = d) {
+    setD(next);
     setBusy(true);
-    const res = await apiFetch("/settings", { method: "PATCH", body: { defaults: d } });
+    const res = await apiFetch("/settings", { method: "PATCH", body: { defaults: next } });
     setBusy(false);
     if (!res.ok) return toast.error(res.error.message);
     toast.success("Defaults saved");
@@ -58,8 +61,12 @@ export function DefaultsSection({ initial }: { initial: DefaultsSettings }) {
         <Choice label="Time format" value={d.timeFormat} onChange={(v) => setD({ ...d, timeFormat: v as DefaultsSettings["timeFormat"] })} options={[{ value: "24h", label: "24-hour (14:00)" }, { value: "12h", label: "12-hour (2:00 pm)" }]} />
       </div>
       <p className="mt-2 text-sm text-muted-foreground">The due time applies to new Assignments only, from the AI or added by hand; ones you already have keep theirs. Date pickers follow your browser.</p>
-      <div className="mt-4 flex justify-end">
-        <Button onClick={save} disabled={busy} className="max-md:w-full">Save defaults</Button>
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
+        <Button type="button" variant="outline" onClick={() => save(DEFAULTS)} disabled={busy} className="max-md:w-full">
+          <RotateCcw size={20} strokeWidth={1.75} aria-hidden="true" />
+          Reset to default
+        </Button>
+        <Button onClick={() => save()} disabled={busy} className="max-md:w-full">Save defaults</Button>
       </div>
     </section>
   );

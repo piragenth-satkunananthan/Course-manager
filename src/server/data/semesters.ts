@@ -1,9 +1,10 @@
 // Semesters, scoped to the Student (design file 38). Every query filters on studentId.
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "@/server/db/client";
-import { course, inboxMessage, semester, waGroup, waSession } from "@/server/db/schema";
-import { AppError, notFound } from "@/server/http/errors";
-import type { Semester, SemesterCreate } from "@/shared/schemas/semester";
+import { course, inboxMessage, semester, semesterOffDay, waGroup, waSession } from "@/server/db/schema";
+import { AppError, invalid, notFound } from "@/server/http/errors";
+import { END_BEFORE_START, type Semester, type SemesterCreate, type SemesterUpdate } from "@/shared/schemas/semester";
+import { writeEntity } from "./write-entity";
 import { iso } from "./util";
 
 type Row = typeof semester.$inferSelect;
@@ -35,6 +36,29 @@ export async function createSemester(studentId: string, input: SemesterCreate) {
     const [current] = await tx.select({ id: semester.id }).from(semester).where(and(eq(semester.studentId, studentId), eq(semester.isCurrent, true)));
     const [row] = await tx.insert(semester).values({ studentId, ...input, isCurrent: !current }).returning();
     return toDto(row!);
+  });
+}
+
+/** Design §7: the Student renames a Semester or moves its dates. Break Weeks and Holidays must stay inside it. */
+export async function updateSemester(studentId: string, id: string, { expectedVersion, ...proposed }: SemesterUpdate) {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select().from(semester).where(mine(studentId, id));
+    if (!row) throw notFound("Semester");
+    if (row.archivedAt) throw new AppError("VALIDATION", "An archived Semester can't be changed");
+    const start = proposed.startDate ?? row.startDate;
+    const end = proposed.endDate ?? row.endDate;
+    if (end < start) throw invalid("endDate", END_BEFORE_START);
+    const [outside] = await tx
+      .select({ date: semesterOffDay.date })
+      .from(semesterOffDay)
+      .where(and(eq(semesterOffDay.semesterId, id), sql`(${semesterOffDay.date} < ${start} or ${semesterOffDay.date} > ${end})`))
+      .limit(1);
+    if (outside) throw invalid(proposed.startDate && outside.date < start ? "startDate" : "endDate", "A Break Week or Holiday would fall outside these dates. Remove it first.");
+    const { row: saved } = await writeEntity(tx, {
+      studentId, entityType: "semester", op: "update", entityId: id, proposed, expectedVersion, actor: "student", setAt: new Date().toISOString(),
+      toDto: async (r) => toDto(r as unknown as Row),
+    });
+    return toDto(saved as unknown as Row);
   });
 }
 

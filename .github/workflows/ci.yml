@@ -25,7 +25,7 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run audit
-      - run: npm test
+      - run: npm run test:coverage # unit tests, failing below 90% branch coverage where §13 asks for it
       # Attachments (#57): Azurite, Microsoft's local Blob emulator, started as a step because a service container can't
       # take --skipApiVersionCheck (the az CLI speaks a newer API version than Azurite knows).
       - run: docker run -d --name azurite -p 10010:10000 mcr.microsoft.com/azure-storage/azurite:3.35.0 azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck && sleep 3

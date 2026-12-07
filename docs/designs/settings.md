@@ -13,15 +13,15 @@ One page with a section list (a side list on desktop, a jump list at the top on 
 1. Notifications (new)
 2. AI (new)
 3. Email and alerts (new)
-4. Defaults (new)
-5. Dashboard (new)
+4. Dashboard (new)
+5. Defaults (new)
 6. Semesters (existing)
 7. WhatsApp (existing)
 8. Account (existing)
 
-M2 later adds Appearance (#43), Calendar Feed (#60) and Your data (#61) in this list (design m2.md "Where the groups meet": its Settings order is extended by these new sections, placed first).
+Later sections, as built: after WhatsApp come Calendar Feed (#60), Online classes (#126), Appearance (#43) and Your data (#61), then Account.
 
-Each section saves on its own with a Save button (U7 conflict rule), shows "Saved" on success, and has "Reset to default".
+Each section saves on its own with a Save button (U7 conflict rule) and shows "Saved" on success. Notifications, Defaults and Dashboard also have "Reset to default".
 
 ## Settings
 
@@ -48,7 +48,8 @@ Each section saves on its own with a Save button (U7 conflict rule), shows "Save
 - **Quiet hours:** no email is sent inside them. A Final Reminder that would fall inside is sent just before quiet hours start; the digest time can't be set inside them. Alerts that need action now (WhatsApp logged out, AI key refused, a reminder that couldn't be sent) are still sent: missing them is how deadlines are missed.
 - **Too late to come before quiet hours:** a reminder whose time has already passed (a Deadline added at night, quiet hours turned on later, a missed tick) is sent at once, even inside quiet hours: a Deadline that close is urgent (product owner, 2026-11-26). A digest that hasn't gone out by the time quiet hours begin isn't sent that day.
 - **Second reminder:** it must come before the Final Reminder (a longer lead time). the same email as the Final Reminder ("Due in 1 day: …"), each logged once per Deadline and due time, as today.
-- **Alerts that can't be turned off:** the healthchecks.io emails (worker or backup stopped) come from outside the app, and "a reminder couldn't be sent" stays on. The Settings page says so.
+- **Alerts that can't be turned off:** the healthchecks.io emails (worker or backup stopped) come from outside the app, and "a reminder couldn't be sent" and "Google Drive disconnected" (#126) stay on. The Settings page says so for the reminder alert.
+- **Alerts in quiet hours (as built):** "too many changes in one batch" (`ai_overflow`) and "the AI has been failing for over an hour" (`ai_outage`) wait and are emailed when quiet hours end; every other alert is emailed at once.
 - **Email address:** the new address is used only after its confirmation link is opened; until then, emails go to the old one. Sign-in still uses the login email.
 - **Default due time:** applies to new Assignments only (from the AI and the Add form); existing ones keep their times. It is filled in when such an Assignment is created with no time; the AI prompt is unchanged, so no eval runs (product owner, 2026-11-26). "None" keeps the original meaning: no time stored, counted as 23:59.
 - **Week starts on and time format:** display only: the week grid, the month view, the Deadlines lists' "This week", and times in the app and in emails. Date pickers are the browser's own and follow it. Data is unchanged.
@@ -69,7 +70,7 @@ Sends one short request to NIM with the current key and model and shows the resu
 
 ## Data
 
-One migration (expand-only): settings columns on the existing per-Student settings row (where `auto_changes_paused` lives), plus `nim_api_key_encrypted`, `nim_model`, `notify_email`, `notify_email_pending` with its confirmation token, and the dashboard layout as a small JSON array. The second reminder needs one more email-log kind.
+One migration (expand-only): settings columns on the existing per-Student settings row (where `auto_changes_paused` lives), plus `nim_api_key_enc`, `nim_model`, `nim_model_previous` (for "Switch back"), `notify_email`, `notify_email_pending` with its confirmation token, and the dashboard layout as a small JSON array. The second reminder needs one more email-log kind.
 
 ## Changes to approved requirements
 

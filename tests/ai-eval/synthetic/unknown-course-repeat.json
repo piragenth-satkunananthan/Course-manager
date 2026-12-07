@@ -1,0 +1,61 @@
+{
+  "id": "unknown-course-repeat",
+  "category": "unknown Courses",
+  "now": "2026-11-20T10:00:00+05:30",
+  "fixture": {
+    "semester": {
+      "id": "sem",
+      "startDate": "2026-08-03",
+      "endDate": "2026-12-18"
+    },
+    "linkedTo": {
+      "courseId": "c-ds"
+    },
+    "courses": [
+      {
+        "id": "c-ds",
+        "code": "CS2010",
+        "name": "Data Structures",
+        "nicknames": [
+          "ds",
+          "data structures"
+        ]
+      },
+      {
+        "id": "c-db",
+        "code": "CS2020",
+        "name": "Databases",
+        "nicknames": [
+          "db"
+        ]
+      }
+    ],
+    "assignments": [],
+    "exams": [],
+    "suppressions": [],
+    "recentMessages": [
+      {
+        "id": "r1",
+        "sender": "Kasun",
+        "sentAt": "2026-11-19T18:00:00+05:30",
+        "text": "Computer Graphics assignment 2 due on 2nd December",
+        "decision": "unknown_course"
+      }
+    ]
+  },
+  "thread": [
+    {
+      "id": "m1",
+      "senderName": "Kasun",
+      "sentAt": "2026-11-20T09:30:00+05:30",
+      "kind": "text",
+      "text": "reminder: graphics assignment 2 is due next Wednesday"
+    }
+  ],
+  "expected": {
+    "operations": [],
+    "decisions": {
+      "m1": "unknown_course"
+    }
+  }
+}

@@ -6,6 +6,12 @@ const alias = { "@": fileURLToPath(new URL("./src", import.meta.url)) };
 
 export default defineConfig({
   test: {
+    // Design §13: 90% branch coverage for the domain rules and the AI validator (`npm run test:coverage`, run in CI).
+    coverage: {
+      provider: "v8",
+      include: ["src/server/domain/**", "src/server/ai/validate.ts"],
+      thresholds: { "src/server/domain/**": { branches: 90 }, "src/server/ai/validate.ts": { branches: 90 } },
+    },
     projects: [
       { resolve: { alias }, test: { name: "unit", include: ["tests/unit/**/*.test.ts", "spikes/**/*.test.ts"] } },
       {

@@ -175,3 +175,47 @@ describe("validateOutput: Session Groups (#49)", () => {
     expect(r.ok && r.decisions.get("m1")).toEqual({ decision: "other_group", reason: "Group A" });
   });
 });
+
+describe("validateOutput: changing an existing Session Change", () => {
+  const upd = (sessionChangeId: string, fields: object) => ({ op: "update_session_change", sessionChangeId, fields, sourceMessageIds: ["m1"] });
+  it("keeps a change's own date and times unless new ones are given, and refuses what it can't become", () => {
+    const r = validateOutput(
+      out([
+        upd("sc3", { newLocation: "Hall B" }), // a reschedule keeps its date and times: fine
+        upd("sc3", { kind: "cancelled" }), // a reschedule becoming a cancel needs nothing more
+        upd("sc1", { kind: "rescheduled" }), // a cancel has no date or times of its own yet
+        upd("sc1", { kind: "rescheduled", newDate: "2026-12-01", newStart: "08:00", newEnd: "10:00" }),
+        upd("sc2", { kind: "rescheduled" }), // an extra can't become a change to a weekly class
+        upd("sc3", { kind: "extra" }), // nor the other way round
+        upd("sc9", { newLocation: "x" }),
+        upd("sc3", { newDate: "2027-02-01" }),
+        { op: "remove_session_change", sessionChangeId: "sc9", sourceMessageIds: ["m1"] },
+      ]),
+      ctx,
+    );
+    expect(r.ok && r.valid.length).toBe(3);
+    expect(reasons(r)).toEqual([
+      "give the new date, start and end",
+      "an extra session can't become a change to a weekly class",
+      "an extra session can't become a change to a weekly class",
+      "unknown Session Change",
+      "date outside the Semester",
+      "unknown Session Change",
+    ]);
+  });
+
+  it("drops an extension of another Semester, edits moving items outside the Semester, and works with no Semester", () => {
+    const r = validateOutput(
+      out([
+        { op: "extend_semester", semesterId: "other", newEndDate: "2027-01-08", sourceMessageIds: ["m1"] },
+        { op: "update_assignment", assignmentId: "a1", fields: { dueDate: "2027-03-01" }, sourceMessageIds: ["m1"] },
+        { op: "update_exam", examId: "e1", fields: { date: "2027-06-01" }, sourceMessageIds: ["m1"] },
+      ]),
+      ctx,
+    );
+    expect(reasons(r)).toEqual(["unknown Semester", "date outside the Semester", "date outside the Semester"]);
+    const none = validateOutput(out([create({ dueDate: "2030-01-01" }), { op: "extend_semester", semesterId: "sem", newEndDate: "2027-01-08", sourceMessageIds: ["m1"] }]), { ...ctx, semester: null });
+    expect(none.ok && none.valid).toHaveLength(1);
+    expect(reasons(none)).toEqual(["unknown Semester"]);
+  });
+});

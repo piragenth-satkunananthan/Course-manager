@@ -1,11 +1,14 @@
 // Direct alerts (design §10, file 65): an email naming the cause, and an activity_event of kind alert.
 // The same cause is sent at most once every 12 hours per Student.
 import { and, eq, gt, sql } from "drizzle-orm";
+import { getNotify } from "@/server/data/settings";
 import { db } from "@/server/db/client";
 import { activityEvent, user } from "@/server/db/schema";
 import { alertEmailed, recipient } from "@/server/domain/email-settings";
 import { sendEmail } from "@/server/email/resend";
 import { alertEmail } from "@/server/email/templates/alert";
+import { inQuietHours } from "@/server/domain/reminders";
+import { instantToLocal } from "@/server/domain/time";
 
 const CAUSES = {
   whatsapp_logged_out: {
@@ -47,6 +50,9 @@ const CAUSES = {
 } as const;
 export type AlertCause = keyof typeof CAUSES;
 const RETRIED_BY_TICK = new Set<AlertCause>(["final_reminder_undeliverable"]);
+// Settings design, Rules: only alerts that need action now are emailed in quiet hours. These can wait for the morning:
+// nothing is lost meanwhile (messages stay queued). They're emailed by sendWaitingAlerts once quiet hours end.
+const CAN_WAIT = new Set<AlertCause>(["ai_overflow", "ai_outage"]);
 
 /** Returns true when the alert was raised, false when the same cause was already raised in the last 12 hours. */
 export async function raiseAlert(studentId: string, cause: AlertCause, detail: Record<string, unknown>, now: Date) {
@@ -62,13 +68,34 @@ export async function raiseAlert(studentId: string, cause: AlertCause, detail: R
     return row!.id;
   });
   if (!raised) return false;
-  const [s] = await db.select({ email: user.email, notifyEmail: user.notifyEmail, alertsOff: user.alertsOff }).from(user).where(eq(user.id, studentId));
-  // A kind the Student turned off stays in the Activity Log, unemailed (#82).
-  if (s && !alertEmailed(cause, s.alertsOff)) return true;
-  const { title, whatToDo } = CAUSES[cause];
-  const res = s ? await sendEmail(studentId, "alert", { to: recipient(s), ...alertEmail(title, whatToDo, process.env.APP_ORIGIN ?? "") }) : null;
+  if (CAN_WAIT.has(cause) && inQuietHours(instantToLocal(now).time, await getNotify(studentId))) {
+    await db.update(activityEvent).set({ payload: sql`${activityEvent.payload} || '{"emailWaiting": true}'::jsonb` }).where(eq(activityEvent.id, raised));
+    return true;
+  }
+  const res = await emailAlert(studentId, cause);
   // If the email didn't go out and a later tick will raise this cause again, forget it so that tick retries;
   // one-off causes (a logout) stay recorded in the Activity Log either way.
   if (res && !res.ok && RETRIED_BY_TICK.has(cause)) await db.delete(activityEvent).where(eq(activityEvent.id, raised));
   return true;
+}
+
+/** Emails one alert, unless the Student turned that kind off (it stays in the Activity Log, #82). */
+async function emailAlert(studentId: string, cause: AlertCause) {
+  const [s] = await db.select({ email: user.email, notifyEmail: user.notifyEmail, alertsOff: user.alertsOff }).from(user).where(eq(user.id, studentId));
+  if (!s || !alertEmailed(cause, s.alertsOff)) return null;
+  const { title, whatToDo } = CAUSES[cause];
+  return sendEmail(studentId, "alert", { to: recipient(s), ...alertEmail(title, whatToDo, process.env.APP_ORIGIN ?? "") });
+}
+
+/** Each tick: alerts held during quiet hours are emailed once they end (one email per held alert). */
+export async function sendWaitingAlerts(now: Date) {
+  const waiting = await db
+    .select({ id: activityEvent.id, studentId: activityEvent.studentId, cause: sql<AlertCause>`${activityEvent.payload}->>'cause'` })
+    .from(activityEvent)
+    .where(and(eq(activityEvent.kind, "alert"), sql`${activityEvent.payload}->>'emailWaiting' = 'true'`));
+  for (const a of waiting) {
+    if (inQuietHours(instantToLocal(now).time, await getNotify(a.studentId))) continue;
+    await db.update(activityEvent).set({ payload: sql`${activityEvent.payload} - 'emailWaiting'` }).where(eq(activityEvent.id, a.id));
+    await emailAlert(a.studentId, a.cause);
+  }
 }
