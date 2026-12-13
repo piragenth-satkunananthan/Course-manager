@@ -80,8 +80,8 @@ test("at 320 px the month still fits: every cell at least 44 x 56 px and nothing
   await signIn(page);
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
   await page.goto("/calendar");
+  await expect(page.getByRole("grid").getByRole("button")).toHaveCount(42); // the grid streams in after the heading; evaluateAll doesn't wait
   const sizes = await page.getByRole("grid").getByRole("button").evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [Math.floor(r.width), Math.floor(r.height)]));
-  expect(sizes).toHaveLength(42);
   for (const [w, h] of sizes as [number, number][]) expect(w >= 44 && h >= 56).toBe(true);
   expect((await auditLayout(page, 44)).sidewaysScroll).toBe(0);
 });
