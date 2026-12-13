@@ -1,6 +1,6 @@
 # Assistant: a chat that controls the app
 
-> **Status: draft, waiting for the product owner's approval.** No code before that. Milestone M5.
+> **Status: approved by the product owner on 2026-12-13.** Milestone M5 (spec #143, tickets #144–#148).
 
 ## Why
 
@@ -15,7 +15,7 @@ Changing something takes several taps and knowing where it lives, and some thing
 | A3 | Questions | **Answered from the Student's own app data**, with links. It isn't a study helper. |
 | A4 | History | **Kept encrypted until the Semester is archived**, and can be cleared at any time. |
 
-## Recommendations to approve
+## Recommendations (approved)
 
 | # | Question | Recommendation |
 |---|---|---|

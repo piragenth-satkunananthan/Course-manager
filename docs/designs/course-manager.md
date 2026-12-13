@@ -959,7 +959,7 @@ The author decided each of these after the five-stage review. Each one has been 
 | U43 | (2026-11-25, product owner, #73) The class may use more than one Class Group (for example CA notices and timetable changes in separate common groups). Each is kept for the whole degree, never one per Semester or per year; setting a new Semester as current moves all of them, with no relinking. The app already allowed it; this records it. |
 | U51 | (2026-12-01, product owner, #106) Settings → Appearance lets the Student force Light or Dark on one device (System, the default, follows the device), kept in a per-device cookie read by the root layout. Replaces U36's "no switch". |
 | U52 | (2026-12-13, product owner, M4, spec #133) The AI reads files posted in Class Groups, not Course Groups: PDF, Word and Excel first, then photos and scans after a test. What it finds is applied without review, including a new weekly timetable (ADR-0003). Every file may be sent to NVIDIA (ADR-0004). Files are kept and open from the Activity Log, replacing D5 of #117. See `docs/designs/class-files.md`. |
-| U53 | (2026-12-13, product owner, M5; draft until the spec is approved) The Assistant is a chat that controls the whole app and answers from app data. Small changes apply at once with Undo; risky ones wait for Apply. Chat history is kept encrypted until the Semester is archived. See `docs/designs/assistant.md`. |
+| U53 | (2026-12-13, product owner, M5) The Assistant is a chat that controls the whole app and answers from app data. Small changes apply at once with Undo; risky ones wait for Apply. Chat history is kept encrypted until the Semester is archived. See `docs/designs/assistant.md`. |
 
 ## Risks and Mitigations
 
