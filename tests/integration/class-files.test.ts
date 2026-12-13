@@ -166,7 +166,7 @@ describe("keeping and erasing", () => {
     expect(await stored(f.id)).toBe(true);
     expect((await a(accountDelete.POST, "POST", "/account/delete", { body: { password: PASSWORD } })).status).toBeLessThan(300);
     expect(await stored(f.id)).toBe(false);
-  });
+  }, 15_000); // hashes the password twice, so it is slow on a busy machine
 
   it("erases both when the Semester is archived; the changes it made stay", async () => {
     await post("F1");
