@@ -8,7 +8,7 @@ import type { Tx } from "@/server/db/client";
 import { assignment, autoChange, autoChangeSource, classSession, course, entityVersion, exam, semester, sessionChange } from "@/server/db/schema";
 import { riskOf } from "@/server/domain/auto-change";
 import { formatDate } from "@/lib/format";
-import { activeChangeFor, checkSessionChange } from "@/server/data/timetable";
+import { activeChangeFor, assertOccurrence, checkSessionChange } from "@/server/data/timetable";
 import { type EntityType, snapshot, writeEntity } from "@/server/data/write-entity";
 import { AppError } from "@/server/http/errors";
 import { CHANGE_KIND, type Operation } from "@/shared/schemas/ai-ops";
@@ -115,9 +115,9 @@ async function applyTimetable(tx: Tx, base: Base, op: TimetableOp): Promise<Done
         kind = "update";
         r = await writeEntity(tx, { ...base, entityType: "session_change", op: "update", entityId: existing.id, proposed: fields, toDto: noDto });
       } else {
-        const [s] = await tx.select({ courseId: classSession.courseId }).from(classSession).where(and(eq(classSession.studentId, studentId), eq(classSession.id, op.classSessionId)));
+        const s = await assertOccurrence(tx, studentId, op.classSessionId, op.date); // deleted since validation, or ended before a week this batch added (#136)
         kind = "create";
-        r = await writeEntity(tx, { ...base, entityType: "session_change", op: "create", proposed: { courseId: s!.courseId, classSessionId: op.classSessionId, originalDate: op.date, ...fields } });
+        r = await writeEntity(tx, { ...base, entityType: "session_change", op: "create", proposed: { courseId: s.courseId, classSessionId: op.classSessionId, originalDate: op.date, ...fields } });
       }
       break;
     }

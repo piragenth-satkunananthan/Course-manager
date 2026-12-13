@@ -81,7 +81,7 @@ set_weekly_classes {
 ## Data (expand-only migrations)
 
 - `class_session` gains `effective_from` and `effective_until` (both nullable). A new timetable ends the old class the day before and adds a new one. **Rows are never changed in place or deleted by the AI**, because Attendance hangs off them: moving a class from Monday to Wednesday in place would orphan every mark already made.
-- `class_session` also gains `version`, `field_set_at`, `source` and `deleted_at`, and joins `writeEntity` and `entity_type`, so Undo and "most recently sent wins" work as for Assignments.
+- `class_session` also gains `version`, `field_set_at`, `source` and `deleted_at`, and joins `writeEntity` and `entity_type`, so Undo and "most recently sent wins" work as for Assignments. The AI may add a class and set `effective_until` on an existing one, nothing else. A class replaced before it started gets an `effective_until` before its `effective_from`, so it never meets. A class moved to another day still shows if either day is within its dates, so a mark on it keeps counting. Deleting a class by hand hides its row (kept for history) and deletes its Session Changes and Attendance marks for good, as the confirmation says.
 - Everything that works out occurrences respects the two dates: timetable, calendar, dashboard, Attendance totals, Calendar Feed, Export and the AI context.
 - `change_risk` gains `timetable`, for a changed weekly timetable.
 - `wa_file.course_id` becomes nullable. `wa_file` gains `text_enc`, `read_status` (`waiting`, `read`, `no_text`, `failed`) and `truncated`.

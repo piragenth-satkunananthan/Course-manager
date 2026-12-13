@@ -1,5 +1,7 @@
 // Seam: weekly classes and the day list in a browser, at phone and desktop sizes (#8).
 import { expect, test } from "@playwright/test";
+import { Pool } from "pg";
+import { TEST_DATABASE_URL } from "../tests/test-db";
 import { auditLayout, seedCourse, signIn } from "./helpers";
 
 const weekday = (date: string) => ((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7) + 1; // ISO 1–7
@@ -80,4 +82,47 @@ test("if a change arrived meanwhile, the sheet edits that change instead of fail
   await page.getByRole("button", { name: "Cancel this class" }).click();
   await expect(page.getByText(`${code} Lab cancelled`)).toBeVisible();
   await expect(row).toContainText("Cancelled");
+});
+
+test("a class that ends and the one that replaces it show their dates, and a stale edit reloads the form (#136)", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  const code = phone ? "TP3" : "TD3";
+  await signIn(page);
+  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+  const { courseId, shift } = await seedCourse(page, code);
+  const H = { origin: new URL(page.url()).origin };
+  const add = async (startTime: string, endTime: string) =>
+    (await (await page.request.post(`/api/v1/courses/${courseId}/class-sessions`, { headers: H, data: { kind: "lecture", weekday: weekday(shift(0)), startTime, endTime, location: "Hall B2" } })).json()).id as string;
+  const [old, next] = [await add("08:00", "09:00"), await add("10:00", "11:00")];
+  // Only the AI sets the dates, and not yet (#137).
+  const pool = new Pool({ connectionString: TEST_DATABASE_URL });
+  await pool.query("update class_session set effective_until = $2 where id = $1", [old, shift(-1)]);
+  await pool.query("update class_session set effective_from = $2 where id = $1", [next, shift(0)]);
+  await pool.end();
+  const short = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
+
+  await page.goto(`/courses/${courseId}`);
+  const list = page.getByRole("list", { name: `${code} weekly classes` });
+  const row = (time: string) => list.getByRole("listitem").filter({ hasText: time });
+  await expect(row("08:00")).toContainText(`until ${short(shift(-1))} · Hall B2`);
+  await expect(row("10:00")).toContainText(`from ${short(shift(0))} · Hall B2`);
+  expect(await auditLayout(page, phone ? 44 : 40)).toMatchObject({ sidewaysScroll: 0, h1Count: 1, small: [] });
+  await page.screenshot({ path: `test-results/screenshots/${info.project.name}-class-dates.png`, fullPage: true });
+
+  // The class changes while its form is open.
+  await row("10:00").getByRole("button", { name: /^Edit/ }).click();
+  const form = page.getByRole("dialog", { name: "Edit weekly class" });
+  await page.request.patch(`/api/v1/class-sessions/${next}`, { headers: H, data: { location: "Lab 3", expectedVersion: 1 } });
+  await form.getByRole("button", { name: "Save class" }).click();
+  await expect(page.getByText("It has been reloaded with the latest values.", { exact: false })).toBeVisible();
+  await expect(form.getByLabel("Location")).toHaveValue("Lab 3");
+  await form.getByLabel("Location").fill("Hall C1");
+  await form.getByRole("button", { name: "Save class" }).click();
+  await expect(row("10:00")).toContainText(`from ${short(shift(0))} · Hall C1`); // the dates stay
+  // Both go: classes left on today would overlap the ones other tests measure in the week grid.
+  for (const time of ["08:00", "10:00"]) {
+    await row(time).getByRole("button", { name: /^Delete/ }).click();
+    await page.getByRole("button", { name: "Delete class" }).click();
+    await expect(row(time)).toHaveCount(0);
+  }
 });

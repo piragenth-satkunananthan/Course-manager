@@ -1,5 +1,5 @@
 // Class Sessions, Session Changes and the occurrences built from them (design files 40, 41, 45).
-import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/server/db/client";
 import { attendance, classSession, course, semester, sessionChange, sessionGroup } from "@/server/db/schema";
 import { expandOccurrences, isOccurrenceDate, type SessionInput } from "@/server/domain/occurrences";
@@ -22,6 +22,7 @@ const OUTSIDE_SEMESTER = "Choose a date inside the Semester";
 const toSession = (r: typeof classSession.$inferSelect): ClassSession => ({
   id: r.id, courseId: r.courseId, kind: r.kind, weekday: r.weekday, startTime: hhmm(r.startTime)!, endTime: hhmm(r.endTime)!, location: r.location,
   repeatEveryWeeks: r.repeatEveryWeeks, startsWeek: r.startsWeek, sessionGroupId: r.sessionGroupId,
+  effectiveFrom: r.effectiveFrom, effectiveUntil: r.effectiveUntil, version: r.version,
 });
 
 /** The Course with its Semester's dates, or 404. */
@@ -39,34 +40,39 @@ export async function listClassSessions(studentId: string, courseId: string) {
   const rows = await db
     .select()
     .from(classSession)
-    .where(and(eq(classSession.studentId, studentId), eq(classSession.courseId, courseId)))
-    .orderBy(asc(classSession.weekday), asc(classSession.startTime));
+    .where(and(eq(classSession.studentId, studentId), eq(classSession.courseId, courseId), isNull(classSession.deletedAt)))
+    .orderBy(asc(classSession.weekday), asc(classSession.startTime), sql`${classSession.effectiveFrom} nulls first`);
   return rows.map(toSession);
 }
 
 export async function createClassSession(studentId: string, courseId: string, input: ClassSessionCreate) {
   await ownCourse(studentId, courseId);
   await assertGroupOf(studentId, courseId, input.sessionGroupId, "sessionGroupId");
-  const [row] = await db.insert(classSession).values({ studentId, courseId, ...input }).returning();
-  return toSession(row!);
+  return db.transaction(async (tx) => {
+    const { row } = await writeEntity(tx, { studentId, entityType: "class_session", op: "create", proposed: { courseId, ...input }, ...student() });
+    return sessionDto(row);
+  });
 }
 
-export async function updateClassSession(studentId: string, id: string, input: ClassSessionUpdate) {
-  const mine = and(eq(classSession.studentId, studentId), eq(classSession.id, id));
-  const [current] = await db.select().from(classSession).where(mine);
+const sessionDto = async (r: object) => toSession(r as typeof classSession.$inferSelect);
+
+export async function updateClassSession(studentId: string, id: string, { expectedVersion, ...input }: ClassSessionUpdate) {
+  const [current] = await db.select().from(classSession).where(and(eq(classSession.studentId, studentId), eq(classSession.id, id), isNull(classSession.deletedAt)));
   if (!current) throw notFound("Class");
   const startTime = input.startTime ?? hhmm(current.startTime)!;
   const endTime = input.endTime ?? hhmm(current.endTime)!;
   if (endTime <= startTime) throw invalid("endTime", "The end time must be after the start time");
   await assertGroupOf(studentId, current.courseId, input.sessionGroupId, "sessionGroupId");
-  const [row] = Object.keys(input).length ? await db.update(classSession).set(input).where(mine).returning() : [current];
-  return toSession(row!);
+  return db.transaction(async (tx) => sessionDto((await writeEntity(tx, { studentId, entityType: "class_session", op: "update", entityId: id, proposed: input, expectedVersion, ...student(), toDto: sessionDto })).row));
 }
 
-/** Deletes the weekly class; its Session Changes go with it (cascade). */
-export async function deleteClassSession(studentId: string, id: string) {
-  const deleted = await db.delete(classSession).where(and(eq(classSession.studentId, studentId), eq(classSession.id, id))).returning({ id: classSession.id });
-  if (!deleted.length) throw notFound("Class");
+/** Deletes the weekly class (kept for history, hidden everywhere), and for good its Session Changes and Attendance marks, as the Student is told. */
+export async function deleteClassSession(studentId: string, id: string, expectedVersion: number) {
+  await db.transaction(async (tx) => {
+    await writeEntity(tx, { studentId, entityType: "class_session", op: "delete", entityId: id, expectedVersion, ...student(), toDto: sessionDto });
+    await tx.delete(sessionChange).where(and(eq(sessionChange.studentId, studentId), eq(sessionChange.classSessionId, id)));
+    await tx.delete(attendance).where(and(eq(attendance.studentId, studentId), eq(attendance.classSessionId, id)));
+  });
   return null;
 }
 
@@ -112,17 +118,18 @@ export async function checkSessionChange(tx: DbOrTx, studentId: string, row: Rec
 
 const student = () => ({ actor: "student" as const, setAt: new Date().toISOString() });
 
-/** The weekly class, if `date` is one of its Occurrences (rules 1-6: Semester, weekday, not an off-day, one of its Teaching Weeks); otherwise 400. */
-async function assertOccurrence(dbOrTx: DbOrTx, studentId: string, classSessionId: string, date: string) {
+/** The weekly class, if `date` is one of its Occurrences (rules 1-6: Semester, its own dates, weekday, not an off-day, one of its Teaching Weeks); otherwise 400. */
+export async function assertOccurrence(dbOrTx: DbOrTx, studentId: string, classSessionId: string, date: string) {
   const [s] = await dbOrTx
     .select({
       courseId: classSession.courseId, weekday: classSession.weekday, repeatEveryWeeks: classSession.repeatEveryWeeks, startsWeek: classSession.startsWeek,
+      effectiveFrom: classSession.effectiveFrom, effectiveUntil: classSession.effectiveUntil,
       semesterId: semester.id, start: semester.startDate, end: semester.endDate,
     })
     .from(classSession)
     .innerJoin(course, eq(course.id, classSession.courseId))
     .innerJoin(semester, eq(semester.id, course.semesterId))
-    .where(and(eq(classSession.studentId, studentId), eq(classSession.id, classSessionId)));
+    .where(and(eq(classSession.studentId, studentId), eq(classSession.id, classSessionId), isNull(classSession.deletedAt)));
   if (!s) throw notFound("Class");
   const offDays = (await offDaysBySemester(dbOrTx, studentId, [s.semesterId]))(s.semesterId);
   if (!isOccurrenceDate({ ...s, semesterStart: s.start, semesterEnd: s.end, offDays }, date)) throw invalid("date", NOT_A_CLASS_DAY);
@@ -189,7 +196,7 @@ export async function loadTimetable(dbOrTx: DbOrTx, studentId: string, courses: 
   const info = new Map(courses.map((c) => [c.id, c]));
   const ids = [...info.keys()];
   const [sessions, changes, offDays] = await Promise.all([
-    dbOrTx.select().from(classSession).where(and(eq(classSession.studentId, studentId), inArray(classSession.courseId, ids))),
+    dbOrTx.select().from(classSession).where(and(eq(classSession.studentId, studentId), isNull(classSession.deletedAt), inArray(classSession.courseId, ids))),
     dbOrTx.select().from(sessionChange).where(and(eq(sessionChange.studentId, studentId), isNull(sessionChange.deletedAt), inArray(sessionChange.courseId, ids))),
     offDaysBySemester(dbOrTx, studentId, [...new Set(courses.map((c) => c.semesterId))]),
   ]);

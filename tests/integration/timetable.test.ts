@@ -37,7 +37,7 @@ describe("Class Sessions", () => {
   it("reject an end before the start, including after a partial edit", async () => {
     const bad = await a(classSessions.POST, "POST", `/courses/${courseId}/class-sessions`, { params: { id: courseId }, body: { kind: "lab", weekday: 1, startTime: "14:00", endTime: "13:00" } });
     expect(bad.json.error.fieldErrors.endTime).toBeTruthy();
-    const partial = await a(classSession.PATCH, "PATCH", `/class-sessions/${lectureId}`, { params: { id: lectureId }, body: { startTime: "13:00" } });
+    const partial = await a(classSession.PATCH, "PATCH", `/class-sessions/${lectureId}`, { params: { id: lectureId }, body: { startTime: "13:00", expectedVersion: 1 } });
     expect(partial).toMatchObject({ status: 400, json: { error: { fieldErrors: { endTime: expect.any(String) } } } });
   });
 
@@ -111,8 +111,8 @@ describe("another Student", () => {
     const c = (await post({ kind: "cancel", classSessionId: lectureId, date: "2026-11-05" })).json;
     const calls = [
       b(classSessions.POST, "POST", `/courses/${courseId}/class-sessions`, { params: { id: courseId }, body: { kind: "lab", weekday: 1, startTime: "14:00", endTime: "16:00" } }),
-      b(classSession.PATCH, "PATCH", `/class-sessions/${lectureId}`, { params: { id: lectureId }, body: { location: "x" } }),
-      b(classSession.DELETE, "DELETE", `/class-sessions/${lectureId}`, { params: { id: lectureId } }),
+      b(classSession.PATCH, "PATCH", `/class-sessions/${lectureId}`, { params: { id: lectureId }, body: { location: "x", expectedVersion: 1 } }),
+      b(classSession.DELETE, "DELETE", `/class-sessions/${lectureId}`, { params: { id: lectureId }, query: { expectedVersion: "1" } }),
       post({ kind: "cancel", classSessionId: lectureId, date: "2026-11-26" }, b),
       post({ kind: "extra", courseId, sessionKind: "lab", date: "2026-11-25", start: "08:00", end: "09:00" }, b),
       b(change.PATCH, "PATCH", `/session-changes/${c.id}`, { params: { id: c.id }, body: { expectedVersion: 1, kind: "cancel" } }),
@@ -125,7 +125,7 @@ describe("another Student", () => {
 
 describe("deleting a Class Session", () => {
   it("removes its occurrences and its changes", async () => {
-    expect((await a(classSession.DELETE, "DELETE", `/class-sessions/${lectureId}`, { params: { id: lectureId } })).status).toBe(204);
+    expect((await a(classSession.DELETE, "DELETE", `/class-sessions/${lectureId}`, { params: { id: lectureId }, query: { expectedVersion: "1" } })).status).toBe(204);
     expect((await week("2026-11-02")).filter((o) => o.classSessionId)).toEqual([]);
     expect((await pool.query("select count(*)::int as n from session_change where class_session_id = $1", [lectureId])).rows[0].n).toBe(0);
   });
@@ -155,9 +155,9 @@ describe("every 2 weeks and from week N (#46)", () => {
     expect(await labs()).toEqual(["2026-11-09", "2026-11-23"]);
     const cancel = await post({ kind: "cancel", classSessionId: res.json.id, date: "2026-11-16" });
     expect(cancel).toMatchObject({ status: 400, json: { error: { fieldErrors: { date: "That isn't a day this class meets in its Semester" } } } });
-    const edit = await a(classSession.PATCH, "PATCH", `/class-sessions/${res.json.id}`, { params: { id: res.json.id }, body: { startsWeek: 1 } });
+    const edit = await a(classSession.PATCH, "PATCH", `/class-sessions/${res.json.id}`, { params: { id: res.json.id }, body: { startsWeek: 1, expectedVersion: 1 } });
     expect(edit.json).toMatchObject({ repeatEveryWeeks: 2, startsWeek: 1 });
     expect(await labs()).toEqual(["2026-11-02", "2026-11-16"]);
-    await a(classSession.DELETE, "DELETE", `/class-sessions/${res.json.id}`, { params: { id: res.json.id } });
+    await a(classSession.DELETE, "DELETE", `/class-sessions/${res.json.id}`, { params: { id: res.json.id }, query: { expectedVersion: "2" } });
   });
 });

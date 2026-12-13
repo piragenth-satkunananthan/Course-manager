@@ -56,7 +56,7 @@ describe("Session Group endpoints", () => {
     const otherGroup = (await addGroup("Group A", other)).json.id;
     expect((await addClass({ kind: "lab", weekday: 3, startTime: "08:00", endTime: "10:00", sessionGroupId: otherGroup })).json.error.fieldErrors.sessionGroupId).toBe("Choose a Session Group of this Course");
     expect((await pick(otherGroup)).json.error.fieldErrors.mySessionGroupId).toBe("Choose a Session Group of this Course");
-    const res = await a(classSession.PATCH, "PATCH", `/class-sessions/${lecture}`, { params: { id: lecture }, body: { sessionGroupId: otherGroup } });
+    const res = await a(classSession.PATCH, "PATCH", `/class-sessions/${lecture}`, { params: { id: lecture }, body: { sessionGroupId: otherGroup, expectedVersion: 1 } });
     expect(res.status).toBe(400);
   });
 

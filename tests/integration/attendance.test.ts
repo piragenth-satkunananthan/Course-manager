@@ -91,7 +91,7 @@ describe("marking a class", () => {
 
   it("deletes a weekly class's marks with it", async () => {
     expect((await pool.query("select count(*)::int as n from attendance where class_session_id = $1", [lecture])).rows[0].n).toBeGreaterThan(0);
-    await a(classSession.DELETE, "DELETE", `/class-sessions/${lecture}`, { params: { id: lecture } });
+    await a(classSession.DELETE, "DELETE", `/class-sessions/${lecture}`, { params: { id: lecture }, query: { expectedVersion: "1" } });
     expect((await pool.query("select count(*)::int as n from attendance where class_session_id = $1", [lecture])).rows[0].n).toBe(0);
   });
 });
