@@ -1,0 +1,74 @@
+{
+  "id": "file-caption-deadline",
+  "category": "files",
+  "now": "2026-11-20T10:00:00+05:30",
+  "fixture": {
+    "semester": {
+      "id": "sem",
+      "startDate": "2026-08-03",
+      "endDate": "2026-12-18"
+    },
+    "linkedTo": {
+      "semester": true
+    },
+    "courses": [
+      {
+        "id": "c-ds",
+        "code": "CS2010",
+        "name": "Data Structures",
+        "nicknames": [
+          "ds"
+        ]
+      },
+      {
+        "id": "c-db",
+        "code": "CS2020",
+        "name": "Databases",
+        "nicknames": [
+          "db"
+        ]
+      },
+      {
+        "id": "c-iad",
+        "code": "IT2030",
+        "name": "Internet Application Development",
+        "nicknames": [
+          "iad"
+        ]
+      }
+    ],
+    "assignments": [],
+    "exams": [],
+    "suppressions": [],
+    "recentMessages": []
+  },
+  "thread": [
+    {
+      "id": "m1",
+      "senderName": "Kasun",
+      "sentAt": "2026-11-20T09:00:00+05:30",
+      "kind": "text",
+      "text": "CA 1 marks. Also DS assignment 2 is due on 27th November",
+      "file": {
+        "name": "DS CA1 marks.pdf",
+        "text": "FACULTY OF COMPUTING\nCS2010 Data Structures - Continuous Assessment 1 - Results\n\nIndex No   Name            CA 1 (20)   Attendance\n210001A    Student One     14          85%\n210002B    Student Two     17          92%\n210003C    Student Three   09          70%\n210004D    Student Four    AB          61%\n\nPublished on 2026-11-19."
+      }
+    }
+  ],
+  "expected": {
+    "operations": [
+      {
+        "op": "create_assignment",
+        "courseId": "c-ds",
+        "title": "Assignment 2",
+        "dueDate": "2026-11-27",
+        "sourceMessageIds": [
+          "m1"
+        ]
+      }
+    ],
+    "decisions": {
+      "m1": "applied"
+    }
+  }
+}

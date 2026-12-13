@@ -4,6 +4,7 @@
 //   NIM_API_KEY=… NIM_MODEL=… npm run ai-eval                         synthetic cases + $AI_EVAL_DIR/heldout
 //   npm run ai-eval -- --set tuning                                    $AI_EVAL_DIR/tuning only, while tuning the prompt
 //   npm run ai-eval -- --models                                        the models NIM_API_KEY can use
+//   npm run ai-eval -- --only file-                                    only the cases whose id starts with this
 //   npm run ai-eval -- --details                                       why each synthetic case failed
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -27,7 +28,7 @@ try {
   console.error("Set NIM_API_KEY and NIM_MODEL (in .env or the environment). List the models your key can use with: npm run ai-eval -- --models");
   process.exit(2);
 }
-const { values } = parseArgs({ options: { set: { type: "string" }, models: { type: "boolean" }, details: { type: "boolean" } } });
+const { values } = parseArgs({ options: { set: { type: "string" }, models: { type: "boolean" }, details: { type: "boolean" }, only: { type: "string" } } });
 const evalDir = process.env.AI_EVAL_DIR;
 if (values.details && process.env.AI_EVAL_DIR) throw new Error("--details prints message text: run it without AI_EVAL_DIR");
 const dirs =
@@ -35,7 +36,7 @@ const dirs =
     ? [join(evalDir ?? "", "tuning")]
     : ["tests/ai-eval/synthetic", ...(evalDir ? [join(evalDir, "heldout")] : [])];
 const cases: EvalCase[] = dirs.flatMap((d) =>
-  existsSync(d) ? readdirSync(d).filter((f) => f.endsWith(".json")).sort().map((f) => JSON.parse(readFileSync(join(d, f), "utf8")) as EvalCase) : [],
+  existsSync(d) ? readdirSync(d).filter((f) => f.endsWith(".json") && f.startsWith(values.only ?? "")).sort().map((f) => JSON.parse(readFileSync(join(d, f), "utf8")) as EvalCase) : [],
 );
 if (!cases.length) throw new Error(`no cases in ${dirs.join(", ")}`);
 const nim = nimClient();
@@ -81,7 +82,7 @@ for (const c of cases) {
       // An edit's original is in the thread or, already processed, in recentMessages (as after the worker's system Undo).
       messages: c.thread.map((m) => {
         const original = m.editOf ? [...c.thread, ...(f.recentMessages ?? [])].find((o) => o.id === m.editOf) : undefined;
-        return { id: m.id, sender: m.senderName, sentAt: new Date(m.sentAt).toISOString(), kind: m.kind === "edit" ? "edit" : "text", text: m.text, editOf: original ? { id: original.id, text: original.text } : null };
+        return { id: m.id, sender: m.senderName, sentAt: new Date(m.sentAt).toISOString(), kind: m.kind === "edit" ? "edit" : "text", text: m.text, editOf: original ? { id: original.id, text: original.text } : null, ...(m.file ? { file: { ...m.file, truncated: false } } : {}) };
       }),
     },
   );

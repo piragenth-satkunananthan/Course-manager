@@ -8,7 +8,7 @@ export type EvalCase = {
   category: string;
   now: string;
   fixture: Record<string, unknown>;
-  thread: { id: string; senderName: string; sentAt: string; kind: "original" | "edit" | "revoke"; text: string; editOf?: string }[];
+  thread: { id: string; senderName: string; sentAt: string; kind: "original" | "edit" | "revoke"; text: string; editOf?: string; file?: { name: string; text: string } }[];
   expected: { operations: unknown[]; decisions: Record<string, string> };
 };
 

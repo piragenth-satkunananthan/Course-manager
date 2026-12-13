@@ -1,0 +1,74 @@
+{
+  "id": "file-other-year-timetable",
+  "category": "files",
+  "now": "2026-11-20T10:00:00+05:30",
+  "fixture": {
+    "semester": {
+      "id": "sem",
+      "startDate": "2026-08-03",
+      "endDate": "2026-12-18"
+    },
+    "linkedTo": {
+      "semester": true
+    },
+    "courses": [
+      {
+        "id": "c-ds",
+        "code": "CS2010",
+        "name": "Data Structures",
+        "nicknames": [
+          "ds"
+        ]
+      },
+      {
+        "id": "c-db",
+        "code": "CS2020",
+        "name": "Databases",
+        "nicknames": [
+          "db"
+        ]
+      },
+      {
+        "id": "c-iad",
+        "code": "IT2030",
+        "name": "Internet Application Development",
+        "nicknames": [
+          "iad"
+        ]
+      }
+    ],
+    "assignments": [],
+    "exams": [
+      {
+        "id": "e-db",
+        "courseId": "c-db",
+        "title": "Final Exam",
+        "kindLabel": "Final",
+        "date": null,
+        "startTime": null,
+        "location": null
+      }
+    ],
+    "suppressions": [],
+    "recentMessages": []
+  },
+  "thread": [
+    {
+      "id": "m1",
+      "senderName": "Kasun",
+      "sentAt": "2026-11-20T09:00:00+05:30",
+      "kind": "text",
+      "text": "",
+      "file": {
+        "name": "Y1S2 exams.pdf",
+        "text": "FACULTY OF COMPUTING\nFinal Examination Timetable - Year 1 Semester 2 - December 2026\n\nDate         Day         Time            Code     Subject                       Venue\n2026-12-07   Monday      13:30 - 15:30   CS1010   Introduction to Programming   Main Hall\n2026-12-09   Wednesday   09:00 - 11:00   CS1020   Computer Systems              Hall B\n2026-12-10   Thursday    09:00 - 12:00   IT1030   Web Fundamentals              Hall B\n2026-12-14   Monday      09:00 - 12:00   MA1040   Discrete Mathematics          Main Hall"
+      }
+    }
+  ],
+  "expected": {
+    "operations": [],
+    "decisions": {
+      "m1": "ignored"
+    }
+  }
+}

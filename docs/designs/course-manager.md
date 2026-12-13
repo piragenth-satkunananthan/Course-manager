@@ -298,7 +298,7 @@ The **effective due instant** is:
 | `auto_change` | `batch_id`, `entity_type`, `entity_id`, `op`, `after_version`, `summary` (for example "Lab 4 report due Fri 20 Nov, 23:59"), `risk` (`normal`, `moved_later` or `cancelled`), `undone_at`, `model_id`, `prompt_version` | One row per change the AI applied. It powers the Activity Log. |
 | `auto_change_source` | `auto_change_id`, `inbox_message_id` | Which messages caused which changes (many to many). |
 | `unknown_course_mention` | `name`, `name_key`, `first_message_id`, `pending_ops jsonb` (an array of `{batchId, op}`), `status` (`open`, `added`, `mapped` or `ignored`), `course_id`, `resolved_at` | Unique `(student_id, name_key)`. A repeat mention while the entry is `open` **appends** its operations to `pending_ops`; one after `added` or `mapped` opens it again with the new operations. An `ignored` row stops the name from being logged again. |
-| `activity_event` | `kind` (`ai_output_rejected`, `ai_overflow`, `alert`, `stuck_messages`, `file_too_large`, `change_kept`, `file_saved`, `file_failed`, `storage_full` (M3)), `payload jsonb` (`cause`, message ids, counts, rejected operations with their reasons), `created_at` | Activity Log entries that aren't Auto Changes, Unknown Courses or Possibly Missed messages. Alerts are de-duplicated by `kind` plus `payload.cause` within 12 hours. |
+| `activity_event` | `kind` (`ai_output_rejected`, `ai_overflow`, `alert`, `stuck_messages`, `file_too_large`, `change_kept`, `file_saved`, `file_failed`, `storage_full` (M3), `file_read`, `file_unread` (M4, `class-files.md`)), `payload jsonb` (`cause`, message ids, counts, rejected operations with their reasons), `created_at` | Activity Log entries that aren't Auto Changes, Unknown Courses or Possibly Missed messages. Alerts are de-duplicated by `kind` plus `payload.cause` within 12 hours. |
 
 **The Undo rule.** Undo is allowed only if `auto_change.undone_at` is null **and** the entity's current `version` equals `auto_change.after_version`. In other words, nothing that changes `version` has touched the item since: no edit by the Student and no later Auto Change. A status change doesn't count.
 
@@ -479,7 +479,7 @@ The main ones:
 | `GET /api/v1/whatsapp` | none | `{status, pairingCode?, lastError?, lastEventAt, groups[{id, subject, linkedCourseId?, linkedSemesterId?}]}`, polled every 2 s while pairing |
 | `POST /api/v1/whatsapp/pairing` · `DELETE /api/v1/whatsapp` | `{phone}` (digits with country code) · none | status · 204 (logs out and wipes the session) |
 | `PUT /api/v1/whatsapp/groups/:id/link` · `DELETE /api/v1/whatsapp/groups/:id/link` | `{courseId}` or `{semesterId}` · none | group · 204 |
-| `GET /api/v1/settings` · `PATCH /api/v1/settings` | `{autoChangesPaused?}` | settings |
+| `GET /api/v1/settings` · `PATCH /api/v1/settings` | `{autoChangesPaused?, readClassFiles?}` (the second is M4) | settings |
 | `POST /api/v1/account/delete` | `{password}` | 204, then signs out; a wrong password is a field error |
 | `/api/auth/*` | served by Better Auth (sign-in, sign-out, password reset, change password) | |
 | `GET /api/health` | no auth | `200 {db:"ok"}`, used by the Docker health check |
@@ -675,7 +675,7 @@ That one rule covers pairing, group link changes and account deletion. The web a
    - No operation touches `status`, `submitted_at`, Courses, Nicknames or another Student's rows.
    - A create that matches an active `suppression` is skipped and recorded as `superseded`.
    - An operation that fails rule 1 is dropped, and its source messages get `possibly_missed = true`.
-2. **Volume.** At most 10 operations are applied per batch. Any beyond that are not applied: their source messages get `possibly_missed = true`, an `activity_event` of kind `ai_overflow` is written, and an alert is sent.
+2. **Volume.** At most 10 operations are applied per batch (40 for a Class File's batch, M4). Any beyond that are not applied: their source messages get `possibly_missed = true`, an `activity_event` of kind `ai_overflow` is written, and an alert is sent.
 
 **How operations map onto `writeEntity`** (file 37):
 
