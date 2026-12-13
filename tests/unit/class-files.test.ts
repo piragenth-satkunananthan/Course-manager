@@ -14,5 +14,6 @@ describe("otherCourseRows (F6): rows about Courses the Student doesn't have", ()
   });
   it("doesn't take a date, a room or a heading for a course", () => {
     expect(otherCourseRows("DEC 2026\n14 December 2026\nYEAR 2026\nHall 101\nROOM 2040\nBatch 2022\nSemester 2026\n\n", mine)).toBe(0);
+    expect(otherCourseRows("Final Exam 2026\nEXAM 2026\nSem 2026\nMon 0900\nMON 1300\nfrom 2026\nFROM 2026\nSEM2026", mine)).toBe(0);
   });
 });

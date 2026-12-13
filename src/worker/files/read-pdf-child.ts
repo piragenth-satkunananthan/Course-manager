@@ -9,6 +9,17 @@ const COLUMN_GAP = "  ";
 type Word = { str: string; x: number; y: number; width: number; fontSize: number }; // points, from the bottom left
 
 /**
+ * The way most of a page's text runs, in quarter turns: a page shown upright is often stored sideways, with its text
+ * running up. Turning the text back puts its rows and columns right again.
+ */
+function upright(words: (Word & { turn: number })[]): Word[] {
+  const letters = [0, 0, 0, 0];
+  for (const w of words) letters[w.turn]! += w.str.length;
+  const turn = letters.indexOf(Math.max(...letters));
+  return words.map((w) => ({ ...w, ...[{ x: w.x, y: w.y }, { x: w.y, y: -w.x }, { x: -w.x, y: -w.y }, { x: -w.y, y: w.x }][turn] }));
+}
+
+/**
  * One page as plain text with every word where it stands on the page, like `pdftotext -layout`: a PDF keeps text in
  * any order, and a table is only readable when each cell stays in its row and under its heading.
  */
@@ -46,8 +57,8 @@ while (page < Math.min(pdf.numPages, MAX_PAGES) && text.length <= MAX_CHARS) {
   // One page at a time, so a long file never holds all its pages in memory.
   const p = await pdf.getPage(++page);
   const { items } = await p.getTextContent();
-  const words = items.flatMap((i) => ("str" in i && i.str.trim() ? [{ str: i.str, x: i.transform[4], y: i.transform[5], width: i.width, fontSize: Math.hypot(i.transform[2], i.transform[3]) }] : []));
-  text += (text && "\n\n") + pageText(words);
+  const words = items.flatMap((i) => ("str" in i && i.str.trim() ? [{ str: i.str, x: i.transform[4], y: i.transform[5], width: i.width, fontSize: Math.hypot(i.transform[2], i.transform[3]), turn: (Math.round(Math.atan2(i.transform[1], i.transform[0]) / (Math.PI / 2)) + 4) % 4 }] : []));
+  text += (text && "\n\n") + pageText(upright(words));
   p.cleanup();
 }
 process.stdout.write(JSON.stringify(text.trim() ? { text: text.slice(0, MAX_CHARS), truncated: text.length > MAX_CHARS || page < pdf.numPages } : { problem: "no_text" }), () => process.exit(0));

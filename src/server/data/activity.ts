@@ -8,7 +8,7 @@ import { db, type Tx } from "@/server/db/client";
 import { activityEvent, aiBatch, assignment, autoChange, classSession, sessionChange, autoChangeSource, course, courseNickname, entityVersion, exam, inboxMessage, semester, suppression, unknownCourseMention, waFile, waGroup } from "@/server/db/schema";
 import { canUndo, HIGHLIGHT_DAYS, onlyUndoneInBatch, titleKey } from "@/server/domain/auto-change";
 import { AppError, invalid, notFound } from "@/server/http/errors";
-import type { ActivityFilter, ActivityItem, AutoChangeItem, BatchUndoResult, ResolveResult, UnknownCourseResolve } from "@/shared/schemas/activity";
+import type { FileRead, ActivityFilter, ActivityItem, AutoChangeItem, BatchUndoResult, ResolveResult, UnknownCourseResolve } from "@/shared/schemas/activity";
 import { pgAdapter } from "./ai-context";
 import { createCourse, getCourse } from "./courses";
 import { activeChangeFor } from "./timetable";
@@ -102,7 +102,7 @@ export async function listActivity(studentId: string, cursor?: string, filter: A
   const [changes, events, missed, unknown] = await Promise.all([
     !want.changes
       ? none
-      : db.select().from(autoChange).where(and(eq(autoChange.studentId, studentId), sql`not exists (select 1 from ${waFile} where ${waFile.batchId} = ${autoChange.batchId})`, olderThan(after, autoChange.createdAt, autoChange.id))).orderBy(...newestFirst(autoChange.createdAt, autoChange.id)).limit(PAGE),
+      : db.select().from(autoChange).where(and(eq(autoChange.studentId, studentId), sql`${autoChange.batchId}::text not in (select ${activityEvent.payload}->>'batchId' from ${activityEvent} where ${activityEvent.studentId} = ${studentId} and ${activityEvent.kind} = 'file_read')`, olderThan(after, autoChange.createdAt, autoChange.id))).orderBy(...newestFirst(autoChange.createdAt, autoChange.id)).limit(PAGE),
     // A Class File's entry holds its changes (#134), so it is the one event among the changes.
     db
       .select()
@@ -132,7 +132,6 @@ export async function listActivity(studentId: string, cursor?: string, filter: A
           .limit(PAGE),
   ]);
   const text = (enc: Buffer | null) => (enc ? decrypt(enc, key) : null);
-  type FileRead = { fileId: string; fileName: string; batchId: string; otherRows: number; truncated: boolean };
   const filesRead = events.flatMap((e) => (e.kind === "file_read" ? [{ e, p: e.payload as FileRead }] : []));
   const fileChanges = filesRead.length ? await listAutoChanges(studentId, inArray(autoChange.batchId, filesRead.map((f) => f.p.batchId))) : [];
   const kept = new Set(filesRead.length ? (await db.select({ id: waFile.id }).from(waFile).where(and(eq(waFile.studentId, studentId), eq(waFile.status, "saved"), inArray(waFile.id, filesRead.map((f) => f.p.fileId))))).map((r) => r.id) : []);
@@ -143,7 +142,7 @@ export async function listActivity(studentId: string, cursor?: string, filter: A
     ...(await toItems(changes)).map((c) => ({ type: "auto_change" as const, ...c })),
     ...events.filter((e) => e.kind !== "file_read").map((e) => ({ type: "event" as const, id: e.id, kind: e.kind, payload: e.payload, createdAt: e.createdAt.toISOString() })),
     ...missed.map(({ m, groupSubject, courseId, fileName }) => ({
-      type: "possibly_missed" as const, inboxMessageId: m.id, senderName: m.senderName, sentAt: m.sentAt.toISOString(), text: text(m.textEnc) || (fileName ? `File: "${fileName}"` : null), groupSubject,
+      type: "possibly_missed" as const, inboxMessageId: m.id, senderName: m.senderName, sentAt: m.sentAt.toISOString(), text: [text(m.textEnc), fileName && `File: "${fileName}"`].filter(Boolean).join("\n") || null, groupSubject,
       reason: m.decision === "possibly_missed" ? m.decisionReason : null, courseId, createdAt: (m.possiblyMissedAt ?? m.receivedAt).toISOString(),
     })),
     ...unknown.map(({ u, first: f }) => ({

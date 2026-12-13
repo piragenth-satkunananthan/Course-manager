@@ -29,6 +29,8 @@ export const UnknownCourseItem = z.object({
 });
 export type UnknownCourseItem = z.infer<typeof UnknownCourseItem>;
 
+/** What a `file_read` event stores (#134). */
+export type FileRead = { fileId: string; fileName: string; batchId: string; otherRows: number; truncated: boolean };
 /** A Class File the AI read (M4, #134), with the changes it made. `fileId` is null once the file is erased; `otherRows`: rows about Courses the Student doesn't have. */
 export const ClassFileItem = z.object({
   type: z.literal("class_file"), id: Id, fileId: Id.nullable(), fileName: z.string(), otherRows: z.number(), truncated: z.boolean(), changes: z.array(AutoChangeItem), createdAt: z.string(),

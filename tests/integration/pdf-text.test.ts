@@ -38,6 +38,10 @@ describe("readPdf", () => {
     expect(r.truncated).toBe(false);
   });
 
+  it("reads a page stored sideways the same as an upright one", async () => {
+    expect(await readPdf(makePdf([timetable], { sideways: true }))).toEqual(await readPdf(makePdf([timetable])));
+  });
+
   it("reads the first 40 pages and at most 60,000 characters, and says there was more", async () => {
     const long = await readPdf(makePdf(Array.from({ length: 41 }, (_, i) => [{ x: 50, y: 800, text: `page ${i + 1}.` }])));
     expect(long).toMatchObject({ truncated: true, text: expect.stringContaining("page 40.") });
@@ -78,7 +82,7 @@ describe("readPdf", () => {
     const bomb = Buffer.concat([Buffer.from(`${head}4 0 obj\n<< /Length ${packed.length} /Filter /FlateDecode >>\nstream\n`), packed, Buffer.from("\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF")]);
     expect(bomb.length).toBeLessThan(5e6);
     expect(await readPdf(new Uint8Array(bomb))).toEqual({ problem: "failed" });
-  });
+  }, 30_000); // packing 400 MB takes a few seconds
 
   it("gives the reader none of the worker's secrets", async () => {
     process.env.READ_PDF_TEST_SECRET = "s3cret";

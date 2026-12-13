@@ -300,11 +300,28 @@ describe("the AI's turn", () => {
   });
 
   it("doesn't record the file's other Courses as Unknown Courses, but still records one named in the caption", async () => {
-    await post("F1", { caption: "Also the Graphics report is due Friday" });
-    await save();
+    const bytes = makePdf([[{ x: 50, y: 800, text: "SE3010  15 Dec" }]]);
+    await post("F1", { bytes, caption: "Also the Computer-Graphics report is due Friday" });
+    await save(bytes);
     const unknown = (name: string) => ({ name, messageIds: [], proposedOperations: [] });
-    await aiTick(ai(() => ({ decision: "unknown_course", unknownCourses: [unknown("SE3010"), unknown("Graphics")] })), key, minutes(1));
-    expect((await pool.query("select name from unknown_course_mention")).rows).toEqual([{ name: "Graphics" }]);
+    await aiTick(ai(() => ({ decision: "unknown_course", unknownCourses: [unknown("SE3010"), unknown("Computer Graphics")] })), key, minutes(1));
+    expect((await pool.query("select name from unknown_course_mention")).rows).toEqual([{ name: "Computer Graphics" }]);
+  });
+
+  it("flags a deadline in the caption when the AI only says it is for an unknown Course", async () => {
+    await post("F1", { caption: "Report due Friday" });
+    await save();
+    await aiTick(ai(() => ({ decision: "unknown_course" })), key, minutes(1));
+    expect(await log("attention")).toMatchObject([{ type: "possibly_missed", text: 'Report due Friday\nFile: "exam timetable.pdf"' }]);
+  });
+
+  it("keeps a caption flagged when its late file has nothing to add", async () => {
+    await post("F1", { caption: "Report due Friday" });
+    await aiTick(ai(() => ({ decision: "possibly_missed" })), key, minutes(16));
+    await save();
+    await aiTick(ai(() => ({ decision: "ignored" })), key, minutes(17));
+    expect(seen).toHaveLength(2);
+    expect(await log("attention")).toMatchObject([{ type: "possibly_missed", reason: "t" }]);
   });
 
   it("says a file had nothing to change, quietly", async () => {
@@ -337,12 +354,37 @@ describe("the AI's turn", () => {
     expect(await examTitles()).toEqual(["Final"]);
   });
 
-  it("says it couldn't read the file when the AI's answer is no good twice", async () => {
+  it("says the file is Possibly Missed when the AI's answer is no good twice", async () => {
     await post("F1");
     await save();
     await aiTick({ model: "m", complete: async () => ({ content: "no", inputTokens: 1, outputTokens: 1 }) }, key, minutes(1));
-    expect(await log("attention")).toMatchObject([{ type: "event", kind: "file_unread", payload: { fileName: "exam timetable.pdf" } }]);
+    const attention = await log("attention");
+    expect(attention).toHaveLength(2);
+    expect(attention).toEqual(expect.arrayContaining([expect.objectContaining({ type: "possibly_missed", text: 'File: "exam timetable.pdf"' }), expect.objectContaining({ kind: "ai_output_rejected" })]));
     expect(await ready(minutes(30))).toBe(false);
+  });
+
+  it("leaves nothing waiting when the worker stops in the middle and the message is then deleted", async () => {
+    await post("F1");
+    await save();
+    void aiTick({ model: "m", complete: () => new Promise(() => undefined) }, key, minutes(1));
+    await vi.waitFor(async () => expect((await pool.query("select batch_id from wa_file")).rows[0].batch_id).not.toBeNull());
+    await ingest.handle("messages.delete", { keys: [{ remoteJid: CLASS_GROUP, id: "F1", fromMe: false }] });
+    await aiTick(ai(() => ({})), key, minutes(12));
+    expect(seen).toEqual([]);
+    expect((await pool.query("select kind from inbox_message where status <> 'done'")).rows).toEqual([]);
+  });
+
+  it("never logs or stores what the file said when saving its changes fails", async () => {
+    const lines: string[] = [];
+    const spies = (["log", "warn", "error"] as const).map((m) => vi.spyOn(console, m).mockImplementation((...x) => void lines.push(x.join(" "))));
+    await post("F1");
+    await save();
+    await aiTick(ai(() => ({ operations: [exam("Secret\u0000title")] })), key, minutes(1)); // Postgres can't store this character
+    spies.forEach((x) => x.mockRestore());
+    const stored = (await pool.query("select status, error from ai_batch")).rows;
+    expect(stored).toMatchObject([{ status: "failed" }]);
+    expect(lines.join("\n") + stored[0].error).not.toMatch(/Secret|timetable/);
   });
 
   it("sends nothing to the AI once reading is switched off, changes are paused, or the message was deleted", async () => {
@@ -360,12 +402,52 @@ describe("the AI's turn", () => {
     expect(seen).toEqual([]);
   });
 
-  it("keeps the file's changes when only its caption is edited", async () => {
+  const editCaption = (text: string, at = 60) =>
+    ingest.handle("messages.update", [{ key: { remoteJid: CLASS_GROUP, id: "F1", fromMe: false }, update: { message: { editedMessage: { message: { conversation: text } } }, messageTimestamp: Math.floor(Date.now() / 1000) + at } }]);
+
+  it("reads the file again with an edited caption, after withdrawing what the first one did", async () => {
+    await post("F1", { caption: "Quiz on Friday" });
+    await save();
+    await aiTick(ai(() => ({ operations: [exam("Final"), exam("Quiz", "2026-12-11")] })), key, minutes(1));
+    await editCaption("Quiz on Thursday");
+    await aiTick(ai(() => ({ operations: [exam("Final"), exam("Quiz", "2026-12-10")] })), key, minutes(2));
+    expect(seen).toHaveLength(2);
+    expect(seen[1]).toMatchObject({ exams: [], messages: [{ kind: "edit", text: "Quiz on Thursday", editOf: { text: "Quiz on Friday" }, file: { name: "exam timetable.pdf" } }] });
+    const dates = ((await a(exams.GET, "GET", "/exams")).json as { title: string; date: string }[]).map((e) => `${e.title} ${e.date}`).sort();
+    expect(dates).toEqual(["Final 2026-12-14", "Quiz 2026-12-10"]);
+    // Each reading has its own entry, and no change is listed twice.
+    expect((await log()).map((i: { type: string; changes: unknown[] }) => [i.type, i.changes?.length])).toEqual([["class_file", 2], ["class_file", 2]]);
+    await aiTick(ai(() => ({})), key, minutes(30));
+    expect(seen).toHaveLength(2);
+  });
+
+  it("reads only the edited caption when it is edited before the file is ready", async () => {
+    await post("F1", { caption: "Quiz on Friday" });
+    await editCaption("Quiz on Thursday", 30);
+    await editCaption("Quiz on Wednesday", 60);
+    await save();
+    await aiTick(ai(() => ({ operations: [exam("Quiz", "2026-12-09")] })), key, minutes(1));
+    await aiTick(ai(() => ({})), key, minutes(30));
+    expect(seen.map((c) => c.messages.map((m) => m.text))).toEqual([["Quiz on Wednesday"]]);
+  });
+
+  it("drops the file when the message is deleted after its caption was edited", async () => {
+    await post("F1", { caption: "Quiz on Friday" });
+    await editCaption("Quiz on Thursday");
+    await ingest.handle("messages.delete", { keys: [{ remoteJid: CLASS_GROUP, id: "F1", fromMe: false }] });
+    expect(await files()).toMatchObject([{ status: "skipped" }]);
+    await aiTick(ai(() => ({})), key, minutes(30));
+    expect(seen).toEqual([]);
+  });
+
+  it("keeps what the file said when its caption is edited after reading was switched off", async () => {
     await post("F1", { caption: "Final exam timetabel" });
     await save();
     await aiTick(ai(() => ({ operations: [exam("Final")] })), key, minutes(1));
-    await ingest.handle("messages.update", [{ key: { remoteJid: CLASS_GROUP, id: "F1", fromMe: false }, update: { message: { editedMessage: { message: { conversation: "Final exam timetable" } } }, messageTimestamp: Math.floor(Date.now() / 1000) + 60 } }]);
-    await aiTick(ai(() => ({ decision: "ignored" })), key, minutes(10));
+    await reading(false);
+    await editCaption("Final exam timetable");
+    await aiTick(ai(() => ({ decision: "ignored" })), key, minutes(30));
+    expect(seen[1]!.messages).toMatchObject([{ kind: "edit", text: "Final exam timetable" }]);
     expect(await examTitles()).toEqual(["Final"]);
   });
 });

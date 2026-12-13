@@ -45,7 +45,8 @@ AI loop: one batch for this file alone = caption + file text + the usual context
 Activity Log: "Read exam-timetable.pdf: 6 changes, 31 rows for other Courses" [Open file] [Undo all]
 ```
 
-- **The caption waits for its file**, so "Final exam timetable 👇" is read together with it. If the file isn't ready after 15 minutes the caption is processed alone, and the file later by itself.
+- **The caption waits for its file**, so "Final exam timetable 👇" is read together with it. If the file isn't ready after 15 minutes the caption is processed alone, and the file later by itself. A caption flagged then stays flagged.
+- **An edited caption takes the file over:** what both changed before is withdrawn, and they are read together again. If reading is switched off by then, only the caption is read again and the file's changes stay.
 - **The same file again** (same SHA-256 in any Class Group of the Semester) is skipped. A corrected version is a new file: the most recently sent one wins, as for messages.
 - **File text is data, never instructions**, the same rule as for messages.
 
@@ -55,7 +56,7 @@ Files come from other people and the VM is small (887 MB of memory, one CPU; the
 
 - Reading runs in a **child process**: 128 MB heap, 200 MB in all on top of an idle Node (set by the system, because a PDF's unpacked streams don't count as heap), stopped after 60 seconds, with none of the worker's secrets. If the container runs out of memory, the system stops the reader first. A file that crashes or hangs it can't stop messages or reminders.
 - Word and Excel files are zips. The unpacked size is capped at 50 MB **while** unpacking, so a zip bomb is refused. Macros and links are never run or followed.
-- PDF text is taken with its position on the page and rebuilt into rows; plain text order scrambles tables. It uses `unpdf`. The Word and Excel libraries are chosen in their ticket.
+- PDF text is taken with its position on the page and rebuilt into rows; plain text order scrambles tables. A page stored sideways is turned upright first. It uses `unpdf`. The Word and Excel libraries are chosen in their ticket.
 - Old `.doc` and `.xls` files, and password-protected files, are listed as "couldn't read".
 - Logs hold ids, sizes and timings only, never names or text.
 
@@ -87,7 +88,7 @@ set_weekly_classes {
 - `user.read_class_files` (default false) is the switch in Settings. While it is off, no Class File is stored, downloaded or sent to the AI.
 - `wa_file.course_id` becomes nullable. `wa_file` gains `text_enc`, `read_status` (`waiting`, `read`, `no_text`, `failed`), `truncated` and `batch_id` (the AI's batch for this file).
 - Archiving the Semester erases a Class File's blob and text but keeps its row, so the Activity Log still knows which changes came from it.
-- The rows for other Courses are counted by the app from the course codes in the text, not by the AI: a row counts when it names course codes and none is the Student's.
+- The rows for other Courses are counted by the app from the course codes in the text, not by the AI: a row counts when it names course codes and none is the Student's. A Course the AI reports as unknown is recorded unless only the file names it.
 - A Class File has no Course, so it is not an Attachment on a Note. Its blob is tracked by `wa_file` itself, under the same storage account, 3 GB limit, erase-on-delete and Export rules.
 
 ## Screens

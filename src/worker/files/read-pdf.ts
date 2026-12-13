@@ -13,7 +13,8 @@ const Answer = z.union([z.strictObject({ text: z.string(), truncated: z.boolean(
 /** `no_text`: a scan. `failed`: damaged, password-protected, too big to read, or it took too long. */
 export type PdfText = z.infer<typeof Answer>;
 
-// In the image both are built files next to each other; in tests and `tsx` runs both are TypeScript.
+// In the image both are built files next to each other; in tests and `tsx` runs both are TypeScript, which
+// Node runs itself: a compiler needs more memory than the reader may have.
 const built = !import.meta.url.endsWith(".ts");
 const SCRIPT = fileURLToPath(new URL(built ? "./read-pdf-child.js" : "./read-pdf-child.ts", import.meta.url));
 
@@ -25,7 +26,7 @@ const LIMITED = `echo 1000 > /proc/self/oom_score_adj; idle=$("$1" -e '${IDLE_KB
 
 export function readPdf(bytes: Uint8Array, { script = SCRIPT, timeoutMs = TIMEOUT_MS } = {}): Promise<PdfText> {
   return new Promise((resolve) => {
-    const child = spawn("/bin/sh", ["-c", LIMITED, "sh", process.execPath, `--max-old-space-size=${HEAP_MB}`, ...(built ? [] : ["--import", "tsx"]), script], {
+    const child = spawn("/bin/sh", ["-c", LIMITED, "sh", process.execPath, `--max-old-space-size=${HEAP_MB}`, ...(built ? [] : ["--experimental-strip-types"]), script], {
       env: {} as NodeJS.ProcessEnv, // none of the worker's secrets
       stdio: ["pipe", "pipe", "ignore"], // its errors could quote the file
       timeout: timeoutMs,

@@ -126,6 +126,7 @@ export function ClassFileItem({ item }: { item: ClassFile }) {
           Read {item.fileName}: {found}{item.otherRows > 0 && `, ${plural(item.otherRows, "row")} for other Courses`}
         </span>
       </p>
+      {item.changes[0]?.sources.map((s, i) => <SourceMessage key={i} message={s} />)}
       {item.truncated && <p className="mt-1 text-sm text-muted-foreground">The file is long, so only its first part was read. Check the rest yourself.</p>}
       <div className="mt-2 flex flex-wrap justify-end gap-2">
         {open > 1 && <UndoBatch batchId={item.changes[0]!.batchId} open={open} label="Undo all" from="file" />}

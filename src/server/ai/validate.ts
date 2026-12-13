@@ -35,7 +35,8 @@ export function validateOutput(raw: string, ctx: AiContext): Validated {
   // Dates are checked against the end after any valid extension in this batch (design §9, rule 1).
   const extensions = parsed.data.operations.flatMap((o) => (o.op === "extend_semester" && ctx.semester && o.semesterId === ctx.semester.id && o.newEndDate > ctx.semester.endDate ? [o.newEndDate] : []));
   const sem = ctx.semester && { ...ctx.semester, endDate: [ctx.semester.endDate, ...extensions].sort().at(-1)! };
-  const inSemester = (d: string | null | undefined, exam = false) => !d || !sem || (d >= sem.startDate && d <= (exam ? addDays(sem.endDate, 60) : sem.endDate));
+  const isRealDate = (d: string) => new Date(`${d}T00:00Z`).getUTCDate() === Number(d.slice(8)); // "2026-11-31" isn't
+  const inSemester = (d: string | null | undefined, exam = false) => !d || (isRealDate(d) && (!sem || (d >= sem.startDate && d <= (exam ? addDays(sem.endDate, 60) : sem.endDate))));
   // A weekly class is named by its original date; a rescheduled one shows on its new date with originalDate set.
   // Weeks an extension in this batch adds aren't in the context yet: there, a class is its usual weekday.
   // shortcut: extension weeks ignore off-days and repeat rules, upgrade if an extension batch ever cancels a biweekly class
@@ -79,7 +80,7 @@ export function validateOutput(raw: string, ctx: AiContext): Validated {
         return changes.has(op.sessionChangeId) ? null : "unknown Session Change";
       case "extend_semester":
         if (!ctx.semester || op.semesterId !== ctx.semester.id) return "unknown Semester";
-        return op.newEndDate > ctx.semester.endDate ? null : "the Semester can only end later";
+        return isRealDate(op.newEndDate) && op.newEndDate > ctx.semester.endDate ? null : "the Semester can only end later";
       case "create_assignment":
       case "create_exam": {
         if (!courses.has(op.courseId)) return "unknown Course";

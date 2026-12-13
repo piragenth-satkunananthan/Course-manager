@@ -1,10 +1,10 @@
 // Edited and deleted messages (design §9, file 64): both undo the changes a message made, with the system as actor
 // and the Undo rule applied. An edit is then processed as a new message; a delete needs no AI call.
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { undoChange } from "@/server/data/activity";
 import { db, type Tx } from "@/server/db/client";
 import { log } from "@/server/log";
-import { activityEvent, autoChange, autoChangeSource, inboxMessage, user, waFile } from "@/server/db/schema";
+import { activityEvent, autoChange, autoChangeSource, inboxMessage, user } from "@/server/db/schema";
 
 const STILL_ANNOUNCED = "Another message still announces it";
 
@@ -36,17 +36,26 @@ async function changesFrom(tx: Tx, studentId: string, ids: Set<string>) {
 /**
  * Before an edit is processed: undo the changes that came only from its original (or the original's earlier edits),
  * restoring the earlier values and set times. A blocked Undo keeps the change; the edit then applies over it. What a
- * Class File said stays (#134): editing its caption doesn't change the file.
+ * Class File said stays unless the edit is read `withFile` again (#134): the caption alone can't bring it back.
  */
-export async function undoEditedOriginals(tx: Tx, studentId: string, edits: { id: string; editOf: string | null }[]) {
+export async function undoEditedOriginals(tx: Tx, studentId: string, edits: { id: string; editOf: string | null }[], { withFile = false } = {}) {
   const batch = new Set(edits.map((e) => e.id));
   for (const originalId of new Set(edits.flatMap((e) => (e.editOf ? [e.editOf] : [])))) {
     const earlier = new Set([...(await family(tx, studentId, originalId))].filter((id) => !batch.has(id)));
     for (const { change, sources } of await changesFrom(tx, studentId, earlier)) {
-      if (sources.every((s) => earlier.has(s)) && !(await tx.$count(waFile, eq(waFile.batchId, change.batchId)))) await undoChange(tx, change, "system");
+      if (!sources.every((s) => earlier.has(s))) continue;
+      if (!withFile && (await tx.$count(activityEvent, and(eq(activityEvent.studentId, studentId), eq(activityEvent.kind, "file_read"), sql`${activityEvent.payload}->>'batchId' = ${change.batchId}`)))) continue;
+      await undoChange(tx, change, "system");
     }
   }
 }
+
+/** An edited caption takes its Class File over (#134): the captions before it that weren't read yet never will be. */
+export const supersedeCaptions = (tx: Tx, studentId: string, originalId: string, editId: string) =>
+  tx
+    .update(inboxMessage)
+    .set({ status: "done", decision: "superseded", decisionReason: "edited before it was read" })
+    .where(and(eq(inboxMessage.studentId, studentId), or(eq(inboxMessage.id, originalId), eq(inboxMessage.editOf, originalId)), ne(inboxMessage.id, editId), eq(inboxMessage.status, "pending"), inArray(inboxMessage.kind, ["text", "edit"])));
 
 /** Which of these source messages are deleted: the message itself, or the original an edit belongs to. */
 async function deletedOf(tx: Tx, studentId: string, ids: string[]) {
@@ -74,7 +83,7 @@ export async function processDeletes() {
   for (const r of revokes) {
     // One failing delete is flagged for the Student and can't block the others.
     await withdraw(r).catch(async (e) => {
-      log.error("handling a deleted message failed", { messageId: r.id, error: (e as Error).message });
+      log.error("handling a deleted message failed", { messageId: r.id, error: e });
       await db.update(inboxMessage).set({ status: "done", decision: "rejected", possiblyMissed: true, possiblyMissedAt: new Date() }).where(and(eq(inboxMessage.studentId, r.studentId), eq(inboxMessage.id, r.id)));
     });
   }
