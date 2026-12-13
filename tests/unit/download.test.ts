@@ -1,4 +1,4 @@
-// The real Baileys download and decryption of a file encrypted as WhatsApp does (#119); only the network is faked.
+// Downloading and decrypting a file encrypted as WhatsApp does, with Baileys' keys (#119); only the network is faked.
 import { createCipheriv, createHmac, randomBytes } from "node:crypto";
 import { getMediaKeys, type WAMessage, type WASocket } from "baileys";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -51,6 +51,23 @@ describe("downloading a file from WhatsApp", () => {
     expect(asked).toEqual([]);
     await expect(downloader(socket(reupload("@evil.example/ok")))(media("/expired"), plain.length)).rejects.toThrow("bad file path");
     expect(asked).toEqual(["https://mmg.whatsapp.net/expired"]);
+  });
+
+  it("fails cleanly when the connection drops part-way, and stops the request when the file is too big", async () => {
+    let cancelled = false;
+    const body = (end: "drop" | "endless") =>
+      new ReadableStream<Uint8Array>({
+        pull(c) {
+          if (end === "drop" && asked.length++ > 2) return c.error(new TypeError("terminated"));
+          c.enqueue(new Uint8Array(64 * 1024));
+        },
+        cancel: () => void (cancelled = true),
+      });
+    vi.stubGlobal("fetch", async () => new Response(body("drop")));
+    await expect(downloader(socket())(media("/ok"), 1_000_000)).rejects.toThrow("download failed");
+    vi.stubGlobal("fetch", async () => new Response(body("endless")));
+    await expect(downloader(socket())(media("/ok"), 1000)).rejects.toThrow("bigger than WhatsApp said");
+    expect(cancelled).toBe(true);
   });
 
   it("fails on a server error, and on a file bigger than WhatsApp said", async () => {

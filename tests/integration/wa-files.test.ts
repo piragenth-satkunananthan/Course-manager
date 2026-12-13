@@ -141,6 +141,19 @@ describe("saving", () => {
     expect(await files()).toMatchObject([{ status: "failed", media_enc: null }, { status: "saved" }]);
   });
 
+  it("counts an attempt that ended the worker, and gives up after the last one", async () => {
+    await post("F1", pdf("one"));
+    const t = Date.now();
+    await run(async () => {
+      expect(await files()).toMatchObject([{ attempts: 1, next_attempt_at: new Date(t + 60_000) }]); // before anything can go wrong
+      throw new Error("x");
+    }, new Date(t));
+    await pool.query("update wa_file set attempts = 5, next_attempt_at = now()");
+    const download = giving(pdf("one"));
+    expect(await run(download, new Date(t + 60_000))).toBe("failed");
+    expect(download).not.toHaveBeenCalled();
+  });
+
   it("uploads nothing when the bytes aren't what WhatsApp said, or aren't a PDF", async () => {
     await post("F1", pdf("one"));
     expect(await run(giving(pdf("eno")))).toBe("failed"); // same size, other contents

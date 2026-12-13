@@ -86,20 +86,23 @@ export async function saveNext(studentId: string, deps: Deps, now = new Date()):
     await done("skipped");
     return "skipped";
   }
+  // Counted before the attempt: if a file ever ends the worker, it waits its turn and is given up like any other.
+  if (f.attempts > BACKOFF_MIN.length) {
+    await done("failed");
+    return "failed";
+  }
+  const wait = BACKOFF_MIN[f.attempts];
+  await db.update(waFile).set({ attempts: f.attempts + 1, nextAttemptAt: new Date(+now + (wait ?? 0) * 60_000) }).where(eq(waFile.id, f.id));
   try {
     const result = await save(f, deps);
     if (result === "skipped") await done("skipped");
     log.info("whatsapp file handled", { fileId: f.id, result, bytes: f.sizeBytes });
     return result;
   } catch (e) {
-    const wait = e instanceof BadFile ? undefined : BACKOFF_MIN[f.attempts];
-    log.warn("whatsapp file not saved", { fileId: f.id, attempts: f.attempts + 1, retryInMinutes: wait ?? null, error: e });
-    if (wait === undefined) {
-      await done("failed");
-      return "failed";
-    }
-    await db.update(waFile).set({ attempts: f.attempts + 1, nextAttemptAt: new Date(+now + wait * 60_000) }).where(eq(waFile.id, f.id));
-    return "retry";
+    const giveUp = e instanceof BadFile || wait === undefined;
+    log.warn("whatsapp file not saved", { fileId: f.id, attempts: f.attempts + 1, retryInMinutes: giveUp ? null : wait, error: e });
+    if (giveUp) await done("failed");
+    return giveUp ? "failed" : "retry";
   }
 }
 

@@ -1,53 +1,79 @@
-// Downloads one file from WhatsApp into memory (M3, #119). If it has left WhatsApp's servers, the sender's phone is
-// asked to upload it again.
-import { downloadMediaMessage, type WAMessage, type WASocket } from "baileys";
+// Downloads and decrypts one file from WhatsApp into memory (M3, #119). If it has left WhatsApp's servers, the sender's
+// phone is asked to upload it again. Not Baileys' downloadMediaMessage: in 7.0.0-rc14 a connection that drops part-way
+// is an uncaught error that ends the worker, an abandoned request keeps running, the sender picks the server, and the
+// re-upload step never runs.
+import { createDecipheriv } from "node:crypto";
+import { getMediaKeys, type WAMessage, type WASocket } from "baileys";
 import type { Download } from "./saver";
 
 const TIMEOUT_MS = 2 * 60_000;
-const HOST = "mmg.whatsapp.net"; // always: everything else in the pointer comes from the sender
+const HOST = "https://mmg.whatsapp.net"; // always: everything else in the pointer comes from the sender
+const MAC_BYTES = 10; // after the encrypted file; the saver checks the whole file's SHA-256 instead
 
-type FileStream = NodeJS.ReadableStream & { destroy(): void };
-/** Errors say what happened but never carry Baileys' own message: it holds the file's address, and errors are logged. */
-const open = async (m: WAMessage) => {
+/** Errors say what happened, never the file's address: they are logged. */
+async function get(directPath: string | null | undefined, mediaKey: Buffer, size: number, signal: AbortSignal) {
   // Without the leading slash, "@other.host/x" after the host name would lead to another server.
-  if (!m.message?.documentMessage?.directPath?.startsWith("/")) throw new Error("bad file path");
-  try {
-    return (await downloadMediaMessage(m, "stream", { host: HOST })) as unknown as FileStream;
-  } catch (e) {
-    const boom = e as { data?: { url?: string } | null; output?: { statusCode?: number } } | null;
-    const status = boom?.data?.url ? boom.output?.statusCode : undefined; // only a server's answer has the address
-    throw Object.assign(new Error(status ? `WhatsApp answered ${status}` : "download failed"), { status });
+  if (!directPath?.startsWith("/")) throw new Error("bad file path");
+  const res = await fetch(`${HOST}${directPath}`, { headers: { origin: "https://web.whatsapp.com" }, redirect: "error", signal }).catch(() => null);
+  if (!res?.ok || !res.body) {
+    await res?.body?.cancel();
+    throw Object.assign(new Error(res ? `WhatsApp answered ${res.status}` : "download failed"), { status: res?.status });
   }
-};
-
-/** `size` is WhatsApp's declared size, already at most 20 MB: exactly that much is kept, and more is refused. */
-export const downloader = (sock: WASocket): Download => async (media, size) => {
-  const { key, mediaKey, ...pointer } = media;
-  const message = { key, message: { documentMessage: { ...pointer, url: null, mediaKey: Buffer.from(mediaKey, "base64") } } } as unknown as WAMessage;
-  let timer: NodeJS.Timeout | undefined;
-  let stream: FileStream | undefined;
-  const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error("download timed out")), TIMEOUT_MS)));
-  const read = async () => {
-    stream = await open(message).catch(async (e) => {
-      if (e.status !== 404 && e.status !== 410) throw e;
-      // Baileys 7.0.0-rc14 has its own re-upload step, but looks for the status in the wrong place and never runs it.
-      return open(await sock.updateMediaMessage(message));
-    });
-    const bytes = new Uint8Array(size);
-    let at = 0;
-    for await (const chunk of stream as unknown as AsyncIterable<Buffer>) {
-      if (at + chunk.length > size) throw new Error("the file is bigger than WhatsApp said");
-      bytes.set(chunk, at);
-      at += chunk.length;
-    }
-    return bytes.subarray(0, at);
+  const { iv, cipherKey } = await getMediaKeys(mediaKey, "document");
+  const decipher = createDecipheriv("aes-256-cbc", cipherKey, iv);
+  const encrypted = (Math.floor(size / 16) + 1) * 16; // AES-CBC always pads to the next 16 bytes
+  const out = new Uint8Array(size);
+  let received = 0;
+  let written = 0;
+  const write = (b: Buffer) => {
+    if (written + b.length > size) throw new Error("the file is bigger than WhatsApp said");
+    out.set(b, written);
+    written += b.length;
   };
-  const reading = read();
-  reading.catch(() => undefined); // if the timeout wins, this one ends later and isn't awaited
+  const reader = res.body.getReader();
   try {
-    return await Promise.race([reading, late]);
+    for (;;) {
+      const { done, value } = await reader.read().catch(() => {
+        throw new Error("download failed");
+      });
+      if (done) break;
+      if (received + value.length > encrypted + MAC_BYTES) throw new Error("the file is bigger than WhatsApp said");
+      write(decipher.update(value.subarray(0, Math.max(0, encrypted - received))));
+      received += value.length;
+    }
+    if (received < encrypted) throw new Error("the download was cut short");
+    write(decipher.final());
+    return out.subarray(0, written);
+  } finally {
+    await reader.cancel().catch(() => undefined); // closes the connection when we stop early
+  }
+}
+
+/** `size` is WhatsApp's declared size, already at most 20 MB: never more than that is kept or read. */
+export const downloader = (sock: WASocket): Download => async (media, size) => {
+  const mediaKey = Buffer.from(media.mediaKey, "base64");
+  const stop = new AbortController();
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      stop.abort();
+      reject(new Error("download timed out")); // asking the sender's phone has no limit of its own
+    }, TIMEOUT_MS);
+  });
+  const read = async () => {
+    try {
+      return await get(media.directPath, mediaKey, size, stop.signal);
+    } catch (e) {
+      const { status } = e as { status?: number };
+      if (status !== 404 && status !== 410) throw e;
+      const message = { key: media.key, message: { documentMessage: { directPath: media.directPath, mediaKey } } } as unknown as WAMessage;
+      const again = await sock.updateMediaMessage(message);
+      return get(again.message?.documentMessage?.directPath, mediaKey, size, stop.signal);
+    }
+  };
+  try {
+    return await Promise.race([read(), late]);
   } finally {
     clearTimeout(timer);
-    stream?.destroy();
   }
 };
