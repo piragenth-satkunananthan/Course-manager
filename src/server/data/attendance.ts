@@ -18,7 +18,7 @@ const NOT_A_CLASS_DAY = "That isn't a day this class meets in its Semester";
  */
 async function markable(studentId: string, key: AttendanceKey, now: Date) {
   const where = "classSessionId" in key
-    ? and(eq(classSession.studentId, studentId), eq(classSession.id, key.classSessionId))
+    ? and(eq(classSession.studentId, studentId), eq(classSession.id, key.classSessionId), isNull(classSession.deletedAt))
     : and(eq(sessionChange.studentId, studentId), eq(sessionChange.id, key.sessionChangeId));
   const [c] = "classSessionId" in key
     ? await db.select({ start: semester.startDate, end: semester.endDate, kind: classSession.kind, courseArchived: course.archivedAt, semesterArchived: semester.archivedAt }).from(classSession).innerJoin(course, eq(course.id, classSession.courseId)).innerJoin(semester, eq(semester.id, course.semesterId)).where(where)

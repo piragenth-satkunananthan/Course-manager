@@ -1,11 +1,11 @@
 // The Activity Log and Undo (design file 46). Source message text is decrypted here for display only.
-import { type AnyColumn, and, desc, eq, gt, gte, inArray, isNull, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { type AnyColumn, and, desc, eq, gt, gte, inArray, isNull, lte, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { applyOperations } from "@/server/ai/apply-operations";
 import { buildContext } from "@/server/ai/context";
 import { isHandled, validateOutput } from "@/server/ai/validate";
 import { decrypt, loadKey } from "@/server/crypto";
 import { db, type Tx } from "@/server/db/client";
-import { activityEvent, aiBatch, assignment, autoChange, sessionChange, autoChangeSource, course, courseNickname, entityVersion, exam, inboxMessage, semester, suppression, unknownCourseMention, waGroup } from "@/server/db/schema";
+import { activityEvent, aiBatch, assignment, autoChange, classSession, sessionChange, autoChangeSource, course, courseNickname, entityVersion, exam, inboxMessage, semester, suppression, unknownCourseMention, waGroup } from "@/server/db/schema";
 import { canUndo, HIGHLIGHT_DAYS, onlyUndoneInBatch, titleKey } from "@/server/domain/auto-change";
 import { AppError, invalid, notFound } from "@/server/http/errors";
 import type { ActivityFilter, ActivityItem, AutoChangeItem, BatchUndoResult, ResolveResult, UnknownCourseResolve } from "@/shared/schemas/activity";
@@ -16,7 +16,7 @@ import { iso } from "./util";
 import { writeEntity } from "./write-entity";
 
 type Change = typeof autoChange.$inferSelect;
-const TABLES = { assignment, exam, session_change: sessionChange, semester } as const;
+const TABLES = { assignment, exam, session_change: sessionChange, semester, class_session: classSession } as const;
 
 /**
  * The item's current version and who made the version after the change, to apply and explain the Undo rule. When
@@ -165,7 +165,11 @@ async function undoWouldBreak(tx: Tx, c: Change, before: Record<string, unknown>
       .select({ id: sessionChange.id })
       .from(sessionChange)
       .innerJoin(course, eq(course.id, sessionChange.courseId))
-      .where(and(eq(sessionChange.studentId, c.studentId), eq(course.semesterId, c.entityId), isNull(sessionChange.deletedAt), or(gt(sessionChange.newDate, before.endDate), gt(sessionChange.originalDate, before.endDate))))
+      .leftJoin(classSession, eq(classSession.id, sessionChange.classSessionId))
+      .where(and(eq(sessionChange.studentId, c.studentId), eq(course.semesterId, c.entityId), isNull(sessionChange.deletedAt), isNull(classSession.deletedAt),
+        // #136: one the Student can't see, on a class that ended before both its days, doesn't count.
+        or(isNull(classSession.effectiveUntil), lte(sessionChange.originalDate, classSession.effectiveUntil), lte(sessionChange.newDate, classSession.effectiveUntil)),
+        or(gt(sessionChange.newDate, before.endDate), gt(sessionChange.originalDate, before.endDate))))
       .limit(1);
     if (late) return "Classes in the added weeks were changed since; undo those first";
   }

@@ -12,9 +12,10 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { apiFetch, toastApiError } from "@/lib/api-fetch";
-import { SESSION_KIND_LABEL, WEEKDAYS } from "@/lib/format";
+import { formatDate, SESSION_KIND_LABEL, WEEKDAYS } from "@/lib/format";
 import type { SessionGroup } from "@/shared/schemas/course";
 import { ClassSession, ClassSessionCreate, SESSION_KINDS } from "@/shared/schemas/timetable";
+import { useSave } from "./assessment-forms";
 import { applyServerError, ErrorSummary, SaveButton, SelectField, TextField, useAppForm } from "./form";
 import { ResponsiveDialog } from "./responsive-dialog";
 
@@ -26,21 +27,24 @@ const repeatOptions = [{ value: "1", label: "Every week" }, { value: "2", label:
 /** "Every 2 weeks from week 2", "From week 3", or nothing for a class every week from week 1 (#46). */
 const rhythm = (s: Pick<ClassSession, "repeatEveryWeeks" | "startsWeek">) =>
   s.repeatEveryWeeks === 2 ? `Every 2 weeks from week ${s.startsWeek}` : s.startsWeek > 1 ? `From week ${s.startsWeek}` : null;
+const day = (d: string) => formatDate(d, { weekday: false });
+/** "from 5 Jan", "until 4 Jan" or both, for a class that doesn't run the whole Semester (#136). */
+const dateRange = (s: Pick<ClassSession, "effectiveFrom" | "effectiveUntil">) =>
+  s.effectiveFrom && s.effectiveUntil && s.effectiveUntil < s.effectiveFrom ? "replaced before it started" : [s.effectiveFrom && `from ${day(s.effectiveFrom)}`, s.effectiveUntil && `until ${day(s.effectiveUntil)}`].filter(Boolean).join(" ");
+
+const classValues = (s?: ClassSession) => ({
+  kind: s?.kind, weekday: s ? String(s.weekday) : undefined, startTime: s?.startTime ?? "", endTime: s?.endTime ?? "", location: s?.location ?? "",
+  repeatEveryWeeks: String(s?.repeatEveryWeeks ?? 1), startsWeek: String(s?.startsWeek ?? 1), sessionGroupId: s?.sessionGroupId ?? EVERYONE,
+}) as z.input<typeof ClassSessionCreate>;
 
 function ClassSessionForm({ courseId, existing, groups, onDone }: { courseId: string; existing?: ClassSession; groups: SessionGroup[]; onDone: () => void }) {
-  const form = useAppForm(ClassSessionCreate, {
-    kind: existing?.kind, weekday: existing ? String(existing.weekday) : undefined,
-    startTime: existing?.startTime ?? "", endTime: existing?.endTime ?? "", location: existing?.location ?? "",
-    repeatEveryWeeks: String(existing?.repeatEveryWeeks ?? 1), startsWeek: String(existing?.startsWeek ?? 1), sessionGroupId: existing?.sessionGroupId ?? EVERYONE,
-  } as z.input<typeof ClassSessionCreate>);
+  const form = useAppForm(ClassSessionCreate, classValues(existing));
+  const save = useSave("/class-sessions", ClassSession, existing, (s) => form.reset(classValues(s)), `/courses/${courseId}/class-sessions`);
   const { isSubmitting, errors, submitCount } = form.formState;
   async function onSubmit(values: ClassSessionCreate) {
-    const res = existing
-      ? await apiFetch(`/class-sessions/${existing.id}`, { method: "PATCH", body: values, schema: ClassSession })
-      : await apiFetch(`/courses/${courseId}/class-sessions`, { method: "POST", body: values, schema: ClassSession });
-    if (!res.ok) return applyServerError(form, res.error);
-    toast.success("Saved");
-    onDone();
+    const res = await save(values);
+    if (res.ok) return (toast.success("Saved"), onDone());
+    if (res.error) applyServerError(form, res.error);
   }
   return (
     <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4 pb-4">
@@ -74,9 +78,9 @@ export function WeeklyClasses({ courseId, code, sessions, groups, myGroupId }: {
 
   async function remove() {
     const s = deleting!;
-    const res = await apiFetch(`/class-sessions/${s.id}`, { method: "DELETE" });
+    const res = await apiFetch(`/class-sessions/${s.id}?expectedVersion=${s.version}`, { method: "DELETE" });
     setDeleting(null);
-    if (!res.ok) return toastApiError(res.error);
+    if (!res.ok) return (toastApiError(res.error), router.refresh());
     toast.success(`Deleted ${describe(s, t)}`);
     router.refresh();
   }
@@ -103,8 +107,8 @@ export function WeeklyClasses({ courseId, code, sessions, groups, myGroupId }: {
                 <Icon size={20} strokeWidth={1.75} aria-hidden="true" className="text-muted-foreground" />
                 <span className="min-w-0 flex-1">
                   <span className={`block font-semibold tabular-nums ${other ? "text-muted-foreground" : ""}`}>{describe(s, t)}</span>
-                  {(s.location || rhythm(s) || s.sessionGroupId) && (
-                    <span className="block text-sm text-muted-foreground">{[rhythm(s), s.location, groupName(s.sessionGroupId)].filter(Boolean).join(" · ")}</span>
+                  {(s.location || rhythm(s) || dateRange(s) || s.sessionGroupId) && (
+                    <span className="block text-sm text-muted-foreground">{[rhythm(s), dateRange(s), s.location, groupName(s.sessionGroupId)].filter(Boolean).join(" · ")}</span>
                   )}
                   {other && (
                     <Badge variant="secondary" className="mt-1 text-muted-foreground">

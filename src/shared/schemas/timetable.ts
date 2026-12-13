@@ -26,12 +26,14 @@ export type ClassSessionCreate = z.output<typeof ClassSessionCreate>;
 export const ClassSessionUpdate = z
   .strictObject({ ...sessionFields, repeatEveryWeeks: sessionFields.repeatEveryWeeks.removeDefault(), startsWeek: sessionFields.startsWeek.removeDefault() })
   .partial()
+  .extend({ expectedVersion: Version })
   .refine(sessionTimes, sessionTimeRule);
 export type ClassSessionUpdate = z.output<typeof ClassSessionUpdate>;
 
 export const ClassSession = z.object({
   id: Id, courseId: Id, kind: SessionKind, weekday: z.number().int(), startTime: z.string(), endTime: z.string(), location: z.string().nullable(),
   repeatEveryWeeks: z.number().int(), startsWeek: z.number().int(), sessionGroupId: Id.nullable(),
+  effectiveFrom: z.string().nullable(), effectiveUntil: z.string().nullable(), version: z.number().int(), // #136
 });
 export type ClassSession = z.infer<typeof ClassSession>;
 

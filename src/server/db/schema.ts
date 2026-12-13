@@ -323,7 +323,7 @@ export const exam = pgTable(
   (t) => [index("exam_student_date_idx").on(t.studentId, t.date)],
 );
 
-export const entityType = pgEnum("entity_type", ["assignment", "exam", "session_change", "semester"]);
+export const entityType = pgEnum("entity_type", ["assignment", "exam", "session_change", "semester", "class_session"]);
 export const versionOp = pgEnum("version_op", ["create", "update", "delete", "undo", "status"]);
 export const actor = pgEnum("actor", ["ai", "student", "system"]);
 
@@ -367,8 +367,13 @@ export const classSession = pgTable(
     // #47: the Session Group the class is for; null is everyone. NO ACTION (checked at the end of the statement), so a
     // Course's or account's cascades can delete groups and classes in any order; "still has classes" is the data layer's.
     sessionGroupId: uuid("session_group_id").references(() => sessionGroup.id),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
+    // #136: the first and last date it meets; null is the Semester's. A new timetable ends the old class and adds a new
+    // one, never moves one in place: Attendance hangs off (class, date). No check that until is after from: a class
+    // replaced before it started ends before it starts, so it never meets.
+    effectiveFrom: date("effective_from", { mode: "string" }),
+    effectiveUntil: date("effective_until", { mode: "string" }),
+    source: itemSource("source").default("manual").notNull(),
+    ...versioned(),
   },
   (t) => [
     check("class_session_time_chk", sql`${t.endTime} > ${t.startTime} and ${t.weekday} between 1 and 7`),

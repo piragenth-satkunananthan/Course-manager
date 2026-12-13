@@ -3,7 +3,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import type { Tx } from "@/server/db/client";
-import { assignment, entityVersion, exam, semester, sessionChange } from "@/server/db/schema";
+import { assignment, classSession, entityVersion, exam, semester, sessionChange } from "@/server/db/schema";
 import { planFieldUpdate } from "@/server/domain/versioning";
 import { AppError, notFound } from "@/server/http/errors";
 
@@ -26,6 +26,11 @@ const ENTITIES = {
     table: sessionChange as unknown as VersionedTable,
     fields: ["courseId", "classSessionId", "kind", "sessionKind", "originalDate", "newDate", "newStartTime", "newEndTime", "newLocation"],
     ai: ["kind", "newDate", "newStartTime", "newEndTime", "newLocation"], // §9 update_session_change
+  },
+  class_session: {
+    table: classSession as unknown as VersionedTable,
+    fields: ["courseId", "kind", "weekday", "startTime", "endTime", "location", "repeatEveryWeeks", "startsWeek", "sessionGroupId", "effectiveFrom", "effectiveUntil"],
+    ai: ["effectiveUntil"], // #136: it ends a class and adds a new one, so Attendance marks keep their class
   },
   semester: {
     table: semester as unknown as VersionedTable,

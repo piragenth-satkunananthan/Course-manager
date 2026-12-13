@@ -3,7 +3,7 @@ import { attendanceKey } from "@/lib/occurrence-key";
 import { canMark, expandOccurrences, isHappeningNow, NO_OFF_DAYS, teachingWeekOf, type ChangeInput, type SessionInput } from "@/server/domain/occurrences";
 
 // Semester Mon 2 Nov – Fri 27 Nov 2026. Thursday lecture 10:00–12:00, Monday lab 14:00–16:00.
-const sem = { semesterStart: "2026-11-02", semesterEnd: "2026-11-27", offDays: NO_OFF_DAYS, repeatEveryWeeks: 1, startsWeek: 1 };
+const sem = { semesterStart: "2026-11-02", semesterEnd: "2026-11-27", offDays: NO_OFF_DAYS, repeatEveryWeeks: 1, startsWeek: 1, effectiveFrom: null, effectiveUntil: null };
 const lecture: SessionInput = { id: "lec", courseId: "c1", kind: "lecture", weekday: 4, startTime: "10:00", endTime: "12:00", location: "B2", ...sem };
 const lab: SessionInput = { id: "lab", courseId: "c1", kind: "lab", weekday: 1, startTime: "14:00", endTime: "16:00", location: "L3", ...sem };
 const change = (c: Partial<ChangeInput> & Pick<ChangeInput, "id" | "kind">): ChangeInput => ({
@@ -81,6 +81,33 @@ describe("expandOccurrences, Break Weeks and Holidays (#44)", () => {
   it("shows an extra session on a Holiday", () => {
     const changes = [change({ id: "x", kind: "extra", classSessionId: null, sessionKind: "lab", newDate: "2026-11-12", newStartTime: "08:00", newEndTime: "10:00" })];
     expect(expandOccurrences([off(lecture)], changes, { from: "2026-11-12", to: "2026-11-12" }).map(brief)).toEqual(["2026-11-12 08:00 extra extra"]);
+  });
+});
+
+describe("expandOccurrences, from and until a date (#136)", () => {
+  const all = { from: "2026-11-01", to: "2026-11-30" };
+  const dates = (s: Partial<SessionInput>, changes: ChangeInput[] = []) => expandOccurrences([{ ...lecture, ...s }], changes, all).map((o) => o.date);
+
+  it("meets only from its first date and until its last, both included", () => {
+    expect(dates({ effectiveFrom: "2026-11-12" })).toEqual(["2026-11-12", "2026-11-19", "2026-11-26"]);
+    expect(dates({ effectiveFrom: "2026-11-13" })).toEqual(["2026-11-19", "2026-11-26"]);
+    expect(dates({ effectiveUntil: "2026-11-12" })).toEqual(["2026-11-05", "2026-11-12"]);
+    expect(dates({ effectiveFrom: "2026-11-06", effectiveUntil: "2026-11-18" })).toEqual(["2026-11-12"]);
+  });
+
+  it("keeps its every-2-weeks rhythm, counted from the Semester's first week", () => {
+    expect(dates({ repeatEveryWeeks: 2, effectiveFrom: "2026-11-09" })).toEqual(["2026-11-19"]);
+  });
+
+  it("hides a cancel after its last date, and a move that is wholly after it", () => {
+    const changes = [change({ id: "c", kind: "cancel", originalDate: "2026-11-19" }), change({ id: "m", kind: "reschedule", originalDate: "2026-11-26", newDate: "2026-11-27", newStartTime: "10:00", newEndTime: "12:00" })];
+    expect(dates({ effectiveUntil: "2026-11-15" }, changes)).toEqual(["2026-11-05", "2026-11-12"]);
+  });
+
+  it("keeps a moved class when either its old or its new day is within its dates, so a mark on it still counts", () => {
+    const move = (originalDate: string, newDate: string) => [change({ id: "m", kind: "reschedule", originalDate, newDate, newStartTime: "10:00", newEndTime: "12:00" })];
+    expect(dates({ effectiveUntil: "2026-11-15" }, move("2026-11-19", "2026-11-13"))).toEqual(["2026-11-05", "2026-11-12", "2026-11-13"]); // held early, before the end
+    expect(dates({ effectiveUntil: "2026-11-15" }, move("2026-11-12", "2026-11-17"))).toEqual(["2026-11-05", "2026-11-17"]); // held late
   });
 });
 

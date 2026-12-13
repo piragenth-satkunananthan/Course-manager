@@ -11,7 +11,7 @@ export const AutoChangeItem = z.object({
   summary: z.string(),
   risk: z.enum(["normal", "moved_later", "cancelled"]),
   undoneAt: z.string().nullable(),
-  entityType: z.enum(["assignment", "exam", "session_change", "semester"]),
+  entityType: z.enum(["assignment", "exam", "session_change", "semester", "class_session"]),
   entityId: Id,
   batchId: Id,
   batchOpen: z.number(), // changes of this batch not undone yet: "Undo batch" shows when there's more than one

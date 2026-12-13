@@ -20,14 +20,14 @@ const examValues = (e?: Partial<Exam>): z.input<typeof ExamCreate> => ({
   startTime: e?.startTime ?? "", location: e?.location ?? "", topics: e?.topics ?? "",
 });
 
-/** Shared save flow: create, or update with the version we loaded; reload on CONFLICT. */
-function useSave<Dto extends { id: string; version: number }>(path: string, schema: z.ZodType<Dto>, existing: Dto | undefined, reload: (current: Dto) => void) {
+/** Shared save flow: create (at `createPath`, if it's another one), or update with the version we loaded; reload on CONFLICT. */
+export function useSave<Dto extends { id: string; version: number }>(path: string, schema: z.ZodType<Dto>, existing: Dto | undefined, reload: (current: Dto) => void, createPath = path) {
   const router = useRouter();
   const [version, setVersion] = useState(existing?.version);
   return async (body: object): Promise<{ ok: true; data: Dto } | { ok: false; error: ApiError | null }> => {
     const res = existing
       ? await apiFetch(`${path}/${existing.id}`, { method: "PATCH", body: { ...body, expectedVersion: version }, schema })
-      : await apiFetch(path, { method: "POST", body, schema });
+      : await apiFetch(createPath, { method: "POST", body, schema });
     if (res.ok) return res;
     if (res.error.code === "CONFLICT") {
       const current = schema.safeParse(res.error.current);

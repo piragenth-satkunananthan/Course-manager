@@ -1,6 +1,6 @@
 // Session Groups of a Course (M2, #47). The Student's own settings: the AI never writes them. Every query filters on
 // studentId.
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/server/db/client";
 import { classSession, course, sessionGroup } from "@/server/db/schema";
 import { AppError, invalid, notFound } from "@/server/http/errors";
@@ -46,11 +46,15 @@ export async function deleteSessionGroup(studentId: string, id: string) {
   if (!g) throw notFound("Session Group");
   const stillUsed = (n: number) =>
     new AppError("CONFLICT", n === 1 ? `${g.name} has 1 class. Change or delete it first.` : `${g.name} has ${n} classes. Change or delete them first.`);
-  const used = async () => ((await db.select({ n: count() }).from(classSession).where(and(eq(classSession.studentId, studentId), eq(classSession.sessionGroupId, id)))) as [{ n: number }])[0].n;
+  const used = async () => ((await db.select({ n: count() }).from(classSession).where(and(eq(classSession.studentId, studentId), eq(classSession.sessionGroupId, id), isNull(classSession.deletedAt)))) as [{ n: number }])[0].n;
   const n = await used();
   if (n > 0) throw stillUsed(n);
   try {
-    await db.delete(sessionGroup).where(mine(studentId, id));
+    await db.transaction(async (tx) => {
+      // #136: a deleted class is kept for its history; it must not hold on to the group.
+      await tx.update(classSession).set({ sessionGroupId: null }).where(and(eq(classSession.studentId, studentId), eq(classSession.sessionGroupId, id), isNotNull(classSession.deletedAt)));
+      await tx.delete(sessionGroup).where(mine(studentId, id));
+    });
   } catch (e) {
     if (isForeignKeyViolation(e)) throw stillUsed(await used()); // a class was tied to it meanwhile
     throw e;

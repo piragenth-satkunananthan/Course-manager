@@ -9,6 +9,7 @@ export type SessionInput = {
   id: string; courseId: string; kind: Kind; weekday: number; startTime: string; endTime: string; location: string | null;
   semesterStart: string; semesterEnd: string; offDays: OffDays; // required, so a class built by hand can't skip the off-days
   repeatEveryWeeks: number; startsWeek: number; // #46: 1 or 2, and 1-30; required for the same reason
+  effectiveFrom: string | null; effectiveUntil: string | null; // #136: the first and last date it meets, if not the Semester's
 };
 export type ChangeInput = {
   id: string; version: number; courseId: string; classSessionId: string | null; kind: "cancel" | "reschedule" | "extra";
@@ -39,11 +40,16 @@ export function teachingWeekOf(s: Semesterly, date: string): number | null {
   return n;
 }
 
+/** Is `date` within the weekly class's own first and last dates (#136)? */
+const inEffect = (s: Pick<SessionInput, "effectiveFrom" | "effectiveUntil">, date: string) =>
+  (!s.effectiveFrom || date >= s.effectiveFrom) && (!s.effectiveUntil || date <= s.effectiveUntil);
+
 /**
- * Is `date` an Occurrence of the weekly class (design M2, rules 1-6): in its Semester, on its weekday, not a Holiday,
- * not in a Break Week, and in one of its Teaching Weeks (every week or every 2 weeks, from week N).
+ * Is `date` an Occurrence of the weekly class (design M2, rules 1-6): in its Semester and its own dates (#136), on its
+ * weekday, not a Holiday, not in a Break Week, and in one of its Teaching Weeks (every week or every 2 weeks, from week N).
  */
-export function isOccurrenceDate(s: Pick<SessionInput, "weekday" | "repeatEveryWeeks" | "startsWeek"> & Semesterly, date: string) {
+export function isOccurrenceDate(s: Pick<SessionInput, "weekday" | "repeatEveryWeeks" | "startsWeek" | "effectiveFrom" | "effectiveUntil"> & Semesterly, date: string) {
+  if (!inEffect(s, date)) return false;
   if (date < s.semesterStart || date > s.semesterEnd || weekdayOf(date) !== s.weekday) return false;
   if (s.offDays.holidays.has(date) || s.offDays.breakWeeks.has(mondayOf(date))) return false;
   const every = s.repeatEveryWeeks, from = s.startsWeek;
@@ -73,8 +79,9 @@ export function expandOccurrences(sessions: SessionInput[], changes: ChangeInput
     for (const c of changes) {
       // An announced move beats the general rule: it shows even if its original day later became an off-day or a week
       // the class no longer meets (only the M1 check: in the Semester, on its weekday).
-      const m1 = { ...s, offDays: NO_OFF_DAYS, repeatEveryWeeks: 1, startsWeek: 1 };
+      const m1 = { ...s, offDays: NO_OFF_DAYS, repeatEveryWeeks: 1, startsWeek: 1, effectiveFrom: null, effectiveUntil: null };
       if (c.kind !== "reschedule" || c.classSessionId !== s.id || !inRange(c.newDate) || !isOccurrenceDate(m1, c.originalDate!)) continue;
+      if (!inEffect(s, c.originalDate!) && !inEffect(s, c.newDate)) continue; // #136: one held early, before the class ended, keeps its mark
       out.push({
         ...base(s, c.newDate, c), status: "rescheduled", startTime: c.newStartTime ?? s.startTime, endTime: c.newEndTime ?? s.endTime,
         location: c.newLocation ?? s.location, originalDate: c.originalDate, originalStartTime: s.startTime,
