@@ -1,0 +1,111 @@
+{
+  "id": "file-exam-timetable",
+  "category": "files",
+  "now": "2026-11-20T10:00:00+05:30",
+  "fixture": {
+    "semester": {
+      "id": "sem",
+      "startDate": "2026-08-03",
+      "endDate": "2026-12-18"
+    },
+    "linkedTo": {
+      "semester": true
+    },
+    "courses": [
+      {
+        "id": "c-ds",
+        "code": "CS2010",
+        "name": "Data Structures",
+        "nicknames": [
+          "ds"
+        ]
+      },
+      {
+        "id": "c-db",
+        "code": "CS2020",
+        "name": "Databases",
+        "nicknames": [
+          "db"
+        ]
+      },
+      {
+        "id": "c-iad",
+        "code": "IT2030",
+        "name": "Internet Application Development",
+        "nicknames": [
+          "iad"
+        ]
+      }
+    ],
+    "assignments": [],
+    "exams": [
+      {
+        "id": "e-db",
+        "courseId": "c-db",
+        "title": "Final Exam",
+        "kindLabel": "Final",
+        "date": null,
+        "startTime": null,
+        "location": null
+      }
+    ],
+    "suppressions": [],
+    "recentMessages": []
+  },
+  "thread": [
+    {
+      "id": "m1",
+      "senderName": "Kasun",
+      "sentAt": "2026-11-20T09:00:00+05:30",
+      "kind": "text",
+      "text": "Final exam timetable",
+      "file": {
+        "name": "Final exam timetable Y2S2.pdf",
+        "text": "FACULTY OF COMPUTING\nFinal Examination Timetable - Year 2 Semester 2 - December 2026\n\nDate         Day        Time            Code     Subject                            Venue\n2026-12-07   Monday     09:00 - 12:00   SE2010   Software Engineering               Main Hall\n2026-12-08   Tuesday    09:00 - 12:00   CS2010   Data Structures                    Main Hall\n2026-12-08   Tuesday    13:30 - 15:30   IS2040   Information Systems Theory         Hall B\n2026-12-10   Thursday   13:30 - 16:30   CS2020   Databases                          Hall B\n2026-12-11   Friday     09:00 - 12:00   SE2050   Software Architecture              Hall C\n2026-12-14   Monday     09:00 - 11:00   IT2030   Internet Application Development   Lab 3\n2026-12-15   Tuesday    09:00 - 12:00   IS2070   Business Intelligence              Main Hall\n\nCandidates must bring their student identity card."
+      }
+    }
+  ],
+  "expected": {
+    "operations": [
+      {
+        "op": "create_exam",
+        "courseId": "c-ds",
+        "title": "Final Exam",
+        "kindLabel": "Final",
+        "date": "2026-12-08",
+        "startTime": "09:00",
+        "location": "Main Hall",
+        "sourceMessageIds": [
+          "m1"
+        ]
+      },
+      {
+        "op": "update_exam",
+        "examId": "e-db",
+        "fields": {
+          "date": "2026-12-10",
+          "startTime": "13:30",
+          "location": "Hall B"
+        },
+        "sourceMessageIds": [
+          "m1"
+        ]
+      },
+      {
+        "op": "create_exam",
+        "courseId": "c-iad",
+        "title": "Final Exam",
+        "kindLabel": "Final",
+        "date": "2026-12-14",
+        "startTime": "09:00",
+        "location": "Lab 3",
+        "sourceMessageIds": [
+          "m1"
+        ]
+      }
+    ],
+    "decisions": {
+      "m1": "applied"
+    }
+  }
+}

@@ -1,7 +1,7 @@
 "use client";
 // One Auto Change (design-system §6.5): summary, risk badge, source message, and Undo or the reason it's blocked;
 // when its batch made several changes still in place, Undo batch too (#22).
-import { ArrowRightLeft, Ban, CircleCheck, LoaderCircle, Sparkles, Undo2 } from "lucide-react";
+import { ArrowRightLeft, Ban, CircleCheck, FileText, LoaderCircle, Sparkles, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -13,15 +13,15 @@ import { Button } from "@/components/ui/button";
 import { apiFetch, toastApiError } from "@/lib/api-fetch";
 import { formatDate, plural } from "@/lib/format";
 import { instantToLocal } from "@/server/domain/time";
-import { BatchUndoResult, AutoChangeItem as Item } from "@/shared/schemas/activity";
+import { BatchUndoResult, type ClassFileItem as ClassFile, AutoChangeItem as Item } from "@/shared/schemas/activity";
 
 const when = (iso: string) => {
   const l = instantToLocal(new Date(iso));
   return `${formatDate(l.date)}, ${l.time}`;
 };
 
-/** `batchUndo`: offer Undo batch (the Activity Log, #22); the dashboard's copies keep only Undo. */
-export function AutoChangeItem({ item, batchUndo = false }: { item: Item; batchUndo?: boolean }) {
+/** `batchUndo`: offer Undo batch (the Activity Log, #22); the dashboard's copies keep only Undo. `inFile`: listed under its Class File. */
+export function AutoChangeItem({ item, batchUndo = false, inFile = false }: { item: Item; batchUndo?: boolean; inFile?: boolean }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
 
@@ -37,10 +37,47 @@ export function AutoChangeItem({ item, batchUndo = false }: { item: Item; batchU
     router.refresh();
   }
 
+  const reasonId = `undo-reason-${item.id}`;
+  return (
+    <li className="rounded-md border border-border bg-card p-3 wrap-anywhere">
+      <p className="flex items-start gap-2 font-semibold">
+        <Sparkles size={20} strokeWidth={1.75} aria-hidden="true" className="mt-0.5 shrink-0 text-primary" />
+        <span className={item.undoneAt ? "text-muted-foreground line-through" : ""}>{item.summary}</span>
+      </p>
+      <div className="mt-1 flex flex-wrap gap-1">
+        {item.risk === "moved_later" && <Badge className="bg-warning-subtle text-warning"><ArrowRightLeft aria-hidden="true" />Moved later</Badge>}
+        {item.risk === "cancelled" && <Badge className="bg-warning-subtle text-warning"><Ban aria-hidden="true" />Cancelled</Badge>}
+        {item.undoneAt && <Badge variant="secondary" className="text-muted-foreground"><CircleCheck aria-hidden="true" />Undone</Badge>}
+      </div>
+      {!inFile && item.sources.map((s, i) => (
+        <SourceMessage key={i} message={s} />
+      ))}
+      {!item.undoneAt && (
+        <div className="mt-2 flex flex-col items-end gap-1">
+          <div className="flex flex-wrap justify-end gap-2">
+            {batchUndo && item.batchOpen > 1 && <UndoBatch batchId={item.batchId} open={item.batchOpen} label={`Undo batch (${item.batchOpen})`} from="batch" />}
+            <Button variant="outline" onClick={undo} disabled={!item.canUndo || pending} aria-describedby={item.canUndo ? undefined : reasonId}>
+              <Undo2 size={20} strokeWidth={1.75} aria-hidden="true" />
+              Undo
+            </Button>
+          </div>
+          {!item.canUndo && item.undoBlockedReason && (
+            <p id={reasonId} className="text-sm text-muted-foreground">{item.undoBlockedReason}</p>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** Undoes everything a batch changed, after asking: `open` is how many changes are still in place. */
+function UndoBatch({ batchId, open, label, from }: { batchId: string; open: number; label: string; from: "batch" | "file" }) {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
   const [confirming, setConfirming] = useState(false);
   async function undoBatch() {
     setPending(true);
-    const res = await apiFetch(`/ai-batches/${item.batchId}/undo`, { method: "POST", schema: BatchUndoResult });
+    const res = await apiFetch(`/ai-batches/${batchId}/undo`, { method: "POST", schema: BatchUndoResult });
     setPending(false);
     setConfirming(false);
     if (!res.ok) return toastApiError(res.error);
@@ -53,56 +90,57 @@ export function AutoChangeItem({ item, batchUndo = false }: { item: Item; batchU
     router.refresh();
   }
 
-  const reasonId = `undo-reason-${item.id}`;
   return (
-    <li className="rounded-md border border-border bg-card p-3">
-      <p className="flex items-start gap-2 font-semibold">
-        <Sparkles size={20} strokeWidth={1.75} aria-hidden="true" className="mt-0.5 shrink-0 text-primary" />
-        <span className={item.undoneAt ? "text-muted-foreground line-through" : ""}>{item.summary}</span>
-      </p>
-      <div className="mt-1 flex flex-wrap gap-1">
-        {item.risk === "moved_later" && <Badge className="bg-warning-subtle text-warning"><ArrowRightLeft aria-hidden="true" />Moved later</Badge>}
-        {item.risk === "cancelled" && <Badge className="bg-warning-subtle text-warning"><Ban aria-hidden="true" />Cancelled</Badge>}
-        {item.undoneAt && <Badge variant="secondary" className="text-muted-foreground"><CircleCheck aria-hidden="true" />Undone</Badge>}
-      </div>
-      {item.sources.map((s, i) => (
-        <SourceMessage key={i} message={s} />
-      ))}
-      {!item.undoneAt && (
-        <div className="mt-2 flex flex-col items-end gap-1">
-          <div className="flex flex-wrap justify-end gap-2">
-            {batchUndo && item.batchOpen > 1 && (
-              <Button variant="ghost" onClick={() => setConfirming(true)} disabled={pending}>
-                Undo batch ({item.batchOpen})
-              </Button>
-            )}
-            <Button variant="outline" onClick={undo} disabled={!item.canUndo || pending} aria-describedby={item.canUndo ? undefined : reasonId}>
-              <Undo2 size={20} strokeWidth={1.75} aria-hidden="true" />
-              Undo
-            </Button>
-          </div>
-          {!item.canUndo && item.undoBlockedReason && (
-            <p id={reasonId} className="text-sm text-muted-foreground">{item.undoBlockedReason}</p>
-          )}
-        </div>
-      )}
+    <>
+      <Button variant="ghost" onClick={() => setConfirming(true)} disabled={pending}>{label}</Button>
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Undo all {item.batchOpen} changes from this batch?</AlertDialogTitle>
+            <AlertDialogTitle>Undo all {open} changes from this {from}?</AlertDialogTitle>
             <AlertDialogDescription>
-              They came from the same messages. Newest first, each is undone unless something changed it since; you&apos;ll see which were skipped and why.
+              They came from the same {from === "file" ? "file" : "messages"}. Newest first, each is undone unless something changed it since; you&apos;ll see which were skipped and why.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <Button onClick={undoBatch} disabled={pending}>
               {pending && <LoaderCircle size={20} className="animate-spin" aria-hidden="true" />}
-              Undo {plural(item.batchOpen, "change")}
+              Undo {plural(open, "change")}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </>
+  );
+}
+
+/** A Class File the AI read (#134): what came of it, with Open file and Undo all. */
+export function ClassFileItem({ item }: { item: ClassFile }) {
+  const open = item.changes.filter((c) => !c.undoneAt).length;
+  const found = item.changes.length ? plural(item.changes.length, "change") : "nothing to change";
+  return (
+    <li className="rounded-md border border-border bg-card p-3 wrap-anywhere">
+      <p className="flex items-start gap-2">
+        <FileText size={20} strokeWidth={1.75} aria-hidden="true" className={`mt-0.5 shrink-0 ${item.changes.length ? "text-primary" : "text-muted-foreground"}`} />
+        <span className={item.changes.length ? "font-semibold" : "text-sm"}>
+          Read {item.fileName}: {found}{item.otherRows > 0 && `, ${plural(item.otherRows, "row")} for other Courses`}
+        </span>
+      </p>
+      {item.changes[0]?.sources.map((s, i) => <SourceMessage key={i} message={s} />)}
+      {item.truncated && <p className="mt-1 text-sm text-muted-foreground">The file is long, so only its first part was read. Check the rest yourself.</p>}
+      <div className="mt-2 flex flex-wrap justify-end gap-2">
+        {open > 1 && <UndoBatch batchId={item.changes[0]!.batchId} open={open} label="Undo all" from="file" />}
+        {item.fileId && (
+          <Button variant="outline" asChild>
+            <a href={`/api/v1/class-files/${item.fileId}/file`} target="_blank" rel="noopener">Open file</a>
+          </Button>
+        )}
+      </div>
+      {item.changes.length > 0 && (
+        <ul className="mt-2 space-y-2" aria-label={`Changes from ${item.fileName}`}>
+          {item.changes.map((c) => <AutoChangeItem key={c.id} item={c} inFile />)}
+        </ul>
+      )}
     </li>
   );
 }

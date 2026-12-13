@@ -43,11 +43,12 @@ export const DashboardSettings = z.object({
 });
 export type DashboardSettings = z.infer<typeof DashboardSettings>;
 
-export const Settings = z.object({ autoChangesPaused: z.boolean(), notify: NotifySettings, alertsOff: z.array(z.enum(ALERT_GROUP_IDS)), email: EmailSetting, dashboard: DashboardSettings, defaults: DefaultsSettings, setupStep: z.number().int().min(1).max(5).nullable() });
+export const Settings = z.object({ autoChangesPaused: z.boolean(), readClassFiles: z.boolean(), notify: NotifySettings, alertsOff: z.array(z.enum(ALERT_GROUP_IDS)), email: EmailSetting, dashboard: DashboardSettings, defaults: DefaultsSettings, setupStep: z.number().int().min(1).max(5).nullable() });
 export type Settings = z.infer<typeof Settings>;
 export const SettingsUpdate = z
   .strictObject({
     autoChangesPaused: z.boolean({ error: "Choose on or off" }),
+    readClassFiles: z.boolean({ error: "Choose on or off" }), // M4 (#134)
     notify: NotifySettings.strict().partial(),
     alertsOff: z.array(z.enum(ALERT_GROUP_IDS, { error: "Choose from the listed alerts" })),
     dashboard: DashboardSettings.strict().partial(),

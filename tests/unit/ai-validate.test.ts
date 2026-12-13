@@ -77,6 +77,12 @@ describe("validateOutput: every reference is real", () => {
     expect(reasons(r)).toEqual(["date outside the Semester", "date outside the Semester", "date outside the Semester"]);
   });
 
+  it("drops a date that doesn't exist, which the database would refuse with the whole batch", () => {
+    const r = validateOutput(out([create({ dueDate: "2026-11-31" }), create({ dueDate: "2026-11-30" })]), ctx);
+    expect(r.ok && r.valid).toMatchObject([{ dueDate: "2026-11-30" }]);
+    expect(reasons(r)).toEqual(["date outside the Semester"]);
+  });
+
   it("skips a create the Student dismissed (a suppression) and one that repeats an existing item, submitted or not", () => {
     const r = validateOutput(out([create({ title: "Lab 9", dueDate: "2026-12-01" }), create({ title: "lab 3 ", dueDate: "2026-11-13" }), create({ title: "LAB 4 REPORT", dueDate: "2026-11-27" })]), ctx);
     expect(reasons(r)).toEqual(["superseded: the Student dismissed this before", "repeats an existing item", "repeats an existing item"]);

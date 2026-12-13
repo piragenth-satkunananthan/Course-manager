@@ -13,6 +13,7 @@ import { startFileSaver } from "./files/saver";
 import { startPoller } from "./poller";
 import { raiseAlert } from "./scheduler/alerts";
 import { recordSchedulerHealth, tick } from "./scheduler/tick";
+import { safeMessage } from "@/server/log";
 import { Ingest } from "./whatsapp/ingest";
 import { WhatsAppLink } from "./whatsapp/link";
 
@@ -55,7 +56,7 @@ function startScheduler() {
     return;
   }
   log("info", "scheduler started");
-  const run = () => tick().catch((e) => log("error", "tick failed", { error: (e as Error).message }));
+  const run = () => tick().catch((e) => log("error", "tick failed", { error: safeMessage(e) }));
   void run();
   setInterval(run, 60_000);
 }

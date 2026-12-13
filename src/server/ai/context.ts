@@ -23,7 +23,10 @@ export type AiContext = {
   exams: { id: string; courseId: string; title: string; kindLabel: string | null; date: string | null; startTime: string | null }[];
   suppressions: { courseId: string; entityType: "assignment" | "exam"; title: string; dueDate: string | null }[];
   recentMessages: { id: string; sender: string | null; sentAt: string; text: string; decision: string | null }[];
-  messages: { id: string; sender: string | null; sentAt: string; kind: "text" | "edit"; text: string; editOf: { id: string; text: string } | null }[];
+  messages: {
+    id: string; sender: string | null; sentAt: string; kind: "text" | "edit"; text: string; editOf: { id: string; text: string } | null;
+    file?: { name: string; text: string; truncated: boolean }; // M4 (#134): the file posted with it; such a message is always alone in its batch
+  }[];
 };
 
 type Msg = AiContext["messages"][number];

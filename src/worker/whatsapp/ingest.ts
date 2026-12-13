@@ -1,10 +1,19 @@
 // Message intake (design file 63). Only linked groups; the Student's own messages are ignored; text is encrypted
 // and never logged. Duplicates are skipped (ON CONFLICT DO NOTHING), so offline redelivery is harmless.
-import { and, eq, isNotNull, ne, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { encrypt } from "@/server/crypto";
-import { db } from "@/server/db/client";
-import { activityEvent, course, inboxMessage, waFile, waGroup, waSession } from "@/server/db/schema";
+import { db, type Tx } from "@/server/db/client";
+import { activityEvent, course, inboxMessage, user, waFile, waGroup, waSession } from "@/server/db/schema";
+import { extensionOf } from "@/server/files/rules";
+import { supersedeCaptions } from "../ai/edits";
 import { classify, type WaRecord } from "./classify";
+
+const CAPTION_WAIT_MS = 15 * 60_000;
+// A saved file's tries are the AI's, and start again; a file still to be downloaded keeps its place in the saver's queue.
+const RETRY_NOW = {
+  attempts: sql`case when ${waFile.status} = 'saved' then 0 else ${waFile.attempts} end`,
+  nextAttemptAt: sql`case when ${waFile.status} = 'saved' then null else ${waFile.nextAttemptAt} end`,
+};
 
 type Linked = { groupId: string; semesterId: string | null; courseId: string | null };
 
@@ -50,16 +59,22 @@ export class Ingest {
       } else if (r.type === "edit") {
         // An edit is its own row with the edit's time, so its correction wins over the original (§3).
         const original = await this.find(group.groupId, r.id);
-        await db
-          .insert(inboxMessage)
-          .values({ ...base, waMessageId: `${r.id}:edit:${r.sentAt ?? Math.floor(+sentAt / 1000)}`, kind: "edit", editOf: original?.id ?? null, sentAt, textEnc: encrypt(r.text ?? "", this.key) })
-          .onConflictDoNothing();
+        await db.transaction(async (tx) => {
+          const [edit] = await tx
+            .insert(inboxMessage)
+            .values({ ...base, waMessageId: `${r.id}:edit:${r.sentAt ?? Math.floor(+sentAt / 1000)}`, kind: "edit", editOf: original?.id ?? null, sentAt, textEnc: encrypt(r.text ?? "", this.key) })
+            .onConflictDoNothing()
+            .returning({ id: inboxMessage.id });
+          if (edit && original) await this.moveFile(tx, original.id, edit.id);
+        });
       } else if (r.type === "revoke") {
         const original = await this.find(group.groupId, r.id);
         if (original) {
           await db.update(inboxMessage).set({ revokedAt: new Date() }).where(and(eq(inboxMessage.studentId, this.studentId), eq(inboxMessage.id, original.id)));
           // A file not saved yet is dropped; a saved one is the Student's copy and stays (D6 of #117).
-          await db.delete(waFile).where(and(eq(waFile.inboxMessageId, original.id), ne(waFile.status, "saved")));
+          await db.delete(waFile).where(and(inArray(waFile.inboxMessageId, this.versions(original.id)), ne(waFile.status, "saved"), isNotNull(waFile.courseId)));
+          // A Class File's row is all that names its blob, which a crash may have left already: kept until that is erased.
+          await db.update(waFile).set({ status: "skipped", mediaEnc: null, nextAttemptAt: null }).where(and(inArray(waFile.inboxMessageId, this.versions(original.id)), ne(waFile.status, "saved"), isNull(waFile.courseId)));
         }
         await db.insert(inboxMessage).values({ ...base, waMessageId: `${r.id}:revoke`, kind: "revoke", editOf: original?.id ?? null, sentAt }).onConflictDoNothing();
       }
@@ -67,16 +82,50 @@ export class Ingest {
     if (records.length) await db.update(waSession).set({ lastEventAt: new Date() }).where(eq(waSession.studentId, this.studentId));
   }
 
-  /** A new message and, in a Course Group, its file (M3, #119), together: a redelivered message adds neither. */
+  /**
+   * A new message and its file, together: a redelivered message adds neither. A Course Group's file is saved (M3, #119);
+   * a PDF in the Class Group is read by the AI (M4, #134), and its caption waits for it, at most 15 minutes.
+   */
   private async store(message: typeof inboxMessage.$inferInsert, r: WaRecord, group: Linked) {
     await db.transaction(async (tx) => {
       const [row] = await tx.insert(inboxMessage).values(message).onConflictDoNothing().returning({ id: inboxMessage.id });
-      if (!row || !group.courseId) return;
+      if (!row) return;
+      if (!group.courseId) {
+        if (!r.file || extensionOf(r.file.name) !== "pdf") return;
+        const [me] = await tx.select({ on: user.readClassFiles }).from(user).where(eq(user.id, this.studentId));
+        if (!me?.on) return;
+        await tx.insert(waFile).values({ ...this.fileRow(row.id, r.file), readStatus: "waiting" });
+        if (message.kind === "text") await tx.update(inboxMessage).set({ nextAttemptAt: new Date(Date.now() + CAPTION_WAIT_MS) }).where(eq(inboxMessage.id, row.id));
+        return;
+      }
       if (r.tooLarge) await tx.insert(activityEvent).values({ studentId: this.studentId, kind: "file_too_large", payload: { fileName: r.tooLarge } });
-      if (!r.file) return;
-      const { name, size, sha256, media } = r.file;
-      await tx.insert(waFile).values({ studentId: this.studentId, inboxMessageId: row.id, courseId: group.courseId, fileName: name, sizeBytes: size, sha256, mediaEnc: encrypt(JSON.stringify(media), this.key) });
+      if (r.file) await tx.insert(waFile).values({ ...this.fileRow(row.id, r.file), courseId: group.courseId });
     });
+  }
+
+  /** A message and its edits. */
+  private versions = (originalId: string) =>
+    db.select({ id: inboxMessage.id }).from(inboxMessage).where(and(eq(inboxMessage.studentId, this.studentId), or(eq(inboxMessage.id, originalId), eq(inboxMessage.editOf, originalId))));
+
+  /**
+   * An edited caption and its Class File are read together, like a new message (#134): the edit takes the file over, and
+   * waits for it as the first caption did. What the file changed before is withdrawn when it is read again.
+   */
+  private async moveFile(tx: Tx, originalId: string, editId: string) {
+    const [me] = await tx.select({ on: user.readClassFiles }).from(user).where(eq(user.id, this.studentId));
+    if (!me?.on) return;
+    const [moved] = await tx
+      .update(waFile)
+      .set({ inboxMessageId: editId, batchId: null, ...RETRY_NOW })
+      .where(and(inArray(waFile.inboxMessageId, this.versions(originalId)), isNull(waFile.courseId), inArray(waFile.readStatus, ["waiting", "read"]), inArray(waFile.status, ["pending", "no_space", "saved"])))
+      .returning({ id: waFile.id });
+    if (!moved) return;
+    await tx.update(inboxMessage).set({ nextAttemptAt: new Date(Date.now() + CAPTION_WAIT_MS) }).where(eq(inboxMessage.id, editId));
+    await supersedeCaptions(tx, this.studentId, originalId, editId);
+  }
+
+  private fileRow(inboxMessageId: string, { name, size, sha256, media }: NonNullable<WaRecord["file"]>) {
+    return { studentId: this.studentId, inboxMessageId, fileName: name, sizeBytes: size, sha256, mediaEnc: encrypt(JSON.stringify(media), this.key) };
   }
 
   private async find(groupId: string, waMessageId: string) {

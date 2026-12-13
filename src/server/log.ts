@@ -3,6 +3,13 @@ import { DrizzleQueryError } from "drizzle-orm/errors";
 
 const REDACT = /^(text|prompt|body|password|token|key|secret|cookie)$/i;
 
+/** An error in words that are safe to keep: a failed query's own message holds its values (names, text). */
+export const safeMessage = (e: unknown) => {
+  if (!(e instanceof DrizzleQueryError)) return e instanceof Error ? e.message : "unknown error";
+  const { code, constraint } = (e.cause ?? {}) as { code?: string; constraint?: string };
+  return `database error ${[code, constraint].filter(Boolean).join(" ")}`;
+};
+
 const clean = (v: unknown, depth = 0): unknown => {
   // A failed query's message holds its values (names, text): only the database's own code is logged.
   if (v instanceof DrizzleQueryError) {

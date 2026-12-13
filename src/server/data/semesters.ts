@@ -1,5 +1,6 @@
 // Semesters, scoped to the Student (design file 38). Every query filters on studentId.
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { eraseClassFiles, withFilesLock } from "@/server/data/attachments";
 import { db } from "@/server/db/client";
 import { course, inboxMessage, semester, semesterOffDay, waGroup, waSession } from "@/server/db/schema";
 import { AppError, invalid, notFound } from "@/server/http/errors";
@@ -91,20 +92,24 @@ export async function setCurrentSemester(studentId: string, id: string) {
 
 export async function archiveSemester(studentId: string, id: string) {
   // shortcut: #12 also expires this Semester's suppressions here.
-  const [row] = await db
-    .update(semester)
-    .set({ archivedAt: sql`coalesce(${semester.archivedAt}, now())`, isCurrent: false }) // archiving twice keeps the first time
-    .where(mine(studentId, id))
-    .returning();
-  if (!row) throw notFound("Semester");
-  // D1: message text is kept only until its Semester is archived; the decision rows stay. Its groups (the Class
-  // Group and its Courses' groups) stop being read, so no new text arrives, and the worker reloads its list.
-  await db.update(inboxMessage).set({ textEnc: null }).where(and(eq(inboxMessage.studentId, studentId), eq(inboxMessage.semesterId, id)));
-  const courseIds = db.select({ id: course.id }).from(course).where(and(eq(course.studentId, studentId), eq(course.semesterId, id)));
-  await db
-    .update(waGroup)
-    .set({ linkedCourseId: null, linkedSemesterId: null, linkedAt: null })
-    .where(and(eq(waGroup.studentId, studentId), sql`(${waGroup.linkedSemesterId} = ${id} or ${waGroup.linkedCourseId} in ${courseIds})`));
-  await db.update(waSession).set({ groupsReloadRequestedAt: new Date() }).where(eq(waSession.studentId, studentId));
-  return toDto(row);
+  return withFilesLock(studentId, async (tx) => {
+    const [row] = await tx
+      .update(semester)
+      .set({ archivedAt: sql`coalesce(${semester.archivedAt}, now())`, isCurrent: false }) // archiving twice keeps the first time
+      .where(mine(studentId, id))
+      .returning();
+    if (!row) throw notFound("Semester");
+    // D1: message text is kept only until its Semester is archived; the decision rows stay. So are Class Files (#134, F9).
+    // Its groups (the Class Group and its Courses' groups) stop being read, so nothing new arrives, and the worker
+    // reloads its list.
+    await tx.update(inboxMessage).set({ textEnc: null }).where(and(eq(inboxMessage.studentId, studentId), eq(inboxMessage.semesterId, id)));
+    const courseIds = tx.select({ id: course.id }).from(course).where(and(eq(course.studentId, studentId), eq(course.semesterId, id)));
+    await tx
+      .update(waGroup)
+      .set({ linkedCourseId: null, linkedSemesterId: null, linkedAt: null })
+      .where(and(eq(waGroup.studentId, studentId), sql`(${waGroup.linkedSemesterId} = ${id} or ${waGroup.linkedCourseId} in ${courseIds})`));
+    await tx.update(waSession).set({ groupsReloadRequestedAt: new Date() }).where(eq(waSession.studentId, studentId));
+    await eraseClassFiles(tx, studentId, id, "Couldn't archive the Semester: some files from the Class Group couldn't be erased. Try again.");
+    return toDto(row);
+  });
 }
