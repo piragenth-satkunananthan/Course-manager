@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import * as z from "zod";
 import { AddNote } from "@/components/app/add-note";
+import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/app/empty-state";
 import { formatDate } from "@/lib/format";
 import { getCourse } from "@/server/data/courses";
@@ -16,7 +17,7 @@ const missing = (e: unknown): never => {
   throw e;
 };
 
-// A Course's Notes (#55), most recently edited first.
+// A Course's Notes (#55): files saved from its WhatsApp group first (#119), then most recently edited.
 export default async function CourseNotesPage({ params }: { params: Promise<{ id: string }> }) {
   const studentId = await requireStudentId();
   const { id } = await params;
@@ -38,7 +39,10 @@ export default async function CourseNotesPage({ params }: { params: Promise<{ id
           {notes.map((n) => (
             <li key={n.id}>
               <Link href={`/courses/${id}/notes/${n.id}`} className="flex min-h-14 flex-col justify-center px-4 py-2 hover:bg-muted">
-                <span className="font-medium">{n.title}</span>
+                <span className="flex items-center gap-2 font-medium">
+                  {n.title}
+                  {n.fromWhatsApp && <Badge variant="secondary">WhatsApp</Badge>}
+                </span>
                 <span className="text-sm text-muted-foreground">{n.attachmentCount ? `${n.attachmentCount} Attachment${n.attachmentCount === 1 ? "" : "s"} · ` : ""}{formatDate(instantToLocal(new Date(n.updatedAt)).date, { weekday: false })}</span>
               </Link>
             </li>

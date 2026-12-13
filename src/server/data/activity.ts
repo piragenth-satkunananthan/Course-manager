@@ -1,5 +1,5 @@
 // The Activity Log and Undo (design file 46). Source message text is decrypted here for display only.
-import { type AnyColumn, and, desc, eq, gt, gte, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { type AnyColumn, and, desc, eq, gt, gte, inArray, isNull, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { applyOperations } from "@/server/ai/apply-operations";
 import { buildContext } from "@/server/ai/context";
 import { isHandled, validateOutput } from "@/server/ai/validate";
@@ -93,7 +93,7 @@ export async function listActivity(studentId: string, cursor?: string, filter: A
   const [at, id] = cursor?.split("|") ?? [];
   const after = at && id ? { at, id } : null;
   // Changes: Auto Changes only. Needs attention (U20): Possibly Missed messages, open Unknown Courses, and problem
-  // events; "change kept" notes are information, not something to act on.
+  // events; "change kept" notes and saved files are information, not something to act on.
   const want = { changes: filter !== "attention", attention: filter !== "changes" };
   const none = Promise.resolve([]);
   const key = loadKey();
@@ -108,7 +108,7 @@ export async function listActivity(studentId: string, cursor?: string, filter: A
       : db
           .select()
           .from(activityEvent)
-          .where(and(eq(activityEvent.studentId, studentId), filter === "attention" ? ne(activityEvent.kind, "change_kept") : undefined, olderThan(after, activityEvent.createdAt, activityEvent.id)))
+          .where(and(eq(activityEvent.studentId, studentId), filter === "attention" ? notInArray(activityEvent.kind, ["change_kept", "file_saved"]) : undefined, olderThan(after, activityEvent.createdAt, activityEvent.id)))
           .orderBy(...newestFirst(activityEvent.createdAt, activityEvent.id))
           .limit(PAGE),
     !want.attention

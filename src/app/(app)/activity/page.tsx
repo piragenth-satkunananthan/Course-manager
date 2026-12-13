@@ -1,4 +1,4 @@
-import { Activity as ActivityIcon, CircleAlert, FileWarning, Hourglass, Mail, TriangleAlert } from "lucide-react";
+import { Activity as ActivityIcon, CircleAlert, FileCheck, FileWarning, Hourglass, Mail, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { AutoChangeItem } from "@/components/app/auto-change-item";
 import { PossiblyMissedItem, UnknownCourseItem } from "@/components/app/check-these-items";
@@ -12,12 +12,13 @@ import { type ActivityFilter, ActivityQuery } from "@/shared/schemas/activity";
 
 const n = (v: unknown) => (typeof v === "number" ? v : null);
 /** Each event kind's sentence and icon (design §3 activity_event; #22). */
-const EVENTS: Record<string, { text: (p: Record<string, unknown>) => string; icon: typeof CircleAlert }> = {
+const EVENTS: Record<string, { text: (p: Record<string, unknown>) => string; icon: typeof CircleAlert; href?: (p: Record<string, unknown>) => string; quiet?: boolean }> = {
   ai_output_rejected: { text: () => "The AI couldn't read a batch of messages. They're flagged for you to check.", icon: TriangleAlert },
   ai_overflow: { text: (p) => `One batch asked for ${String(p.notApplied)} more changes than allowed; those weren't applied and are flagged.`, icon: TriangleAlert },
   change_kept: { text: (p) => `A message was deleted, but "${String(p.summary)}" was kept: ${String(p.reason).toLowerCase()}.`, icon: CircleAlert },
   alert: { text: (p) => `Alert emailed: ${String(p.cause).replaceAll("_", " ")}.`, icon: Mail },
   stuck_messages: { text: (p) => `${n(p.count) === null ? "Some messages" : `${n(p.count)} messages`} waited too long for the AI. They're retried, and flagged if they can't be read.`, icon: Hourglass },
+  file_saved: { text: (p) => `Saved ${String(p.fileName)} to ${String(p.courseCode)}`, icon: FileCheck, href: (p) => `/courses/${String(p.courseId)}/notes/${String(p.noteId)}`, quiet: true },
   file_too_large: { text: (p) => `${p.fileName ? `"${String(p.fileName)}"` : "A file"} is over 20 MB, so it wasn't saved. Get it from the group.`, icon: FileWarning },
 };
 const FILTERS: { value: ActivityFilter; label: string }[] = [
@@ -83,8 +84,8 @@ function EventItem({ kind, payload }: { kind: string; payload: Record<string, un
   const Icon = e?.icon ?? CircleAlert;
   return (
     <li className="flex items-start gap-2 rounded-md border border-border bg-card p-3 text-sm">
-      <Icon size={20} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-warning" />
-      {e ? e.text(payload) : kind.replaceAll("_", " ")}
+      <Icon size={20} strokeWidth={1.75} aria-hidden="true" className={`shrink-0 ${e?.quiet ? "text-muted-foreground" : "text-warning"}`} />
+      {e?.href ? <Link href={e.href(payload)} className="-my-3 flex min-h-11 min-w-0 items-center break-words font-medium text-primary underline">{e.text(payload)}</Link> : e ? e.text(payload) : kind.replaceAll("_", " ")}
     </li>
   );
 }

@@ -2,15 +2,15 @@
 // out a create-only link; the browser sends the file straight to Blob storage; the server checks the first bytes and
 // the real size, then marks it ready. Blobs are always deleted before their rows, so no blob is ever left without one.
 import { and, count, eq, gt, inArray, sql } from "drizzle-orm";
-import { db } from "@/server/db/client";
-import { attachment, note } from "@/server/db/schema";
+import { db, type Tx } from "@/server/db/client";
+import { attachment, inboxMessage, note } from "@/server/db/schema";
 import { blobConfig, deleteBlob, firstBytes, readUrl, uploadUrl } from "@/server/files/blob";
 import { cleanFileName, contentDisposition, extensionOf, fileProblem, kindOf, matchesMagic, MAX_BYTES } from "@/server/files/rules";
 import { AppError, notFound } from "@/server/http/errors";
 import type { Attachment, AttachmentRequest } from "@/shared/schemas/note";
 
 type Row = typeof attachment.$inferSelect;
-export const toAttachment = (r: Row): Attachment => ({ id: r.id, noteId: r.noteId, fileName: r.fileName, contentType: r.contentType, sizeBytes: r.sizeBytes, createdAt: r.createdAt.toISOString() });
+export const toAttachment = (r: Row, from: string | null = null): Attachment => ({ id: r.id, noteId: r.noteId, fileName: r.fileName, contentType: r.contentType, sizeBytes: r.sizeBytes, from, createdAt: r.createdAt.toISOString() });
 const fileError = (message: string) => new AppError("VALIDATION", message, { fieldErrors: { file: message } });
 const mine = (studentId: string, id: string) => and(eq(attachment.studentId, studentId), eq(attachment.id, id));
 
@@ -79,21 +79,37 @@ export async function deleteAttachment(studentId: string, id: string) {
 
 /** Ready Attachments of a Note, oldest first. */
 export async function listAttachments(studentId: string, noteId: string) {
-  const rows = await db.select().from(attachment).where(and(eq(attachment.studentId, studentId), eq(attachment.noteId, noteId), eq(attachment.status, "ready"))).orderBy(attachment.createdAt);
-  return rows.map(toAttachment);
+  const rows = await db
+    .select({ a: attachment, from: inboxMessage.senderName })
+    .from(attachment)
+    .leftJoin(inboxMessage, eq(inboxMessage.id, attachment.inboxMessageId))
+    .where(and(eq(attachment.studentId, studentId), eq(attachment.noteId, noteId), eq(attachment.status, "ready")))
+    .orderBy(attachment.createdAt);
+  return rows.map((r) => toAttachment(r.a, r.from));
 }
 
 /**
+ * Erasing files (with a Note, Course or account) and the worker's upload (#119) never overlap: otherwise a file uploaded
+ * just after its row was erased would stay in storage with nothing pointing to it.
+ */
+export const withFilesLock = <T>(studentId: string, fn: (tx: Tx) => Promise<T>) =>
+  db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`attachment-files:${studentId}`}))`);
+    return fn(tx);
+  });
+
+/**
+ * Call inside withFilesLock, and delete the rows in the same transaction.
  * Deletes the blobs of every Attachment (any status) matching `where`, 4 at a time, before the caller deletes the rows
  * (directly, or by cascade from a Note, Course or account). Throws `message` if any blob couldn't be deleted.
  */
-export async function eraseAttachmentBlobs(studentId: string, scope: { noteIds?: string[]; courseId?: string } | "all", message: string) {
+export async function eraseAttachmentBlobs(tx: Tx, studentId: string, scope: { noteIds?: string[]; courseId?: string } | "all", message: string) {
   const base = eq(attachment.studentId, studentId);
   const where =
     scope === "all" ? base
-    : scope.courseId ? and(base, inArray(attachment.noteId, db.select({ id: note.id }).from(note).where(and(eq(note.studentId, studentId), eq(note.courseId, scope.courseId)))))
+    : scope.courseId ? and(base, inArray(attachment.noteId, tx.select({ id: note.id }).from(note).where(and(eq(note.studentId, studentId), eq(note.courseId, scope.courseId)))))
     : and(base, inArray(attachment.noteId, scope.noteIds ?? []));
-  const rows = await db.select({ blobName: attachment.blobName }).from(attachment).where(where);
+  const rows = await tx.select({ blobName: attachment.blobName }).from(attachment).where(where);
   await deleteBlobsOrThrow(rows.map((r) => r.blobName), message);
 }
 

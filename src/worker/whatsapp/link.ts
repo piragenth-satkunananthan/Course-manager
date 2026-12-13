@@ -8,6 +8,7 @@ import { db } from "@/server/db/client";
 import { recordHealth } from "@/server/data/health";
 import { waGroup, waSession } from "@/server/db/schema";
 import { log } from "@/server/log";
+import { downloader } from "../files/download";
 import { raiseAlert } from "../scheduler/alerts";
 import { loadAuthState, wipeAuth } from "./auth-store";
 
@@ -23,6 +24,7 @@ type Status = "unlinked" | "pairing" | "connected" | "logged_out" | "error";
 
 export class WhatsAppLink {
   private sock: WASocket | null = null;
+  private open = false;
   private attempt = 0;
   private pairingPhone: string | null = null;
   private pairingTimer: NodeJS.Timeout | null = null;
@@ -70,6 +72,11 @@ export class WhatsAppLink {
     this.close();
   }
 
+  /** How the file saver downloads (M3, #119); null while WhatsApp isn't connected. */
+  downloader() {
+    return this.sock && this.open ? downloader(this.sock) : null;
+  }
+
   private close() {
     this.generation++;
     if (this.pairingTimer) clearTimeout(this.pairingTimer);
@@ -77,6 +84,7 @@ export class WhatsAppLink {
     this.pairingTimer = this.groupTimer = null;
     this.sock?.end(undefined);
     this.sock = null;
+    this.open = false;
   }
 
   private async connect() {
@@ -127,6 +135,7 @@ export class WhatsAppLink {
   }
 
   private async opened(sock: WASocket) {
+    this.open = true;
     this.attempt = 0;
     this.pairingPhone = null;
     if (this.pairingTimer) clearTimeout(this.pairingTimer);
@@ -140,6 +149,7 @@ export class WhatsAppLink {
   }
 
   private async closed(code: number | undefined, message: string | undefined) {
+    this.open = false;
     const pairing = this.pairingPhone !== null;
     const action = disconnectAction(code, this.attempt);
     log.warn("whatsapp closed", { code, action: action.action, reason: message });

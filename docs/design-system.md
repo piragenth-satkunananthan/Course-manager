@@ -544,7 +544,7 @@ Day (M1a, all widths)                Month (M1b)
 ┌───────────────────────────────┐
 │ ‹ CS2010 · Notes       [+ Add]│
 ├───────────────────────────────┤
-│ 📌 From WhatsApp (auto)     › │  pinned note: files posted in groups (M3)
+│ 📌 From WhatsApp (auto)     › │  pinned note: files posted in groups (M3, #119)
 │   12 files · updated today    │
 │ Week 5 – Trees              › │
 │   2 attachments · 18 Nov      │

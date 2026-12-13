@@ -1,0 +1,123 @@
+// The file saver (M3, #119; spec #117): PDFs posted in a Course Group become Attachments on the Course's "From WhatsApp"
+// Note, one at a time. It runs apart from Ingest, so a failed download never touches messages or reminders. Logs hold
+// ids and sizes only, never names.
+import { createHash } from "node:crypto";
+import { and, asc, eq, isNull, lte, or } from "drizzle-orm";
+import { decrypt } from "@/server/crypto";
+import { withFilesLock } from "@/server/data/attachments";
+import { db } from "@/server/db/client";
+import { activityEvent, attachment, course, inboxMessage, note, waFile, waGroup } from "@/server/db/schema";
+import { type WorkerStorage, workerFirstBytes, workerPutBlob } from "@/server/files/blob";
+import { kindOf, matchesMagic } from "@/server/files/rules";
+import { log } from "@/server/log";
+import type { WaMedia } from "../whatsapp/classify";
+
+export type Download = (media: WaMedia, size: number) => Promise<Uint8Array<ArrayBuffer>>;
+type Deps = { key: Buffer; storage: WorkerStorage; download: Download };
+type Row = typeof waFile.$inferSelect;
+
+const BACKOFF_MIN = [1, 10, 60, 360]; // then given up (spec #117)
+const EVERY_MS = 10_000;
+/** The file isn't what WhatsApp or its name said: trying again can't help. */
+class BadFile extends Error {}
+
+/** The Course's one "From WhatsApp" Note, made on its first file (or again after the Student deleted it). */
+async function fromWhatsAppNote(studentId: string, courseId: string) {
+  await db.insert(note).values({ studentId, courseId, kind: "from_whatsapp", title: "From WhatsApp" }).onConflictDoNothing();
+  const [n] = await db.select({ id: note.id }).from(note).where(and(eq(note.studentId, studentId), eq(note.courseId, courseId), eq(note.kind, "from_whatsapp")));
+  return n!.id;
+}
+
+async function save(f: Row, { key, storage, download }: Deps): Promise<"saved" | "skipped"> {
+  const noteId = await fromWhatsAppNote(f.studentId, f.courseId);
+  const kind = kindOf(f.fileName)!;
+  const blobName = `${f.studentId}/${f.id}`;
+  const [same] = await db
+    .select({ id: attachment.id, status: attachment.status })
+    .from(attachment)
+    .where(and(eq(attachment.noteId, noteId), eq(attachment.source, "whatsapp"), eq(attachment.contentSha256, f.sha256)));
+  if (same && same.id !== f.id) {
+    if (same.status === "uploading") throw new Error("the same file is still being saved");
+    return "skipped";
+  }
+
+  // A crash after the upload leaves the blob without its "ready": use it rather than download again. Only this code
+  // writes that blob, and only after checking it.
+  const there = same ? await workerFirstBytes(storage, blobName) : null;
+  let bytes: Uint8Array<ArrayBuffer> | null = null;
+  if (!there) {
+    bytes = await download(JSON.parse(decrypt(f.mediaEnc!, key)) as WaMedia, f.sizeBytes);
+    if (bytes.length !== f.sizeBytes) throw new BadFile("size doesn't match");
+    if (createHash("sha256").update(bytes).digest("hex") !== f.sha256) throw new BadFile("SHA-256 doesn't match");
+    if (!matchesMagic(kind, bytes)) throw new BadFile("not a real file of its kind");
+  }
+  await withFilesLock(f.studentId, async (tx) => {
+    // Saved outside the lock's transaction, before the blob: after a crash, the row still names every blob we could
+    // have stored, so it is erased with its Note, Course or account. If one of those is already gone, this fails.
+    if (bytes) await db
+      .insert(attachment)
+      .values({ id: f.id, studentId: f.studentId, noteId, fileName: f.fileName, contentType: kind.contentType, sizeBytes: f.sizeBytes, blobName, source: "whatsapp", contentSha256: f.sha256, inboxMessageId: f.inboxMessageId })
+      .onConflictDoNothing();
+    if (bytes) await workerPutBlob(storage, blobName, bytes, kind.contentType);
+    const [ready] = await tx.update(attachment).set({ status: "ready" }).where(eq(attachment.id, f.id)).returning({ id: attachment.id });
+    if (!ready) throw new Error("the Note was deleted while saving");
+    const [c] = await tx.select({ code: course.code }).from(course).where(eq(course.id, f.courseId));
+    await tx.insert(activityEvent).values({ studentId: f.studentId, kind: "file_saved", payload: { fileName: f.fileName, courseId: f.courseId, courseCode: c!.code, noteId } });
+    await tx.update(waFile).set({ status: "saved", mediaEnc: null, nextAttemptAt: null }).where(eq(waFile.id, f.id));
+  });
+  return "saved";
+}
+
+/** Saves the oldest file that is due. Returns what happened, or null when nothing is waiting. */
+export async function saveNext(studentId: string, deps: Deps, now = new Date()): Promise<"saved" | "skipped" | "retry" | "failed" | null> {
+  const [next] = await db
+    .select({ f: waFile, revokedAt: inboxMessage.revokedAt, linkedCourseId: waGroup.linkedCourseId })
+    .from(waFile)
+    .innerJoin(inboxMessage, eq(inboxMessage.id, waFile.inboxMessageId))
+    .innerJoin(waGroup, eq(waGroup.id, inboxMessage.waGroupId))
+    .where(and(eq(waFile.studentId, studentId), eq(waFile.status, "pending"), or(isNull(waFile.nextAttemptAt), lte(waFile.nextAttemptAt, now))))
+    .orderBy(asc(waFile.createdAt))
+    .limit(1);
+  if (!next) return null;
+  const { f, revokedAt, linkedCourseId } = next;
+  const done = (status: "skipped" | "failed") => db.update(waFile).set({ status, mediaEnc: null, nextAttemptAt: null }).where(eq(waFile.id, f.id));
+  // Deleted for everyone before it was downloaded (D6), or the group was unlinked or moved to another Course meanwhile.
+  if (revokedAt || linkedCourseId !== f.courseId) {
+    await done("skipped");
+    return "skipped";
+  }
+  // Counted before the attempt: if a file ever ends the worker, it waits its turn and is given up like any other.
+  if (f.attempts > BACKOFF_MIN.length) {
+    await done("failed");
+    return "failed";
+  }
+  const wait = BACKOFF_MIN[f.attempts];
+  await db.update(waFile).set({ attempts: f.attempts + 1, nextAttemptAt: new Date(+now + (wait ?? 0) * 60_000) }).where(eq(waFile.id, f.id));
+  try {
+    const result = await save(f, deps);
+    if (result === "skipped") await done("skipped");
+    log.info("whatsapp file handled", { fileId: f.id, result, bytes: f.sizeBytes });
+    return result;
+  } catch (e) {
+    const giveUp = e instanceof BadFile || wait === undefined;
+    log.warn("whatsapp file not saved", { fileId: f.id, attempts: f.attempts + 1, retryInMinutes: giveUp ? null : wait, error: e });
+    if (giveUp) await done("failed");
+    return giveUp ? "failed" : "retry";
+  }
+}
+
+/** The loop: every 10 seconds while WhatsApp is connected, until nothing is waiting. `download` is null while it isn't. */
+export function startFileSaver(studentId: string, o: { key: Buffer; storage: WorkerStorage; download: () => Download | null }) {
+  let running = false;
+  return setInterval(async () => {
+    if (running) return;
+    running = true;
+    try {
+      for (let d = o.download(); d; d = o.download()) if (!(await saveNext(studentId, { key: o.key, storage: o.storage, download: d }))) break;
+    } catch (e) {
+      log.error("file saver failed", { error: e });
+    } finally {
+      running = false;
+    }
+  }, EVERY_MS);
+}
