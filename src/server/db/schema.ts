@@ -18,6 +18,7 @@ export const user = pgTable("user", {
   emailVerified: boolean("email_verified").default(false).notNull(),
   image: text("image"),
   autoChangesPaused: boolean("auto_changes_paused").default(false).notNull(),
+  readClassFiles: boolean("read_class_files").default(false).notNull(), // M4 (#134): off until the class has been told
   // Notification settings (U44, #79): defaults are the original fixed behaviour.
   digestOn: boolean("digest_on").default(true).notNull(),
   digestTime: text("digest_time").default("07:00").notNull(),
@@ -490,7 +491,7 @@ export const healthSignal = pgTable("health_signal", {
 });
 
 // Activity Log entries that aren't Auto Changes (§3). Alerts are de-duplicated by kind + payload.cause within 12 h.
-export const activityKind = pgEnum("activity_kind", ["ai_output_rejected", "ai_overflow", "alert", "stuck_messages", "file_too_large", "change_kept", "file_saved", "file_failed", "storage_full"]);
+export const activityKind = pgEnum("activity_kind", ["ai_output_rejected", "ai_overflow", "alert", "stuck_messages", "file_too_large", "change_kept", "file_saved", "file_failed", "storage_full", "file_read", "file_unread"]);
 export const activityEvent = pgTable(
   "activity_event",
   {
@@ -589,9 +590,11 @@ export const inboxMessage = pgTable(
 );
 
 export const waFileStatus = pgEnum("wa_file_status", ["pending", "saved", "skipped", "failed", "no_space"]); // no_space: waits until Attachments are under 3 GB (#121)
+export const waFileRead = pgEnum("wa_file_read", ["waiting", "read", "no_text", "failed"]);
 /**
- * A file posted in a linked Course Group (M3, #119), waiting to be saved as an Attachment. Its id is also the
- * Attachment's, so a retry after a crash finds what it had started. media_enc is WhatsApp's pointer and key to the
+ * A file posted in a linked group. In a Course Group (M3, #119) it is saved as an Attachment: its id is also the
+ * Attachment's, so a retry after a crash finds what it had started. In the Class Group (M4, #134) it has no Course: it
+ * is stored as `<student_id>/<id>` with no Attachment, and its text is read by the AI in a batch of its own. media_enc is WhatsApp's pointer and key to the
  * file, encrypted, and cleared once the file is saved or given up.
  */
 export const waFile = pgTable(
@@ -600,7 +603,7 @@ export const waFile = pgTable(
     id: id(),
     studentId: studentId(),
     inboxMessageId: uuid("inbox_message_id").notNull().references(() => inboxMessage.id, { onDelete: "cascade" }).unique(),
-    courseId: uuid("course_id").notNull().references(() => course.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id").references(() => course.id, { onDelete: "cascade" }), // null: a Class File
     fileName: text("file_name").notNull(),
     sizeBytes: integer("size_bytes").notNull(),
     sha256: text("sha256").notNull(), // hex
@@ -608,6 +611,11 @@ export const waFile = pgTable(
     status: waFileStatus("status").default("pending").notNull(),
     attempts: integer("attempts").default(0).notNull(),
     nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
+    // Class Files only. After saving, attempts and next_attempt_at count the AI's tries.
+    readStatus: waFileRead("read_status"),
+    textEnc: bytea("text_enc"),
+    truncated: boolean("truncated").default(false).notNull(), // only the first 40 pages or 60,000 characters were read (F10)
+    batchId: uuid("batch_id").references(() => aiBatch.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
   (t) => [index("wa_file_pending_idx").on(t.status, t.createdAt)],

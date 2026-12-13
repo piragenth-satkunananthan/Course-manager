@@ -3,8 +3,11 @@
 import { and, eq, isNotNull, ne, or } from "drizzle-orm";
 import { encrypt } from "@/server/crypto";
 import { db } from "@/server/db/client";
-import { activityEvent, course, inboxMessage, waFile, waGroup, waSession } from "@/server/db/schema";
+import { activityEvent, course, inboxMessage, user, waFile, waGroup, waSession } from "@/server/db/schema";
+import { extensionOf } from "@/server/files/rules";
 import { classify, type WaRecord } from "./classify";
+
+const CAPTION_WAIT_MS = 15 * 60_000;
 
 type Linked = { groupId: string; semesterId: string | null; courseId: string | null };
 
@@ -67,16 +70,29 @@ export class Ingest {
     if (records.length) await db.update(waSession).set({ lastEventAt: new Date() }).where(eq(waSession.studentId, this.studentId));
   }
 
-  /** A new message and, in a Course Group, its file (M3, #119), together: a redelivered message adds neither. */
+  /**
+   * A new message and its file, together: a redelivered message adds neither. A Course Group's file is saved (M3, #119);
+   * a PDF in the Class Group is read by the AI (M4, #134), and its caption waits for it, at most 15 minutes.
+   */
   private async store(message: typeof inboxMessage.$inferInsert, r: WaRecord, group: Linked) {
     await db.transaction(async (tx) => {
       const [row] = await tx.insert(inboxMessage).values(message).onConflictDoNothing().returning({ id: inboxMessage.id });
-      if (!row || !group.courseId) return;
+      if (!row) return;
+      if (!group.courseId) {
+        if (!r.file || extensionOf(r.file.name) !== "pdf") return;
+        const [me] = await tx.select({ on: user.readClassFiles }).from(user).where(eq(user.id, this.studentId));
+        if (!me?.on) return;
+        await tx.insert(waFile).values({ ...this.fileRow(row.id, r.file), readStatus: "waiting" });
+        if (message.kind === "text") await tx.update(inboxMessage).set({ nextAttemptAt: new Date(Date.now() + CAPTION_WAIT_MS) }).where(eq(inboxMessage.id, row.id));
+        return;
+      }
       if (r.tooLarge) await tx.insert(activityEvent).values({ studentId: this.studentId, kind: "file_too_large", payload: { fileName: r.tooLarge } });
-      if (!r.file) return;
-      const { name, size, sha256, media } = r.file;
-      await tx.insert(waFile).values({ studentId: this.studentId, inboxMessageId: row.id, courseId: group.courseId, fileName: name, sizeBytes: size, sha256, mediaEnc: encrypt(JSON.stringify(media), this.key) });
+      if (r.file) await tx.insert(waFile).values({ ...this.fileRow(row.id, r.file), courseId: group.courseId });
     });
+  }
+
+  private fileRow(inboxMessageId: string, { name, size, sha256, media }: NonNullable<WaRecord["file"]>) {
+    return { studentId: this.studentId, inboxMessageId, fileName: name, sizeBytes: size, sha256, mediaEnc: encrypt(JSON.stringify(media), this.key) };
   }
 
   private async find(groupId: string, waMessageId: string) {

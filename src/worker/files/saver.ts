@@ -1,16 +1,17 @@
 // The file saver (M3, #119, #120; spec #117): PDF and Office files posted in a Course Group become Attachments on the Course's "From WhatsApp"
-// Note, one at a time. It runs apart from Ingest, so a failed download never touches messages or reminders. Logs hold
+// Note, one at a time. A PDF from the Class Group (M4, #134) is stored and its text read for the AI instead. It runs apart from Ingest, so a failed download never touches messages or reminders. Logs hold
 // ids and sizes only, never names.
 import { createHash } from "node:crypto";
 import { and, asc, eq, inArray, isNull, lte, or } from "drizzle-orm";
-import { decrypt } from "@/server/crypto";
+import { decrypt, encrypt } from "@/server/crypto";
 import { storageUsed, withFilesLock } from "@/server/data/attachments";
-import { db } from "@/server/db/client";
-import { activityEvent, attachment, course, inboxMessage, note, waFile, waGroup } from "@/server/db/schema";
+import { db, type Tx } from "@/server/db/client";
+import { activityEvent, attachment, course, inboxMessage, note, user, waFile, waGroup } from "@/server/db/schema";
 import { type WorkerStorage, workerFirstBytes, workerPutBlob } from "@/server/files/blob";
 import { kindOf, matchesMagic, MAX_TOTAL_BYTES } from "@/server/files/rules";
 import { log } from "@/server/log";
 import type { WaMedia } from "../whatsapp/classify";
+import { readPdf } from "./read-pdf";
 
 export type Download = (media: WaMedia, size: number) => Promise<Uint8Array<ArrayBuffer>>;
 type Deps = { key: Buffer; storage: WorkerStorage; download: Download };
@@ -29,7 +30,42 @@ async function fromWhatsAppNote(studentId: string, courseId: string) {
   return n!.id;
 }
 
-async function save(f: Row, { key, storage, download }: Deps): Promise<"saved" | "skipped" | "full"> {
+/** The file from WhatsApp, checked against what its message said it is. */
+async function fetchFile(f: Row, { key, download }: Deps) {
+  const bytes = await download(JSON.parse(decrypt(f.mediaEnc!, key)) as WaMedia, f.sizeBytes);
+  if (bytes.length !== f.sizeBytes) throw new BadFile("size doesn't match");
+  if (createHash("sha256").update(bytes).digest("hex") !== f.sha256) throw new BadFile("SHA-256 doesn't match");
+  if (!matchesMagic(kindOf(f.fileName)!, bytes)) throw new BadFile("not a real file of its kind");
+  return bytes;
+}
+const isFull = async (f: Row) => (await storageUsed(f.studentId, { except: f.id })) + f.sizeBytes > MAX_TOTAL_BYTES;
+
+/** A caption held for its Class File goes to the AI by itself now. */
+const releaseCaption = (tx: Tx | typeof db, f: Row) => tx.update(inboxMessage).set({ nextAttemptAt: null }).where(and(eq(inboxMessage.id, f.inboxMessageId), eq(inboxMessage.status, "pending")));
+
+/** A Class File (M4, #134): stored, and its text kept encrypted for the AI's next round. */
+async function saveClassFile(f: Row, deps: Deps): Promise<"saved" | "skipped" | "full"> {
+  if (await isFull(f)) return "full";
+  const bytes = await fetchFile(f, deps);
+  const read = await readPdf(bytes);
+  return withFilesLock(f.studentId, async (tx) => {
+    const [still] = await tx.select({ id: waFile.id }).from(waFile).where(eq(waFile.id, f.id));
+    if (!still) return "skipped"; // deleted for everyone meanwhile
+    const blobName = `${f.studentId}/${f.id}`;
+    // The worker's link can't overwrite: after a crash the checked file may be there already.
+    if (!(await workerFirstBytes(deps.storage, blobName))) await workerPutBlob(deps.storage, blobName, bytes, kindOf(f.fileName)!.contentType);
+    const result = "text" in read ? { readStatus: "read" as const, textEnc: encrypt(read.text, deps.key), truncated: read.truncated } : { readStatus: read.problem };
+    await tx.update(waFile).set({ status: "saved", mediaEnc: null, attempts: 0, nextAttemptAt: null, ...result }).where(eq(waFile.id, f.id));
+    if (!("text" in read)) {
+      await releaseCaption(tx, f);
+      await tx.insert(activityEvent).values({ studentId: f.studentId, kind: "file_unread", payload: { fileId: f.id, fileName: f.fileName } });
+    }
+    return "saved";
+  });
+}
+
+async function save(f: Row & { courseId: string }, deps: Deps): Promise<"saved" | "skipped" | "full"> {
+  const { storage } = deps;
   const noteId = await fromWhatsAppNote(f.studentId, f.courseId);
   const kind = kindOf(f.fileName)!;
   const blobName = `${f.studentId}/${f.id}`;
@@ -47,11 +83,8 @@ async function save(f: Row, { key, storage, download }: Deps): Promise<"saved" |
   const there = same ? await workerFirstBytes(storage, blobName) : null;
   let bytes: Uint8Array<ArrayBuffer> | null = null;
   if (!there) {
-    if ((await storageUsed(f.studentId, { except: f.id })) + f.sizeBytes > MAX_TOTAL_BYTES) return "full";
-    bytes = await download(JSON.parse(decrypt(f.mediaEnc!, key)) as WaMedia, f.sizeBytes);
-    if (bytes.length !== f.sizeBytes) throw new BadFile("size doesn't match");
-    if (createHash("sha256").update(bytes).digest("hex") !== f.sha256) throw new BadFile("SHA-256 doesn't match");
-    if (!matchesMagic(kind, bytes)) throw new BadFile("not a real file of its kind");
+    if (await isFull(f)) return "full";
+    bytes = await fetchFile(f, deps);
   }
   return withFilesLock(f.studentId, async (tx) => {
     // Gone: its message was deleted for everyone, or its Course deleted, during the download.
@@ -76,16 +109,21 @@ async function save(f: Row, { key, storage, download }: Deps): Promise<"saved" |
 /** Saves the oldest file that is due. Returns what happened, or null when nothing is waiting. */
 export async function saveNext(studentId: string, deps: Deps, now = new Date()): Promise<"saved" | "skipped" | "full" | "retry" | "failed" | null> {
   const [next] = await db
-    .select({ f: waFile, revokedAt: inboxMessage.revokedAt, linkedCourseId: waGroup.linkedCourseId })
+    .select({ f: waFile, revokedAt: inboxMessage.revokedAt, linkedCourseId: waGroup.linkedCourseId, linkedSemesterId: waGroup.linkedSemesterId, semesterId: inboxMessage.semesterId, reading: user.readClassFiles })
     .from(waFile)
     .innerJoin(inboxMessage, eq(inboxMessage.id, waFile.inboxMessageId))
     .innerJoin(waGroup, eq(waGroup.id, inboxMessage.waGroupId))
+    .innerJoin(user, eq(user.id, waFile.studentId))
     .where(and(eq(waFile.studentId, studentId), inArray(waFile.status, ["pending", "no_space"]), or(isNull(waFile.nextAttemptAt), lte(waFile.nextAttemptAt, now))))
     .orderBy(asc(waFile.createdAt))
     .limit(1);
   if (!next) return null;
-  const { f, revokedAt, linkedCourseId } = next;
-  const skip = () => db.update(waFile).set({ status: "skipped", mediaEnc: null, nextAttemptAt: null }).where(eq(waFile.id, f.id));
+  const { f, revokedAt } = next;
+  const courseId = f.courseId;
+  const skip = async () => {
+    await db.update(waFile).set({ status: "skipped", mediaEnc: null, nextAttemptAt: null }).where(eq(waFile.id, f.id));
+    await releaseCaption(db, f);
+  };
   /** Not an attempt: the file waits as long as it takes. Told once, with the first file that has to wait. */
   const waitForSpace = () =>
     db.transaction(async (tx) => {
@@ -98,10 +136,13 @@ export async function saveNext(studentId: string, deps: Deps, now = new Date()):
     db.transaction(async (tx) => {
       const [row] = await tx.update(waFile).set({ status: "failed", mediaEnc: null, nextAttemptAt: null }).where(eq(waFile.id, f.id)).returning({ id: waFile.id });
       if (row) await tx.insert(activityEvent).values({ studentId, kind: "file_failed", payload: { fileName: f.fileName } }); // no row: its Course was deleted
+      await releaseCaption(tx, f);
       return "failed" as const;
     });
-  // Deleted for everyone before it was downloaded (D6), or the group was unlinked or moved to another Course meanwhile.
-  if (revokedAt || linkedCourseId !== f.courseId) {
+  // Deleted for everyone before it was downloaded (D6), or the group was unlinked or moved to another Course meanwhile,
+  // or reading Class Files was switched off.
+  const wanted = courseId ? next.linkedCourseId === courseId : next.reading && !!next.linkedSemesterId && next.linkedSemesterId === next.semesterId;
+  if (revokedAt || !wanted) {
     await skip();
     return "skipped";
   }
@@ -110,7 +151,7 @@ export async function saveNext(studentId: string, deps: Deps, now = new Date()):
   const wait = BACKOFF_MIN[f.attempts];
   await db.update(waFile).set({ attempts: f.attempts + 1, nextAttemptAt: new Date(+now + (wait ?? 0) * 60_000) }).where(eq(waFile.id, f.id));
   try {
-    const result = await save(f, deps);
+    const result = courseId ? await save({ ...f, courseId }, deps) : await saveClassFile(f, deps);
     if (result === "skipped") await skip();
     if (result === "full") await waitForSpace();
     log.info("whatsapp file handled", { fileId: f.id, result, bytes: f.sizeBytes });
