@@ -1,7 +1,7 @@
 // Settings → Calendar Feed (#60) at phone and desktop sizes: make the link, fetch it as a calendar app would, reset it
 // (the old link stops), and turn it off.
 import { expect, test } from "@playwright/test";
-import { auditLayout, ownStudent, seedCourse, signIn } from "./helpers";
+import { auditLayout, openSettings, ownStudent, seedCourse, signIn } from "./helpers";
 
 test("make, use, reset and turn off the calendar link", async ({ page, playwright }, info) => {
   const phone = info.project.name === "phone";
@@ -12,7 +12,7 @@ test("make, use, reset and turn off the calendar link", async ({ page, playwrigh
   await page.request.post("/api/v1/session-changes", { headers: { origin: new URL(page.url()).origin }, data: { kind: "extra", courseId, sessionKind: "lab", date: shift(2), start: "09:00", end: "11:00" } });
   const calendarApp = await playwright.request.newContext(); // no session, like a calendar app
 
-  await page.goto("/settings#calendar-feed");
+  await openSettings(page, "#calendar-feed");
   const section = page.getByRole("region", { name: "Calendar Feed" });
   await section.getByRole("button", { name: "Create calendar link" }).click();
   const field = section.getByLabel("Your calendar link");

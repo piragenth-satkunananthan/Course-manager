@@ -85,9 +85,9 @@ function EventItem({ kind, payload }: { kind: string; payload: Record<string, un
   const e = EVENTS[kind];
   const Icon = e?.icon ?? CircleAlert;
   return (
-    <li className="flex items-start gap-2 rounded-md border border-border bg-card p-3 text-sm">
+    <li className="flex items-start gap-2 rounded-md border border-border bg-card p-3 text-sm wrap-anywhere">
       <Icon size={20} strokeWidth={1.75} aria-hidden="true" className={`shrink-0 ${e?.quiet ? "text-muted-foreground" : "text-warning"}`} />
-      {e?.href ? <Link href={e.href(payload)} className="-my-3 flex min-h-11 min-w-0 items-center break-words font-medium text-primary underline">{e.text(payload)}</Link> : e ? e.text(payload) : kind.replaceAll("_", " ")}
+      {e?.href ? <Link href={e.href(payload)} className="-my-3 flex min-h-11 min-w-0 items-center font-medium text-primary underline">{e.text(payload)}</Link> : e ? e.text(payload) : kind.replaceAll("_", " ")}
     </li>
   );
 }

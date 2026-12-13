@@ -41,7 +41,8 @@ export async function auditLayout(page: Page, min: number) {
         return { name, w: Math.round(box.width), h: Math.round(box.height) };
       })
       .filter((x) => x.h < min || x.w < min);
-    return { sidewaysScroll: document.documentElement.scrollWidth - window.innerWidth, h1Count: document.querySelectorAll("h1").length, small };
+    // Not innerWidth: a phone zooms out to fit a page that is too wide, and innerWidth grows with it.
+    return { sidewaysScroll: document.documentElement.scrollWidth - document.documentElement.clientWidth, h1Count: document.querySelectorAll("h1").length, small };
   }, min);
 }
 
@@ -64,4 +65,13 @@ export function seedAutoChange(courseId: string, title: string, dueDate: string,
 /** A PDF posted in the Course's group and saved by the worker's own code (#119). */
 export function seedWaFile(courseId: string, fileName: string, email = "student@example.com") {
   execFileSync("npx", ["tsx", "e2e/support/seed-wa-file.ts", email, courseId, fileName], { env: { ...process.env, ...E2E_ENV }, stdio: "inherit" });
+}
+
+/** Opens Settings and waits until its buttons work: the page shows before React has attached to it, and a tap in between is lost. */
+export async function openSettings(page: Page, hash = "") {
+  await page.goto(`/settings${hash}`);
+  await page.waitForFunction(() => {
+    const buttons = [...document.querySelectorAll("main button")];
+    return buttons.length > 0 && buttons.every((b) => Object.keys(b).some((k) => k.startsWith("__reactProps")));
+  });
 }

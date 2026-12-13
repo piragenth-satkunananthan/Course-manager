@@ -1,7 +1,7 @@
 // Break Weeks and Holidays (#44) at phone and desktop sizes: added from Settings → Semesters, summarised on the row,
 // and the weekly class is gone from the timetable that day.
 import { expect, test } from "@playwright/test";
-import { auditLayout, seedCourse, signIn } from "./helpers";
+import { auditLayout, openSettings, seedCourse, signIn } from "./helpers";
 
 test("add a Holiday and a Break Week from Settings, then delete one", async ({ page }, info) => {
   const phone = info.project.name === "phone";
@@ -14,7 +14,7 @@ test("add a Holiday and a Break Week from Settings, then delete one", async ({ p
   const weekday = ((new Date(`${holiday}T00:00:00Z`).getUTCDay() + 6) % 7) + 1; // ISO weekday
   await page.request.post(`/api/v1/courses/${courseId}/class-sessions`, { headers: H, data: { kind: "lecture", weekday, startTime: "09:00", endTime: "11:00" } });
 
-  await page.goto("/settings#semesters");
+  await openSettings(page, "#semesters");
   await page.getByRole("button", { name: `Actions for Sem ${code}` }).click();
   await page.getByRole("menuitem", { name: "Break Weeks and Holidays" }).click();
   const dialog = page.getByRole("dialog", { name: "Break Weeks and Holidays" });
@@ -69,7 +69,7 @@ test("add a Holiday and a Break Week from Settings, then delete one", async ({ p
   await page.goto(`/timetable?date=${holiday}`);
   await expect(page.getByRole("region", { name: /^Classes on/ })).toBeVisible();
   await expect(lecture).toHaveCount(0);
-  await page.goto("/settings#semesters");
+  await openSettings(page, "#semesters");
   await page.getByRole("button", { name: `Actions for Sem ${code}` }).click();
   await page.getByRole("menuitem", { name: "Break Weeks and Holidays" }).click();
   await dialog.getByRole("button", { name: "Delete Medin Poya" }).click();

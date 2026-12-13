@@ -1,7 +1,7 @@
 // Settings → Defaults (#83, U47) at phone and desktop sizes: 12-hour times and a Sunday week start show across the app.
 import { expect, test } from "@playwright/test";
 import { EMPTY_STUDENT } from "./global-setup";
-import { auditLayout, seedCourse, signIn } from "./helpers";
+import { auditLayout, openSettings, seedCourse, signIn } from "./helpers";
 
 test("12-hour times and weeks from Sunday, then back to the defaults", async ({ page }, info) => {
   const phone = info.project.name === "phone";
@@ -12,7 +12,7 @@ test("12-hour times and weeks from Sunday, then back to the defaults", async ({ 
   const H = { origin: new URL(page.url()).origin };
   await page.request.post("/api/v1/assignments", { headers: H, data: { courseId, title: "Afternoon work", dueDate: shift(3), dueTime: "14:30" } });
 
-  await page.goto("/settings#defaults");
+  await openSettings(page, "#defaults");
   const s = page.getByRole("region", { name: "Defaults" });
   const pick = async (label: string, option: string) => {
     await s.getByRole("combobox", { name: label }).click();
@@ -30,7 +30,7 @@ test("12-hour times and weeks from Sunday, then back to the defaults", async ({ 
   await expect(page.getByRole("columnheader").first()).toHaveText("Sun");
   await page.screenshot({ path: `test-results/screenshots/${info.project.name}-defaults-12h-sunday.png`, fullPage: true });
 
-  await page.goto("/settings#defaults");
+  await openSettings(page, "#defaults");
   await s.getByRole("button", { name: "Reset to default" }).click(); // back to 24-hour, Monday, no due time
   await expect(page.getByText("Defaults saved")).toBeVisible();
   await expect(s.getByLabel("Time format")).toHaveText("24-hour (14:00)");

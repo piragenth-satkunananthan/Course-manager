@@ -1,7 +1,7 @@
 // Dark mode (#43, U36): with the device in dark mode, every screen is dark from the first paint, toasts and confirm
 // dialogs included, and the layout checks still pass at 375 and 1440 px (contrast is the unit test's job).
 import { expect, test } from "@playwright/test";
-import { auditLayout, seedCourse, signIn } from "./helpers";
+import { auditLayout, openSettings, seedCourse, signIn } from "./helpers";
 
 test.use({ colorScheme: "dark" });
 
@@ -37,7 +37,7 @@ test("the app follows the device's dark mode: pages, a toast and a confirm dialo
   }
 
   // A toast: saving the defaults as they are.
-  await page.goto("/settings#defaults");
+  await openSettings(page, "#defaults");
   await page.getByRole("region", { name: "Defaults" }).getByRole("button", { name: "Save defaults" }).click();
   await expect(page.locator("[data-sonner-toast]").filter({ hasText: "Defaults saved" })).toHaveCSS("background-color", DARK_CARD);
 

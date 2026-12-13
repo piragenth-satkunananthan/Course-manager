@@ -3,7 +3,7 @@
 import { expect, test } from "@playwright/test";
 import { Pool } from "pg";
 import { TEST_DATABASE_URL } from "../tests/test-db";
-import { auditLayout, seedCourse, signIn } from "./helpers";
+import { auditLayout, openSettings, seedCourse, signIn } from "./helpers";
 
 test("pair with a code, link a group to a Course, and see the banner after a logout", async ({ page }, info) => {
   const phone = info.project.name === "phone";
@@ -18,7 +18,7 @@ test("pair with a code, link a group to a Course, and see the banner after a log
   await pool.query("update semester set is_current = true where student_id = $1 and name = $2", [studentId, `Sem ${code}`]);
   await pool.query("update wa_session set status = 'unlinked', pairing_code = null, last_error = null where student_id = $1", [studentId]);
 
-  await page.goto("/settings#whatsapp");
+  await openSettings(page, "#whatsapp");
   const section = page.getByRole("region", { name: "WhatsApp" });
   await expect(section.getByText("Not connected")).toBeVisible();
 

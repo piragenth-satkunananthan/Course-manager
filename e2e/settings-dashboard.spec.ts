@@ -1,7 +1,7 @@
 // Settings → Dashboard (#84, U47) at phone and desktop sizes: the range and the sections' order and visibility.
 import { expect, test } from "@playwright/test";
 import { EMPTY_STUDENT } from "./global-setup";
-import { auditLayout, seedCourse, signIn } from "./helpers";
+import { auditLayout, openSettings, seedCourse, signIn } from "./helpers";
 
 test("change Due soon's range, move and hide sections, and reset", async ({ page }, info) => {
   const phone = info.project.name === "phone";
@@ -9,7 +9,7 @@ test("change Due soon's range, move and hide sections, and reset", async ({ page
   else await signIn(page, EMPTY_STUDENT.password, EMPTY_STUDENT.email);
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
   await seedCourse(page, phone ? "DBP" : "DBD"); // the dashboard needs a Course to show its sections
-  await page.goto("/settings#dashboard");
+  await openSettings(page, "#dashboard");
   const section = page.getByRole("region", { name: "Dashboard" });
   await expect(section.getByRole("checkbox", { name: "Overdue (always shown)" })).toBeDisabled();
 
@@ -29,7 +29,7 @@ test("change Due soon's range, move and hide sections, and reset", async ({ page
   expect(order[0]).toBe("Due soon (next 7 days)");
   await page.screenshot({ path: `test-results/screenshots/${info.project.name}-dashboard-custom.png`, fullPage: true });
 
-  await page.goto("/settings#dashboard");
+  await openSettings(page, "#dashboard");
   await section.getByRole("button", { name: "Reset to default" }).click();
   await expect(page.getByText("Dashboard saved")).toBeVisible();
   await page.goto("/");

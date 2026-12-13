@@ -1,13 +1,13 @@
 // Settings → AI key and model (#81, U45) at phone and desktop sizes, against the e2e fake NIM.
 import { expect, test } from "@playwright/test";
 import { EMPTY_STUDENT } from "./global-setup";
-import { auditLayout, signIn } from "./helpers";
+import { auditLayout, openSettings, signIn } from "./helpers";
 
 test("paste a key (a refused one isn't saved), see it masked, change the model and switch back, use the server's key", async ({ page }, info) => {
   if (info.project.name === "phone") await signIn(page);
   else await signIn(page, EMPTY_STUDENT.password, EMPTY_STUDENT.email);
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
-  await page.goto("/settings#ai");
+  await openSettings(page, "#ai");
   const ai = page.getByRole("region", { name: "AI", exact: true });
   await expect(ai.getByText("The server's key")).toBeVisible();
   await expect(ai.getByText(/••••/)).toHaveCount(0); // nothing of the server's key is shown

@@ -2,7 +2,7 @@
 // empty states, loading, form validation and error handling.
 import { expect, test } from "@playwright/test";
 import { EMPTY_STUDENT } from "./global-setup";
-import { auditLayout, seedCourse, signIn } from "./helpers";
+import { auditLayout, openSettings, seedCourse, signIn } from "./helpers";
 
 test.describe("signed out", () => {
   test("every page sends you to sign-in, and the API answers 401", async ({ page }) => {
@@ -32,7 +32,7 @@ test("an empty account: empty states, layout, navigation and sign out", async ({
   await page.goto("/courses");
   await expect(page.getByText("Courses belong to a Semester. Add the Semester you're in first.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Add Semester" })).toBeVisible();
-  await page.goto("/settings");
+  await openSettings(page);
   await expect(page.getByText(/No Semesters yet/)).toBeVisible();
 
   // Layout at this size and at 320 px.
@@ -68,7 +68,7 @@ test("an empty account: empty states, layout, navigation and sign out", async ({
   await expect(page.getByRole("heading", { level: 1, name: "Activity" })).toBeVisible();
 
   // Sign out from Settings; protected pages are closed again.
-  await page.goto("/settings");
+  await openSettings(page);
   await expect(page.getByRole("region", { name: "Account" }).getByText(EMPTY_STUDENT.email)).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login$/);
@@ -125,7 +125,7 @@ test("a full account: layout with data, validation, a failed save, and loading",
   await page.keyboard.press("Escape");
 
   // Error handling: a save that can't reach the server says so, and keeps the form open with the values.
-  await page.goto("/settings");
+  await openSettings(page);
   await page.route("**/api/v1/semesters", (r) => (r.request().method() === "POST" ? r.abort() : r.continue()));
   await page.getByRole("button", { name: "Add Semester" }).click();
   const semForm = page.getByRole("dialog", { name: "Add Semester" });
@@ -145,7 +145,7 @@ test("a full account: layout with data, validation, a failed save, and loading",
     if (h["rsc"] && !h["next-router-prefetch"]) await new Promise((done) => setTimeout(done, 2000));
     await r.continue();
   });
-  await page.goto("/settings");
+  await openSettings(page);
   await page.waitForLoadState("networkidle");
   const nav = page.getByRole("navigation", { name: "Main" }).filter({ visible: true });
   await nav.getByRole("link", { name: "Courses" }).click();

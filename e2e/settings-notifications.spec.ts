@@ -1,6 +1,6 @@
 // Settings: the section list and Notifications (#79, U44) at phone and desktop sizes.
 import { expect, type Page, test } from "@playwright/test";
-import { auditLayout, signIn } from "./helpers";
+import { auditLayout, openSettings, signIn } from "./helpers";
 
 const pick = async (page: Page, label: string, option: string) => {
   await page.getByRole("combobox", { name: label }).click();
@@ -11,7 +11,7 @@ test("Notifications: the section list, saving, a clash with quiet hours, and Res
   const phone = info.project.name === "phone";
   await signIn(page);
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
-  await page.goto("/settings");
+  await openSettings(page);
 
   // The section list jumps to each section
   const list = page.getByRole("navigation", { name: "Settings sections" });

@@ -2,10 +2,10 @@
 // so the next sign-in resumes there, the dashboard offers "Continue setup" without redirecting, Skip setup ends it,
 // and Settings → Semesters can start it again for a new Semester.
 import { expect, test, type Page } from "@playwright/test";
-import { auditLayout, ownStudent, signIn } from "./helpers";
+import { auditLayout, openSettings, ownStudent, signIn } from "./helpers";
 
 const signOut = async (page: Page) => {
-  await page.goto("/settings#account");
+  await openSettings(page, "#account");
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login/);
 };
@@ -71,7 +71,7 @@ test("a new Student is walked through setup and can leave it at any step", async
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
 
   // A new Semester: Settings → Semesters starts it again; the new one is set current and gets a Course.
-  await page.goto("/settings#semesters");
+  await openSettings(page, "#semesters");
   await page.getByRole("button", { name: "Set up a new Semester" }).click();
   await expect(page).toHaveURL(/\/setup\?step=1/);
   await expect(page.getByText("Set the new Semester as current, or your Courses will go into the old one.")).toBeVisible();
