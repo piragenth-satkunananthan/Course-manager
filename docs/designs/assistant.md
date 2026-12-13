@@ -1,0 +1,107 @@
+# Assistant: a chat that controls the app
+
+> **Status: draft, waiting for the product owner's approval.** No code before that. Milestone M5.
+
+## Why
+
+Changing something takes several taps and knowing where it lives, and some things can't be done at all, such as having the AI read a timetable file again. The Student wants to type it: "re-read the timetable file in the general group", "the DSA lab is on Wednesdays 2 to 4 from now on", "what's due this week?".
+
+## What the product owner decided (2026-12-13)
+
+| # | Question | Decision |
+|---|---|---|
+| A1 | How changes are applied | **Straight away with Undo, but it asks first when the change is risky.** |
+| A2 | What it can control | **Everything:** timetable, Deadlines, Attendance, Courses, Semester, Notes, Settings, and re-reading WhatsApp. |
+| A3 | Questions | **Answered from the Student's own app data**, with links. It isn't a study helper. |
+| A4 | History | **Kept encrypted until the Semester is archived**, and can be cleared at any time. |
+
+## Recommendations to approve
+
+| # | Question | Recommendation |
+|---|---|---|
+| A5 | What stays out of the chat, even with "everything" | **Password, sign-in email, the AI key and model, linking or unlinking WhatsApp and Google Drive, Export, and deleting the account.** The chat says where to find them. One misunderstood sentence must not lock the Student out or erase everything. |
+| A6 | What counts as risky | **Deleting or archiving anything, replacing a weekly timetable, changing Semester dates, and more than 3 items at once.** The card lists exactly what will change, with Apply and Cancel. |
+| A7 | Changes after reading group messages or files | **Always ask first.** Otherwise a classmate could post "delete all assignments" and have the chat obey it. "Re-read this file" isn't affected: it uses the normal reading path, with its own checks. |
+| A8 | Undo | Every change the chat makes has Undo while nothing has changed the item since. **Deleting a Course or a Note can't be undone**, so its card says that. |
+| A9 | Re-reading | **The earlier changes from that message or file are undone, then it is read again**, as for an edited message. Items the Student edited or dismissed since are left alone. Only stored messages and Class Files can be re-read; anything from before the group was linked can't. |
+| A10 | Language | English, and English mixed with Tamil or Sinhala in English letters, as for messages. |
+
+## How it works
+
+```text
+Chat panel ──► POST /api/v1/assistant/messages {text}
+  web app: loop, at most 6 AI calls and 90 s per message
+    ├─ AI (NIM, tool calling) picks a tool
+    ├─ look-up tool  → run it, give the result back to the AI
+    └─ change tool   → validate → safe?  run it through the same data functions as the screens
+                                  risky? save it as a proposal and stop
+  reply: text + cards (done, with Undo · proposal, with Apply and Cancel · links)
+Apply ──► POST /api/v1/assistant/proposals/:id/apply    the server runs the saved proposal; the AI isn't asked again
+```
+
+- **The AI never touches the database.** It can only call a fixed list of tools. Each tool checks its input with the same schemas as the screens, and every query is limited to the signed-in Student.
+- **The server decides what is risky, not the AI**, and only a press of Apply by the Student runs a proposal. Typing "yes" doesn't. A proposal expires after 15 minutes, or when any item in it has changed.
+- **Changes count as the Student's own**, sent now, so a later group message can still override them, as with a manual edit.
+- **When it's unsure it asks**, with the choices as buttons ("Which lab: Monday or Thursday?"). It never guesses between two items.
+- **It says only what happened.** "Done" cards are made by the server from the actual result, never from the AI's words.
+- Chat works while Auto Changes are paused.
+
+## Tools
+
+| Area | Look up | Change |
+|---|---|---|
+| Timetable | classes by day or Course | move, cancel or add one class; add, change or end a weekly class |
+| Deadlines | Assignments, Exams | add, edit, delete, set the status |
+| Attendance | rates, "can miss N more", unmarked | mark Present, Absent or Excused |
+| Courses and Semester | Courses, Semesters, Break Weeks, Holidays | add, edit or archive; Nicknames; Session Group |
+| Notes | search, open | add, add text to, rename, delete |
+| Settings | current values | notifications, quiet hours, defaults, dashboard, pause Auto Changes |
+| WhatsApp | stored messages and Class Files by group, date or words | re-read one |
+
+## Measured (2026-12-13, made-up data)
+
+Four typical commands with five tools, one run each. This shows it is feasible; the real check is the evaluation.
+
+| Model | Right | Time per call |
+|---|---|---|
+| `nvidia/nemotron-3-ultra-550b-a55b` (in use) | 4 of 4 | 4.1–8.9 s |
+| `nvidia/nemotron-3.5-super-vl-120b-a12b` | 4 of 4 | 2.2–5.8 s |
+| `nvidia/nemotron-3.5-lightning-30b-a3b` | 3 of 4 | 2.3–6.4 s |
+
+**Recommendation:** use the model already chosen in Settings. A request that needs several steps will take 10 to 30 seconds, so the panel shows what it is doing ("Looking at your timetable…").
+
+## Data (expand-only migration)
+
+- `assistant_message`: Student, Semester, role, text (encrypted), cards (encrypted), time.
+- `assistant_proposal`: Student, the tool calls (encrypted), the versions of the items they touch, status (`open`, `applied`, `cancelled`, `expired`).
+- `assistant_action`: what was done, with the values before it, so items without version history (Courses, Notes, Settings, Attendance) can be undone.
+- All three are erased by "Clear chat", by archiving the Semester and by deleting the account. Clearing the chat keeps the changes themselves.
+
+## Screens
+
+- An **Ask** button on every page opens the chat: a side panel on desktop, full screen on a phone.
+- An empty chat shows three examples to tap. The notice under the box reads "Sent to NVIDIA's AI. Check important dates."
+- Changes the chat makes also appear in the Activity Log, marked "You, in chat".
+
+## Limits and failures
+
+- 10 messages a minute and 1,000 characters each. One message at a time.
+- The free AI tier is shared with group reading. When it is busy the chat says "The AI is busy. Try again in a minute", and nothing is half done: changes already made are listed with Undo.
+- Nothing typed or answered is logged; only ids, tool names and timings.
+
+## Evaluation before it goes live
+
+At least 60 made-up commands: each tool, unclear requests, two similar items, things it must refuse, and instructions hidden in a group message. **Bar: no wrong change, every risky change asked about, and at least 95% overall, twice in a row** on the model in use. Results on Kimi and Mistral are recorded.
+
+## Risks
+
+| Risk | What limits it | What remains |
+|---|---|---|
+| It misunderstands and changes the wrong thing | It asks when unsure, risky changes need Apply, Undo | A small wrong change until the Student reads the card |
+| A classmate's message gives it orders | Changes after reading group text always need Apply (A7) | None known without the Student pressing Apply |
+| Wrong answers to questions | Answers come from look-ups and link to them | The wording can still be wrong; the link shows the truth |
+| The free tier runs out | Limits above; group reading retries later | Chat is unavailable for a while |
+
+## Not included
+
+Study help, voice, images or files sent in the chat, sending WhatsApp messages (the link only reads, ADR-0002), and reminders it starts by itself.
