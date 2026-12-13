@@ -1,6 +1,6 @@
 // Seam: the Semester, Course and Nickname forms in a browser, at phone and desktop sizes (#6).
 import { expect, test } from "@playwright/test";
-import { seedCourse, signIn } from "./helpers";
+import { openSettings, seedCourse, signIn } from "./helpers";
 
 const summary = (page: import("@playwright/test").Page) => page.getByRole("alert").filter({ hasText: /\S/ });
 
@@ -10,7 +10,7 @@ test("add a Semester, a Course and a Nickname, with inline errors and a focused 
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
 
   // Semester, in Settings
-  await page.goto("/settings");
+  await openSettings(page);
   await page.getByRole("button", { name: "Add Semester" }).click();
   const semesterForm = page.getByRole("dialog", { name: "Add Semester" });
   await semesterForm.getByRole("button", { name: "Add Semester" }).click();

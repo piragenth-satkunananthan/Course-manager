@@ -2,7 +2,7 @@
 // made in this test; the Delete my account dialog links to it.
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
-import { auditLayout, ownStudent, seedCourse, signIn } from "./helpers";
+import { auditLayout, openSettings, ownStudent, seedCourse, signIn } from "./helpers";
 
 test("export my data downloads the Student's Assignments", async ({ page }, info) => {
   const phone = info.project.name === "phone";
@@ -12,7 +12,7 @@ test("export my data downloads the Student's Assignments", async ({ page }, info
   const { courseId, shift } = await seedCourse(page, phone ? "EXP" : "EXD");
   await page.request.post("/api/v1/assignments", { headers: { origin: new URL(page.url()).origin }, data: { courseId, title: "Export me lab", dueDate: shift(3) } });
 
-  await page.goto("/settings#data");
+  await openSettings(page, "#data");
   const section = page.getByRole("region", { name: "Your data" });
   await expect(section).toContainText("The file isn't encrypted on your device.");
   expect(await auditLayout(page, phone ? 44 : 40)).toMatchObject({ sidewaysScroll: 0, small: [] });

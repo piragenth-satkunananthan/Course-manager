@@ -101,9 +101,11 @@ Deleted Attachments stay recoverable for 7 days through blob soft delete (Azure 
 
 ### Attachments account (created 2026-12-02, approved in #114)
 
-Standard LRS, Hot, TLS 1.2, no public access, in `course-manager-rg` (indiasouthcentral); private container `attachments`; CORS `PUT` from `https://course-manager.piragenth.dev` with `content-type`, `x-ms-blob-type`, `x-ms-version`; soft delete 7 days. The four `ATTACHMENTS_*` settings are in `/opt/course-manager/.env` (root-only). To rotate the key: `az storage account keys renew -n cmattach89f391 -g course-manager-rg --key key1`, then replace `ATTACHMENTS_ACCOUNT_KEY` in `.env` and restart `web`.
+Standard LRS, Hot, TLS 1.2, no public access, in `course-manager-rg` (indiasouthcentral); private container `attachments`; CORS `PUT` from `https://course-manager.piragenth.dev` with `content-type`, `x-ms-blob-type`, `x-ms-version`; soft delete 7 days. The four `ATTACHMENTS_*` settings are in `/opt/course-manager/.env` (root-only). To rotate the key: `az storage account keys renew -n cmattach89f391 -g course-manager-rg --key key1`, then replace `ATTACHMENTS_ACCOUNT_KEY` in `.env` and restart `web`. The worker's link is signed with the same key, so make a new one too (next section).
 
-### The worker's link to Attachments (M3, #119)
+**The limit is 3 GB** for all Attachments together (`MAX_TOTAL_BYTES`, #121), because Azure's free 5 GB is shared with the backups. Settings → Your data shows the space used. At the limit, Add Attachment refuses and files from groups wait; both work again once Attachments are deleted.
+
+### The worker's link to Attachments (M3, #119; expires 2027-12-13)
 
 Lets the worker create and read files, nothing else (ADR-0001). Run on the laptop, signed in with `az login`. **Renew it each year**: the same steps with a new date.
 
@@ -116,7 +118,7 @@ az storage container policy create --account-name "$AA" --account-key "$KEY" -c 
 az storage container generate-sas --account-name "$AA" --account-key "$KEY" -n attachments --policy-name worker --https-only -o tsv; unset KEY
 ```
 
-Put the output in `/opt/course-manager/.env` as `ATTACHMENTS_WORKER_SAS='…'` (in single quotes), then `sudo docker compose up -d worker`. A new policy can take up to 30 seconds to work. To cut the worker off at once, run the `policy delete` line alone.
+Put the output in `/opt/course-manager/.env` as `ATTACHMENTS_WORKER_SAS='…'` (in single quotes), then `sudo docker compose up -d worker`. A new policy can take up to 30 seconds to work. When the link has expired, files from groups show as "Couldn't save" in the Activity Log, and the worker logs `Blob write failed (403)`. To cut the worker off at once, run the `policy delete` line alone.
 
 ## Part 3: restore
 

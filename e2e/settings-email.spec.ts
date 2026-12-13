@@ -1,13 +1,13 @@
 // Settings → Email and alerts (#82, U46) at phone and desktop sizes; the confirmation email comes from the fake server.
 import { expect, test } from "@playwright/test";
 import { EMAIL_PORT } from "../playwright.config";
-import { auditLayout, signIn } from "./helpers";
+import { auditLayout, openSettings, signIn } from "./helpers";
 
 test("send emails to another address once its link is opened, go back, and turn an alert kind off", async ({ page, request }, info) => {
   const address = `inbox-${info.project.name}@example.com`;
   await signIn(page);
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
-  await page.goto("/settings#email");
+  await openSettings(page, "#email");
   const section = page.getByRole("region", { name: "Email and alerts" });
   await expect(section).toContainText("go to student@example.com (your login email).");
 
@@ -27,7 +27,7 @@ test("send emails to another address once its link is opened, go back, and turn 
   await expect(page.getByRole("heading", { level: 1, name: "Confirm your email" })).toBeVisible(); // nothing changes until Confirm
   await page.getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByRole("status")).toContainText("Email confirmed.");
-  await page.goto("/settings#email");
+  await openSettings(page, "#email");
   await expect(section).toContainText(`go to ${address}.`);
   expect(await auditLayout(page, info.project.name === "phone" ? 44 : 40)).toMatchObject({ sidewaysScroll: 0, small: [] });
   await page.screenshot({ path: `test-results/screenshots/${info.project.name}-settings-email.png`, fullPage: true });

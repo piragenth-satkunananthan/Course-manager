@@ -1,14 +1,14 @@
 // Settings → AI (#80) at phone and desktop sizes: the status and "Test AI now" (against the e2e fake NIM).
 import { expect, test } from "@playwright/test";
 import { EMPTY_STUDENT } from "./global-setup";
-import { auditLayout, signIn } from "./helpers";
+import { auditLayout, openSettings, signIn } from "./helpers";
 
 test("the AI section shows its status and Test AI now answers", async ({ page }, info) => {
   // A different Student per size: the 10-second limit is per Student.
   if (info.project.name === "phone") await signIn(page);
   else await signIn(page, EMPTY_STUDENT.password, EMPTY_STUDENT.email);
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
-  await page.goto("/settings");
+  await openSettings(page);
   await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "AI", exact: true }).click();
   const ai = page.getByRole("region", { name: "AI", exact: true });
   await expect(ai).toBeInViewport();

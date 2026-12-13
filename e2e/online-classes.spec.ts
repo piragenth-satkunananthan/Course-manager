@@ -1,7 +1,7 @@
 // Settings → Online classes (#126) at phone and desktop sizes: Connect sends the browser to Google's consent screen with
 // PKCE, and a Course's "Record online classes" turns on only after confirming the class agreed.
 import { expect, test } from "@playwright/test";
-import { auditLayout, ownStudent, seedCourse, signIn } from "./helpers";
+import { auditLayout, openSettings, ownStudent, seedCourse, signIn } from "./helpers";
 
 test("connect Google Drive and turn recording on for a Course", async ({ page }, info) => {
   const phone = info.project.name === "phone";
@@ -11,7 +11,7 @@ test("connect Google Drive and turn recording on for a Course", async ({ page },
   const code = phone ? "OCP" : "OCD";
   await seedCourse(page, code);
 
-  await page.goto("/settings#online-classes");
+  await openSettings(page, "#online-classes");
   const section = page.getByRole("region", { name: "Online classes" });
   const connect = section.getByRole("link", { name: "Connect Google Drive" });
   await expect(connect).toBeVisible();

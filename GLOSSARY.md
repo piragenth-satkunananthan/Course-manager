@@ -111,8 +111,12 @@ Written study material for a Course, optionally with Attachments.
 _Avoid_: Document, page
 
 **Attachment**:
-A file, usually a PDF, uploaded to a Note.
+A file, usually a PDF, on a Note: added by the Student, or saved from a Course Group.
 _Avoid_: Upload, file, resource
+
+**"From WhatsApp" Note**:
+The Note each Course gets for files saved from its Course Group, made with the first file and listed first. Otherwise an ordinary Note: the Student can write in it, rename it or delete it, and the next file makes a new one.
+_Avoid_: Files folder, inbox
 
 ## WhatsApp
 

@@ -3,7 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, type Page, test } from "@playwright/test";
 import { E2E_ENV, EMAIL_PORT } from "../playwright.config";
-import { auditLayout, signIn } from "./helpers";
+import { auditLayout, openSettings, signIn } from "./helpers";
 
 const PASSWORD = "an old long password";
 const account = (email: string) =>
@@ -52,7 +52,7 @@ test("change password in Settings, then delete the account", async ({ page }, in
   account(email);
   await signIn(page, PASSWORD, email);
   await dashboard(page);
-  await page.goto("/settings");
+  await openSettings(page);
 
   // Change password: the wrong current password is caught on its field
   await page.getByRole("button", { name: "Change password" }).click();
@@ -82,6 +82,6 @@ test("change password in Settings, then delete the account", async ({ page }, in
   // Gone: the account can't sign in, and pages send you to sign-in
   await signIn(page, "a changed long password", email);
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toContainText("Email or password is incorrect");
-  await page.goto("/settings");
+  await openSettings(page);
   await expect(page).toHaveURL(/\/login$/);
 });

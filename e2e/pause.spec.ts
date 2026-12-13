@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { Pool } from "pg";
 import { TEST_DATABASE_URL } from "../tests/test-db";
 import { EMPTY_STUDENT } from "./global-setup";
-import { auditLayout, signIn } from "./helpers";
+import { auditLayout, openSettings, signIn } from "./helpers";
 
 test("pause Auto Changes in Settings, see the banner everywhere, and Resume from it", async ({ page }, info) => {
   const phone = info.project.name === "phone";
@@ -17,7 +17,7 @@ test("pause Auto Changes in Settings, see the banner everywhere, and Resume from
   const banner = page.getByRole("status").filter({ hasText: "Auto Changes are paused." });
   await expect(banner).toHaveCount(0);
 
-  await page.goto("/settings");
+  await openSettings(page);
   const toggle = page.getByRole("switch", { name: "Auto Changes" });
   await expect(toggle).toBeChecked();
   await expect(toggle).toHaveAccessibleDescription("On: the AI applies changes from your linked groups, each with Undo.");
@@ -46,7 +46,7 @@ test("pause Auto Changes in Settings, see the banner everywhere, and Resume from
   await banner.getByRole("button", { name: "Resume" }).click();
   await expect(page.getByText("Auto Changes resumed", { exact: true })).toBeVisible();
   await expect(banner).toHaveCount(0);
-  await page.goto("/settings");
+  await openSettings(page);
   await expect(page.getByRole("switch", { name: "Auto Changes" })).toBeChecked();
   await connected("unlinked");
   await pool.end();
