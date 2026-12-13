@@ -41,6 +41,8 @@ test("a PDF posted in a Course Group is on the From WhatsApp Note, says who post
     [{ fileName: `${code} broken.docx` }],
   );
   await pool.end();
+  await page.goto("/settings");
+  await expect(page.getByRole("region", { name: "Your data" }).getByText(/^Attachments use .+ of 3 GB\.$/)).toBeVisible();
   await page.goto("/activity?filter=attention");
   await expect(page.getByText(`Couldn't save "${code} broken.docx". Get it from the group.`)).toBeVisible();
   await expect(page.getByText(`Saved ${name}`)).toHaveCount(0); // information, not something to act on

@@ -1,6 +1,6 @@
 // Message intake (design file 63). Only linked groups; the Student's own messages are ignored; text is encrypted
 // and never logged. Duplicates are skipped (ON CONFLICT DO NOTHING), so offline redelivery is harmless.
-import { and, eq, isNotNull, or } from "drizzle-orm";
+import { and, eq, isNotNull, ne, or } from "drizzle-orm";
 import { encrypt } from "@/server/crypto";
 import { db } from "@/server/db/client";
 import { activityEvent, course, inboxMessage, waFile, waGroup, waSession } from "@/server/db/schema";
@@ -56,7 +56,11 @@ export class Ingest {
           .onConflictDoNothing();
       } else if (r.type === "revoke") {
         const original = await this.find(group.groupId, r.id);
-        if (original) await db.update(inboxMessage).set({ revokedAt: new Date() }).where(and(eq(inboxMessage.studentId, this.studentId), eq(inboxMessage.id, original.id)));
+        if (original) {
+          await db.update(inboxMessage).set({ revokedAt: new Date() }).where(and(eq(inboxMessage.studentId, this.studentId), eq(inboxMessage.id, original.id)));
+          // A file not saved yet is dropped; a saved one is the Student's copy and stays (D6 of #117).
+          await db.delete(waFile).where(and(eq(waFile.inboxMessageId, original.id), ne(waFile.status, "saved")));
+        }
         await db.insert(inboxMessage).values({ ...base, waMessageId: `${r.id}:revoke`, kind: "revoke", editOf: original?.id ?? null, sentAt }).onConflictDoNothing();
       }
     }

@@ -3,6 +3,7 @@
 import { attachmentKind, extensionOf, NOT_ALLOWED_MESSAGE } from "@/shared/attachment-kinds";
 
 export const MAX_BYTES = 20 * 1024 * 1024;
+export const MAX_TOTAL_BYTES = 3 * 1024 ** 3; // all Attachments together (M3, D2 of #117)
 const ZIP = [0x50, 0x4b, 0x03, 0x04]; // Office Open XML files are zip archives
 const OLE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]; // the old Office formats
 const MAGIC: Record<string, number[]> = {

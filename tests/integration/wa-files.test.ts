@@ -8,6 +8,7 @@ import * as file from "@/app/api/v1/attachments/[id]/file/route";
 import * as courseNotes from "@/app/api/v1/courses/[id]/notes/route";
 import * as courseRoute from "@/app/api/v1/courses/[id]/route";
 import * as courses from "@/app/api/v1/courses/route";
+import * as noteAttachments from "@/app/api/v1/notes/[id]/attachments/route";
 import * as notes from "@/app/api/v1/notes/[id]/route";
 import * as semesters from "@/app/api/v1/semesters/route";
 import { loadKey } from "@/server/crypto";
@@ -211,9 +212,73 @@ describe("saving", () => {
     await post("F3", pdf("three"));
     await ingest.handle("messages.delete", { keys: [{ remoteJid: COURSE_GROUP, id: "F3", fromMe: false }] });
     const download = giving(pdf("one"));
-    expect([await run(download), await run(download)]).toEqual(["skipped", "skipped"]);
+    expect([await run(download), await run(download)]).toEqual(["skipped", null]); // the deleted one is gone
     expect(download).not.toHaveBeenCalled();
     expect((await courseNoteList())[0].attachmentCount).toBe(1);
+  });
+});
+
+describe("deleted messages and the 3 GB limit (#121)", () => {
+  const revoke = (id: string) => ingest.handle("messages.delete", { keys: [{ remoteJid: COURSE_GROUP, id, fromMe: false }] });
+  /** Fills storage to `bytes` with rows alone, on a Note of its own. */
+  const fill = async (bytes: number) => {
+    const noteId = (await a(courseNotes.POST, "POST", `/courses/${courseId}/notes`, { params: { id: courseId }, body: { title: "Big" } })).json.id;
+    await pool.query(
+      `insert into attachment (student_id, note_id, file_name, content_type, size_bytes, blob_name, status)
+       select $1, $2, 'x.pdf', 'application/pdf', least(20971520, $3::bigint - i * 20971520), $1 || '/fill-' || i, 'ready'
+       from generate_series(0, ($3::bigint - 1) / 20971520) i`,
+      [studentId, noteId, bytes],
+    );
+    return noteId as string;
+  };
+  const GB3 = 3 * 1024 ** 3;
+
+  it("drops a file whose message is deleted while it waits or downloads, and keeps a saved one", async () => {
+    await post("F1", pdf("one"));
+    await run(giving(pdf("one")));
+    await revoke("F1");
+    expect((await courseNoteList())[0].attachmentCount).toBe(1);
+
+    await post("F2", pdf("two"));
+    await revoke("F2");
+    expect(await files()).toMatchObject([{ status: "saved" }]);
+
+    await post("F3", pdf("three"));
+    const during = run(async () => {
+      await revoke("F3");
+      return pdf("three");
+    });
+    expect(await during).toBe("skipped");
+    expect(await files()).toMatchObject([{ status: "saved" }]);
+    expect((await courseNoteList())[0].attachmentCount).toBe(1);
+  });
+
+  it("when full, keeps files waiting without downloading, says so once, and saves them when there is room again", async () => {
+    const big = await fill(GB3);
+    await post("F1", pdf("one"));
+    await post("F2", pdf("two"));
+    const t = Date.now();
+    const download = vi.fn(async (m: { directPath: string }) => pdf(m.directPath === "/v/F1" ? "one" : "two"));
+    const at = (min: number) => run(download, new Date(t + min * 60_000));
+    expect([await at(0), await at(0), await at(0)]).toEqual(["full", "full", null]);
+    for (const min of [11, 22, 33, 44, 55, 66]) expect([await at(min), await at(min)]).toEqual(["full", "full"]); // never given up
+    expect(download).not.toHaveBeenCalled();
+    expect((await eventsNow()).map((e: { kind: string }) => e.kind)).toEqual(["storage_full"]);
+
+    await pool.query("delete from attachment where id in (select id from attachment where note_id = $1 and size_bytes = 20971520 limit 1)", [big]);
+    expect([await at(77), await at(77)]).toEqual(["saved", "saved"]);
+    await pool.query("update attachment set size_bytes = 20971520 where source = 'whatsapp'"); // full again
+    await post("F3", pdf("three"));
+    expect(await at(78)).toBe("full");
+    expect((await eventsNow()).map((e: { kind: string }) => e.kind)).toEqual(["storage_full", "storage_full"]);
+  });
+
+  it("fills the last byte, and refuses Add Attachment past it", async () => {
+    const noteId = await fill(GB3 - 100);
+    const add = (sizeBytes: number) => a(noteAttachments.POST, "POST", `/notes/${noteId}/attachments`, { params: { id: noteId }, body: { fileName: "x.pdf", sizeBytes } });
+    expect(await add(101)).toMatchObject({ status: 400, json: { error: { fieldErrors: { file: "Attachments are full (3 GB). Delete some to add more." } } } });
+    expect((await add(100)).status).toBe(201);
+    expect((await add(1)).status).toBe(400); // the one still being added counts
   });
 });
 
@@ -257,7 +322,7 @@ describe("the worker's link and erasing", () => {
       await a(courseRoute.DELETE, "DELETE", `/courses/${courseId}`, { params: { id: courseId }, query: { confirmCode: "CS2010" } });
       return pdf("one");
     });
-    expect(result).toBe("retry"); // the row went with the Course, so there is nothing to retry
+    expect(result).toBe("skipped");
     expect(await files()).toEqual([]);
     expect(await exists(`${studentId}/${f.id}`)).toBe(false);
   });

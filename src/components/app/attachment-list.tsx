@@ -11,14 +11,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { apiFetch } from "@/lib/api-fetch";
-import { ACCEPT, attachmentKind, type KindLabel, labelForType, NOT_ALLOWED_MESSAGE } from "@/shared/attachment-kinds";
+import { ACCEPT, attachmentKind, type KindLabel, labelForType, NOT_ALLOWED_MESSAGE, sizeLabel } from "@/shared/attachment-kinds";
 import { Attachment, UploadTicket } from "@/shared/schemas/note";
 
 const MAX = 20 * 1024 * 1024;
 const ICON: Record<KindLabel, LucideIcon> = { PDF: FileText, Word: FileText, Excel: FileSpreadsheet, PowerPoint: Presentation, Photo: Image };
 type Job = { key: number; file: File; progress: number | null; error: string | null; retry: boolean };
 let nextKey = 0;
-const size = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const day = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Colombo", day: "numeric", month: "short" }).format(new Date(iso));
 const CONNECTION = "Couldn't add the Attachment. Check your connection and try again.";
 
@@ -112,7 +111,7 @@ export function AttachmentList({ noteId, initial }: { noteId: string; initial: A
                 })()}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{a.fileName}</span>
-                  <span className="text-sm text-muted-foreground">{labelForType(a.contentType)} · {size(a.sizeBytes)} · {day(a.createdAt)}{a.from && ` · from ${a.from}`}</span>
+                  <span className="text-sm text-muted-foreground">{labelForType(a.contentType)} · {sizeLabel(a.sizeBytes)} · {day(a.createdAt)}{a.from && ` · from ${a.from}`}</span>
                 </span>
               </a>
               <DropdownMenu>

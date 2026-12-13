@@ -2,13 +2,13 @@
 // Note, one at a time. It runs apart from Ingest, so a failed download never touches messages or reminders. Logs hold
 // ids and sizes only, never names.
 import { createHash } from "node:crypto";
-import { and, asc, eq, isNull, lte, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte, or } from "drizzle-orm";
 import { decrypt } from "@/server/crypto";
-import { withFilesLock } from "@/server/data/attachments";
+import { storageUsed, withFilesLock } from "@/server/data/attachments";
 import { db } from "@/server/db/client";
 import { activityEvent, attachment, course, inboxMessage, note, waFile, waGroup } from "@/server/db/schema";
 import { type WorkerStorage, workerFirstBytes, workerPutBlob } from "@/server/files/blob";
-import { kindOf, matchesMagic } from "@/server/files/rules";
+import { kindOf, matchesMagic, MAX_TOTAL_BYTES } from "@/server/files/rules";
 import { log } from "@/server/log";
 import type { WaMedia } from "../whatsapp/classify";
 
@@ -17,6 +17,7 @@ type Deps = { key: Buffer; storage: WorkerStorage; download: Download };
 type Row = typeof waFile.$inferSelect;
 
 const BACKOFF_MIN = [1, 10, 60, 360]; // then given up (spec #117)
+const FULL_RECHECK_MIN = 10; // our own count only: WhatsApp isn't contacted
 const EVERY_MS = 10_000;
 /** The file isn't what WhatsApp or its name said: trying again can't help. */
 class BadFile extends Error {}
@@ -28,7 +29,7 @@ async function fromWhatsAppNote(studentId: string, courseId: string) {
   return n!.id;
 }
 
-async function save(f: Row, { key, storage, download }: Deps): Promise<"saved" | "skipped"> {
+async function save(f: Row, { key, storage, download }: Deps): Promise<"saved" | "skipped" | "full"> {
   const noteId = await fromWhatsAppNote(f.studentId, f.courseId);
   const kind = kindOf(f.fileName)!;
   const blobName = `${f.studentId}/${f.id}`;
@@ -46,12 +47,16 @@ async function save(f: Row, { key, storage, download }: Deps): Promise<"saved" |
   const there = same ? await workerFirstBytes(storage, blobName) : null;
   let bytes: Uint8Array<ArrayBuffer> | null = null;
   if (!there) {
+    if ((await storageUsed(f.studentId, { except: f.id })) + f.sizeBytes > MAX_TOTAL_BYTES) return "full";
     bytes = await download(JSON.parse(decrypt(f.mediaEnc!, key)) as WaMedia, f.sizeBytes);
     if (bytes.length !== f.sizeBytes) throw new BadFile("size doesn't match");
     if (createHash("sha256").update(bytes).digest("hex") !== f.sha256) throw new BadFile("SHA-256 doesn't match");
     if (!matchesMagic(kind, bytes)) throw new BadFile("not a real file of its kind");
   }
-  await withFilesLock(f.studentId, async (tx) => {
+  return withFilesLock(f.studentId, async (tx) => {
+    // Gone: its message was deleted for everyone, or its Course deleted, during the download.
+    const [still] = await tx.select({ id: waFile.id }).from(waFile).where(eq(waFile.id, f.id));
+    if (!still) return "skipped";
     // Saved outside the lock's transaction, before the blob: after a crash, the row still names every blob we could
     // have stored, so it is erased with its Note, Course or account. If one of those is already gone, this fails.
     if (bytes) await db
@@ -64,23 +69,30 @@ async function save(f: Row, { key, storage, download }: Deps): Promise<"saved" |
     const [c] = await tx.select({ code: course.code }).from(course).where(eq(course.id, f.courseId));
     await tx.insert(activityEvent).values({ studentId: f.studentId, kind: "file_saved", payload: { fileName: f.fileName, courseId: f.courseId, courseCode: c!.code, noteId } });
     await tx.update(waFile).set({ status: "saved", mediaEnc: null, nextAttemptAt: null }).where(eq(waFile.id, f.id));
+    return "saved";
   });
-  return "saved";
 }
 
 /** Saves the oldest file that is due. Returns what happened, or null when nothing is waiting. */
-export async function saveNext(studentId: string, deps: Deps, now = new Date()): Promise<"saved" | "skipped" | "retry" | "failed" | null> {
+export async function saveNext(studentId: string, deps: Deps, now = new Date()): Promise<"saved" | "skipped" | "full" | "retry" | "failed" | null> {
   const [next] = await db
     .select({ f: waFile, revokedAt: inboxMessage.revokedAt, linkedCourseId: waGroup.linkedCourseId })
     .from(waFile)
     .innerJoin(inboxMessage, eq(inboxMessage.id, waFile.inboxMessageId))
     .innerJoin(waGroup, eq(waGroup.id, inboxMessage.waGroupId))
-    .where(and(eq(waFile.studentId, studentId), eq(waFile.status, "pending"), or(isNull(waFile.nextAttemptAt), lte(waFile.nextAttemptAt, now))))
+    .where(and(eq(waFile.studentId, studentId), inArray(waFile.status, ["pending", "no_space"]), or(isNull(waFile.nextAttemptAt), lte(waFile.nextAttemptAt, now))))
     .orderBy(asc(waFile.createdAt))
     .limit(1);
   if (!next) return null;
   const { f, revokedAt, linkedCourseId } = next;
   const skip = () => db.update(waFile).set({ status: "skipped", mediaEnc: null, nextAttemptAt: null }).where(eq(waFile.id, f.id));
+  /** Not an attempt: the file waits as long as it takes. Told once, with the first file that has to wait. */
+  const waitForSpace = () =>
+    db.transaction(async (tx) => {
+      const waiting = await tx.$count(waFile, and(eq(waFile.studentId, studentId), eq(waFile.status, "no_space")));
+      const [row] = await tx.update(waFile).set({ status: "no_space", attempts: f.attempts, nextAttemptAt: new Date(+now + FULL_RECHECK_MIN * 60_000) }).where(eq(waFile.id, f.id)).returning({ id: waFile.id });
+      if (row && !waiting) await tx.insert(activityEvent).values({ studentId, kind: "storage_full", payload: {} });
+    });
   /** Given up: the Student is told, so they can get it from the group themselves. */
   const giveUp = () =>
     db.transaction(async (tx) => {
@@ -100,6 +112,7 @@ export async function saveNext(studentId: string, deps: Deps, now = new Date()):
   try {
     const result = await save(f, deps);
     if (result === "skipped") await skip();
+    if (result === "full") await waitForSpace();
     log.info("whatsapp file handled", { fileId: f.id, result, bytes: f.sizeBytes });
     return result;
   } catch (e) {

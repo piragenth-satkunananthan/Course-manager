@@ -485,7 +485,7 @@ export const healthSignal = pgTable("health_signal", {
 });
 
 // Activity Log entries that aren't Auto Changes (§3). Alerts are de-duplicated by kind + payload.cause within 12 h.
-export const activityKind = pgEnum("activity_kind", ["ai_output_rejected", "ai_overflow", "alert", "stuck_messages", "file_too_large", "change_kept", "file_saved", "file_failed"]);
+export const activityKind = pgEnum("activity_kind", ["ai_output_rejected", "ai_overflow", "alert", "stuck_messages", "file_too_large", "change_kept", "file_saved", "file_failed", "storage_full"]);
 export const activityEvent = pgTable(
   "activity_event",
   {
@@ -583,7 +583,7 @@ export const inboxMessage = pgTable(
   ],
 );
 
-export const waFileStatus = pgEnum("wa_file_status", ["pending", "saved", "skipped", "failed"]);
+export const waFileStatus = pgEnum("wa_file_status", ["pending", "saved", "skipped", "failed", "no_space"]); // no_space: waits until Attachments are under 3 GB (#121)
 /**
  * A file posted in a linked Course Group (M3, #119), waiting to be saved as an Attachment. Its id is also the
  * Attachment's, so a retry after a crash finds what it had started. media_enc is WhatsApp's pointer and key to the

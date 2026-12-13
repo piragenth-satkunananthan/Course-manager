@@ -1,11 +1,11 @@
 // Attachments (M2, #57; design M2 Attachments). Upload in three steps: the server writes an "uploading" row and hands
 // out a create-only link; the browser sends the file straight to Blob storage; the server checks the first bytes and
 // the real size, then marks it ready. Blobs are always deleted before their rows, so no blob is ever left without one.
-import { and, count, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, count, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { db, type Tx } from "@/server/db/client";
 import { attachment, inboxMessage, note } from "@/server/db/schema";
 import { blobConfig, deleteBlob, firstBytes, readUrl, uploadUrl } from "@/server/files/blob";
-import { cleanFileName, contentDisposition, extensionOf, fileProblem, kindOf, matchesMagic, MAX_BYTES } from "@/server/files/rules";
+import { cleanFileName, contentDisposition, extensionOf, fileProblem, kindOf, matchesMagic, MAX_BYTES, MAX_TOTAL_BYTES } from "@/server/files/rules";
 import { AppError, notFound } from "@/server/http/errors";
 import type { Attachment, AttachmentRequest } from "@/shared/schemas/note";
 
@@ -13,6 +13,15 @@ type Row = typeof attachment.$inferSelect;
 export const toAttachment = (r: Row, from: string | null = null): Attachment => ({ id: r.id, noteId: r.noteId, fileName: r.fileName, contentType: r.contentType, sizeBytes: r.sizeBytes, from, createdAt: r.createdAt.toISOString() });
 const fileError = (message: string) => new AppError("VALIDATION", message, { fieldErrors: { file: message } });
 const mine = (studentId: string, id: string) => and(eq(attachment.studentId, studentId), eq(attachment.id, id));
+
+/** Bytes taken by every Attachment, also those still being added; `except` leaves one out. */
+export async function storageUsed(studentId: string, { tx = db, except }: { tx?: Tx | typeof db; except?: string } = {}) {
+  const [row] = await tx
+    .select({ bytes: sql<string>`coalesce(sum(${attachment.sizeBytes}), 0)` })
+    .from(attachment)
+    .where(and(eq(attachment.studentId, studentId), except ? ne(attachment.id, except) : undefined));
+  return Number(row!.bytes);
+}
 
 export async function requestUpload(studentId: string, noteId: string, { fileName, sizeBytes }: AttachmentRequest) {
   const [n] = await db.select({ id: note.id }).from(note).where(and(eq(note.studentId, studentId), eq(note.id, noteId)));
@@ -28,6 +37,9 @@ export async function requestUpload(studentId: string, noteId: string, { fileNam
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`attachment-upload:${studentId}`}))`);
     const [{ live }] = (await tx.select({ live: count() }).from(attachment).where(and(eq(attachment.studentId, studentId), eq(attachment.status, "uploading"), gt(attachment.createdAt, new Date(Date.now() - 10 * 60_000))))) as [{ live: number }];
     if (Number(live) >= 10) throw fileError("Wait for the Attachments being added to finish, then try again.");
+    // shortcut: the worker checks on its own, so an upload and a file from a group at the same moment can pass the limit
+    // by one file. Azure's free 5 GB leaves room for that.
+    if ((await storageUsed(studentId, { tx })) + sizeBytes > MAX_TOTAL_BYTES) throw fileError("Attachments are full (3 GB). Delete some to add more.");
     await tx.insert(attachment).values({ id, studentId, noteId, fileName: name, contentType: kindOf(name)!.contentType, sizeBytes, blobName });
   });
   const { url, expiresAt } = uploadUrl(blobConfig(), blobName);

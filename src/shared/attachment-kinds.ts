@@ -21,4 +21,6 @@ export const NOT_ALLOWED_MESSAGE = "Only PDF, Word, Excel, PowerPoint and photo 
 export const ACCEPT = Object.keys(ATTACHMENT_KINDS).map((e) => `.${e}`).join(",");
 export const extensionOf = (name: string) => /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? "";
 export const attachmentKind = (name: string) => ATTACHMENT_KINDS[extensionOf(name)] ?? null;
+export const sizeLabel = (n: number) =>
+  n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n >= 1024 ** 2 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`;
 export const labelForType = (contentType: string) => Object.values(ATTACHMENT_KINDS).find((k) => k.contentType === contentType)?.label ?? "PDF";
