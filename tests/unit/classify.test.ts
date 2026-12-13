@@ -125,11 +125,28 @@ describe("classify: files (M3, #119)", () => {
     expect(one({ documentMessage: doc({ fileName: "../../etc/x.pdf" }) }).file?.name).toBe("x.pdf");
   });
 
-  it("leaves other kinds, images, files over 20 MB and incomplete pointers alone", () => {
+  it("takes Word, Excel and PowerPoint files, old and new, by name or by WhatsApp's type", () => {
+    for (const ext of ["docx", "xlsx", "pptx", "doc", "xls", "ppt"]) expect(one({ documentMessage: doc({ fileName: `Week 5.${ext}`, mimetype: "application/octet-stream" }) }).file?.name).toBe(`Week 5.${ext}`);
+    expect(one({ documentMessage: doc({ fileName: "Marks v2.1", mimetype: "application/vnd.ms-excel" }) }).file?.name).toBe("Marks v2.1.xls");
+  });
+
+  it("gives only the name of a file over 20 MB, so it's never downloaded", () => {
+    const big = one({ documentMessage: doc({ fileName: "book.pdf", fileLength: 20 * 1024 * 1024 + 1 }) });
+    expect(big).toMatchObject({ tooLarge: "book.pdf" });
+    expect(big.file).toBeUndefined();
+    expect(one({ documentMessage: doc({ fileLength: 20 * 1024 * 1024 }) }).file?.size).toBe(20 * 1024 * 1024);
+    expect(one({ documentMessage: doc({ fileName: "film.mp4", mimetype: "video/mp4", fileLength: 1e9 }) }).tooLarge).toBeUndefined();
+  });
+
+  it("leaves other kinds, images, voice notes and incomplete pointers alone", () => {
     for (const message of [
       { documentMessage: doc({ fileName: "photo.png", mimetype: "image/png" }) },
       { imageMessage: { mediaKey: new Uint8Array([1]) } },
-      { documentMessage: doc({ fileLength: 20 * 1024 * 1024 + 1 }) },
+      { documentMessage: doc({ fileName: "photo.jpg", mimetype: "image/jpeg" }) },
+      { documentMessage: doc({ fileName: "app.zip", mimetype: "application/zip" }) },
+      { documentMessage: doc({ fileName: "page.html", mimetype: "text/html" }) },
+      { videoMessage: { mediaKey: new Uint8Array([1]) } },
+      { audioMessage: { mediaKey: new Uint8Array([1]), ptt: true } },
       { documentMessage: doc({ fileLength: 0 }) },
       { documentMessage: doc({ mediaKey: null }) },
       { documentMessage: doc({ directPath: null }) },

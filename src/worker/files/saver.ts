@@ -1,4 +1,4 @@
-// The file saver (M3, #119; spec #117): PDFs posted in a Course Group become Attachments on the Course's "From WhatsApp"
+// The file saver (M3, #119, #120; spec #117): PDF and Office files posted in a Course Group become Attachments on the Course's "From WhatsApp"
 // Note, one at a time. It runs apart from Ingest, so a failed download never touches messages or reminders. Logs hold
 // ids and sizes only, never names.
 import { createHash } from "node:crypto";
@@ -80,29 +80,32 @@ export async function saveNext(studentId: string, deps: Deps, now = new Date()):
     .limit(1);
   if (!next) return null;
   const { f, revokedAt, linkedCourseId } = next;
-  const done = (status: "skipped" | "failed") => db.update(waFile).set({ status, mediaEnc: null, nextAttemptAt: null }).where(eq(waFile.id, f.id));
+  const skip = () => db.update(waFile).set({ status: "skipped", mediaEnc: null, nextAttemptAt: null }).where(eq(waFile.id, f.id));
+  /** Given up: the Student is told, so they can get it from the group themselves. */
+  const giveUp = () =>
+    db.transaction(async (tx) => {
+      const [row] = await tx.update(waFile).set({ status: "failed", mediaEnc: null, nextAttemptAt: null }).where(eq(waFile.id, f.id)).returning({ id: waFile.id });
+      if (row) await tx.insert(activityEvent).values({ studentId, kind: "file_failed", payload: { fileName: f.fileName } }); // no row: its Course was deleted
+      return "failed" as const;
+    });
   // Deleted for everyone before it was downloaded (D6), or the group was unlinked or moved to another Course meanwhile.
   if (revokedAt || linkedCourseId !== f.courseId) {
-    await done("skipped");
+    await skip();
     return "skipped";
   }
   // Counted before the attempt: if a file ever ends the worker, it waits its turn and is given up like any other.
-  if (f.attempts > BACKOFF_MIN.length) {
-    await done("failed");
-    return "failed";
-  }
+  if (f.attempts > BACKOFF_MIN.length) return giveUp();
   const wait = BACKOFF_MIN[f.attempts];
   await db.update(waFile).set({ attempts: f.attempts + 1, nextAttemptAt: new Date(+now + (wait ?? 0) * 60_000) }).where(eq(waFile.id, f.id));
   try {
     const result = await save(f, deps);
-    if (result === "skipped") await done("skipped");
+    if (result === "skipped") await skip();
     log.info("whatsapp file handled", { fileId: f.id, result, bytes: f.sizeBytes });
     return result;
   } catch (e) {
-    const giveUp = e instanceof BadFile || wait === undefined;
-    log.warn("whatsapp file not saved", { fileId: f.id, attempts: f.attempts + 1, retryInMinutes: giveUp ? null : wait, error: e });
-    if (giveUp) await done("failed");
-    return giveUp ? "failed" : "retry";
+    const last = e instanceof BadFile || wait === undefined;
+    log.warn("whatsapp file not saved", { fileId: f.id, attempts: f.attempts + 1, retryInMinutes: last ? null : wait, error: e });
+    return last ? giveUp() : "retry";
   }
 }
 

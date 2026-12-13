@@ -3,7 +3,7 @@
 import { and, eq, isNotNull, or } from "drizzle-orm";
 import { encrypt } from "@/server/crypto";
 import { db } from "@/server/db/client";
-import { course, inboxMessage, waFile, waGroup, waSession } from "@/server/db/schema";
+import { activityEvent, course, inboxMessage, waFile, waGroup, waSession } from "@/server/db/schema";
 import { classify, type WaRecord } from "./classify";
 
 type Linked = { groupId: string; semesterId: string | null; courseId: string | null };
@@ -67,7 +67,9 @@ export class Ingest {
   private async store(message: typeof inboxMessage.$inferInsert, r: WaRecord, group: Linked) {
     await db.transaction(async (tx) => {
       const [row] = await tx.insert(inboxMessage).values(message).onConflictDoNothing().returning({ id: inboxMessage.id });
-      if (!row || !r.file || !group.courseId) return;
+      if (!row || !group.courseId) return;
+      if (r.tooLarge) await tx.insert(activityEvent).values({ studentId: this.studentId, kind: "file_too_large", payload: { fileName: r.tooLarge } });
+      if (!r.file) return;
       const { name, size, sha256, media } = r.file;
       await tx.insert(waFile).values({ studentId: this.studentId, inboxMessageId: row.id, courseId: group.courseId, fileName: name, sizeBytes: size, sha256, mediaEnc: encrypt(JSON.stringify(media), this.key) });
     });

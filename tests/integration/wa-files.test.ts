@@ -30,17 +30,19 @@ let ingest: Ingest;
 let a: ReturnType<typeof client>;
 let studentId: string;
 let courseId: string;
-const post = (id: string, bytes: Uint8Array, o: { group?: string; name?: string; caption?: string; fromMe?: boolean } = {}) =>
+let semesterId: string;
+const post = (id: string, bytes: Uint8Array, o: { group?: string; name?: string; caption?: string; fromMe?: boolean; size?: number } = {}) =>
   ingest.handle("messages.upsert", {
     type: "notify",
     messages: [{
       key: { remoteJid: o.group ?? COURSE_GROUP, id, fromMe: o.fromMe ?? false, participant: "94770000001@s.whatsapp.net" }, messageTimestamp: 1765600000, pushName: "Kavin",
-      message: { documentMessage: { fileName: o.name ?? "lecture5.pdf", mimetype: "application/pdf", fileLength: bytes.length, mediaKey: new Uint8Array([9, 9, 9]), fileSha256: sha(bytes), directPath: `/v/${id}`, caption: o.caption } },
+      message: { documentMessage: { fileName: o.name ?? "lecture5.pdf", mimetype: "application/pdf", fileLength: o.size ?? bytes.length, mediaKey: new Uint8Array([9, 9, 9]), fileSha256: sha(bytes), directPath: `/v/${id}`, caption: o.caption } },
     }],
   });
 const files = async () => (await pool.query("select id, status, attempts, next_attempt_at, media_enc from wa_file order by created_at")).rows;
 const courseNoteList = async () => (await a(courseNotes.GET, "GET", `/courses/${courseId}/notes`, { params: { id: courseId } })).json;
 const attachmentsOf = async (noteId: string) => (await a(notes.GET, "GET", `/notes/${noteId}`, { params: { id: noteId } })).json.attachments;
+const eventsNow = async () => (await a(activity.GET, "GET", "/activity", { query: { filter: "attention" } })).json.items;
 const run = (download: Parameters<typeof saveNext>[1]["download"], now?: Date) => saveNext(studentId, { key, storage, download }, now);
 const giving = (b: Uint8Array<ArrayBuffer>) => vi.fn(async () => b);
 
@@ -49,7 +51,7 @@ beforeEach(async () => {
   const me = await seedStudent("a@example.com");
   studentId = me.id;
   a = client(me.cookie);
-  const semesterId = (await a(semesters.POST, "POST", "/semesters", { body: { name: "S", startDate: "2026-08-03", endDate: "2026-12-18" } })).json.id;
+  semesterId = (await a(semesters.POST, "POST", "/semesters", { body: { name: "S", startDate: "2026-08-03", endDate: "2026-12-18" } })).json.id;
   courseId = (await a(courses.POST, "POST", "/courses", { body: { semesterId, code: "CS2010", name: "DS", colour: "blue" } })).json.id;
   await pool.query(
     "insert into wa_group (student_id, wa_jid, subject, linked_course_id, linked_semester_id) values ($1, $2, 'CS2010', $3, null), ($1, $4, 'Batch', null, $5)",
@@ -74,6 +76,38 @@ describe("intake", () => {
     await post("F1", pdf("one"), { group: CLASS_GROUP });
     await post("F2", pdf("two"), { fromMe: true });
     expect(await files()).toEqual([]);
+  });
+});
+
+describe("every kind, and what is refused", () => {
+  const ZIP = [0x50, 0x4b, 0x03, 0x04];
+  const OLE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+
+  it.each([["docx", ZIP, "wordprocessingml"], ["xlsx", ZIP, "spreadsheetml"], ["pptx", ZIP, "presentationml"], ["doc", OLE, "msword"], ["xls", OLE, "ms-excel"], ["ppt", OLE, "ms-powerpoint"]] as const)("saves a .%s", async (ext, magic, type) => {
+    const bytes = new Uint8Array([...magic, 1, 2, 3]) as Uint8Array<ArrayBuffer>;
+    await post("F1", bytes, { name: `notes.${ext}` });
+    expect(await run(giving(bytes))).toBe("saved");
+    const [att] = await attachmentsOf((await courseNoteList())[0].id);
+    expect(att).toMatchObject({ fileName: `notes.${ext}`, contentType: expect.stringContaining(type), from: "Kavin" });
+  });
+
+  it("saves the same file again in another Course", async () => {
+    const other = (await a(courses.POST, "POST", "/courses", { body: { semesterId, code: "CS2020", name: "OS", colour: "pink" } })).json.id;
+    await pool.query("insert into wa_group (student_id, wa_jid, subject, linked_course_id) values ($1, '120363000000000003@g.us', 'CS2020', $2)", [studentId, other]);
+    await ingest.reloadGroups();
+    await post("F1", pdf("one"));
+    await post("F2", pdf("one"), { group: "120363000000000003@g.us" });
+    expect([await run(giving(pdf("one"))), await run(giving(pdf("one")))]).toEqual(["saved", "saved"]);
+    expect((await a(courseNotes.GET, "GET", `/courses/${other}/notes`, { params: { id: other } })).json).toMatchObject([{ fromWhatsApp: true, attachmentCount: 1 }]);
+  });
+
+  it("says once that a file over 20 MB wasn't saved, and never queues it; nothing for the Class Group", async () => {
+    const size = 20 * 1024 * 1024 + 1;
+    await post("F1", pdf("one"), { name: "book.pdf", size });
+    await post("F1", pdf("one"), { name: "book.pdf", size }); // delivered again
+    await post("F2", pdf("one"), { name: "class.pdf", size, group: CLASS_GROUP });
+    expect(await files()).toEqual([]);
+    expect((await eventsNow()).map((e: { kind: string; payload: object }) => [e.kind, e.payload])).toEqual([["file_too_large", { fileName: "book.pdf" }]]);
   });
 });
 
@@ -139,6 +173,7 @@ describe("saving", () => {
     expect(await run(giving(pdf("two")), new Date(t))).toBe("saved");
     for (const [min, result] of [[2, "retry"], [13, "retry"], [75, "retry"], [440, "failed"]] as const) expect(await run(down, new Date(t + min * 60_000))).toBe(result);
     expect(await files()).toMatchObject([{ status: "failed", media_enc: null }, { status: "saved" }]);
+    expect((await eventsNow()).map((e: { kind: string }) => e.kind)).toEqual(["file_failed"]); // once, not per attempt
   });
 
   it("counts an attempt that ended the worker, and gives up after the last one", async () => {
@@ -160,7 +195,12 @@ describe("saving", () => {
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4, 5]) as Uint8Array<ArrayBuffer>;
     await post("F2", png, { name: "fake.pdf" });
     expect(await run(giving(png))).toBe("failed");
-    for (const f of await files()) expect(await exists(`${studentId}/${f.id}`)).toBe(false);
+    await post("F3", pdf("three"), { name: "short.pdf" });
+    expect(await run(giving(pdf("thre")))).toBe("failed"); // another size
+    const all = await files();
+    expect(all.map((f) => f.status)).toEqual(["failed", "failed", "failed"]); // none is tried again
+    for (const f of all) expect(await exists(`${studentId}/${f.id}`)).toBe(false);
+    expect((await eventsNow()).map((e: { kind: string; payload: { fileName: string } }) => [e.kind, e.payload.fileName])).toEqual([["file_failed", "short.pdf"], ["file_failed", "fake.pdf"], ["file_failed", "lecture5.pdf"]]);
     expect((await pool.query("select count(*)::int as n from attachment")).rows[0].n).toBe(0);
   });
 
