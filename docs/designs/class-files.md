@@ -1,6 +1,6 @@
 # Class Files: the AI reads files posted in the Class Group
 
-> **Status: draft, waiting for the product owner's approval (spec #133).** No code before that. Milestone M4, after M3's first slice (#119).
+> **Status: approved by the product owner on 2026-12-13 (spec #133), with F6–F11 as recommended.** Milestone M4, after M3's first slice (#119).
 
 ## Why
 
@@ -16,9 +16,9 @@ Exam and lecture timetables are often posted in the Class Group as a file, with 
 | F4 | Keeping the file | **Kept, and opened from the change it caused.** This replaces D5 of #117 ("Class Group files are not saved"). |
 | F5 | What may go to NVIDIA | **Every file.** Nothing is held back, so marks lists with names and index numbers are sent too. The class is told first (see "Before it goes live"). |
 
-## Recommendations to approve
+## Approved recommendations
 
-Approving the spec approves these unless the product owner says otherwise.
+Approved with the spec.
 
 | # | Question | Recommendation |
 |---|---|---|

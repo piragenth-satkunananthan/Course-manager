@@ -19,7 +19,7 @@ The safety model replaces review (design §3, §9):
 - **A pause switch** in Settings stops Auto Changes at once; messages queue and are processed on Resume.
 - A convincing false announcement still gets applied. That is the accepted cost.
 
-## Class Files (M4; draft for the product owner's approval)
+## Class Files (M4; approved 2026-12-13)
 
 The same rule covers files posted in the Class Group (product owner, 2026-12-13): what the AI reads in a file is applied without review, **including a new weekly timetable**, which the AI could not change before. Asking before replacing the weekly timetable was offered and not chosen.
 
