@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { readPdf } from "../../src/worker/files/read-pdf";
 import { makePdf } from "../fixtures/pdf";
@@ -60,6 +61,23 @@ describe("readPdf", () => {
     ["never stops talking", "const x = 'x'.repeat(1e6); const go = () => { while (process.stdout.write(x)); process.stdout.once('drain', go); }; go()"],
   ])("a reader that %s ends as couldn't read, and this process carries on", async (_, body) => {
     expect(await readPdf(makePdf([timetable]), { script: child(body), timeoutMs: 3_000 })).toEqual({ problem: "failed" });
+  });
+
+  it("limits all of the reader's memory, not only its JavaScript heap", async () => {
+    // Buffers live outside the heap: without a system limit this one reaches 600 MB and answers.
+    const body = "const a = []; for (let i = 0; i < 60; i++) a.push(new Uint8Array(10e6).fill(1)); process.stdout.write(JSON.stringify({ text: String(a.length), truncated: false }))";
+    expect(await readPdf(makePdf([timetable]), { script: child(body) })).toEqual({ problem: "failed" });
+    // So that, if the container still runs out, the system stops the reader and not the worker.
+    const score = "import { readFileSync } from 'node:fs'; process.stdout.write(JSON.stringify({ text: readFileSync('/proc/self/oom_score_adj', 'utf8'), truncated: false }))";
+    expect(await readPdf(makePdf([timetable]), { script: child(score) })).toEqual({ text: "1000\n", truncated: false });
+  });
+
+  it("survives a small PDF that unpacks to hundreds of megabytes", async () => {
+    const packed = deflateSync(Buffer.alloc(400e6, "BT /F1 10 Tf (x) Tj ET\n"));
+    const head = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>\nendobj\n";
+    const bomb = Buffer.concat([Buffer.from(`${head}4 0 obj\n<< /Length ${packed.length} /Filter /FlateDecode >>\nstream\n`), packed, Buffer.from("\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF")]);
+    expect(bomb.length).toBeLessThan(5e6);
+    expect(await readPdf(new Uint8Array(bomb))).toEqual({ problem: "failed" });
   });
 
   it("gives the reader none of the worker's secrets", async () => {
