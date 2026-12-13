@@ -29,7 +29,7 @@ Then link the groups:
 - the Class Group to the Semester;
 - a practical subject's group: only the theory Course, as above.
 
-Only linked groups are read. Before linking, the Class Representative pins the notice that messages are kept until the end of the Semester and processed by an AI service.
+Only linked groups are read. Before linking, the Class Representative pins the notice that messages are kept until the end of the Semester and processed by an AI service. From M4, the notice in a Class Group also says that files posted there, including any marks lists, are read by the AI service and kept until the end of the Semester.
 
 ## 5. Email
 

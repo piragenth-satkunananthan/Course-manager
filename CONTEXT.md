@@ -70,19 +70,20 @@ The pain to remove is **missed Assignment deadlines**. The product owner saw the
 - A Practical Course shares its theory Course's Course Group. In that group, a message about the practical ("tomorrow practical is cancelled", "come to mac lab") applies to the Practical Course; every other message applies to the theory Course. A practical message in a group whose Course has no Practical Course is flagged Possibly Missed.
 - In Settings, a group whose name contains a Course code (for example "SWT22022/(22/23)") shows a "Link to SWT22022" suggestion. Nothing is read until the Student presses it.
 - There is no look-back. Messages sent before a group is linked are never read. At setup, the Student types in the Deadlines that are already open.
-- English text messages, including English mixed with Tamil or Sinhala written in English letters. Tamil and Sinhala script, images and voice notes are ignored in v1.
+- English text messages, including English mixed with Tamil or Sinhala written in English letters. Tamil and Sinhala script, images and voice notes are ignored in v1 (timetable photos in a Class Group: see Class Files).
 - Every sender counts equally. The AI acts on statements, ignores questions and irrelevant chatter, and the most recently **sent** message wins when two disagree, whatever order they arrive in.
 - The AI reads each message with the date it was sent and the group's recent messages, so it can work out relative dates ("tomorrow") and treat corrections as updates to an earlier change. It understands Sri Lankan time formats ("4.30"). It uses the Student's Session Group to decide whether a group-specific message applies.
 - Before creating anything, the AI matches existing items, using Course codes, names and Nicknames, so a repeated announcement never makes a duplicate.
-- The AI applies changes directly as Auto Changes: Session Changes, Assignments, Exams and Semester extensions, always inside Courses the Student already has. It never creates Courses.
+- The AI applies changes directly as Auto Changes: Session Changes, Assignments, Exams, Semester extensions and (from a Class File, M4) weekly timetables, always inside Courses the Student already has. It never creates Courses.
 - A message about an Unknown Course goes into the Activity Log with three actions: "Add course", "Nickname of…" and "Ignore". Adding or mapping applies the changes the messages asked for, as undoable Auto Changes. After Ignore, that name isn't logged again.
 - Auto Changes can be paused in Settings; messages keep queuing and are processed on Resume (see ADR-0003).
 - Every Auto Change appears in the Activity Log with the message that caused it and an Undo button. Undo is disabled once anything has changed that item since: the Student's own edit or a later message. A later message still overrides a manual edit.
 - Edited messages are processed again. A deleted message undoes its Auto Change, unless the Student has edited that item since.
 - Messages are sent to the AI in batches: one call per group every few minutes.
 - PDF and Office files posted in a linked Course Group are saved as Attachments on that Course's "From WhatsApp" Note. Duplicates (same file contents) are skipped. Files over 20 MB are listed in the Activity Log, not saved. Images and video are not saved.
+- **Class Files (M4, `docs/designs/class-files.md`):** the AI reads PDF, Word and Excel files posted in a Class Group, because exam and lecture timetables are often posted there as a file. It applies what it finds directly, with Undo, including a new weekly timetable, which counts from its own start date so earlier weeks and their Attendance stay as they were. Every Class File is sent to the AI, is kept until its Semester is archived, and opens from the Activity Log. Files in Course Groups are saved but not read. Photos and scanned PDFs follow once a test shows they are read accurately.
 - The text of every message from a linked group is kept, encrypted, until its Semester is archived, then erased. Messages that look like a deadline but caused no change are flagged "Possibly missed" in the Activity Log, with "Add Assignment", "Add Exam" and "Dismiss". A message for another Session Group of that Course (one the Student has set up, but not theirs) is ignored quietly. A class change that can't be matched to exactly one class (no Course named in the Class Group, or several classes that day) is flagged "Possibly missed" too, never ignored.
-- The AI runs on NVIDIA NIM. The product owner has confirmed that classmates and lecturers accept their messages being processed this way. The Class Representative pins a notice in each linked group saying messages are kept until the end of the Semester.
+- The AI runs on NVIDIA NIM. The product owner has confirmed that classmates and lecturers accept their messages being processed this way. The Class Representative pins a notice in each linked group saying messages are kept until the end of the Semester. Before Class Files go live, the notice in each Class Group also says that files posted there, including any marks lists, are read by an AI service and kept until the end of the Semester.
 - **Gate (run in M0):** before Auto Changes go live, the AI must handle a test set of about 50 real messages from the product owner's groups correctly. The set includes times like "4.30", relative dates, Session Group messages, duplicate announcements, mixed English, and deletions.
 
 ### Time and language
@@ -118,7 +119,8 @@ The pain to remove is **missed Assignment deadlines**. The product owner saw the
    - deployment with CI, backups and a restore test.
    **M1b, a few weeks later**: the desktop week-grid timetable, the month view (classes, Assignments and Exams together), the filterable Assignment and Exam list pages, Undo batch, and the Activity Log's event items. See `docs/designs/course-manager.md`.
 2. **M2, the rest of v1**: setup wizard; Break Weeks and Holidays; Session Groups, every-2-weeks and start-in-week-N options; Attendance; Notes with Attachments; search; dark mode; the Calendar Feed; export.
-3. **M3**: saving files posted in groups as Attachments.
+3. **M3**: saving files posted in Course Groups as Attachments.
+4. **M4**: the AI reads files posted in the Class Group: documents first, then photos and scans if they pass a test.
 
 ## Out of scope for v1
 
@@ -127,7 +129,7 @@ Other Students (friends) and sharing between Students, grades, push notification
 ## Later phases
 
 - Joining and recording online classes in a sandbox. Before starting: confirm the university allows recording, and check whether a bot can get past the class platform's two-factor login.
-- Images and voice notes through NIM's vision and speech models.
+- Images outside the Class Group, and voice notes, through NIM's vision and speech models.
 - Searching inside PDFs. Lecturer contact details and office hours.
 
 ## Open questions

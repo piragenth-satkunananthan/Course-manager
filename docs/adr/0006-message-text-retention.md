@@ -11,5 +11,6 @@ Decision D1 (product owner, 2026-11-21). The text of every message from a linked
 
 - The Class Representative pins a notice in each linked group saying messages are kept until the end of the Semester and processed by an AI service (ADR-0004).
 - Archiving a Semester erases the text of its messages; a stored message keeps the Semester it arrived in, even when the Class Group moves to the next Semester (U14).
+- **Class Files (M4; draft for the product owner's approval):** the file and its text follow the same rule: text encrypted with `DATA_ENCRYPTION_KEY`, the file in private Blob storage, both erased when the Semester is archived (the stored file is recoverable for 7 more days, as for any Attachment). The notice in each Class Group must also say that files, including any marks lists, are read by an AI service and kept until the end of the Semester.
 - Deleting the account deletes everything at once; backups age out within 7 days.
 - The encryption key lives in the root-only `.env` on the VM, with an offline copy kept by the product owner; without it, restored message text can't be read.
