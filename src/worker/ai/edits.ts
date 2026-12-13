@@ -4,7 +4,7 @@ import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { undoChange } from "@/server/data/activity";
 import { db, type Tx } from "@/server/db/client";
 import { log } from "@/server/log";
-import { activityEvent, autoChange, autoChangeSource, inboxMessage, user } from "@/server/db/schema";
+import { activityEvent, autoChange, autoChangeSource, inboxMessage, user, waFile } from "@/server/db/schema";
 
 const STILL_ANNOUNCED = "Another message still announces it";
 
@@ -35,14 +35,15 @@ async function changesFrom(tx: Tx, studentId: string, ids: Set<string>) {
 
 /**
  * Before an edit is processed: undo the changes that came only from its original (or the original's earlier edits),
- * restoring the earlier values and set times. A blocked Undo keeps the change; the edit then applies over it.
+ * restoring the earlier values and set times. A blocked Undo keeps the change; the edit then applies over it. What a
+ * Class File said stays (#134): editing its caption doesn't change the file.
  */
 export async function undoEditedOriginals(tx: Tx, studentId: string, edits: { id: string; editOf: string | null }[]) {
   const batch = new Set(edits.map((e) => e.id));
   for (const originalId of new Set(edits.flatMap((e) => (e.editOf ? [e.editOf] : [])))) {
     const earlier = new Set([...(await family(tx, studentId, originalId))].filter((id) => !batch.has(id)));
     for (const { change, sources } of await changesFrom(tx, studentId, earlier)) {
-      if (sources.every((s) => earlier.has(s))) await undoChange(tx, change, "system");
+      if (sources.every((s) => earlier.has(s)) && !(await tx.$count(waFile, eq(waFile.batchId, change.batchId)))) await undoChange(tx, change, "system");
     }
   }
 }

@@ -5,7 +5,7 @@ import { buildContext } from "@/server/ai/context";
 import { isHandled, validateOutput } from "@/server/ai/validate";
 import { decrypt, loadKey } from "@/server/crypto";
 import { db, type Tx } from "@/server/db/client";
-import { activityEvent, aiBatch, assignment, autoChange, classSession, sessionChange, autoChangeSource, course, courseNickname, entityVersion, exam, inboxMessage, semester, suppression, unknownCourseMention, waGroup } from "@/server/db/schema";
+import { activityEvent, aiBatch, assignment, autoChange, classSession, sessionChange, autoChangeSource, course, courseNickname, entityVersion, exam, inboxMessage, semester, suppression, unknownCourseMention, waFile, waGroup } from "@/server/db/schema";
 import { canUndo, HIGHLIGHT_DAYS, onlyUndoneInBatch, titleKey } from "@/server/domain/auto-change";
 import { AppError, invalid, notFound } from "@/server/http/errors";
 import type { ActivityFilter, ActivityItem, AutoChangeItem, BatchUndoResult, ResolveResult, UnknownCourseResolve } from "@/shared/schemas/activity";
@@ -102,21 +102,21 @@ export async function listActivity(studentId: string, cursor?: string, filter: A
   const [changes, events, missed, unknown] = await Promise.all([
     !want.changes
       ? none
-      : db.select().from(autoChange).where(and(eq(autoChange.studentId, studentId), olderThan(after, autoChange.createdAt, autoChange.id))).orderBy(...newestFirst(autoChange.createdAt, autoChange.id)).limit(PAGE),
+      : db.select().from(autoChange).where(and(eq(autoChange.studentId, studentId), sql`not exists (select 1 from ${waFile} where ${waFile.batchId} = ${autoChange.batchId})`, olderThan(after, autoChange.createdAt, autoChange.id))).orderBy(...newestFirst(autoChange.createdAt, autoChange.id)).limit(PAGE),
+    // A Class File's entry holds its changes (#134), so it is the one event among the changes.
+    db
+      .select()
+      .from(activityEvent)
+      .where(and(eq(activityEvent.studentId, studentId), filter === "attention" ? notInArray(activityEvent.kind, ["change_kept", "file_saved", "file_read"]) : filter === "changes" ? eq(activityEvent.kind, "file_read") : undefined, olderThan(after, activityEvent.createdAt, activityEvent.id)))
+      .orderBy(...newestFirst(activityEvent.createdAt, activityEvent.id))
+      .limit(PAGE),
     !want.attention
       ? none
       : db
-          .select()
-          .from(activityEvent)
-          .where(and(eq(activityEvent.studentId, studentId), filter === "attention" ? notInArray(activityEvent.kind, ["change_kept", "file_saved"]) : undefined, olderThan(after, activityEvent.createdAt, activityEvent.id)))
-          .orderBy(...newestFirst(activityEvent.createdAt, activityEvent.id))
-          .limit(PAGE),
-    !want.attention
-      ? none
-      : db
-          .select({ m: inboxMessage, groupSubject: waGroup.subject, courseId: waGroup.linkedCourseId })
+          .select({ m: inboxMessage, groupSubject: waGroup.subject, courseId: waGroup.linkedCourseId, fileName: waFile.fileName })
           .from(inboxMessage)
           .innerJoin(waGroup, eq(waGroup.id, inboxMessage.waGroupId))
+          .leftJoin(waFile, and(eq(waFile.inboxMessageId, inboxMessage.id), isNull(waFile.courseId)))
           .where(and(eq(inboxMessage.studentId, studentId), eq(inboxMessage.possiblyMissed, true), isNull(inboxMessage.revokedAt), olderThan(after, missedAt, inboxMessage.id)))
           .orderBy(...newestFirst(missedAt, inboxMessage.id))
           .limit(PAGE),
@@ -132,11 +132,18 @@ export async function listActivity(studentId: string, cursor?: string, filter: A
           .limit(PAGE),
   ]);
   const text = (enc: Buffer | null) => (enc ? decrypt(enc, key) : null);
+  type FileRead = { fileId: string; fileName: string; batchId: string; otherRows: number; truncated: boolean };
+  const filesRead = events.flatMap((e) => (e.kind === "file_read" ? [{ e, p: e.payload as FileRead }] : []));
+  const fileChanges = filesRead.length ? await listAutoChanges(studentId, inArray(autoChange.batchId, filesRead.map((f) => f.p.batchId))) : [];
+  const kept = new Set(filesRead.length ? (await db.select({ id: waFile.id }).from(waFile).where(and(eq(waFile.studentId, studentId), eq(waFile.status, "saved"), inArray(waFile.id, filesRead.map((f) => f.p.fileId))))).map((r) => r.id) : []);
   const items: ActivityItem[] = [
+    ...filesRead.map(({ e, p: { fileId, fileName, batchId, otherRows, truncated } }) => ({
+      type: "class_file" as const, id: e.id, fileId: kept.has(fileId) ? fileId : null, fileName, otherRows, truncated, changes: fileChanges.filter((c) => c.batchId === batchId), createdAt: e.createdAt.toISOString(),
+    })),
     ...(await toItems(changes)).map((c) => ({ type: "auto_change" as const, ...c })),
-    ...events.map((e) => ({ type: "event" as const, id: e.id, kind: e.kind, payload: e.payload, createdAt: e.createdAt.toISOString() })),
-    ...missed.map(({ m, groupSubject, courseId }) => ({
-      type: "possibly_missed" as const, inboxMessageId: m.id, senderName: m.senderName, sentAt: m.sentAt.toISOString(), text: text(m.textEnc), groupSubject,
+    ...events.filter((e) => e.kind !== "file_read").map((e) => ({ type: "event" as const, id: e.id, kind: e.kind, payload: e.payload, createdAt: e.createdAt.toISOString() })),
+    ...missed.map(({ m, groupSubject, courseId, fileName }) => ({
+      type: "possibly_missed" as const, inboxMessageId: m.id, senderName: m.senderName, sentAt: m.sentAt.toISOString(), text: text(m.textEnc) || (fileName ? `File: "${fileName}"` : null), groupSubject,
       reason: m.decision === "possibly_missed" ? m.decisionReason : null, courseId, createdAt: (m.possiblyMissedAt ?? m.receivedAt).toISOString(),
     })),
     ...unknown.map(({ u, first: f }) => ({

@@ -1,9 +1,9 @@
 // Attachments (M2, #57; design M2 Attachments). Upload in three steps: the server writes an "uploading" row and hands
 // out a create-only link; the browser sends the file straight to Blob storage; the server checks the first bytes and
 // the real size, then marks it ready. Blobs are always deleted before their rows, so no blob is ever left without one.
-import { and, count, eq, gt, inArray, ne, sql } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db, type Tx } from "@/server/db/client";
-import { attachment, inboxMessage, note } from "@/server/db/schema";
+import { attachment, inboxMessage, note, waFile } from "@/server/db/schema";
 import { blobConfig, deleteBlob, firstBytes, readUrl, uploadUrl } from "@/server/files/blob";
 import { cleanFileName, contentDisposition, extensionOf, fileProblem, kindOf, matchesMagic, MAX_BYTES, MAX_TOTAL_BYTES } from "@/server/files/rules";
 import { AppError, notFound } from "@/server/http/errors";
@@ -14,13 +14,17 @@ export const toAttachment = (r: Row, from: string | null = null): Attachment => 
 const fileError = (message: string) => new AppError("VALIDATION", message, { fieldErrors: { file: message } });
 const mine = (studentId: string, id: string) => and(eq(attachment.studentId, studentId), eq(attachment.id, id));
 
-/** Bytes taken by every Attachment, also those still being added; `except` leaves one out. */
+/** Bytes taken by every Attachment, also those still being added, and every stored Class File (#134); `except` leaves one out. */
 export async function storageUsed(studentId: string, { tx = db, except }: { tx?: Tx | typeof db; except?: string } = {}) {
   const [row] = await tx
     .select({ bytes: sql<string>`coalesce(sum(${attachment.sizeBytes}), 0)` })
     .from(attachment)
     .where(and(eq(attachment.studentId, studentId), except ? ne(attachment.id, except) : undefined));
-  return Number(row!.bytes);
+  const [classFiles] = await tx
+    .select({ bytes: sql<string>`coalesce(sum(${waFile.sizeBytes}), 0)` })
+    .from(waFile)
+    .where(and(eq(waFile.studentId, studentId), isNull(waFile.courseId), eq(waFile.status, "saved"), except ? ne(waFile.id, except) : undefined));
+  return Number(row!.bytes) + Number(classFiles!.bytes);
 }
 
 export async function requestUpload(studentId: string, noteId: string, { fileName, sizeBytes }: AttachmentRequest) {
@@ -113,7 +117,8 @@ export const withFilesLock = <T>(studentId: string, fn: (tx: Tx) => Promise<T>) 
 /**
  * Call inside withFilesLock, and delete the rows in the same transaction.
  * Deletes the blobs of every Attachment (any status) matching `where`, 4 at a time, before the caller deletes the rows
- * (directly, or by cascade from a Note, Course or account). Throws `message` if any blob couldn't be deleted.
+ * (directly, or by cascade from a Note, Course or account). "all" takes the Class Files too. Throws `message` if any
+ * blob couldn't be deleted.
  */
 export async function eraseAttachmentBlobs(tx: Tx, studentId: string, scope: { noteIds?: string[]; courseId?: string } | "all", message: string) {
   const base = eq(attachment.studentId, studentId);
@@ -123,6 +128,20 @@ export async function eraseAttachmentBlobs(tx: Tx, studentId: string, scope: { n
     : and(base, inArray(attachment.noteId, scope.noteIds ?? []));
   const rows = await tx.select({ blobName: attachment.blobName }).from(attachment).where(where);
   await deleteBlobsOrThrow(rows.map((r) => r.blobName), message);
+  if (scope === "all") await eraseClassFiles(tx, studentId, undefined, message);
+}
+
+/**
+ * Class Files (#134), all or one Semester's: their blobs and text go, whatever their status (a crash can leave a blob
+ * before "saved"). The rows stay, so the Activity Log still knows which changes came from a file. Call inside withFilesLock.
+ */
+export async function eraseClassFiles(tx: Tx, studentId: string, semesterId: string | undefined, message: string) {
+  const where = and(
+    eq(waFile.studentId, studentId), isNull(waFile.courseId),
+    semesterId ? inArray(waFile.inboxMessageId, tx.select({ id: inboxMessage.id }).from(inboxMessage).where(and(eq(inboxMessage.studentId, studentId), eq(inboxMessage.semesterId, semesterId)))) : undefined,
+  );
+  const rows = await tx.update(waFile).set({ status: "skipped", textEnc: null, mediaEnc: null, nextAttemptAt: null }).where(where).returning({ id: waFile.id });
+  await deleteBlobsOrThrow(rows.map((r) => `${studentId}/${r.id}`), message);
 }
 
 async function deleteBlobsOrThrow(names: string[], message: string) {

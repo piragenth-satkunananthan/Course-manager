@@ -7,6 +7,7 @@ import { CHANGE_KIND, type Operation, opsV1 } from "@/shared/schemas/ai-ops";
 import type { AiContext } from "./context";
 
 export const MAX_OPERATIONS = 10;
+export const MAX_FILE_OPERATIONS = 40; // M4 (#134): an exam timetable lists many at once
 type Decision = { decision: z.infer<typeof opsV1>["messages"][number]["decision"]; reason: string };
 export type Dropped = { op: Operation; reason: string; messageIds: string[] };
 // Dropped because the item was already handled: not Possibly Missed.
@@ -105,6 +106,7 @@ export function validateOutput(raw: string, ctx: AiContext): Validated {
     }
   }
 
+  const max = ctx.messages.some((m) => m.file) ? MAX_FILE_OPERATIONS : MAX_OPERATIONS;
   const valid: Operation[] = [];
   const dropped: Dropped[] = [];
   for (const op of parsed.data.operations) {
@@ -115,8 +117,8 @@ export function validateOutput(raw: string, ctx: AiContext): Validated {
   return {
     ok: true,
     decisions: new Map(parsed.data.messages.map((m) => [m.id, { decision: m.decision, reason: m.reason }])),
-    valid: valid.slice(0, MAX_OPERATIONS),
-    overflow: valid.slice(MAX_OPERATIONS),
+    valid: valid.slice(0, max),
+    overflow: valid.slice(max),
     dropped,
     unknownCourses: parsed.data.unknownCourses,
   };

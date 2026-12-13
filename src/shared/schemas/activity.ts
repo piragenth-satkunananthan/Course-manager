@@ -29,10 +29,17 @@ export const UnknownCourseItem = z.object({
 });
 export type UnknownCourseItem = z.infer<typeof UnknownCourseItem>;
 
+/** A Class File the AI read (M4, #134), with the changes it made. `fileId` is null once the file is erased; `otherRows`: rows about Courses the Student doesn't have. */
+export const ClassFileItem = z.object({
+  type: z.literal("class_file"), id: Id, fileId: Id.nullable(), fileName: z.string(), otherRows: z.number(), truncated: z.boolean(), changes: z.array(AutoChangeItem), createdAt: z.string(),
+});
+export type ClassFileItem = z.infer<typeof ClassFileItem>;
+
 export const ActivityItem = z.discriminatedUnion("type", [
   AutoChangeItem.extend({ type: z.literal("auto_change") }),
   PossiblyMissedItem,
   UnknownCourseItem,
+  ClassFileItem,
   z.object({ type: z.literal("event"), id: Id, kind: z.string(), payload: z.record(z.string(), z.unknown()), createdAt: z.string() }),
 ]);
 export type ActivityItem = z.infer<typeof ActivityItem>;

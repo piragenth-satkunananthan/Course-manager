@@ -49,8 +49,16 @@ async function saveClassFile(f: Row, deps: Deps): Promise<"saved" | "skipped" | 
   const bytes = await fetchFile(f, deps);
   const read = await readPdf(bytes);
   return withFilesLock(f.studentId, async (tx) => {
-    const [still] = await tx.select({ id: waFile.id }).from(waFile).where(eq(waFile.id, f.id));
-    if (!still) return "skipped"; // deleted for everyone meanwhile
+    // During the download: deleted for everyone, the Semester archived, the group unlinked, or reading switched off.
+    const [still] = await tx
+      .select({ id: waFile.id })
+      .from(waFile)
+      .innerJoin(inboxMessage, eq(inboxMessage.id, waFile.inboxMessageId))
+      .innerJoin(waGroup, and(eq(waGroup.id, inboxMessage.waGroupId), eq(waGroup.linkedSemesterId, inboxMessage.semesterId)))
+      .innerJoin(user, and(eq(user.id, waFile.studentId), eq(user.readClassFiles, true)))
+      .where(and(eq(waFile.id, f.id), inArray(waFile.status, ["pending", "no_space"]), isNull(inboxMessage.revokedAt)))
+      .for("update", { of: waFile });
+    if (!still) return "skipped";
     const blobName = `${f.studentId}/${f.id}`;
     // The worker's link can't overwrite: after a crash the checked file may be there already.
     if (!(await workerFirstBytes(deps.storage, blobName))) await workerPutBlob(deps.storage, blobName, bytes, kindOf(f.fileName)!.contentType);

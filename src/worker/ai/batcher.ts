@@ -7,7 +7,8 @@ import { pgAdapter } from "@/server/data/ai-context";
 import { isHandled, SUPERSEDED, type Validated, validateOutput } from "@/server/ai/validate";
 import { decrypt } from "@/server/crypto";
 import { db, type Tx } from "@/server/db/client";
-import { activityEvent, aiBatch, inboxMessage, unknownCourseMention, user, waGroup } from "@/server/db/schema";
+import { activityEvent, aiBatch, inboxMessage, unknownCourseMention, user, waFile, waGroup } from "@/server/db/schema";
+import { otherCourseRows } from "@/server/domain/class-files";
 import { looksLikeDeadline } from "@/server/domain/possibly-missed";
 import { log } from "@/server/log";
 import { raiseAlert } from "../scheduler/alerts";
@@ -27,6 +28,8 @@ const BATCHABLE = inArray(inboxMessage.kind, ["text", "edit"]);
 
 /** Rows stuck in processing (a crash before commit) go back to pending; the rerun creates nothing twice. */
 export async function resetStale(now: Date) {
+  const stale = db.select({ id: aiBatch.id }).from(aiBatch).where(and(eq(aiBatch.status, "running"), lte(aiBatch.startedAt, new Date(+now - STALE_MS))));
+  await db.update(waFile).set({ batchId: null }).where(inArray(waFile.batchId, stale));
   await db
     .update(inboxMessage)
     .set({ status: "pending", processingStartedAt: null })
@@ -61,6 +64,29 @@ export async function claimBatch(studentId: string, groupId: string, now: Date) 
       .update(inboxMessage)
       .set({ status: "processing", processingStartedAt: now, batchId: batch!.id })
       .where(inArray(inboxMessage.id, rows.map((r) => r.id)));
+    return batch!.id;
+  });
+}
+
+/** The oldest Class File whose text waits for the AI (M4, #134): no quiet wait, it is complete as posted. */
+async function claimFile(now: Date) {
+  return db.transaction(async (tx) => {
+    const [f] = await tx
+      .select({ id: waFile.id, studentId: waFile.studentId, messageId: inboxMessage.id, groupId: inboxMessage.waGroupId })
+      .from(waFile)
+      .innerJoin(inboxMessage, eq(inboxMessage.id, waFile.inboxMessageId))
+      .innerJoin(user, eq(user.id, waFile.studentId))
+      .where(and(
+        eq(waFile.status, "saved"), eq(waFile.readStatus, "read"), isNull(waFile.batchId), or(isNull(waFile.nextAttemptAt), lte(waFile.nextAttemptAt, now)),
+        isNull(inboxMessage.revokedAt), eq(user.readClassFiles, true), eq(user.autoChangesPaused, false),
+      ))
+      .orderBy(asc(inboxMessage.sentAt))
+      .limit(1)
+      .for("update", { of: waFile, skipLocked: true });
+    if (!f) return null;
+    const [batch] = await tx.insert(aiBatch).values({ studentId: f.studentId, waGroupId: f.groupId, promptVersion: PROMPT_VERSION, startedAt: now }).returning({ id: aiBatch.id });
+    await tx.update(waFile).set({ batchId: batch!.id }).where(eq(waFile.id, f.id));
+    await tx.update(inboxMessage).set({ status: "processing", processingStartedAt: now, batchId: batch!.id }).where(eq(inboxMessage.id, f.messageId));
     return batch!.id;
   });
 }
@@ -108,6 +134,7 @@ async function firstFailureSince(groupId: string) {
 /** Runs one claimed batch end to end. Returns what happened, for logs and tests. */
 export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: Date): Promise<"applied" | "rejected" | "retry"> {
   const [batch] = await db.select().from(aiBatch).where(eq(aiBatch.id, batchId));
+  const [file] = await db.select().from(waFile).where(eq(waFile.batchId, batchId)); // a Class File's batch holds only its own message
   const claimed = await db.select().from(inboxMessage).where(eq(inboxMessage.batchId, batchId)).orderBy(asc(inboxMessage.sentAt));
   // A message deleted after it was claimed (say, before a crash) never reaches the AI, nor do edits of it.
   const revokedIds = new Set(claimed.filter((r) => r.revokedAt).map((r) => r.id));
@@ -132,10 +159,20 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
     id: r.id,
     sender: r.senderName,
     sentAt: r.sentAt.toISOString(),
-    kind: r.kind as "text" | "edit",
-    text: r.textEnc ? decrypt(r.textEnc, key) : "",
+    kind: r.kind === "edit" ? "edit" : "text",
+    // Beside a file, a caption that was already read alone isn't read twice.
+    text: r.textEnc && !(file && r.decision) ? decrypt(r.textEnc, key) : "",
     editOf: r.editOf ? { id: r.editOf, text: originalText.get(r.editOf) ?? "" } : null,
+    ...(file ? { file: { name: file.fileName, text: file.textEnc ? decrypt(file.textEnc, key) : "", truncated: file.truncated } } : {}),
   }));
+  /** The batch came to nothing for good: its messages are flagged, or the Student is told which file to check. */
+  const flagUnread = async (tx: Tx) => {
+    const caption = !file || !!messages[0]?.text;
+    await tx.update(inboxMessage).set({ status: "done", decision: "rejected", possiblyMissed: caption, possiblyMissedAt: caption ? new Date() : null, processingStartedAt: null }).where(inArray(inboxMessage.id, rows.map((r) => r.id)));
+    await tx.insert(activityEvent).values(file
+      ? { studentId: batch!.studentId, kind: "file_unread", payload: { fileId: file.id, fileName: file.fileName } }
+      : { studentId: batch!.studentId, kind: "ai_output_rejected", payload: { batchId, messageIds: rows.map((r) => r.id) } });
+  };
   // An edit first withdraws what its original did, so the AI reads it against the earlier state (design §9). That
   // Undo is only previewed here and rolled back; it commits with the batch's apply, so a rejected batch loses nothing.
   let ctx!: AiContext;
@@ -171,16 +208,17 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
     if (!result.ok) {
       const error = result.error;
       await db.transaction(async (tx) => {
-        await tx.update(inboxMessage).set({ status: "done", decision: "rejected", possiblyMissed: true, possiblyMissedAt: new Date(), processingStartedAt: null }).where(inArray(inboxMessage.id, ids));
         // The validation error can quote the AI output, and so message text: it isn't stored (design §10).
-        await tx.insert(activityEvent).values({ studentId: batch!.studentId, kind: "ai_output_rejected", payload: { batchId, messageIds: ids } });
+        await flagUnread(tx);
         log.warn("ai output rejected", { batchId, errorLength: error.length });
         await tx.update(aiBatch).set({ ...finished, status: "rejected", error: "output failed validation twice" }).where(eq(aiBatch.id, batchId));
       });
       return "rejected";
     }
 
-    const { decisions, valid, dropped, overflow, unknownCourses } = result;
+    const { decisions, valid, dropped, overflow } = result;
+    // A faculty timetable lists dozens of Courses the Student doesn't have: only those the caption names count (F6).
+    const unknownCourses = file ? result.unknownCourses.filter((u) => nameKey(messages[0]!.text).includes(nameKey(u.name))) : result.unknownCourses;
     // Possibly Missed: operations that couldn't be applied. A repeat or a dismissed item was handled, not missed.
     const superseded = new Set(dropped.filter((d) => d.reason === SUPERSEDED).flatMap((d) => d.messageIds));
     const flagged = new Set([...dropped.filter((d) => !isHandled(d.reason)).flatMap((d) => d.messageIds), ...overflow.flatMap((o) => o.sourceMessageIds)]);
@@ -200,6 +238,11 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
           .set({ status: "done", decision: d.decision, decisionReason: d.reason.slice(0, 300), possiblyMissed: flag, possiblyMissedAt: flag ? new Date() : null, processingStartedAt: null })
           .where(eq(inboxMessage.id, r.id));
       }
+      if (file)
+        await tx.insert(activityEvent).values({
+          studentId: batch!.studentId, kind: "file_read",
+          payload: { fileId: file.id, fileName: file.fileName, batchId, otherRows: otherCourseRows(messages[0]!.file!.text, ctx.courses.map((c) => c.code)), truncated: file.truncated },
+        });
       if (overflow.length) await tx.insert(activityEvent).values({ studentId: batch!.studentId, kind: "ai_overflow", payload: { batchId, applied: valid.length, notApplied: overflow.length } });
       await tx.update(aiBatch).set({ ...finished, status: "applied" }).where(eq(aiBatch.id, batchId));
     });
@@ -208,19 +251,18 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
   } catch (e) {
     if (!(e instanceof AiFatalError || e instanceof AiRetryableError)) {
       // Not the AI: applying failed and rolled back. Retrying would fail the same way, so flag the messages.
-      await db.update(inboxMessage).set({ status: "done", decision: "rejected", possiblyMissed: true, possiblyMissedAt: new Date(), processingStartedAt: null }).where(inArray(inboxMessage.id, ids));
-      await db.insert(activityEvent).values({ studentId: batch!.studentId, kind: "ai_output_rejected", payload: { batchId, messageIds: ids } });
+      await db.transaction(flagUnread);
       await db.update(aiBatch).set({ status: "failed", finishedAt: new Date(), error: (e as Error).message.slice(0, 300) }).where(eq(aiBatch.id, batchId));
       log.error("applying ai output failed", { batchId, error: (e as Error).message });
       return "rejected";
     }
     // An AI outage never marks messages dead: back to pending, retried later (design §8). A fatal error also stops the loop.
-    const attempts = rows[0]?.attempts ?? 0;
+    const attempts = (file ?? rows[0])?.attempts ?? 0;
     const waitMin = e instanceof AiFatalError ? 0 : (BACKOFF_MIN[attempts] ?? 60);
-    await db
-      .update(inboxMessage)
-      .set({ status: "pending", processingStartedAt: null, attempts: e instanceof AiFatalError ? attempts : attempts + 1, nextAttemptAt: new Date(+now + waitMin * 60_000) })
-      .where(inArray(inboxMessage.id, ids));
+    const retry = { attempts: e instanceof AiFatalError ? attempts : attempts + 1, nextAttemptAt: new Date(+now + waitMin * 60_000) };
+    if (file) await db.update(waFile).set({ batchId: null, ...retry }).where(eq(waFile.id, file.id));
+    // A file's message with no caption left to read isn't waiting for anything itself.
+    await db.update(inboxMessage).set({ status: file && !messages[0]!.text ? "done" : "pending", processingStartedAt: null, ...retry }).where(inArray(inboxMessage.id, ids));
     await db.update(aiBatch).set({ status: "failed", finishedAt: new Date(), error: (e as Error).message.slice(0, 300) }).where(eq(aiBatch.id, batchId));
     if (e instanceof AiFatalError) throw e;
     log.warn("ai call failed; will retry", { batchId, attempts: attempts + 1, error: (e as Error).message });
@@ -235,6 +277,8 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
 export async function aiTick(ai: AiClient, key: Buffer, now = new Date()) {
   await resetStale(now);
   await processDeletes();
+  // Files first, so one that is ready takes its caption along.
+  for (let batchId = await claimFile(now); batchId; batchId = await claimFile(now)) await runBatch(batchId, ai, key, now);
   for (const g of await readyGroups(now)) {
     const batchId = await claimBatch(g.studentId, g.groupId, now);
     if (batchId) await runBatch(batchId, ai, key, now);
