@@ -11,6 +11,7 @@ import { SemesterManager } from "@/components/app/semester-manager";
 import { AppearanceSection } from "@/components/app/appearance-section";
 import { CalendarFeedSection } from "@/components/app/calendar-feed-section";
 import { DataSection } from "@/components/app/data-section";
+import { storageUsed } from "@/server/data/attachments";
 import { getCalendarFeed } from "@/server/data/calendar-feed";
 import { OnlineClassesSection } from "@/components/app/online-classes-section";
 import { getDrive } from "@/server/data/google-drive";
@@ -45,6 +46,7 @@ export default async function SettingsPage() {
   const [semesters, offDays, email, whatsapp, settings, ai, aiKey] = await Promise.all([listSemesters(studentId), listAllOffDays(studentId), requireStudentEmail(), getWhatsApp(studentId), getSettings(studentId), getAiStatus(studentId), getAiKeyView(studentId)]);
   const feed = await getCalendarFeed(studentId); // after the Promise.all: the pool has 5 connections
   const drive = await getDrive(studentId);
+  const used = await storageUsed(studentId);
   // Groups link to the current Semester (the Class Group) or one of its Courses.
   const current = semesters.find((s) => s.isCurrent) ?? null;
   const courses = current ? (await listCourses(studentId, { semesterId: current.id })).filter((c) => !c.archivedAt) : [];
@@ -80,7 +82,7 @@ export default async function SettingsPage() {
         <CalendarFeedSection initial={feed} />
         <OnlineClassesSection drive={drive} courses={courses.map((c) => ({ id: c.id, label: `${c.code} ${c.name}`, recordOnline: c.recordOnline }))} />
         <AppearanceSection initial={parseTheme((await cookies()).get(THEME_COOKIE)?.value)} />
-        <DataSection />
+        <DataSection used={used} />
         <AccountSection email={email} />
         </div>
       </div>

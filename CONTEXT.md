@@ -41,7 +41,7 @@ The pain to remove is **missed Assignment deadlines**. The product owner saw the
 
 ### Notes
 - A Note belongs to a Course and uses a formatted-text editor (headings, lists, bold, links, code blocks).
-- Attachments (mainly PDFs, max 20 MB) belong to Notes and are stored privately.
+- Attachments (mainly PDFs, max 20 MB each and 3 GB in total) belong to Notes and are stored privately.
 - Search covers the titles of Courses, Assignments, Exams and Notes, and the text of Notes. Searching inside PDFs comes later.
 
 ### Dashboard
