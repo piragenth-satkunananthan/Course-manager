@@ -103,6 +103,21 @@ Deleted Attachments stay recoverable for 7 days through blob soft delete (Azure 
 
 Standard LRS, Hot, TLS 1.2, no public access, in `course-manager-rg` (indiasouthcentral); private container `attachments`; CORS `PUT` from `https://course-manager.piragenth.dev` with `content-type`, `x-ms-blob-type`, `x-ms-version`; soft delete 7 days. The four `ATTACHMENTS_*` settings are in `/opt/course-manager/.env` (root-only). To rotate the key: `az storage account keys renew -n cmattach89f391 -g course-manager-rg --key key1`, then replace `ATTACHMENTS_ACCOUNT_KEY` in `.env` and restart `web`.
 
+### The worker's link to Attachments (M3, #119)
+
+Lets the worker create and read files, nothing else (ADR-0001). Run on the laptop, signed in with `az login`. **Renew it each year**: the same steps with a new date.
+
+```bash
+AA=cmattach89f391
+KEY=$(az storage account keys list -n "$AA" -g course-manager-rg --query "[0].value" -o tsv)
+END=$(date -u -d "+1 year" +%Y-%m-%dT00:00Z)
+az storage container policy delete --account-name "$AA" --account-key "$KEY" -c attachments -n worker -o none 2>/dev/null
+az storage container policy create --account-name "$AA" --account-key "$KEY" -c attachments -n worker --permissions cr --expiry "$END" -o none
+az storage container generate-sas --account-name "$AA" --account-key "$KEY" -n attachments --policy-name worker --https-only -o tsv; unset KEY
+```
+
+Put the output in `/opt/course-manager/.env` as `ATTACHMENTS_WORKER_SAS='…'` (in single quotes), then `sudo docker compose up -d worker`. A new policy can take up to 30 seconds to work. To cut the worker off at once, run the `policy delete` line alone.
+
 ## Part 3: restore
 
 **Prerequisites, both offline (from your password manager):**

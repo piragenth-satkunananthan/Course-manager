@@ -2,8 +2,8 @@
 // unlinked by the worker (waited for up to 10 seconds), then the user row, which cascades to every other row.
 import { eq } from "drizzle-orm";
 import { auth } from "@/server/auth";
-import { db } from "@/server/db/client";
-import { eraseAttachmentBlobs } from "@/server/data/attachments";
+import { db, type Tx } from "@/server/db/client";
+import { eraseAttachmentBlobs, withFilesLock } from "@/server/data/attachments";
 import { revokeDriveQuietly } from "@/server/data/google-drive";
 import { user, waSession } from "@/server/db/schema";
 import { sendEmail } from "@/server/email/resend";
@@ -31,7 +31,8 @@ export async function deleteAccount(studentId: string, password: string, { waitM
   const [me] = await db.select({ email: user.email }).from(user).where(eq(user.id, studentId));
   if (!me) throw notFound("Account");
   // Files first (#57): if any can't be erased, nothing else happens, so "deletes all data and files" stays true.
-  await eraseAttachmentBlobs(studentId, "all", "Couldn't delete your Attachments. Try again.");
+  const erase = (tx: Tx) => eraseAttachmentBlobs(tx, studentId, "all", "Couldn't delete your Attachments. Try again.");
+  await withFilesLock(studentId, erase);
 
   await revokeDriveQuietly(studentId); // #126: recordings stay in their Drive (D12); the row goes with the user row
   await sendEmail(studentId, "account_deleted", { to: me.email, ...accountDeletedEmail() });
@@ -45,7 +46,10 @@ export async function deleteAccount(studentId: string, password: string, { waitM
     unlinked = !s || s.status === "unlinked";
   }
   // Not unlinked in time: the worker still logs out once it sees the session row gone (poller.ts).
-  await db.delete(user).where(eq(user.id, studentId)); // cascades to sessions and every other row
+  await withFilesLock(studentId, async (tx) => {
+    await erase(tx); // again: a file from a group may have been saved during the wait (#119)
+    await tx.delete(user).where(eq(user.id, studentId)); // cascades to sessions and every other row
+  });
   log.info("account deleted", { whatsappUnlinkedBeforeDelete: unlinked });
   return null;
 }
