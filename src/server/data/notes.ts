@@ -3,12 +3,12 @@
 import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/server/db/client";
 import { course, note, semester } from "@/server/db/schema";
-import { eraseAttachmentBlobs, listAttachments } from "@/server/data/attachments";
+import { eraseAttachmentBlobs, listAttachments, withFilesLock } from "@/server/data/attachments";
 import { AppError, notFound } from "@/server/http/errors";
 import { type Note, type NoteCreate, type NoteSummary, type NoteUpdate, noteText } from "@/shared/schemas/note";
 
 type Row = typeof note.$inferSelect;
-const summary = (r: Pick<Row, "id" | "courseId" | "title" | "updatedAt">): NoteSummary => ({ id: r.id, courseId: r.courseId, title: r.title, attachmentCount: 0, updatedAt: r.updatedAt.toISOString() });
+const summary = (r: Pick<Row, "id" | "courseId" | "kind" | "title" | "updatedAt">): NoteSummary => ({ id: r.id, courseId: r.courseId, title: r.title, attachmentCount: 0, fromWhatsApp: r.kind === "from_whatsapp", updatedAt: r.updatedAt.toISOString() });
 const mine = (studentId: string, id: string) => and(eq(note.studentId, studentId), eq(note.id, id));
 
 async function ownCourse(studentId: string, courseId: string) {
@@ -22,14 +22,14 @@ async function toNote(studentId: string, r: Row): Promise<Note> {
   return { id: r.id, courseId: r.courseId, courseCode: c?.code ?? "", title: r.title, body: r.body, version: r.version, updatedAt: r.updatedAt.toISOString(), attachments: await listAttachments(studentId, r.id) };
 }
 
-/** A Course's Notes, most recently edited first. Archived Courses' Notes stay readable and editable. */
+/** A Course's Notes, the "From WhatsApp" one first (#119), then most recently edited. Archived Courses' Notes stay readable and editable. */
 export async function listNotes(studentId: string, courseId: string) {
   await ownCourse(studentId, courseId);
   const rows = await db
-    .select({ id: note.id, courseId: note.courseId, title: note.title, updatedAt: note.updatedAt, attachmentCount: sql<number>`(select count(*)::int from "attachment" a where a.note_id = "note"."id" and a.status = 'ready')` })
+    .select({ id: note.id, courseId: note.courseId, kind: note.kind, title: note.title, updatedAt: note.updatedAt, attachmentCount: sql<number>`(select count(*)::int from "attachment" a where a.note_id = "note"."id" and a.status = 'ready')` })
     .from(note)
     .where(and(eq(note.studentId, studentId), eq(note.courseId, courseId)))
-    .orderBy(desc(note.updatedAt));
+    .orderBy(desc(eq(note.kind, "from_whatsapp")), desc(note.updatedAt));
   return rows.map((r) => ({ ...summary(r), attachmentCount: r.attachmentCount }));
 }
 
@@ -63,8 +63,10 @@ export async function updateNote(studentId: string, id: string, { expectedVersio
 
 export async function deleteNote(studentId: string, id: string) {
   await getNote(studentId, id); // 404 first
-  await eraseAttachmentBlobs(studentId, { noteIds: [id] }, "Couldn't delete the Note: some Attachments couldn't be erased. Try again.");
-  const deleted = await db.delete(note).where(mine(studentId, id)).returning({ id: note.id });
+  const deleted = await withFilesLock(studentId, async (tx) => {
+    await eraseAttachmentBlobs(tx, studentId, { noteIds: [id] }, "Couldn't delete the Note: some Attachments couldn't be erased. Try again.");
+    return tx.delete(note).where(mine(studentId, id)).returning({ id: note.id });
+  });
   if (!deleted.length) throw notFound("Note");
   return null;
 }
@@ -72,7 +74,7 @@ export async function deleteNote(studentId: string, id: string) {
 /** /notes (#55): the last 5 edited Notes anywhere, and the current Semester's active Courses with their Note counts. */
 export async function notesHome(studentId: string) {
   const recent = await db
-    .select({ id: note.id, courseId: note.courseId, title: note.title, updatedAt: note.updatedAt, code: course.code, colour: course.colour })
+    .select({ id: note.id, courseId: note.courseId, kind: note.kind, title: note.title, updatedAt: note.updatedAt, code: course.code, colour: course.colour })
     .from(note)
     .innerJoin(course, eq(course.id, note.courseId))
     .where(eq(note.studentId, studentId))

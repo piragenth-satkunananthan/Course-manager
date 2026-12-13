@@ -11,6 +11,18 @@ export function blobConfig(env = process.env): BlobConfig {
   return { endpoint: endpoint.replace(/\/$/, ""), account, key, container };
 }
 
+/**
+ * The worker's storage access (M3, #119; ADR-0001): a container link that can only create and read blobs, tied to a
+ * stored access policy so it can be revoked. The worker never has the account key, so it can't delete anything.
+ */
+export type WorkerStorage = { endpoint: string; container: string; sas: string };
+
+/** null until the production step is done: files then wait, unsaved, and nothing else is affected. */
+export function workerStorage(env = process.env): WorkerStorage | null {
+  const { ATTACHMENTS_BLOB_ENDPOINT: endpoint, ATTACHMENTS_WORKER_SAS: sas, ATTACHMENTS_CONTAINER: container = "attachments" } = env;
+  return endpoint && sas ? { endpoint: endpoint.replace(/\/$/, ""), container, sas: sas.replace(/^\?/, "") } : null;
+}
+
 const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
 
 /**
@@ -34,7 +46,7 @@ export function sign(cfg: BlobConfig, blobName: string, o: { permissions: string
   return q.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
 }
 
-const blobUrl = (cfg: BlobConfig, blobName: string) => `${cfg.endpoint}/${cfg.container}/${blobName.split("/").map(encodeURIComponent).join("/")}`;
+const blobUrl = (cfg: Pick<BlobConfig, "endpoint" | "container">, blobName: string) => `${cfg.endpoint}/${cfg.container}/${blobName.split("/").map(encodeURIComponent).join("/")}`;
 
 /** A link that can only create this one blob ("c"), for 10 minutes. */
 export function uploadUrl(cfg: BlobConfig, blobName: string, now = new Date()) {
@@ -49,9 +61,25 @@ export function readUrl(cfg: BlobConfig, blobName: string, contentType: string, 
 
 /** The first 8 bytes and the total size from one ranged GET, or null when the blob doesn't exist. */
 export async function firstBytes(cfg: BlobConfig, blobName: string) {
-  const res = await fetch(`${blobUrl(cfg, blobName)}?${sign(cfg, blobName, { permissions: "r", expiry: new Date(Date.now() + 60_000) })}`, {
-    headers: { range: "bytes=0-7", "x-ms-version": VERSION },
+  return readStart(`${blobUrl(cfg, blobName)}?${sign(cfg, blobName, { permissions: "r", expiry: new Date(Date.now() + 60_000) })}`);
+}
+
+/** The same check through the worker's link. */
+export const workerFirstBytes = (s: WorkerStorage, blobName: string) => readStart(`${blobUrl(s, blobName)}?${s.sas}`);
+
+/** Writes a new blob through the worker's link, all or nothing. */
+export async function workerPutBlob(s: WorkerStorage, blobName: string, bytes: Uint8Array<ArrayBuffer>, contentType: string) {
+  const res = await fetch(`${blobUrl(s, blobName)}?${s.sas}`, {
+    method: "PUT",
+    headers: { "x-ms-blob-type": "BlockBlob", "x-ms-version": VERSION, "content-type": contentType },
+    body: bytes,
+    signal: AbortSignal.timeout(60_000), // deleting a Note or Course waits for this
   });
+  if (!res.ok) throw new Error(`Blob write failed (${res.status})`); // never the URL: it holds the link
+}
+
+async function readStart(url: string) {
+  const res = await fetch(url, { headers: { range: "bytes=0-7", "x-ms-version": VERSION } });
   if (res.status === 404) return null;
   if (!res.ok && res.status !== 416) throw new Error(`Blob read failed (${res.status})`);
   if (res.status === 416) return { bytes: new Uint8Array(), size: 0 }; // an empty blob has no byte 0

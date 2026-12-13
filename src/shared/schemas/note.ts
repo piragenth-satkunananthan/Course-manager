@@ -94,10 +94,10 @@ export type NoteCreate = z.output<typeof NoteCreate>;
 export const NoteUpdate = z.strictObject({ expectedVersion: z.number().int().min(1), title: title.optional(), body: NoteBody.optional() });
 export type NoteUpdate = z.output<typeof NoteUpdate>;
 
-export const NoteSummary = z.object({ id: Id, courseId: Id, title: z.string(), attachmentCount: z.number().int(), updatedAt: z.string() });
+export const NoteSummary = z.object({ id: Id, courseId: Id, title: z.string(), attachmentCount: z.number().int(), fromWhatsApp: z.boolean(), updatedAt: z.string() });
 export type NoteSummary = z.infer<typeof NoteSummary>;
 // Attachments (#57): only "ready" ones are listed or counted.
-export const Attachment = z.object({ id: Id, noteId: Id, fileName: z.string(), contentType: z.string(), sizeBytes: z.number().int(), createdAt: z.string() });
+export const Attachment = z.object({ id: Id, noteId: Id, fileName: z.string(), contentType: z.string(), sizeBytes: z.number().int(), from: z.string().nullable(), createdAt: z.string() }); // from: who posted it in the group (#119)
 export type Attachment = z.infer<typeof Attachment>;
 export const AttachmentRequest = z.strictObject({ fileName: z.string().min(1, "Choose a file").max(1000), sizeBytes: z.number().int() });
 export type AttachmentRequest = z.output<typeof AttachmentRequest>;

@@ -112,7 +112,7 @@ export function AttachmentList({ noteId, initial }: { noteId: string; initial: A
                 })()}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{a.fileName}</span>
-                  <span className="text-sm text-muted-foreground">{labelForType(a.contentType)} · {size(a.sizeBytes)} · {day(a.createdAt)}</span>
+                  <span className="text-sm text-muted-foreground">{labelForType(a.contentType)} · {size(a.sizeBytes)} · {day(a.createdAt)}{a.from && ` · from ${a.from}`}</span>
                 </span>
               </a>
               <DropdownMenu>

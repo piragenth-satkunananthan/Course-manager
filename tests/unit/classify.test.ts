@@ -104,3 +104,35 @@ describe("classify", () => {
   });
 });
 
+describe("classify: files (M3, #119)", () => {
+  const doc = (o: object = {}) => ({ fileName: "lecture 5.pdf", mimetype: "application/pdf", fileLength: 1234, mediaKey: new Uint8Array([1, 2]), fileSha256: new Uint8Array([0xab, 0xcd]), directPath: "/v/x", url: "https://evil.example/x", ...o });
+  const one = (message: object) => classify("messages.upsert", { type: "notify", messages: [{ key: key("F1"), messageTimestamp: 5, message }] }, linked)[0]!;
+
+  it("takes a PDF with or without a caption, keeping the caption as the message's text", () => {
+    const plain = one({ documentMessage: doc() });
+    expect(plain).toMatchObject({ type: "other", file: { name: "lecture 5.pdf", size: 1234, sha256: "abcd", media: { mediaKey: "AQI=", directPath: "/v/x", key: { remoteJid: G, id: "F1", participant: "94770000001@s.whatsapp.net" } } } });
+    const captioned = one({ documentWithCaptionMessage: { message: { documentMessage: doc({ caption: "read before Monday" }) } } });
+    expect(captioned).toMatchObject({ type: "notify", text: "read before Monday", file: { name: "lecture 5.pdf" } });
+  });
+
+  it("never keeps the address the sender wrote in the message", () => {
+    expect(JSON.stringify(one({ documentMessage: doc() }))).not.toContain("evil.example");
+  });
+
+  it("names a PDF that has no name or extension, and never keeps a folder path", () => {
+    expect(one({ documentMessage: doc({ fileName: null }) }).file?.name).toBe("file.pdf");
+    expect(one({ documentMessage: doc({ fileName: "Week 5" }) }).file?.name).toBe("Week 5.pdf");
+    expect(one({ documentMessage: doc({ fileName: "../../etc/x.pdf" }) }).file?.name).toBe("x.pdf");
+  });
+
+  it("leaves other kinds, images, files over 20 MB and incomplete pointers alone", () => {
+    for (const message of [
+      { documentMessage: doc({ fileName: "photo.png", mimetype: "image/png" }) },
+      { imageMessage: { mediaKey: new Uint8Array([1]) } },
+      { documentMessage: doc({ fileLength: 20 * 1024 * 1024 + 1 }) },
+      { documentMessage: doc({ fileLength: 0 }) },
+      { documentMessage: doc({ mediaKey: null }) },
+      { documentMessage: doc({ directPath: null }) },
+    ]) expect(one(message).file).toBeUndefined();
+  });
+});

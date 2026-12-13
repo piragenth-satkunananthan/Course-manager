@@ -60,3 +60,8 @@ export function ownStudent(prefix: string, password = "own student password", wi
 export function seedAutoChange(courseId: string, title: string, dueDate: string, email = "student@example.com", mode: "create" | "missed" | "unknown" | "batch" = "create") {
   execFileSync("npx", ["tsx", "e2e/support/seed-auto-change.ts", email, courseId, title, dueDate, mode], { env: { ...process.env, ...E2E_ENV }, stdio: "inherit" });
 }
+
+/** A PDF posted in the Course's group and saved by the worker's own code (#119). */
+export function seedWaFile(courseId: string, fileName: string, email = "student@example.com") {
+  execFileSync("npx", ["tsx", "e2e/support/seed-wa-file.ts", email, courseId, fileName], { env: { ...process.env, ...E2E_ENV }, stdio: "inherit" });
+}

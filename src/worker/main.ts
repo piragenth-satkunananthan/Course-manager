@@ -8,6 +8,8 @@ import { user, waSession } from "@/server/db/schema";
 import { startAiLoop } from "./ai/loop";
 import { getWorkerNimConfig } from "@/server/data/nim";
 import { checkModel, nimClient } from "./ai/nim-client";
+import { workerStorage } from "@/server/files/blob";
+import { startFileSaver } from "./files/saver";
 import { startPoller } from "./poller";
 import { raiseAlert } from "./scheduler/alerts";
 import { recordSchedulerHealth, tick } from "./scheduler/tick";
@@ -72,6 +74,9 @@ async function startWhatsApp() {
     whatsapp = new WhatsAppLink(studentId, key, ingest);
     await whatsapp.start();
     await startPoller(studentId, whatsapp, ingest);
+    const storage = workerStorage();
+    if (storage) startFileSaver(studentId, { key, storage, download: () => whatsapp?.downloader() ?? null });
+    else log("warn", "file saver not started: ATTACHMENTS_WORKER_SAS is not set; files from groups wait");
     log("info", "whatsapp loop started");
   } catch (e) {
     const detail = (e as Error).message;

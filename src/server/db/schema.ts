@@ -202,12 +202,14 @@ export const sessionGroup = pgTable(
 
 // Notes (M2, #55): formatted text on a Course. body is Tiptap JSON the server has checked (note.ts); body_text is its
 // plain text, worked out by the server on every save, for search. version stops two devices overwriting each other.
+export const noteKind = pgEnum("note_kind", ["manual", "from_whatsapp"]); // M3 (#119): the worker's one Note per Course
 export const note = pgTable(
   "note",
   {
     id: id(),
     studentId: studentId(),
     courseId: uuid("course_id").notNull().references(() => course.id, { onDelete: "cascade" }),
+    kind: noteKind("kind").default("manual").notNull(),
     title: text("title").notNull(),
     body: jsonb("body").default({ type: "doc", content: [{ type: "paragraph" }] }).notNull(),
     bodyText: text("body_text").default("").notNull(),
@@ -215,12 +217,16 @@ export const note = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("note_course_updated_idx").on(t.studentId, t.courseId, t.updatedAt.desc())],
+  (t) => [
+    index("note_course_updated_idx").on(t.studentId, t.courseId, t.updatedAt.desc()),
+    uniqueIndex("note_from_whatsapp_unique").on(t.courseId).where(sql`${t.kind} = 'from_whatsapp'`),
+  ],
 );
 
 // Attachments (M2, #57): files on a Note, kept in Blob storage under <student_id>/<id>. The row is written before an
 // upload link exists, so every blob we could have stored has a row; "uploading" ones are never shown or counted.
 export const attachmentStatus = pgEnum("attachment_status", ["uploading", "ready"]);
+export const attachmentSource = pgEnum("attachment_source", ["upload", "whatsapp"]);
 export const attachment = pgTable(
   "attachment",
   {
@@ -232,9 +238,15 @@ export const attachment = pgTable(
     sizeBytes: integer("size_bytes").notNull(),
     blobName: text("blob_name").notNull().unique(),
     status: attachmentStatus("status").default("uploading").notNull(),
+    // M3 (#119): saved from a Course Group. The message says who posted it; the SHA-256 (hex) spots repeats.
+    source: attachmentSource("source").default("upload").notNull(),
+    contentSha256: text("content_sha256"),
+    inboxMessageId: uuid("inbox_message_id").references((): AnyPgColumn => inboxMessage.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
-  (t) => [index("attachment_note_idx").on(t.noteId), check("attachment_size_chk", sql`${t.sizeBytes} between 1 and 20971520`)],
+  (t) => [
+    uniqueIndex("attachment_whatsapp_unique").on(t.noteId, t.contentSha256).where(sql`${t.source} = 'whatsapp'`),
+    index("attachment_note_idx").on(t.noteId), check("attachment_size_chk", sql`${t.sizeBytes} between 1 and 20971520`)],
 );
 
 // The Calendar Feed (M2, #60): one private link per Student. Only the SHA-256 of the token is kept; turning the feed off
@@ -473,7 +485,7 @@ export const healthSignal = pgTable("health_signal", {
 });
 
 // Activity Log entries that aren't Auto Changes (§3). Alerts are de-duplicated by kind + payload.cause within 12 h.
-export const activityKind = pgEnum("activity_kind", ["ai_output_rejected", "ai_overflow", "alert", "stuck_messages", "file_too_large", "change_kept"]);
+export const activityKind = pgEnum("activity_kind", ["ai_output_rejected", "ai_overflow", "alert", "stuck_messages", "file_too_large", "change_kept", "file_saved"]);
 export const activityEvent = pgTable(
   "activity_event",
   {
@@ -569,6 +581,31 @@ export const inboxMessage = pgTable(
     uniqueIndex("inbox_message_unique").on(t.studentId, t.waGroupId, t.waMessageId),
     index("inbox_message_pending_idx").on(t.status, t.waGroupId),
   ],
+);
+
+export const waFileStatus = pgEnum("wa_file_status", ["pending", "saved", "skipped", "failed"]);
+/**
+ * A file posted in a linked Course Group (M3, #119), waiting to be saved as an Attachment. Its id is also the
+ * Attachment's, so a retry after a crash finds what it had started. media_enc is WhatsApp's pointer and key to the
+ * file, encrypted, and cleared once the file is saved or given up.
+ */
+export const waFile = pgTable(
+  "wa_file",
+  {
+    id: id(),
+    studentId: studentId(),
+    inboxMessageId: uuid("inbox_message_id").notNull().references(() => inboxMessage.id, { onDelete: "cascade" }).unique(),
+    courseId: uuid("course_id").notNull().references(() => course.id, { onDelete: "cascade" }),
+    fileName: text("file_name").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    sha256: text("sha256").notNull(), // hex
+    mediaEnc: bytea("media_enc"),
+    status: waFileStatus("status").default("pending").notNull(),
+    attempts: integer("attempts").default(0).notNull(),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("wa_file_pending_idx").on(t.status, t.createdAt)],
 );
 
 // AI processing and Auto Changes (§3, #12).

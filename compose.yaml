@@ -46,7 +46,7 @@ services:
       NIM_BASE_URL: ${NIM_BASE_URL:-https://integrate.api.nvidia.com/v1}
       NIM_API_KEY: ${NIM_API_KEY:-}
       NIM_MODEL: ${NIM_MODEL:-}
-      # Attachments (#57): only the web container gets the storage key; the worker never touches files in M2.
+      # Attachments (#57): only the web container gets the storage key.
       ATTACHMENTS_BLOB_ENDPOINT: ${ATTACHMENTS_BLOB_ENDPOINT:-}
       ATTACHMENTS_ACCOUNT: ${ATTACHMENTS_ACCOUNT:-}
       ATTACHMENTS_ACCOUNT_KEY: ${ATTACHMENTS_ACCOUNT_KEY:-}
@@ -84,6 +84,10 @@ services:
       # The scheduler checks the Google Drive connection every 6 hours (#126).
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      # Saving files from groups (#119): a link that can only create and read, never the key. Empty: files wait.
+      ATTACHMENTS_BLOB_ENDPOINT: ${ATTACHMENTS_BLOB_ENDPOINT:-}
+      ATTACHMENTS_CONTAINER: ${ATTACHMENTS_CONTAINER:-attachments}
+      ATTACHMENTS_WORKER_SAS: ${ATTACHMENTS_WORKER_SAS:-}
     # No container healthcheck: health_signal(scheduler), the banner and the healthchecks.io ping cover it (§10).
     depends_on:
       postgres: { condition: service_healthy }
