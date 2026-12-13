@@ -124,12 +124,16 @@ _Avoid_: Course chat, channel
 The WhatsApp group shared by the whole class, linked to the current Semester. The class keeps one for the whole degree, so its link moves when another Semester is set current. Its messages may concern any Course.
 _Avoid_: Common group, batch group, main group
 
+**Class File**:
+A file posted in the Class Group, which the AI reads for Exams, Deadlines and timetables. It belongs to no Course, so it is not an Attachment.
+_Avoid_: Document, class document, group file
+
 **WhatsApp Link**:
 The connection between a Student's WhatsApp number and Course-manager that lets it read their Course Groups and Class Group.
 _Avoid_: Bridge, bot, integration, sync
 
 **Auto Change**:
-A change the AI made to the Student's data because of a group message. It can be undone.
+A change the AI made to the Student's data because of a group message or a Class File. It can be undone.
 _Avoid_: Suggestion, suggested change, update
 
 **Possibly Missed**:
