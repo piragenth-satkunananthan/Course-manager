@@ -144,6 +144,10 @@ _Avoid_: Flagged message, suspicious message
 The Student's record of what the AI did and what needs their attention: Auto Changes (each with the message that caused it), Unknown Courses, Possibly Missed messages and alerts.
 _Avoid_: History, audit trail, feed
 
+**Assistant**:
+The chat inside the app that answers from the Student's data and makes the changes they ask for. Its changes are the Student's own, not Auto Changes.
+_Avoid_: Chat bot, bot, copilot
+
 **Class Representative**:
 The student who posts official class announcements, mainly in the Class Group.
 _Avoid_: Class rep, CR, monitor

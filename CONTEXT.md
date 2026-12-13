@@ -86,6 +86,12 @@ The pain to remove is **missed Assignment deadlines**. The product owner saw the
 - The AI runs on NVIDIA NIM. The product owner has confirmed that classmates and lecturers accept their messages being processed this way. The Class Representative pins a notice in each linked group saying messages are kept until the end of the Semester. Before Class Files go live, the notice in each Class Group also says that files posted there, including any marks lists, are read by an AI service and kept until the end of the Semester.
 - **Gate (run in M0):** before Auto Changes go live, the AI must handle a test set of about 50 real messages from the product owner's groups correctly. The set includes times like "4.30", relative dates, Session Group messages, duplicate announcements, mixed English, and deletions.
 
+### Assistant (M5, approved 2026-12-13; see `docs/designs/assistant.md`)
+- A chat inside the app that answers questions from the Student's own data and controls the app: timetable, Deadlines, Attendance, Courses, Semester, Notes, Settings, and reading a stored group message or Class File again.
+- Small changes are applied straight away with Undo. Risky ones (deleting, replacing a weekly timetable, many items at once) wait for Apply.
+- Passwords, the AI key, linked accounts, Export and deleting the account stay out of the chat.
+- What is typed goes to the AI provider. The chat is kept encrypted until the Semester is archived, and can be cleared at any time.
+
 ### Time and language
 - v1 is fixed to Asia/Colombo; there is no time-zone setting.
 - The interface is in English.
@@ -121,6 +127,7 @@ The pain to remove is **missed Assignment deadlines**. The product owner saw the
 2. **M2, the rest of v1**: setup wizard; Break Weeks and Holidays; Session Groups, every-2-weeks and start-in-week-N options; Attendance; Notes with Attachments; search; dark mode; the Calendar Feed; export.
 3. **M3**: saving files posted in Course Groups as Attachments.
 4. **M4**: the AI reads files posted in the Class Group: documents first, then photos and scans if they pass a test.
+5. **M5** (approved 2026-12-13): the Assistant, a chat that controls the app.
 
 ## Out of scope for v1
 
