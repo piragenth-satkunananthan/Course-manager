@@ -31,6 +31,7 @@ let courseId: string;
 let groupId: string;
 let ingest: Ingest;
 let seq = 0;
+const semesterEnd = addDays(todayIn(new Date()), 60); // never a fixed date: these tests add classes a few days from today
 
 // Runs after messages have been quiet for 3 minutes.
 const later = (min = 3) => new Date(Date.now() + min * 60_000);
@@ -62,7 +63,7 @@ beforeEach(async () => {
   const me = await seedStudent("a@example.com");
   studentId = me.id;
   a = client(me.cookie);
-  const semesterId = (await a(semesters.POST, "POST", "/semesters", { body: { name: "S", startDate: "2026-08-03", endDate: "2026-12-18" } })).json.id;
+  const semesterId = (await a(semesters.POST, "POST", "/semesters", { body: { name: "S", startDate: "2026-08-03", endDate: semesterEnd } })).json.id;
   courseId = (await a(courses.POST, "POST", "/courses", { body: { semesterId, code: "CS2010", name: "DS", colour: "blue" } })).json.id;
   groupId = (await pool.query("insert into wa_group (student_id, wa_jid, subject, linked_course_id) values ($1, $2, 'CS2010 group', $3) returning id", [studentId, GROUP, courseId])).rows[0].id;
   ingest = new Ingest(studentId, key);
@@ -456,20 +457,22 @@ describe("the timetable and the Semester (#16)", () => {
   });
 
   it("extends the Semester: weekly classes continue, a due date in the new weeks applies in the same batch, and Undo restores the end", async () => {
-    const newEnd = "2027-01-17"; // a Sunday: the class (two days from today, any weekday) falls in the week of 11 Jan
-    await tell("semester extended by 4 weeks; final report due 2027-01-08");
-    await run((ctx) => [{ op: "extend_semester", semesterId: ctx.semester!.id, newEndDate: newEnd }, create(ctx, { title: "Final report", dueDate: "2027-01-08" })]);
+    const lastWeek = addDays(monday(semesterEnd), 28);
+    const newEnd = addDays(lastWeek, 6); // a Sunday: the class (two days from today, any weekday) falls in that week
+    const due = addDays(lastWeek, -3);
+    await tell(`semester extended by 4 weeks; final report due ${due}`);
+    await run((ctx) => [{ op: "extend_semester", semesterId: ctx.semester!.id, newEndDate: newEnd }, create(ctx, { title: "Final report", dueDate: due })]);
     expect((await a(semesters.GET, "GET", "/semesters")).json).toMatchObject([{ endDate: newEnd }]);
-    expect((await a(assignments.GET, "GET", "/assignments")).json).toMatchObject([{ title: "Final report", dueDate: "2027-01-08" }]);
-    expect((await week("2027-01-11")).filter((o) => o.classSessionId === sessionId)).toHaveLength(1);
+    expect((await a(assignments.GET, "GET", "/assignments")).json).toMatchObject([{ title: "Final report", dueDate: due }]);
+    expect((await week(lastWeek)).filter((o) => o.classSessionId === sessionId)).toHaveLength(1);
     const ext = (await pool.query("select id, summary from auto_change where entity_type = 'semester'")).rows[0];
     expect(ext.summary).toMatch(/^Semester ends .+ → .+$/);
     // A class in the added weeks changed since: undoing the extension would strand it, so Undo says why.
-    const newWeek = (await week("2027-01-11")).find((o) => o.classSessionId === sessionId)!.date;
+    const newWeek = (await week(lastWeek)).find((o) => o.classSessionId === sessionId)!.date;
     expect((await a(sessionChanges.POST, "POST", "/session-changes", { body: { kind: "cancel", classSessionId: sessionId, date: newWeek } })).status).toBe(201);
     expect(await a(undo.POST, "POST", `/auto-changes/${ext.id}/undo`, { params: { id: ext.id } })).toMatchObject({ status: 409, json: { error: { message: "Classes in the added weeks were changed since; undo those first" } } });
     await pool.query("update session_change set deleted_at = now()");
     expect((await a(undo.POST, "POST", `/auto-changes/${ext.id}/undo`, { params: { id: ext.id } })).status).toBe(200);
-    expect((await a(semesters.GET, "GET", "/semesters")).json).toMatchObject([{ endDate: "2026-12-18" }]);
+    expect((await a(semesters.GET, "GET", "/semesters")).json).toMatchObject([{ endDate: semesterEnd }]);
   });
 });
