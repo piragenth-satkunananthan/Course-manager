@@ -1,6 +1,6 @@
 # Class Files: the AI reads files posted in the Class Group
 
-> **Status: draft, waiting for the product owner's approval.** No code before that. Milestone M4, after M3's first slice (#119).
+> **Status: draft, waiting for the product owner's approval (spec #133).** No code before that. Milestone M4, after M3's first slice (#119).
 
 ## Why
 
