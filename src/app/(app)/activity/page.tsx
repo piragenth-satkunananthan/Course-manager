@@ -1,6 +1,6 @@
 import { Activity as ActivityIcon, CircleAlert, FileCheck, FileWarning, Hourglass, Mail, TriangleAlert } from "lucide-react";
 import Link from "next/link";
-import { AutoChangeItem } from "@/components/app/auto-change-item";
+import { AutoChangeItem, ClassFileItem } from "@/components/app/auto-change-item";
 import { PossiblyMissedItem, UnknownCourseItem } from "@/components/app/check-these-items";
 import { EmptyState } from "@/components/app/empty-state";
 import { Segmented } from "@/components/app/segmented";
@@ -20,6 +20,7 @@ const EVENTS: Record<string, { text: (p: Record<string, unknown>) => string; ico
   stuck_messages: { text: (p) => `${n(p.count) === null ? "Some messages" : `${n(p.count)} messages`} waited too long for the AI. They're retried, and flagged if they can't be read.`, icon: Hourglass },
   file_saved: { text: (p) => `Saved ${String(p.fileName)} to ${String(p.courseCode)}`, icon: FileCheck, href: (p) => `/courses/${String(p.courseId)}/notes/${String(p.noteId)}`, quiet: true },
   file_failed: { text: (p) => `Couldn't save "${String(p.fileName)}". Get it from the group.`, icon: FileWarning },
+  file_unread: { text: (p) => `Couldn't read ${String(p.fileName)}. Check it yourself.`, icon: FileWarning },
   storage_full: { text: () => "Attachments are full (3 GB), so files from groups aren't being saved.", icon: FileWarning },
   file_too_large: { text: (p) => `${p.fileName ? `"${String(p.fileName)}"` : "A file"} is over 20 MB, so it wasn't saved. Get it from the group.`, icon: FileWarning },
 };
@@ -62,6 +63,8 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
           {items.map((i) =>
             i.type === "auto_change" ? (
               <AutoChangeItem key={i.id} item={i} batchUndo />
+            ) : i.type === "class_file" ? (
+              <ClassFileItem key={i.id} item={i} />
             ) : i.type === "possibly_missed" ? (
               <PossiblyMissedItem key={i.inboxMessageId} item={i} data={data} />
             ) : i.type === "unknown_course" ? (

@@ -77,6 +77,7 @@ export default async function SettingsPage() {
           initial={whatsapp}
           semester={current && { id: current.id, label: current.name }}
           autoChangesPaused={settings.autoChangesPaused}
+          readClassFiles={settings.readClassFiles}
           courses={courses.map((c) => ({ id: c.id, label: `${c.code} ${c.name}`, code: c.practicalOfCourseId ? undefined : c.code }))}
         />
         <CalendarFeedSection initial={feed} />

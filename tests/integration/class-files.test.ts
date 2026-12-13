@@ -8,6 +8,7 @@ import * as batchUndo from "@/app/api/v1/ai-batches/[id]/undo/route";
 import * as classFile from "@/app/api/v1/class-files/[id]/file/route";
 import * as exams from "@/app/api/v1/exams/route";
 import * as courses from "@/app/api/v1/courses/route";
+import * as settings from "@/app/api/v1/settings/route";
 import * as semesterArchive from "@/app/api/v1/semesters/[id]/archive/route";
 import * as semesters from "@/app/api/v1/semesters/route";
 import { decrypt, loadKey } from "@/server/crypto";
@@ -76,6 +77,15 @@ describe("which files are read", () => {
     await post("F2", { fromMe: true });
     await post("F3", { name: "marks.xlsx" }); // Office files come in #135
     expect(await files()).toMatchObject([{ course_id: null, status: "pending", read_status: "waiting" }]);
+  });
+
+  it("follows the switch in Settings", async () => {
+    await reading(false);
+    expect((await a(settings.GET, "GET", "/settings")).json).toMatchObject({ readClassFiles: false });
+    expect((await a(settings.PATCH, "PATCH", "/settings", { body: { readClassFiles: "yes" } })).status).toBe(400);
+    expect((await a(settings.PATCH, "PATCH", "/settings", { body: { readClassFiles: true } })).json).toMatchObject({ readClassFiles: true, autoChangesPaused: false });
+    await post("F1");
+    expect(await files()).toHaveLength(1);
   });
 
   it("none while reading is off, which is how it starts", async () => {
