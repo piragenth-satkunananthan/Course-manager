@@ -19,6 +19,7 @@ const EVENTS: Record<string, { text: (p: Record<string, unknown>) => string; ico
   alert: { text: (p) => `Alert emailed: ${String(p.cause).replaceAll("_", " ")}.`, icon: Mail },
   stuck_messages: { text: (p) => `${n(p.count) === null ? "Some messages" : `${n(p.count)} messages`} waited too long for the AI. They're retried, and flagged if they can't be read.`, icon: Hourglass },
   file_saved: { text: (p) => `Saved ${String(p.fileName)} to ${String(p.courseCode)}`, icon: FileCheck, href: (p) => `/courses/${String(p.courseId)}/notes/${String(p.noteId)}`, quiet: true },
+  file_failed: { text: (p) => `Couldn't save "${String(p.fileName)}". Get it from the group.`, icon: FileWarning },
   file_too_large: { text: (p) => `${p.fileName ? `"${String(p.fileName)}"` : "A file"} is over 20 MB, so it wasn't saved. Get it from the group.`, icon: FileWarning },
 };
 const FILTERS: { value: ActivityFilter; label: string }[] = [

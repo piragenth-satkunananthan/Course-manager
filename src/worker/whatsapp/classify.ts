@@ -1,7 +1,8 @@
 // Maps raw Baileys events to inbox records (design file 63); first written in the M0 spike. Pure, so it is unit-tested.
 // Structural types instead of Baileys' own, so tests can pass plain literals.
 import { getContentType, normalizeMessageContent, type proto } from "baileys";
-import { cleanFileName, extensionOf, fileProblem } from "@/server/files/rules";
+import { cleanFileName, extensionOf, fileProblem, MAX_BYTES } from "@/server/files/rules";
+import { ATTACHMENT_KINDS } from "@/shared/attachment-kinds";
 
 type Key = { remoteJid?: string | null; id?: string | null; fromMe?: boolean | null; participant?: string | null };
 type Content = { conversation?: string | null; extendedTextMessage?: { text?: string | null } | null; editedMessage?: { message?: Content } | null } | null | undefined;
@@ -22,7 +23,8 @@ export type WaRecord = {
   sentAt: number | null; // unix seconds
   type: "notify" | "append" | "edit" | "revoke" | "other" | "undecryptable";
   text?: string;
-  file?: WaFile; // a PDF sent as a document, with or without a caption (M3, #119)
+  file?: WaFile; // a PDF or Office file sent as a document, with or without a caption (M3, #119, #120)
+  tooLarge?: string; // the name of such a file over 20 MB: told to the Student, not saved
   contentType?: string; // for a message with no text: what it was (reactionMessage, stickerMessage…), to spot gaps
 };
 
@@ -39,25 +41,32 @@ const textOf = (m: Content): string | undefined => {
   const n = inner(m);
   return n?.conversation ?? n?.extendedTextMessage?.text ?? n?.imageMessage?.caption ?? n?.videoMessage?.caption ?? n?.documentMessage?.caption ?? undefined;
 };
-const PDF = "application/pdf";
+/** The extension of a kind we save from groups: PDF and Office files, never photos. By the name, else by WhatsApp's type. */
+function documentExt(name: string, mimetype: string | null | undefined) {
+  const saved = Object.entries(ATTACHMENT_KINDS).filter(([, k]) => k.label !== "Photo");
+  return (saved.find(([ext]) => ext === extensionOf(name)) ?? saved.find(([, k]) => k.contentType === mimetype))?.[0];
+}
 
-/** The PDF in a new message, or undefined. Other kinds, files over 20 MB and incomplete pointers are left alone. */
-function fileOf(m: Msg): WaFile | undefined {
+/** The PDF or Office file in a new message; only its name when it's over 20 MB. Other kinds and incomplete pointers: nothing. */
+function fileOf(m: Msg): { file?: WaFile; tooLarge?: string } {
   const d = isEdit(m.message) ? undefined : inner(m.message)?.documentMessage;
-  if (!d?.mediaKey?.length || !d.fileSha256?.length || !d.directPath) return undefined;
-  const raw = d.fileName || d.title || "file.pdf";
-  if (d.mimetype !== PDF && extensionOf(raw) !== "pdf") return undefined;
-  const name = cleanFileName(extensionOf(raw) === "pdf" ? raw : `${raw}.pdf`);
+  if (!d?.mediaKey?.length || !d.fileSha256?.length || !d.directPath) return {};
+  const raw = d.fileName || d.title || "file";
+  const ext = documentExt(raw, d.mimetype);
+  if (!ext) return {};
+  const name = cleanFileName(extensionOf(raw) === ext ? raw : `${raw}.${ext}`);
   const size = Number(d.fileLength ?? 0);
-  if (fileProblem(name, size)) return undefined;
+  if (size > MAX_BYTES) return { tooLarge: name };
+  if (fileProblem(name, size)) return {};
   const { remoteJid, id, participant } = m.key;
-  return {
+  const file = {
     name, size, sha256: Buffer.from(d.fileSha256).toString("hex"),
     media: {
       key: { remoteJid: remoteJid!, id: id!, ...(participant ? { participant } : {}) },
       directPath: d.directPath, mediaKey: Buffer.from(d.mediaKey).toString("base64"), ...(d.mimetype ? { mimetype: d.mimetype } : {}),
     },
   };
+  return { file };
 }
 const ts = (t: Msg["messageTimestamp"]) => (t == null ? null : typeof t === "number" ? t : t.toNumber());
 
@@ -79,8 +88,7 @@ export function classify(event: string, payload: unknown, linked: ReadonlySet<st
       const text = textOf(m.message);
       const type = !m.message && m.messageStubType === STUB_CIPHERTEXT ? "undecryptable" : text === undefined ? "other" : p.type;
       const contentType = type === "other" ? getContentType(isEdit(m.message) ? (m.message as proto.IMessage) : inner(m.message)) : undefined;
-      const file = fileOf(m);
-      return { ...base(m.key, m), sentAt: ts(m.messageTimestamp), type, ...(text === undefined ? {} : { text }), ...(contentType ? { contentType } : {}), ...(file ? { file } : {}) };
+      return { ...base(m.key, m), sentAt: ts(m.messageTimestamp), type, ...(text === undefined ? {} : { text }), ...(contentType ? { contentType } : {}), ...fileOf(m) };
     });
   }
 

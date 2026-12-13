@@ -22,7 +22,7 @@ Course-manager is a web app (browser only, no installable PWA) hosted within the
 - **Development and CI** use **Azurite**, Microsoft's local Blob emulator, with its published development account. Azurite never runs on the VM.
 - **Creating the account is a named production step**, done only after this section is approved: `az storage account create` (Standard_LRS, Hot, TLS1_2, no public blob access) in the app's resource group, `az storage container create --name attachments`, `az storage cors add`, `az storage account blob-service-properties update --enable-delete-retention true --delete-retention-days 7`, then the four `ATTACHMENTS_*` settings in `.env`.
 
-## The worker's access to Attachments (M3, D1 of #117; draft for the product owner's approval, #119)
+## The worker's access to Attachments (M3, D1 of #117, #119; approved and created by the product owner's decision on 2026-12-13)
 
 The worker saves files posted in Course Groups, so it needs to write to the Attachments container. It gets **a container link (SAS) that can only create and read** (`sp=cr`), never the account key.
 
@@ -30,7 +30,7 @@ The worker saves files posted in Course Groups, so it needs to write to the Atta
 - The link is tied to a **stored access policy** named `worker` on the container, so deleting the policy cuts it off at once, without changing the account key.
 - It lasts **1 year** and is renewed with the steps in `docs/runbooks/backups-and-restore.md`. When it runs out, files fail to save and nothing else is affected.
 - It is `ATTACHMENTS_WORKER_SAS` in the root-only `.env`, passed to the worker only. While it is empty, files from groups wait and the rest of the worker runs as before.
-- **Creating the policy and the link is a named production step**, done only after this section is approved.
+- **Creating or renewing the policy and the link is a named production step.** The current one expires on 2027-12-13.
 
 ## Priced resources
 
