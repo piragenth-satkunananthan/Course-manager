@@ -46,6 +46,7 @@ export function AssistantPanel() {
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (open) end.current?.scrollIntoView({ block: "end" });
@@ -137,6 +138,7 @@ export function AssistantPanel() {
         <form className="border-t border-border p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]" onSubmit={(e) => (e.preventDefault(), void send(text))}>
           <div className="flex items-end gap-2">
             <Textarea
+              ref={box}
               aria-label="Your question" aria-describedby="ask-notice" placeholder="Ask about your Courses" rows={2} maxLength={ASSISTANT_MAX_CHARS} value={text} className="max-h-40 flex-1"
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
@@ -153,7 +155,8 @@ export function AssistantPanel() {
           </div>
         </form>
         <AlertDialog open={confirming} onOpenChange={setConfirming}>
-          <AlertDialogContent>
+          {/* Clear chat goes away with the messages, so focus can't return to it. */}
+          <AlertDialogContent onCloseAutoFocus={(e) => (e.preventDefault(), box.current?.focus())}>
             <AlertDialogHeader>
               <AlertDialogTitle>Clear this chat?</AlertDialogTitle>
               <AlertDialogDescription>Every question and answer is erased. Nothing else in the app changes. This can&apos;t be undone.</AlertDialogDescription>
