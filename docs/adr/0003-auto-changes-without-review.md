@@ -26,4 +26,5 @@ The same rule covers files posted in the Class Group (product owner, 2026-12-13)
 - A file batch may apply 40 operations, not 10, because one exam timetable holds many rows.
 - A new weekly timetable ends the old classes and adds new ones from a date. It never edits or deletes a class in place, so Attendance survives and Undo restores the old timetable.
 - It is marked risky (highlighted, and in the digest's "Check these"), and one press undoes the whole file.
+- Each class is checked against the file's own words before anything changes (#137): the Course, the day and the start time, not the end time or the place.
 - Accepted cost: a misread but believable time is applied until the Student notices.

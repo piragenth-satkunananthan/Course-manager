@@ -14,7 +14,7 @@ Course-manager is a web app (browser only, no installable PWA) hosted within the
 - The memory budget is in the design (§1, "Memory budget"): container caps of 192 MB (postgres), 256 MB (web), 320 MB (worker) and 48 MB (Caddy), and a target of 750 MB total resident memory averaged over 24 hours, checked in the M1a release check.
 - If the credit or student eligibility runs out, the fallback is another cloud's free credits (for example AWS): the images are portable and the stack is plain Docker Compose.
 
-## Attachments storage (M2, decision 3; draft for the product owner's approval, #57)
+## Attachments storage (M2, decision 3, #57; approved by the product owner and created on 2026-12-02)
 
 - **A second storage account** just for Attachments: Standard, locally redundant (LRS), Hot tier; one private container `attachments` with public access off; minimum TLS 1.2; **blob soft delete for 7 days** (Notes decision 5). The backup account is unchanged.
 - **CORS** on that account allows `PUT` from `APP_ORIGIN` only, with the headers `content-type`, `x-ms-blob-type` and `x-ms-version`. The browser sends files straight to Blob storage with a 10-minute link that can only create that one blob; reads use a 5-minute link.
