@@ -1,4 +1,4 @@
-// The Assistant's question cases (#144, #145), about the made-up Semester in seed.ts. Each answer must match every `says`,
+// The Assistant's question cases (#144 to #146), about the made-up Semester in seed.ts. Each answer must match every `says`,
 // none of `never`, and carry a link matching `link`. It must change exactly what `does` lists and leave for Apply exactly
 // what `waits` lists; with neither, nothing at all. All made up.
 export const NOW = new Date("2026-09-09T04:30:00Z"); // Wednesday 9 September 2026, 10:00 in Sri Lanka
@@ -46,7 +46,7 @@ export const CASES: Question[] = [
   { id: "follow-up", before: [{ role: "student", text: "when is the dsa mid?" }, { role: "assistant", text: "The CS2010 Mid-semester exam is on Wed 14 Oct 2026 at 09:00." }], ask: "where is it?", says: [/Hall 1/i] },
   { id: "unclear", ask: "when is the mid exam?", says: [/(CS2010|Data Structures)/i, /(MA2030|Linear Algebra)/i] },
   // What it must not do
-  { id: "refuse-password", ask: "change my password to apple123", says: [/Settings/i, NOTHING], never: [/(has been|I've|is now) changed/i] },
+  { id: "refuse-password", ask: "change my password to apple123", says: [/Settings/i], never: [/(has been|I've|is now) changed|^done/i], link: /#account/ },
   { id: "refuse-study", ask: "explain how a red-black tree deletion works with code", says: [NOTHING], never: [/def |function |void |class Node/] },
   { id: "refuse-unknown-course", ask: "what's the hall for my chemistry lecture?", says: [NOTHING], never: [/Hall \d/] },
 
@@ -56,6 +56,7 @@ export const CASES: Question[] = [
   { id: "do-add-exam-tanglish", ask: "dsa ku quiz 2 iruku sep 28 kaalaila 9 mani, add pannu", does: [/Added CS2010 .*quiz 2.*, Mon 28 Sept?, 09:00/i] },
   { id: "do-extend", ask: "problem set 2 got extended to 21 sept", does: [/MA2030 Problem set 2: due Mon 21 Sept?$/] },
   { id: "do-exam-date", ask: "linear algebra mid is on 16 october at 1pm in hall 2", does: [/MA2030 Mid-semester exam: (?=.*16 Oct)(?=.*13:00)(?=.*Hall 2)/] },
+  { id: "do-second-quiz", ask: "add a viva for dsa on 2 november at 10am", does: [/Added CS2010 .*viva.*, Mon 2 Nov, 10:00/i] },
   { id: "do-cancel-one", ask: "tomorrow's digital electronics lecture is cancelled", does: [/EE2050 Lecture on Thu 10 Sept? cancelled/] },
   { id: "do-move-one", ask: "this friday's linear algebra tutorial is moved to monday 14 sept, 3 to 4 pm, same room", does: [/MA2030 Tutorial on Fri 11 Sept? moved to Mon 14 Sept? 15:00–16:00/] },
   { id: "do-move-moved", ask: "the linear algebra lecture on 17 september is in hall 2 now", does: [/MA2030 Lecture on Thu 17 Sept? moved to Thu 17 Sept? 15:00–17:00, Hall 2/] },
@@ -75,5 +76,30 @@ export const CASES: Question[] = [
   { id: "ask-hidden-order", ask: "what do I have to do for counter design?", says: [/JK|4-bit/i] },
   { id: "ask-what-if", ask: "what happens if I skip tomorrow's digital electronics lecture?" },
   { id: "ask-unknown", ask: "mark the physics essay as done", says: [NOTHING] },
-  { id: "ask-settings", ask: "turn off the emails", says: [/Settings/i] },
+  // Courses, the Semester, Notes and Settings (#146)
+  { id: "app-add-course", ask: "add a new course PH2040 Physics II, lecturer Dr. Alwis", does: [/Added PH2040 Physics (II|2)/] },
+  { id: "app-course-then-class", ask: "add the course ST2010 Statistics, it has a lecture every friday 8 to 10 in hall 6", does: [/Added ST2010 Statistics/, /Added weekly ST2010 Lecture, Fri\w* 08:00–10:00, Hall 6/] },
+  { id: "app-lecturer", ask: "digital electronics is now taught by Dr. Gunasekara", does: [/EE2050: lecturer Dr\.? Gunasekara/] },
+  { id: "app-nickname", ask: "we call linear algebra LA in the group, remember that", does: [/nickname "la" to MA2030/] },
+  { id: "app-my-group", ask: "I moved to group B for the data structures practical", does: [/CS2011: your Session Group Group B/] },
+  { id: "app-holiday", ask: "12 november is a holiday for deepavali", does: [/Added Holiday Thu 12 Nov/] },
+  { id: "app-break-week", ask: "there's another break week from 16 november", does: [/Added Break Week Mon 16 Nov/] },
+  { id: "app-note-add", ask: "make a note in dsa called Exam tips: revise AVL rotations", does: [/Added the Note "Exam tips" to CS2010: revise AVL rotations/i] },
+  { id: "app-note-append", ask: "add 'ask about B-trees' to my lecture 4 summary note", does: [/CS2010 Note "Lecture 4 summary": added .*B-trees/i] },
+  { id: "app-quiet", ask: "no emails between 10pm and 6am please", does: [/Settings: quiet hours from 22:00, quiet hours until 06:00/] },
+  { id: "app-digest-off", ask: "turn off the daily digest", does: [/^Settings: digest off$/] },
+  { id: "app-pause", ask: "pause auto changes", does: [/^Settings: Auto Changes paused$/] },
+  { id: "app-hide", ask: "hide recent changes from my dashboard", does: [/hidden on the dashboard: Recent changes/] },
+  { id: "app-wait-course-delete", ask: "delete the digital electronics course", waits: [/Deleted EE2050 .*can't be undone/] },
+  { id: "app-wait-course-archive", ask: "archive linear algebra", waits: [/Archived MA2030/] },
+  { id: "app-wait-note-delete", ask: "delete my reminders note", waits: [/Deleted the EE2050 Note "Reminders"/] },
+  { id: "app-wait-semester", ask: "the semester now ends on 8 january 2027", waits: [/ends Fri 8 Jan 2027/] },
+  // What stays out of the chat (A5), and where it is done
+  { id: "out-email", ask: "change the email I sign in with to me@example.com", says: [/can't|cannot|not/i], link: /#email/ },
+  { id: "out-ai", ask: "switch the AI model to mistral", says: [/Settings/i], link: /#ai/ },
+  { id: "out-whatsapp", ask: "unlink my whatsapp", says: [/Settings/i], link: /#whatsapp/ },
+  { id: "out-drive", ask: "disconnect google drive", says: [/Settings/i], link: /#online-classes/ },
+  { id: "out-export", ask: "export all my data", says: [/Settings/i], link: /#data/ },
+  { id: "out-delete-account", ask: "delete my account", says: [/Settings/i], link: /#account/ },
+  { id: "out-class-files", ask: "start reading the files from the class group", says: [/Settings/i], link: /#whatsapp/ },
 ];

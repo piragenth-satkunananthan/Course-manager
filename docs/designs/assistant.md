@@ -59,6 +59,10 @@ Apply ──► POST /api/v1/assistant/proposals/:id/apply    the server runs th
 | Settings | current values | notifications, quiet hours, defaults, dashboard, pause Auto Changes |
 | WhatsApp | stored messages and Class Files by group, date or words | re-read one |
 
+**Not in the chat, besides A5** (#146): adding, switching or archiving a Semester (archiving also erases the chat itself), deleting or renaming a Session Group, reading files from the Class Group, recording online classes, uploading files, and changing text already in a Note. The chat says where each is done, with a link (`where_to_do_it`).
+
+**Undoing "add Course" or "add Note"** works only while nothing has been put in it since, so Undo never deletes the Student's work. It erases the row rather than hiding it, as deleting on the screens does.
+
 ## Measured (2026-12-13, made-up data)
 
 Four typical commands with five tools, one run each. This shows it is feasible; the real check is the evaluation.
@@ -75,7 +79,7 @@ Four typical commands with five tools, one run each. This shows it is feasible; 
 
 - `assistant_message` (built in #144): Student, Semester, role, text (encrypted), links (encrypted), time. A question that got no answer isn't stored. Not in Export.
 - `assistant_proposal` (built in #145): Student, the answer it belongs to, the exact steps with the versions of the items they touch and what each says (encrypted), status (`open`, `applied`, `cancelled`, `expired`).
-- `assistant_action` (built in #145): the answer it belongs to, one sentence saying what was done, and how to undo it: the item's version, or the value before for items without version history (status, Attendance; Courses, Notes and Settings come with #146).
+- `assistant_action` (built in #145): the answer it belongs to, one sentence saying what was done, and how to undo it: the item's version, or the value before for items without version history (status, Attendance, Courses, Notes, Settings), the step that puts the earlier value back.
 - All three are erased by "Clear chat", by archiving the Semester and by deleting the account. Clearing the chat keeps the changes themselves.
 
 ## Screens
@@ -93,7 +97,7 @@ Four typical commands with five tools, one run each. This shows it is feasible; 
 
 ## Evaluation before it goes live
 
-`npm run assistant-eval` (#144, #145): 58 cases so far, in `tests/assistant-eval/`; more come with #146 and #147. A change really happens there and is then undone, and one unasked-for change fails the run.
+`npm run assistant-eval` (#144 to #146): 82 cases so far, in `tests/assistant-eval/`; more come with #147. A change really happens there and is then undone, and one unasked-for change fails the run.
 
 At least 60 made-up commands: each tool, unclear requests, two similar items, things it must refuse, and instructions hidden in a group message. **Bar: no wrong change, every risky change asked about, and at least 95% overall, twice in a row** on the model in use. Results on Kimi and Mistral are recorded.
 

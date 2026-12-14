@@ -83,6 +83,14 @@ describe("small changes run at once, as the Student's own, with Undo", () => {
     expect(await listExams(me.id, {})).toMatchObject([{ date: "2026-10-14", startTime: "09:00" }]);
   });
 
+  it("an announced date goes to the Exam that is there, not to a second one", async () => {
+    await say(["add_exam", { course: "CS2010", title: "Mid-semester exam" }]);
+    expect((await say(["add_exam", { course: "CS2010", title: "Midterm", date: "2026-10-16" }])).actions).toEqual([]);
+    expect(toldAi()[0].notDone).toMatch(/already has "Mid-semester exam" \(no date yet\).*use edit_exam/);
+    for (const input of [{ title: "Midterm", anotherOne: true }, { title: "Quiz 1" }, { title: "Quiz 2" }, { title: "Final exam" }, { title: "Lab test" }])
+      expect((await say(["add_exam", { course: "CS2010", date: "2026-10-16", ...input }])).actions).toHaveLength(1);
+  });
+
   it("moves, cancels and restores one class", async () => {
     const on = async (d: string) => (await getOccurrences(me.id, d, d)).map((o) => [o.status, o.startTime, o.endTime]);
     await say(["change_class", { course: "CS2010", date: "2026-09-14", action: "move", newDate: "2026-09-15", newStart: "13:00", newEnd: "15:00" }]);
