@@ -105,6 +105,7 @@ test("change by chat: done with Undo, which one, Apply, and the Activity Log", a
   await expect(log.getByText(/You, in chat/)).toHaveCount(4);
   await page.screenshot({ path: `test-results/screenshots/${info.project.name}-ask-activity.png` });
   await log.getByRole("button", { name: "Undo: Deleted CH1010 Essay 2" }).click();
+  await expect(page.getByText("Undone: Deleted CH1010 Essay 2")).toBeVisible();
   await page.goto("/assignments");
   await expect(page.getByText("Essay 2").first()).toBeVisible();
 });
