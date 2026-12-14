@@ -1,7 +1,7 @@
 // Grades one model output against a labelled case (design file 67), and summarises a run against the pass bar.
 // First written for the M0 spike.
 import * as z from "zod";
-import { opsV1 } from "../../src/shared/schemas/ai-ops";
+import { opsV2 } from "../../src/shared/schemas/ai-ops";
 
 export type EvalCase = {
   id: string;
@@ -24,13 +24,16 @@ export type Grade = {
 };
 
 // shortcut: wording-only fields are not compared; upgrade to a fuzzy match if M0 shows wrong titles slipping through.
-const FREE_TEXT = new Set(["title", "description", "submitWhere", "topics", "kindLabel"]);
+const FREE_TEXT = new Set(["title", "description", "submitWhere", "topics", "kindLabel", "quote"]);
 const LOOSE = new Set(["location", "newLocation"]); // compared ignoring case and spacing
 const isDeadlineOp = (o: unknown) => /_(assignment|exam)$/.test((o as { op?: string } | null)?.op ?? "");
 
 /** A create that spells out the app's own defaults means the same as one that leaves them out. */
 function withoutDefaults(v: unknown): unknown {
   const o = v as Record<string, unknown> | null;
+  // A timetable's classes mean the same in any order.
+  if (o?.op === "set_weekly_classes" && Array.isArray(o.classes))
+    return { ...o, classes: o.classes.map(({ everyWeeks, ...c }) => JSON.stringify(canon({ ...c, ...(everyWeeks === 2 ? { everyWeeks } : {}) }))).sort() };
   if (o?.op !== "create_assignment") return v;
   const { dueTime, isGroupWork, ...rest } = o;
   return { ...rest, ...(dueTime && dueTime !== "23:59" ? { dueTime } : {}), ...(isGroupWork ? { isGroupWork } : {}) }; // no time = 23:59 (deadlines.ts)
@@ -62,7 +65,7 @@ export function parseOutput(raw: string) {
   } catch (e) {
     return { error: `not JSON: ${(e as Error).message}` } as const;
   }
-  const r = opsV1.safeParse(data);
+  const r = opsV2.safeParse(data);
   return r.success ? ({ data: r.data } as const) : ({ error: z.prettifyError(r.error) } as const);
 }
 

@@ -1,4 +1,4 @@
-// Seam: the worker's AI processor against a real Postgres, with a fake AI client returning canned ops.v1 output (#12).
+// Seam: the worker's AI processor against a real Postgres, with a fake AI client returning canned ops.v2 output (#12).
 import { beforeEach, describe, expect, it } from "vitest";
 import * as assignmentStatus from "@/app/api/v1/assignments/[id]/status/route";
 import * as activity from "@/app/api/v1/activity/route";
@@ -41,7 +41,7 @@ const say = async (text: string, sentAt = new Date()) =>
     messages: [{ key: { remoteJid: GROUP, id: `M${++seq}`, fromMe: false, participant: "9477@s.whatsapp.net" }, messageTimestamp: Math.floor(+sentAt / 1000), pushName: "Kasun", message: { conversation: text } }],
   });
 
-/** A fake AI: `reply` sees the real context it was given and returns ops.v1. */
+/** A fake AI: `reply` sees the real context it was given and returns ops.v2. */
 const fakeAi = (reply: (ctx: AiContext) => object | string): AiClient & { calls: number } => {
   const ai = {
     model: "fake/model",

@@ -6,7 +6,7 @@ import { addDays } from "./time";
 export const isDigestWindow = isDigestDue;
 
 export type CheckTheseInput = {
-  riskyChanges: { summary: string; risk: "normal" | "moved_later" | "cancelled" }[];
+  riskyChanges: { summary: string; risk: "normal" | "moved_later" | "cancelled" | "timetable" }[];
   possiblyMissed: { senderName: string | null; groupSubject: string; text: string | null; reason?: string | null }[];
   unknownCourses: { name: string }[];
   paused: boolean;
@@ -16,8 +16,10 @@ const clip = (t: string) => (t.length > 120 ? `${t.slice(0, 119)}…` : t);
 
 /** One line per thing to check, in the digest's order. */
 function checkThese(c: CheckTheseInput) {
+  const timetable = c.riskyChanges.filter((r) => r.risk === "timetable").map((r) => r.summary); // one line: a new timetable is many changes
   return [
-    ...c.riskyChanges.map((r) => `${r.risk === "cancelled" ? "Cancelled" : "Moved later"}: ${r.summary}`),
+    ...(timetable.length ? [`Weekly timetable changed: ${timetable.join("; ")}`] : []),
+    ...c.riskyChanges.filter((r) => r.risk !== "timetable").map((r) => `${r.risk === "cancelled" ? "Cancelled" : "Moved later"}: ${r.summary}`),
     ...c.possiblyMissed.map((m) => `Possibly missed, ${m.senderName ?? "a message"} in ${m.groupSubject}${m.text ? `: "${clip(m.text)}"` : m.reason ? `. ${m.reason}` : ""}`),
     ...c.unknownCourses.map((u) => `Unknown Course "${u.name}": add it, link it to a Course, or ignore it`),
     ...(c.paused ? ["Auto Changes are paused: new announcements aren't applied"] : []),

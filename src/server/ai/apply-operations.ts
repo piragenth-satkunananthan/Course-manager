@@ -3,21 +3,25 @@
 // A write that changes nothing makes no Auto Change. Shared by the worker and Unknown Course resolution (#14).
 import { withDefaultDueTime } from "@/server/domain/defaults";
 import { getPrefs } from "@/server/data/settings";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, isNull, max } from "drizzle-orm";
 import type { Tx } from "@/server/db/client";
-import { assignment, autoChange, autoChangeSource, classSession, course, entityVersion, exam, semester, sessionChange } from "@/server/db/schema";
+import { assignment, attendance, autoChange, autoChangeSource, classSession, course, entityVersion, exam, semester, sessionChange, sessionGroup } from "@/server/db/schema";
 import { riskOf } from "@/server/domain/auto-change";
-import { formatDate } from "@/lib/format";
+import { teachingWeekOf } from "@/server/domain/occurrences";
+import { addDays, instantToLocal, weekdayOf } from "@/server/domain/time";
+import { findGroup, planTimetable, startsOn } from "@/server/domain/weekly-timetable";
+import { formatDate, WEEKDAYS } from "@/lib/format";
+import { offDaysBySemester } from "@/server/data/off-days";
 import { activeChangeFor, assertOccurrence, checkSessionChange } from "@/server/data/timetable";
 import { type EntityType, snapshot, writeEntity } from "@/server/data/write-entity";
-import { AppError } from "@/server/http/errors";
+import { AppError, invalid, notFound } from "@/server/http/errors";
 import { CHANGE_KIND, type Operation } from "@/shared/schemas/ai-ops";
 
 type When = { date: string | null; time: string | null };
 const when = (d: string | null | undefined, t: string | null | undefined): string => (d ? `${formatDate(d)}${t ? `, ${t}` : ""}` : "date TBA");
 type Base = { studentId: string; actor: "ai"; setAt: string };
 /** What one write did, for its Auto Change; null when it changed nothing. */
-type Done = { entityType: EntityType; row: { id: string; version: number }; kind: "create" | "update" | "delete"; summary: string; risk: "normal" | "moved_later" | "cancelled" } | null;
+type Done = { entityType: EntityType; row: { id: string; version: number }; kind: "create" | "update" | "delete"; summary: string; risk: "normal" | "moved_later" | "cancelled" | "timetable" } | null;
 const noDto = async () => null;
 
 type AssessmentOp = Extract<Operation, { op: "create_assignment" | "update_assignment" | "cancel_assignment" | "create_exam" | "update_exam" | "cancel_exam" }>;
@@ -87,7 +91,70 @@ async function sessionSummary(tx: Tx, studentId: string, row: ChangeRow, removed
   return { summary: `${what} ${formatDate(row.originalDate!)} → ${at}`, risk: "normal" };
 }
 
-type TimetableOp = Exclude<Operation, AssessmentOp>;
+type WeeklyOp = Extract<Operation, { op: "set_weekly_classes" }>;
+
+/**
+ * A Class File's weekly timetable (M4, #137), for one kind of class of one Course: classes that change are ended the day
+ * before it counts, and the new ones added from then. Each is its own write and Auto Change, so Undo all puts every one
+ * back. Nothing is edited in place or deleted: Attendance hangs off the old class.
+ */
+async function applyWeeklyClasses(tx: Tx, base: Base, op: WeeklyOp): Promise<NonNullable<Done>[]> {
+  const { studentId } = base;
+  const [c] = await tx
+    .select({ code: course.code, semesterId: course.semesterId, start: semester.startDate, end: semester.endDate })
+    .from(course)
+    .innerJoin(semester, eq(semester.id, course.semesterId))
+    .where(and(eq(course.studentId, studentId), eq(course.id, op.courseId)));
+  if (!c) throw notFound("Course");
+  const rows = await tx.select().from(classSession).where(and(eq(classSession.studentId, studentId), eq(classSession.courseId, op.courseId), eq(classSession.kind, op.kind), isNull(classSession.deletedAt)));
+  // "Most recently sent wins": classes set by a later message, or by the Student since, stay.
+  if (rows.some((r) => Object.values(r.fieldSetAt).some((t) => Date.parse(t) >= Date.parse(base.setAt)))) return [];
+
+  const groups = await tx.select({ id: sessionGroup.id, name: sessionGroup.name }).from(sessionGroup).where(and(eq(sessionGroup.studentId, studentId), eq(sessionGroup.courseId, op.courseId)));
+  const listed = op.classes.map((n) => {
+    const g = n.sessionGroup ? findGroup(groups, n.sessionGroup) : undefined;
+    if (n.sessionGroup && !g) throw invalid("sessionGroup", "This Course has no such Session Group");
+    return { ...n, groupId: g?.id ?? null };
+  });
+  const ids = rows.map((r) => r.id);
+  const [mark] = ids.length ? await tx.select({ last: max(attendance.occurrenceDate) }).from(attendance).where(and(eq(attendance.studentId, studentId), inArray(attendance.classSessionId, ids))) : [];
+  const sent = new Date(base.setAt);
+  const from = startsOn(op.effectiveFrom, sent, c.start, mark?.last);
+  if (from > c.end) throw invalid("effectiveFrom", "Choose a date inside the Semester");
+  const current = rows.map((r) => ({ ...r, startTime: hhmm(r.startTime)!, endTime: hhmm(r.endTime)! }));
+  const plan = planTimetable(current, listed, { from, given: op.effectiveFrom, posted: instantToLocal(sent).date, semesterEnd: c.end });
+  if (plan === "later") throw invalid("effectiveFrom", "This timetable was already due to start earlier");
+
+  const groupName = new Map(groups.map((g) => [g.id, g.name]));
+  const describeClass = (x: { weekday: number; startTime: string; endTime: string; sessionGroupId: string | null }) =>
+    `${c.code} ${op.kind}${x.sessionGroupId ? ` (${groupName.get(x.sessionGroupId)})` : ""} ${WEEKDAYS[x.weekday - 1]!.slice(0, 3)} ${x.startTime}–${x.endTime}`;
+  const done: NonNullable<Done>[] = [];
+  const until = addDays(from, -1);
+  for (const old of plan.end) {
+    const r = await writeEntity(tx, { ...base, entityType: "class_session", op: "update", entityId: old.id, proposed: { effectiveUntil: until }, toDto: noDto });
+    const met = until >= (old.effectiveFrom ?? c.start);
+    done.push({ entityType: "class_session", row: r.row, kind: "update", summary: `${describeClass(old)} ${met ? `ends ${formatDate(until)}` : "replaced"}`, risk: "timetable" });
+  }
+  const semesterly = { semesterStart: c.start, semesterEnd: c.end, offDays: (await offDaysBySemester(tx, studentId, [c.semesterId]))(c.semesterId) };
+  for (const n of plan.add) {
+    const fields = { weekday: n.weekday, startTime: n.start, endTime: n.end, sessionGroupId: n.groupId };
+    // shortcut: a class every 2 weeks starts in its first week after `from`; the file's own week letters aren't read.
+    let first = addDays(from, (n.weekday - weekdayOf(from) + 7) % 7);
+    while (first <= c.end && !teachingWeekOf(semesterly, first)) first = addDays(first, 7);
+    const startsWeek = n.everyWeeks === 2 && (teachingWeekOf(semesterly, first) ?? 1) % 2 === 0 ? 2 : 1;
+    const r = await writeEntity(tx, {
+      ...base, entityType: "class_session", op: "create",
+      proposed: { courseId: op.courseId, kind: op.kind, ...fields, location: n.location, repeatEveryWeeks: n.everyWeeks ?? 1, startsWeek, effectiveFrom: from === c.start ? null : from },
+    });
+    done.push({
+      entityType: "class_session", row: r.row, kind: "create", risk: "timetable",
+      summary: `${describeClass(fields)}${n.location ? `, ${n.location}` : ""}${n.everyWeeks === 2 ? ", every 2 weeks" : ""}${from === c.start ? "" : `, from ${formatDate(from)}`}`,
+    });
+  }
+  return done;
+}
+
+type TimetableOp = Exclude<Operation, AssessmentOp | WeeklyOp>;
 
 async function applyTimetable(tx: Tx, base: Base, op: TimetableOp): Promise<Done> {
   const { studentId } = base;
@@ -172,26 +239,30 @@ export async function applyOperations(
     const base = { studentId: a.studentId, actor: "ai" as const, setAt };
     // Each operation in its own savepoint: one that breaks a rule validation couldn't see (a field kept by "most
     // recently sent wins", a row gone meanwhile) is dropped alone, never the whole batch (design §9, rule 1).
-    let done: Done;
+    let all: Done[];
     try {
-      done = await tx.transaction((sp) => (isAssessmentOp(op) ? applyAssessment(sp, base, op) : applyTimetable(sp, base, op)));
+      all = await tx.transaction(async (sp) =>
+        op.op === "set_weekly_classes" ? applyWeeklyClasses(sp, base, op) : [await (isAssessmentOp(op) ? applyAssessment(sp, base, op) : applyTimetable(sp, base, op))],
+      );
     } catch (e) {
       if (!(e instanceof AppError)) throw e;
       failed.push(...op.sourceMessageIds);
       continue;
     }
-    if (!done) continue;
+    for (const done of all) {
+      if (!done) continue;
 
-    const [change] = await tx
-      .insert(autoChange)
-      .values({ studentId: a.studentId, batchId: a.batchId, entityType: done.entityType, entityId: done.row.id, op: done.kind, afterVersion: done.row.version, summary: done.summary, risk: done.risk, modelId: a.modelId, promptVersion: a.promptVersion })
-      .returning({ id: autoChange.id });
-    await tx.insert(autoChangeSource).values(op.sourceMessageIds.map((inboxMessageId) => ({ autoChangeId: change!.id, inboxMessageId })));
-    await tx
-      .update(entityVersion)
-      .set({ autoChangeId: change!.id })
-      .where(and(eq(entityVersion.studentId, a.studentId), eq(entityVersion.entityType, done.entityType), eq(entityVersion.entityId, done.row.id), eq(entityVersion.version, done.row.version)));
-    applied++;
+      const [change] = await tx
+        .insert(autoChange)
+        .values({ studentId: a.studentId, batchId: a.batchId, entityType: done.entityType, entityId: done.row.id, op: done.kind, afterVersion: done.row.version, summary: done.summary, risk: done.risk, modelId: a.modelId, promptVersion: a.promptVersion })
+        .returning({ id: autoChange.id });
+      await tx.insert(autoChangeSource).values(op.sourceMessageIds.map((inboxMessageId) => ({ autoChangeId: change!.id, inboxMessageId })));
+      await tx
+        .update(entityVersion)
+        .set({ autoChangeId: change!.id })
+        .where(and(eq(entityVersion.studentId, a.studentId), eq(entityVersion.entityType, done.entityType), eq(entityVersion.entityId, done.row.id), eq(entityVersion.version, done.row.version)));
+      applied++;
+    }
   }
   return { applied, failed };
 }

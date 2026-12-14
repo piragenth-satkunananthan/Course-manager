@@ -9,7 +9,7 @@ export const AutoChangeItem = z.object({
   id: Id,
   createdAt: z.string(),
   summary: z.string(),
-  risk: z.enum(["normal", "moved_later", "cancelled"]),
+  risk: z.enum(["normal", "moved_later", "cancelled", "timetable"]),
   undoneAt: z.string().nullable(),
   entityType: z.enum(["assignment", "exam", "session_change", "semester", "class_session"]),
   entityId: Id,

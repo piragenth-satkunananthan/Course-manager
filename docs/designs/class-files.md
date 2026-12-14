@@ -71,7 +71,7 @@ Files come from other people and the VM is small (887 MB of memory, one CPU; the
 set_weekly_classes {
   courseId, kind: lecture | tutorial | lab,
   effectiveFrom?: date,
-  classes: [{ weekday, start, end, location?, sessionGroup?, everyWeeks?: 1 | 2 }]   at least one
+  classes: [{ quote, weekday, start, end, location?, sessionGroup?, everyWeeks?: 1 | 2 }]   at least one
   sourceMessageIds
 }
 ```
@@ -81,6 +81,16 @@ set_weekly_classes {
 - **It can't empty a timetable.** An operation with no classes is refused, so a badly read file never removes a Course's classes without replacing them.
 - **Session Groups.** A class for another group is stored with that group, so the Student doesn't see it, as today. A group name the Course doesn't have makes the file Possibly Missed.
 - **Two timetables in one file** (several years or batches): only rows matching the Student's Courses count. If the same Course appears twice with different times and nothing says which applies, nothing is applied for it and the file is Possibly Missed.
+
+- **Checked against the file.** Models mix up rows, so for each class the AI copies the file's own words (`quote`). The app refuses the operation unless those words are in the file, name the Course, and agree with the day and start time. The end time and the place aren't checked.
+- **A Course left out is never quiet.** If the timetable names one of the Student's Courses and the AI gives nothing for it, the file is Possibly Missed.
+- **Slots are joined.** Hour-long slots that follow each other in the same place are one class, so Attendance counts it once.
+- **Only from a file.** A plain message about one class never replaces a Course's whole timetable: the operation is refused unless its message has a Class File.
+- **Only what differs changes.** A class that is already right keeps its row, and so its Session Changes; a file that names no place doesn't clear one. The same timetable again changes nothing.
+- **A marked class is never taken.** If the file's date is before the last class the Student marked, the new timetable counts from the day after that mark.
+- **Older files lose.** If a class of that Course and kind was set by a later message, or by the Student after the file was posted, the file changes nothing for it.
+- **A later start can't be applied.** When a file moves the start of a timetable that hasn't started yet to a later date, nothing changes and the file is Possibly Missed: ending and adding classes can't bring the old ones back for the weeks between.
+- **Every 2 weeks** starts in the class's first week after the timetable counts; "week A" and "week B" aren't read.
 
 ## Data (expand-only migrations)
 
@@ -98,7 +108,7 @@ set_weekly_classes {
 
 - **Activity Log**, one entry per file: "Read exam-timetable.pdf: 6 changes", with the changes listed under it, **Open file**, **Delete file** and **Undo all** (the existing Undo batch).
 - **Nothing found:** "Read notice.pdf: nothing to change", shown quietly. **Not read:** "Couldn't read timetable.jpg. Check it yourself", under Possibly Missed.
-- A changed weekly timetable counts as a **risky change**: highlighted for 7 days and listed in the digest's "Check these", like a cancelled class.
+- A changed weekly timetable counts as a **risky change**: highlighted for 7 days and listed in the digest's "Check these", like a cancelled class. Each class that ends or starts is its own change; the digest puts them on one line.
 - **The Course's weekly classes** show "from 5 Jan" or "until 4 Jan" when a class has those dates.
 
 ## Photos and scanned PDFs (second step)

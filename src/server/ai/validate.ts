@@ -3,12 +3,13 @@
 import * as z from "zod";
 import { titleKey } from "@/server/domain/auto-change";
 import { addDays, weekdayOf } from "@/server/domain/time";
-import { CHANGE_KIND, type Operation, opsV1 } from "@/shared/schemas/ai-ops";
+import { findGroup, hasOverlap, isQuoted, joinSlots, namesCourse, startsOn } from "@/server/domain/weekly-timetable";
+import { CHANGE_KIND, type Operation, opsV2 } from "@/shared/schemas/ai-ops";
 import type { AiContext } from "./context";
 
 export const MAX_OPERATIONS = 10;
 export const MAX_FILE_OPERATIONS = 40; // M4 (#134): an exam timetable lists many at once
-type Decision = { decision: z.infer<typeof opsV1>["messages"][number]["decision"]; reason: string };
+type Decision = { decision: z.infer<typeof opsV2>["messages"][number]["decision"]; reason: string };
 export type Dropped = { op: Operation; reason: string; messageIds: string[] };
 // Dropped because the item was already handled: not Possibly Missed.
 export const SUPERSEDED = "superseded: the Student dismissed this before";
@@ -16,7 +17,7 @@ export const REPEATS = "repeats an existing item";
 export const isHandled = (reason: string) => reason === REPEATS || reason === SUPERSEDED;
 export type Validated =
   | { ok: false; error: string }
-  | { ok: true; decisions: Map<string, Decision>; valid: Operation[]; dropped: Dropped[]; overflow: Operation[]; unknownCourses: z.infer<typeof opsV1>["unknownCourses"] };
+  | { ok: true; decisions: Map<string, Decision>; valid: Operation[]; dropped: Dropped[]; overflow: Operation[]; unknownCourses: z.infer<typeof opsV2>["unknownCourses"] };
 
 export function validateOutput(raw: string, ctx: AiContext): Validated {
   let data: unknown;
@@ -25,7 +26,7 @@ export function validateOutput(raw: string, ctx: AiContext): Validated {
   } catch (e) {
     return { ok: false, error: `not JSON: ${(e as Error).message}` };
   }
-  const parsed = opsV1.safeParse(data);
+  const parsed = opsV2.safeParse(data);
   if (!parsed.success) return { ok: false, error: z.prettifyError(parsed.error) };
 
   const batchIds = new Set(ctx.messages.map((m) => m.id));
@@ -48,6 +49,22 @@ export function validateOutput(raw: string, ctx: AiContext): Validated {
   const times = (start: string | null | undefined, end: string | null | undefined) => (start && end && end <= start ? "the end is before the start" : null);
   const same = (entityType: "assignment" | "exam", courseId: string, title: string, date: string | null | undefined) => (x: { courseId: string; title: string; date?: string | null; dueDate?: string | null }) =>
     x.courseId === courseId && titleKey(x.title) === titleKey(title) && (x.dueDate ?? x.date ?? null) === (date ?? null) && (entityType === "assignment" ? "dueDate" in x : "date" in x);
+
+  // A Course's weekly timetable is judged as a whole (#137): two answers for one kind of class, or two classes at once,
+  // mean the file is unclear, so nothing is applied for that Course.
+  const groupsOf = (courseId: string) => (ctx.courses.find((c) => c.id === courseId)?.sessionGroups ?? []).map((name) => ({ name }));
+  function unclear(courseId: string) {
+    const mine = parsed.data!.operations.flatMap((o) => (o.op === "set_weekly_classes" && o.courseId === courseId ? [o] : []));
+    if (new Set(mine.map((o) => o.kind)).size < mine.length) return "two timetables for one Course";
+    const classes = mine.flatMap((o) => o.classes).map((c) => ({ ...c, group: c.sessionGroup ? (findGroup(groupsOf(courseId), c.sessionGroup)?.name ?? c.sessionGroup) : null }));
+    return hasOverlap(classes) ? "two classes at the same time" : null;
+  }
+
+  // A practical may go by its theory Course's name.
+  const namedBy = (courseId: string) => {
+    const c = ctx.courses.find((x) => x.id === courseId)!;
+    return [c, ...ctx.courses.filter((x) => x.id === c.practicalOf)];
+  };
 
   /** Why an operation can't be applied, or null when it can. */
   function problem(op: Operation): string | null {
@@ -81,6 +98,20 @@ export function validateOutput(raw: string, ctx: AiContext): Validated {
       case "extend_semester":
         if (!ctx.semester || op.semesterId !== ctx.semester.id) return "unknown Semester";
         return isRealDate(op.newEndDate) && op.newEndDate > ctx.semester.endDate ? null : "the Semester can only end later";
+      case "set_weekly_classes": {
+        if (!courses.has(op.courseId)) return "unknown Course";
+        const sources = ctx.messages.filter((m) => op.sourceMessageIds.includes(m.id));
+        const posted = sources.find((m) => m.file);
+        if (!posted) return "a weekly timetable comes from a file"; // one message about one class must not replace the rest
+        if (!op.classes.length) return "no classes";
+        if (!op.classes.every((c) => isQuoted(c, namedBy(op.courseId), { text: posted.file!.text, caption: posted.text }))) return "not what the file says";
+        const late = op.classes.map((c) => times(c.start, c.end)).find(Boolean);
+        if (late) return late;
+        if (op.classes.some((c) => c.sessionGroup && !findGroup(groupsOf(op.courseId), c.sessionGroup))) return "unknown Session Group";
+        const sent = new Date(Math.max(...sources.map((m) => Date.parse(m.sentAt))));
+        if (!inSemester(op.effectiveFrom) || (sem && !inSemester(startsOn(op.effectiveFrom, sent, sem.startDate)))) return "date outside the Semester";
+        return unclear(op.courseId);
+      }
       case "create_assignment":
       case "create_exam": {
         if (!courses.has(op.courseId)) return "unknown Course";
@@ -113,11 +144,20 @@ export function validateOutput(raw: string, ctx: AiContext): Validated {
   for (const op of parsed.data.operations) {
     const reason = problem(op);
     if (reason) dropped.push({ op, reason, messageIds: op.sourceMessageIds });
-    else valid.push(op);
+    else valid.push(op.op === "set_weekly_classes" ? { ...op, classes: joinSlots(op.classes) } : op);
+  }
+  const decisions = new Map<string, Decision>(parsed.data.messages.map((m) => [m.id, { decision: m.decision, reason: m.reason }]));
+  // A timetable that names a Course of the Student's, with nothing read for it (#137), is never quiet.
+  const weekly = parsed.data.operations.filter((o) => o.op === "set_weekly_classes");
+  const posted = ctx.messages.find((m) => m.file);
+  if (weekly.length && posted && decisions.get(posted.id)?.decision !== "possibly_missed") {
+    const read = new Set(weekly.flatMap((o) => (courses.has(o.courseId) ? namedBy(o.courseId).map((c) => c.id) : [])));
+    const unread = ctx.courses.filter((c) => !read.has(c.id) && namesCourse(posted.file!.text, [{ code: c.code, name: "", nicknames: [] }]));
+    if (unread.length) decisions.set(posted.id, { decision: "possibly_missed", reason: `${unread.map((c) => c.code).join(", ")}: not clear in the timetable` });
   }
   return {
     ok: true,
-    decisions: new Map(parsed.data.messages.map((m) => [m.id, { decision: m.decision, reason: m.reason }])),
+    decisions,
     valid: valid.slice(0, max),
     overflow: valid.slice(max),
     dropped,

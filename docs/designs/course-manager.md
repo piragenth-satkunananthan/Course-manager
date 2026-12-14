@@ -637,11 +637,11 @@ That one rule covers pairing, group link changes and account deletion. The web a
 - **Practical Courses:** in a Course Group, a message about the practical (the word "practical", or a lab room such as "mac lab" when no class of the linked Course is named) applies to `linkedTo.practicalCourseId`; every other message applies to `linkedTo.courseId`. In the Class Group, a message naming a subject's practical ("IAD practical…") applies to the Course whose `practicalOf` is that subject's Course. With no Practical Course linked, a practical message produces no operation and gets `decision = possibly_missed`, with "<code> has no Practical Course" as the reason.
 - **Classes (#16):** a class is found in `occurrences` by its course (the practical rule above applies), kind and day, or the next one when no day is given. "Cancelled" is `cancel_occurrence`; a new time or day is `reschedule_occurrence`, keeping the usual length; a new place on the same date and time is `reschedule_occurrence` with `newLocation`. A class that already has a `sessionChangeId` is corrected with `update_session_change` (only the changing fields) and reverted ("back on") with `remove_session_change`. An extra class with no end time lasts as long as that Course's weekly class of the same kind, or 2 hours if it has none (U15). "Semester extended by N weeks" is `extend_semester` to `endDate` plus N weeks.
 - **Session Groups (U26, U50; replaced U11 in M2, #49):** the context lists each Course's `sessionGroups` and `mySessionGroup` (names), and each occurrence's `sessionGroup`; occurrences hold only the Student's group's classes and classes for everyone, so another group's class can't be chosen. A message naming the Student's group is applied like any other (Assignments and Exams too); another set-up group of that Course gets `decision = other_group` (no operation, not Possibly Missed); a name that isn't set up, a Course with groups but no pick, or a Course with no groups is `possibly_missed`, with the reason "<code>: Session Group B2 not set up", "<code>: Session Group not picked" or "<code>: no Session Groups set up". Several groups including the Student's apply to the Student's group; "All groups", or none named, apply to everyone; a cohort ("Batch 22") isn't a group. A make-up for a class not in `occurrences` is `add_extra_session`.
-- **Output:** only `ops.v1` JSON.
+- **Output:** only `ops.v2` JSON.
 
 **Model:** a pinned model id, chosen in M0 (for example `meta/llama-3.3-70b-instruct`), with `temperature: 0` and JSON output. Guided JSON is used if M0 shows NIM supports it. Either way, the output is validated by the application.
 
-**Output schema (versioned `ops.v1`):**
+**Output schema (versioned `ops.v2`; `set_weekly_classes` came with #137, for Class Files only):**
 
 ```text
 {
@@ -658,7 +658,8 @@ That one rule covers pairing, group link changes and account deletion. The web a
     { "op": "add_extra_session", "courseId", "kind", "date", "start", "end", "location?", "sourceMessageIds": [] },
     { "op": "update_session_change", "sessionChangeId", "fields": { "kind?", "newDate?", "newStart?", "newEnd?", "newLocation?" }, "sourceMessageIds": [] },
     { "op": "remove_session_change", "sessionChangeId", "sourceMessageIds": [] },
-    { "op": "extend_semester", "semesterId", "newEndDate", "sourceMessageIds": [] }
+    { "op": "extend_semester", "semesterId", "newEndDate", "sourceMessageIds": [] },
+    { "op": "set_weekly_classes", "courseId", "kind", "effectiveFrom?", "classes": [ { "quote", "weekday", "start", "end", "location?", "sessionGroup?", "everyWeeks?" } ], "sourceMessageIds": [] }
   ],
   "unknownCourses": [ { "name", "messageIds": [], "proposedOperations": [ … same shapes, with "courseId": null … ] } ]
 }
@@ -668,7 +669,7 @@ That one rule covers pairing, group link changes and account deletion. The web a
 
 **Validation, before anything is applied:**
 
-0. **Schema.** The output matches `ops.v1` exactly; extra fields are rejected. A failure triggers the single retry (§8), then `rejected`.
+0. **Schema.** The output matches `ops.v2` exactly; extra fields are rejected. A failure triggers the single retry (§8), then `rejected`.
 1. **Every reference is real.**
    - Every referenced id was in the context and belongs to the Student.
    - Every `sourceMessageIds` entry is a message in this batch.
@@ -1465,8 +1466,8 @@ Every file M0 and M1 create or change is listed below with what it holds and why
 ##### 30. `src/shared/schemas/ai-ops.ts` (Create)
 *   **Type / Scope**: zod schemas.
 *   **Proposed Changes**:
-    - The `ops.v1` output schema from §9, as a strict discriminated union on `op` with no extra keys. It covers all 12 operations, including `update_session_change` and `remove_session_change`.
-    - Exports `OPS_SCHEMA_VERSION = "ops.v1"`.
+    - The `ops.v2` output schema from §9, as a strict discriminated union on `op` with no extra keys. It covers all 13 operations, including `update_session_change` and `remove_session_change`.
+    - Exports `OPS_SCHEMA_VERSION = "ops.v2"`.
     - Exports a JSON Schema version for NIM's guided output, if M0 shows NIM supports it.
 
 #### Group 6: Auth, HTTP wrapper and email
