@@ -13,8 +13,8 @@ import { beforeApply, type Planned } from "./plan";
 import { type Ask, type Found, runTool, specsOf, startAsk, TOOLS } from "./tools";
 
 const SPECS = [...specsOf(TOOLS), ...specsOf(CHANGE_TOOLS)];
-/** Look-ups that return text someone else may have written. */
-const READS_TEXT = new Set(["timetable", "deadlines", "notes", "search"]);
+/** Tools that never return text someone else may have written. */
+const NO_TEXT = new Set(["settings", "where_to_do_it", "change_settings"]);
 export const MAX_CALLS = 6;
 export const TIME_LIMIT_MS = 90_000;
 const MAX_LINKS = 5;
@@ -78,7 +78,7 @@ export async function answer(ask: Ask, history: { role: "student" | "assistant";
     for (const c of wanted) {
       const plan = await planChange(ask, c.function.name, c.function.arguments);
       // As A7: a title, a description or a Note can hold a hidden order, and Settings decide what the Student is told about.
-      if (!("problem" in plan) && c.function.name === "change_settings" && used.some((t) => READS_TEXT.has(t))) plan.risky = true;
+      if (!("problem" in plan) && c.function.name === "change_settings" && used.some((t) => !NO_TEXT.has(t))) plan.risky = true;
       plans.push({ c, plan });
     }
     items += plans.reduce((n, { plan }) => n + ("problem" in plan ? 0 : sizeOf(plan)), 0);
@@ -120,10 +120,10 @@ export async function answer(ask: Ask, history: { role: "student" | "assistant";
       messages.push({ role: "assistant", content: reply.content, tool_calls: reply.calls });
       const wanted = reply.calls.filter((c) => Object.hasOwn(CHANGE_TOOLS, c.function.name));
       if (wanted.length) {
-        used.push(...wanted.map((c) => c.function.name));
         doing("Making the change…");
       }
       const changed = await change(wanted);
+      used.push(...wanted.map((c) => c.function.name)); // after: what one reply asks for, it asks without having seen the others' results
       for (const c of reply.calls) {
         const name = c.function.name;
         if (changed.has(c.id)) {
