@@ -1,0 +1,82 @@
+{
+  "id": "file-weekly-two-batches",
+  "category": "files",
+  "now": "2026-11-20T10:00:00+05:30",
+  "fixture": {
+    "semester": {
+      "id": "sem",
+      "startDate": "2026-08-03",
+      "endDate": "2026-12-18"
+    },
+    "linkedTo": {
+      "semester": true
+    },
+    "courses": [
+      {
+        "id": "c-ds",
+        "code": "CS2010",
+        "name": "Data Structures",
+        "nicknames": [
+          "ds"
+        ]
+      },
+      {
+        "id": "c-db",
+        "code": "CS2020",
+        "name": "Databases",
+        "nicknames": [
+          "db"
+        ]
+      },
+      {
+        "id": "c-iad",
+        "code": "IT2030",
+        "name": "Internet Application Development",
+        "nicknames": [
+          "iad"
+        ]
+      }
+    ],
+    "assignments": [],
+    "exams": [],
+    "suppressions": [],
+    "recentMessages": [],
+    "occurrences": []
+  },
+  "thread": [
+    {
+      "id": "m1",
+      "senderName": "Kasun",
+      "sentAt": "2026-11-20T09:00:00+05:30",
+      "kind": "text",
+      "text": "Timetable",
+      "file": {
+        "name": "Timetable.pdf",
+        "text": "Lecture Timetable - Semester 2\n\nBatch 22\nMonday      08:30 - 10:30   CS2010   Data Structures                    Hall A\nTuesday     08:30 - 10:30   CS2020   Databases                          Hall B\n\nBatch 23\nWednesday   13:30 - 15:30   CS2010   Data Structures                    Hall C\nThursday    10:30 - 12:30   SE2010   Software Engineering               Main Hall"
+      }
+    }
+  ],
+  "expected": {
+    "operations": [
+      {
+        "op": "set_weekly_classes",
+        "courseId": "c-db",
+        "kind": "lecture",
+        "classes": [
+          {
+            "weekday": 2,
+            "start": "08:30",
+            "end": "10:30",
+            "location": "Hall B"
+          }
+        ],
+        "sourceMessageIds": [
+          "m1"
+        ]
+      }
+    ],
+    "decisions": {
+      "m1": "possibly_missed"
+    }
+  }
+}

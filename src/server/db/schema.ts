@@ -638,7 +638,7 @@ export const aiBatch = pgTable("ai_batch", {
   error: text("error"),
 });
 
-export const changeRisk = pgEnum("change_risk", ["normal", "moved_later", "cancelled"]);
+export const changeRisk = pgEnum("change_risk", ["normal", "moved_later", "cancelled", "timetable"]);
 /** One row per change the AI applied. It powers the Activity Log and Undo. */
 export const autoChange = pgTable(
   "auto_change",

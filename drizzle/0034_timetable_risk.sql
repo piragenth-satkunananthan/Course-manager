@@ -1,0 +1,1 @@
+ALTER TYPE "public"."change_risk" ADD VALUE 'timetable';

@@ -82,6 +82,13 @@ set_weekly_classes {
 - **Session Groups.** A class for another group is stored with that group, so the Student doesn't see it, as today. A group name the Course doesn't have makes the file Possibly Missed.
 - **Two timetables in one file** (several years or batches): only rows matching the Student's Courses count. If the same Course appears twice with different times and nothing says which applies, nothing is applied for it and the file is Possibly Missed.
 
+- **Only from a file.** A plain message about one class never replaces a Course's whole timetable: the operation is refused unless its message has a Class File.
+- **Only what differs changes.** A class that is already right keeps its row, and so its Session Changes; a file that names no place doesn't clear one. The same timetable again changes nothing.
+- **A marked class is never taken.** If the file's date is before the last class the Student marked, the new timetable counts from the day after that mark.
+- **Older files lose.** If a class of that Course and kind was set by a later message, or by the Student after the file was posted, the file changes nothing for it.
+- **A later start can't be applied.** When a file moves the start of a timetable that hasn't started yet to a later date, nothing changes and the file is Possibly Missed: ending and adding classes can't bring the old ones back for the weeks between.
+- **Every 2 weeks** starts in the class's first week after the timetable counts; "week A" and "week B" aren't read.
+
 ## Data (expand-only migrations)
 
 - `class_session` gains `effective_from` and `effective_until` (both nullable). A new timetable ends the old class the day before and adds a new one. **Rows are never changed in place or deleted by the AI**, because Attendance hangs off them: moving a class from Monday to Wednesday in place would orphan every mark already made.
@@ -98,7 +105,7 @@ set_weekly_classes {
 
 - **Activity Log**, one entry per file: "Read exam-timetable.pdf: 6 changes", with the changes listed under it, **Open file**, **Delete file** and **Undo all** (the existing Undo batch).
 - **Nothing found:** "Read notice.pdf: nothing to change", shown quietly. **Not read:** "Couldn't read timetable.jpg. Check it yourself", under Possibly Missed.
-- A changed weekly timetable counts as a **risky change**: highlighted for 7 days and listed in the digest's "Check these", like a cancelled class.
+- A changed weekly timetable counts as a **risky change**: highlighted for 7 days and listed in the digest's "Check these", like a cancelled class. Each class that ends or starts is its own change; the digest puts them on one line.
 - **The Course's weekly classes** show "from 5 Jan" or "until 4 Jan" when a class has those dates.
 
 ## Photos and scanned PDFs (second step)

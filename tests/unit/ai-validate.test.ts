@@ -32,7 +32,7 @@ const create = (o: object = {}) => ({ op: "create_assignment", courseId: "c1", t
 const reasons = (r: ReturnType<typeof validateOutput>) => (r.ok ? r.dropped.map((d) => d.reason) : []);
 
 describe("validateOutput: schema", () => {
-  it("rejects output that isn't ops.v1, including extra keys and fields the AI doesn't own", () => {
+  it("rejects output that isn't ops.v2, including extra keys and fields the AI doesn't own", () => {
     expect(validateOutput("nope", ctx)).toMatchObject({ ok: false });
     expect(validateOutput(out([{ ...create(), status: "submitted" }]), ctx)).toMatchObject({ ok: false, error: expect.stringMatching(/status/) });
   });

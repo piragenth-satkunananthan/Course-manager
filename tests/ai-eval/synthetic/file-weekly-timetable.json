@@ -1,0 +1,197 @@
+{
+  "id": "file-weekly-timetable",
+  "category": "files",
+  "now": "2026-11-20T10:00:00+05:30",
+  "fixture": {
+    "semester": {
+      "id": "sem",
+      "startDate": "2026-08-03",
+      "endDate": "2026-12-18"
+    },
+    "linkedTo": {
+      "semester": true
+    },
+    "courses": [
+      {
+        "id": "c-ds",
+        "code": "CS2010",
+        "name": "Data Structures",
+        "nicknames": [
+          "ds"
+        ]
+      },
+      {
+        "id": "c-db",
+        "code": "CS2020",
+        "name": "Databases",
+        "nicknames": [
+          "db"
+        ]
+      },
+      {
+        "id": "c-iad",
+        "code": "IT2030",
+        "name": "Internet Application Development",
+        "nicknames": [
+          "iad"
+        ]
+      }
+    ],
+    "assignments": [],
+    "exams": [],
+    "suppressions": [],
+    "recentMessages": [],
+    "occurrences": [
+      {
+        "classSessionId": "s-ds",
+        "courseId": "c-ds",
+        "kind": "lecture",
+        "date": "2026-11-23",
+        "start": "08:30",
+        "end": "10:30",
+        "location": "Hall A",
+        "status": "normal",
+        "originalDate": null,
+        "sessionChangeId": null,
+        "sessionGroup": null
+      },
+      {
+        "classSessionId": "s-db",
+        "courseId": "c-db",
+        "kind": "lecture",
+        "date": "2026-11-24",
+        "start": "13:30",
+        "end": "15:30",
+        "location": "Hall B",
+        "status": "normal",
+        "originalDate": null,
+        "sessionChangeId": null,
+        "sessionGroup": null
+      },
+      {
+        "classSessionId": "s-iad",
+        "courseId": "c-iad",
+        "kind": "lab",
+        "date": "2026-11-25",
+        "start": "10:30",
+        "end": "12:30",
+        "location": "Lab 3",
+        "status": "normal",
+        "originalDate": null,
+        "sessionChangeId": null,
+        "sessionGroup": null
+      }
+    ]
+  },
+  "thread": [
+    {
+      "id": "m1",
+      "senderName": "Kasun",
+      "sentAt": "2026-11-20T09:00:00+05:30",
+      "kind": "text",
+      "text": "New lecture timetable",
+      "file": {
+        "name": "Y2S2 timetable.pdf",
+        "text": "FACULTY OF COMPUTING\nLecture Timetable - Year 2 Semester 2 (with effect from 23 November 2026)\n\nDay         Time            Code     Subject                            Type       Venue\nMonday      08:30 - 10:30   SE2010   Software Engineering               Lecture    Main Hall\nMonday      13:30 - 15:30   CS2010   Data Structures                    Lecture    Hall A\nTuesday     10:30 - 12:30   CS2020   Databases                          Lecture    Hall B\nWednesday   08:30 - 10:30   IT2030   Internet Application Development   Lecture    Main Hall\nWednesday   13:30 - 16:30   IT2030   Internet Application Development   Lab        Lab 3\nThursday    08:30 - 09:30   CS2010   Data Structures                    Tutorial   Room 12\nThursday    10:30 - 12:30   IS2040   Information Systems Theory         Lecture    Hall B\nFriday      10:30 - 11:30   CS2010   Data Structures                    Lecture    Hall A\n\nPrepared on 18/11/2026"
+      }
+    }
+  ],
+  "expected": {
+    "operations": [
+      {
+        "op": "set_weekly_classes",
+        "courseId": "c-ds",
+        "kind": "lecture",
+        "effectiveFrom": "2026-11-23",
+        "classes": [
+          {
+            "weekday": 1,
+            "start": "13:30",
+            "end": "15:30",
+            "location": "Hall A"
+          },
+          {
+            "weekday": 5,
+            "start": "10:30",
+            "end": "11:30",
+            "location": "Hall A"
+          }
+        ],
+        "sourceMessageIds": [
+          "m1"
+        ]
+      },
+      {
+        "op": "set_weekly_classes",
+        "courseId": "c-ds",
+        "kind": "tutorial",
+        "effectiveFrom": "2026-11-23",
+        "classes": [
+          {
+            "weekday": 4,
+            "start": "08:30",
+            "end": "09:30",
+            "location": "Room 12"
+          }
+        ],
+        "sourceMessageIds": [
+          "m1"
+        ]
+      },
+      {
+        "op": "set_weekly_classes",
+        "courseId": "c-db",
+        "kind": "lecture",
+        "effectiveFrom": "2026-11-23",
+        "classes": [
+          {
+            "weekday": 2,
+            "start": "10:30",
+            "end": "12:30",
+            "location": "Hall B"
+          }
+        ],
+        "sourceMessageIds": [
+          "m1"
+        ]
+      },
+      {
+        "op": "set_weekly_classes",
+        "courseId": "c-iad",
+        "kind": "lecture",
+        "effectiveFrom": "2026-11-23",
+        "classes": [
+          {
+            "weekday": 3,
+            "start": "08:30",
+            "end": "10:30",
+            "location": "Main Hall"
+          }
+        ],
+        "sourceMessageIds": [
+          "m1"
+        ]
+      },
+      {
+        "op": "set_weekly_classes",
+        "courseId": "c-iad",
+        "kind": "lab",
+        "effectiveFrom": "2026-11-23",
+        "classes": [
+          {
+            "weekday": 3,
+            "start": "13:30",
+            "end": "16:30",
+            "location": "Lab 3"
+          }
+        ],
+        "sourceMessageIds": [
+          "m1"
+        ]
+      }
+    ],
+    "decisions": {
+      "m1": "applied"
+    }
+  }
+}

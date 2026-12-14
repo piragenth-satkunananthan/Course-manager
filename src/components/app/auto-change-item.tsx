@@ -1,7 +1,7 @@
 "use client";
 // One Auto Change (design-system §6.5): summary, risk badge, source message, and Undo or the reason it's blocked;
 // when its batch made several changes still in place, Undo batch too (#22).
-import { ArrowRightLeft, Ban, CircleCheck, FileText, LoaderCircle, Sparkles, Undo2 } from "lucide-react";
+import { ArrowRightLeft, Ban, CalendarClock, CircleCheck, FileText, LoaderCircle, Sparkles, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -47,6 +47,7 @@ export function AutoChangeItem({ item, batchUndo = false, inFile = false }: { it
       <div className="mt-1 flex flex-wrap gap-1">
         {item.risk === "moved_later" && <Badge className="bg-warning-subtle text-warning"><ArrowRightLeft aria-hidden="true" />Moved later</Badge>}
         {item.risk === "cancelled" && <Badge className="bg-warning-subtle text-warning"><Ban aria-hidden="true" />Cancelled</Badge>}
+        {item.risk === "timetable" && <Badge className="bg-warning-subtle text-warning"><CalendarClock aria-hidden="true" />Timetable changed</Badge>}
         {item.undoneAt && <Badge variant="secondary" className="text-muted-foreground"><CircleCheck aria-hidden="true" />Undone</Badge>}
       </div>
       {!inFile && item.sources.map((s, i) => (

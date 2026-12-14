@@ -61,7 +61,7 @@ describe("gradeCase", () => {
     expect(g).toMatchObject({ pass: true, deadline: false });
   });
 
-  it("fails output that is not valid ops.v1, including extra keys", () => {
+  it("fails output that is not valid ops.v2, including extra keys", () => {
     expect(gradeCase(deadlineCase, "not json").schemaError).toBeTruthy();
     const g = gradeCase(deadlineCase, output([{ ...good, status: "submitted" }]));
     expect(g.pass).toBe(false);
