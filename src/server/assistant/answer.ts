@@ -20,6 +20,8 @@ const NO_TEXT = new Set(["settings", "where_to_do_it", "change_settings"]);
 export const MAX_CALLS = 6;
 export const TIME_LIMIT_MS = 90_000;
 const MAX_LINKS = 5;
+const FROM_MEMORY = "[From the app, not the Student: you looked nothing up for this answer. If it says anything about the Student's data, or that something isn't there, look it up with a tool now and answer again. If not, give the same answer again.]";
+const EMPTY = "[From the app, not the Student: your answer was empty. Answer the Student's message now, in words, from what the tools returned.]";
 
 /** Why there is no answer, in words for the Student. */
 export class NoAnswer extends Error {}
@@ -107,6 +109,8 @@ export async function answer(ask: Ask, history: { role: "student" | "assistant";
     return out;
   }
   let acted = false;
+  let limit = MAX_CALLS;
+  let toldOnce = false;
   const finish = async (said: string) => {
     if (waiting.length) await changes.propose(waiting);
     return { text: said, links: linksFor(said, found), choices: waiting.length || acted ? [] : choices.slice(0, 6), heardGroup: heardGroup() };
@@ -114,10 +118,19 @@ export async function answer(ask: Ask, history: { role: "student" | "assistant";
   const report = (error?: string) => log[error ? "warn" : "info"]("assistant message", { calls, tools: used, ms: Date.now() - started, ...(error ? { error } : {}) });
   try {
     doing("Thinking…");
-    while (calls < MAX_CALLS) {
+    while (calls < limit) {
       calls++;
-      const reply = await ai(messages, { tools: SPECS, mayCall: calls < MAX_CALLS, signal });
-      if (!reply.calls.length || calls === MAX_CALLS) {
+      const reply = await ai(messages, { tools: SPECS, mayCall: calls < limit, signal });
+      if (!reply.calls.length || calls === limit) {
+        // Told once: an empty answer, or a follow-up answered from earlier answers, which leave things out.
+        const fromMemory = !used.length && history.length > 0;
+        if (!toldOnce && (!reply.content || fromMemory)) {
+          toldOnce = true;
+          limit = Math.max(limit, calls + (reply.content ? 2 : 1));
+          if (reply.content) messages.push({ role: "assistant", content: reply.content });
+          messages.push({ role: "user", content: reply.content ? FROM_MEMORY : EMPTY });
+          continue;
+        }
         if (!reply.content) throw new Error("NIM sent an empty answer");
         report();
         const said = reply.content.replace(/\*\*(.+?)\*\*/g, "$1"); // the panel shows plain text; models add bold anyway

@@ -3,6 +3,7 @@
 // Mode "missed": the AI calls the message possibly missed (no Practical Course). Mode "unknown": `title` is an
 // Unknown Course, with one proposed Assignment (#14). Mode "batch": one message, two Assignments (`title` A and B, #22).
 // Mode "file": the same two, from a PDF named `title`.pdf posted in the Class Group, read by the real reader (#134).
+// Mode "again": no new message; the worker reads what the Student asked to have read again, now due on `dueDate` (#147).
 // Mode "timetable": such a PDF with one weekly lecture, Wednesday 13:30 to 15:30 (#137).
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
@@ -33,7 +34,7 @@ const pdf = makePdf([mode === "timetable" ? [{ x: 50, y: 800, text: row }] : [{ 
 const document = { fileName: `${title}.pdf`, fileLength: pdf.length, mediaKey: new Uint8Array([1]), fileSha256: createHash("sha256").update(pdf).digest(), directPath: "/x" };
 const ingest = new Ingest(u!.id, key);
 await ingest.reloadGroups();
-await ingest.handle("messages.upsert", {
+if (mode !== "again") await ingest.handle("messages.upsert", {
   type: "notify",
   messages: [{ key: { remoteJid: jid, id: `${title}-${Date.now()}`, fromMe: false }, messageTimestamp: Math.floor(Date.now() / 1000) + 2, pushName: "Kasun", message: inFile ? { documentMessage: document } : { conversation: `${title} due ${dueDate}` } }],
 });

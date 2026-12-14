@@ -1,6 +1,6 @@
 // Seam: the Assistant's chat in the browser (M5, #144; changes #145), with a fake AI (support/fake-resend.ts).
 import { expect, test } from "@playwright/test";
-import { auditLayout, ownStudent, seedCourse, signIn } from "./helpers";
+import { auditLayout, ownStudent, seedAutoChange, seedCourse, signIn } from "./helpers";
 
 test("ask with the keyboard, follow the answer's link, come back to the chat, and clear it", async ({ page }, info) => {
   const min = info.project.name === "phone" ? 44 : 40;
@@ -108,6 +108,59 @@ test("change by chat: done with Undo, which one, Apply, and the Activity Log", a
   await expect(page.getByText("Undone: Deleted CH1010 Essay 2")).toBeVisible();
   await page.goto("/assignments");
   await expect(page.getByText("Essay 2").first()).toBeVisible();
+});
+
+test("the whole journey: ask, change, Undo, Cancel, Apply, and have a message read again (#148)", async ({ page }, info) => {
+  test.slow(); // it waits for the worker twice
+  const min = info.project.name === "phone" ? 44 : 40;
+  const me = ownStudent("ask-journey");
+  await signIn(page, me.password, me.email);
+  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+  const { courseId, shift } = await seedCourse(page, "JN1010");
+  seedAutoChange(courseId, "Quiz prep", shift(2), me.email); // a group message, read wrongly
+  await page.goto("/assignments");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Ask" });
+  const say = async (text: string) => {
+    await panel.getByRole("textbox", { name: "Your message" }).fill(text);
+    await page.keyboard.press("Enter");
+  };
+  const due = async () => ((await (await page.request.get("/api/v1/assignments")).json()) as { title: string; dueDate: string }[]).map((a) => `${a.title} ${a.dueDate}`).sort();
+  expect(await due()).toEqual([`Quiz prep ${shift(2)}`]);
+
+  await say("what's due?");
+  await expect(panel.getByRole("log")).toContainText(/Quiz prep is due /);
+  const changes = panel.getByRole("list", { name: "Changes" });
+  await say(`add JN1010 Poster due ${shift(4)}`);
+  await expect(changes).toHaveCount(1);
+  await changes.getByRole("button", { name: /^Undo/ }).click();
+  await expect(changes.getByText("Undone", { exact: true })).toBeVisible();
+  await say(`add JN1010 Slides due ${shift(4)}`);
+  await expect(changes).toHaveCount(2);
+
+  const card = panel.getByRole("region", { name: "Waiting for you" });
+  await say("delete slides");
+  await card.getByRole("button", { name: "Cancel" }).click();
+  await expect(panel.getByRole("region", { name: "Not applied" })).toContainText("Cancelled: nothing was changed");
+  expect(await due()).toEqual([`Quiz prep ${shift(2)}`, `Slides ${shift(4)}`]);
+  await say("delete slides");
+  await card.getByRole("button", { name: "Apply" }).click();
+  await expect(changes.last()).toContainText("Deleted JN1010 Slides");
+
+  await say("read quiz prep again");
+  await expect(changes.last()).toContainText(/Reading the message of .* in Course group again/);
+  await expect(changes.last().getByRole("status")).toBeVisible();
+  seedAutoChange(courseId, "Quiz prep", shift(5), me.email, "again");
+  await expect(changes.last().getByRole("status")).toContainText("Read again: 1 earlier change undone, 1 change made.", { timeout: 20_000 }); // the panel looks every 10 s
+  expect(await auditLayout(page, min)).toMatchObject({ sidewaysScroll: 0, small: [] });
+  await page.screenshot({ path: `test-results/screenshots/${info.project.name}-ask-again.png` });
+  expect(await due()).toEqual([`Quiz prep ${shift(5)}`]);
+
+  await changes.last().getByRole("link", { name: "See the Activity Log" }).click();
+  await expect(panel).toBeHidden();
+  await expect(page.getByRole("list", { name: "Activity" })).toContainText(/Read again: 1 earlier change undone/);
+  await page.screenshot({ path: `test-results/screenshots/${info.project.name}-ask-again-activity.png` });
 });
 
 test.describe("320 px, dark", () => {

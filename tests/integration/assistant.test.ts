@@ -98,6 +98,25 @@ describe("answering", () => {
     expect(asked.map((r) => r.tool_choice)).toEqual(["auto", "auto", "auto", "auto", "auto", "none"]);
   });
 
+  it("tries once more after an empty answer, also after the last call", async () => {
+    script = [{ content: "" }, { content: "CS2010." }];
+    expect((await say("which Courses?")).at(-1)).toMatchObject({ type: "done", messages: [{}, { text: "CS2010." }] });
+    script = [...Array.from({ length: 5 }, (): Reply => ({ calls: [["courses", {}]] })), { content: "" }, { content: "CS2010 again." }];
+    expect((await say("and now?")).at(-1)).toMatchObject({ messages: [{}, { text: "CS2010 again." }] });
+    expect(asked.at(-1)!.tool_choice).toBe("none");
+  });
+
+  it("has a follow-up answered without a look-up looked up, once", async () => {
+    await addAssignment("Essay", "2026-10-02");
+    script = [{ content: "Hello." }];
+    await say("hi"); // nothing earlier to answer from: taken as it is
+    script = [{ content: "The app has nothing." }, { calls: [["deadlines", {}]] }, { content: "Essay is due Fri 2 Oct." }];
+    expect((await say("what's due?")).at(-1)).toMatchObject({ messages: [{}, { text: "Essay is due Fri 2 Oct." }] });
+    script = [{ content: "I can't do that." }, { content: "I can't do that." }];
+    expect((await say("write my essay")).at(-1)).toMatchObject({ messages: [{}, { text: "I can't do that." }] });
+    expect(asked).toHaveLength(6);
+  });
+
   it("tells the AI what was wrong with a call, so it can correct itself", async () => {
     script = [{ calls: [["timetable", { from: "2026-09-09", to: "2026-09-01" }], ["deadlines", { course: "Physics" }], ["drop_table", {}], ["courses", "{nope"]] }, { content: "I can't find Physics." }];
     await say("physics?");
@@ -112,7 +131,7 @@ describe("answering", () => {
     [{ content: "" }, "The AI didn't give an answer. Try again."],
     [{ content: "half an ans", finish: "length" }, "The AI didn't give an answer. Try again."],
   ] as [Reply, string][])("says plainly that the AI failed (%j), and stores nothing", async (reply, message) => {
-    script = [reply, { content: "Fine now." }];
+    script = [reply, ...(reply.content === "" ? [reply] : []), { content: "Fine now." }]; // an empty answer gets one more try
     expect((await say("hi")).at(-1)).toEqual({ type: "failed", message });
     expect(await history()).toEqual([]);
     expect((await say("hi")).at(-1)).toMatchObject({ type: "done" }); // not stuck as busy

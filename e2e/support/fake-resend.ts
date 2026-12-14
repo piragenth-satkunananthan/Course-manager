@@ -8,6 +8,8 @@ const ask = (said: string) => {
   const add = /^add (\S+) (.+) due (\S+)$/.exec(said), del = /^(?:delete (.+)|(CH\d+ .+))$/.exec(said);
   if (add) return { name: "add_assignment", arguments: JSON.stringify({ course: add[1], title: add[2], dueDate: add[3] }) };
   if (del) return { name: "delete_deadline", arguments: JSON.stringify({ kind: "assignment", title: del[1] ?? del[2] }) };
+  const again = /^read (.+) again$/.exec(said);
+  if (again) return { name: "read_again", arguments: JSON.stringify({ what: "message", words: again[1] }) };
   return { name: "deadlines", arguments: "{}" };
 };
 
@@ -25,8 +27,8 @@ createServer((req, res) => {
     return void req.on("data", (c) => (chat += c)).on("end", () => {
       const { messages, tools } = JSON.parse(chat) as { messages: { role: string; content: string }[]; tools?: unknown };
       const last = messages.at(-1)!;
-      // The Assistant (#144), which sends tools: "busy" is refused; "add essay", "delete essay" and a choice's button call
-      // that change (#145); anything else looks at the Deadlines, then names the first.
+      // The Assistant (#144), which sends tools: "busy" is refused; "add essay", "delete essay", "read essay again" and a
+      // choice's button call that change (#145, #147); anything else looks at the Deadlines, then names the first.
       if (tools && last.content === "busy") return void res.writeHead(429).end("{}");
       const message = !tools
         ? { content: "OK" }
