@@ -6,7 +6,7 @@ import { encrypt, loadKey } from "@/server/crypto";
 import type { AiContext } from "@/server/ai/context";
 import type { AskAi, ChatMessage } from "@/server/assistant/nim-chat";
 import { listActivity, undoAutoChange } from "@/server/data/activity";
-import { listAssignments, updateAssignment } from "@/server/data/assessments";
+import { listAssignments, setAssignmentStatus, updateAssignment } from "@/server/data/assessments";
 import { archiveSemester, createSemester } from "@/server/data/semesters";
 import { sendMessage } from "@/server/data/assistant";
 import { createCourse } from "@/server/data/courses";
@@ -106,6 +106,18 @@ describe("reading a message again", () => {
     expect(await list()).toEqual([["Lab 4", fixed]]);
     expect((await getOccurrences(me.id, addDays(today, -7), addDays(today, -7))).map((o) => o.status)).toEqual(["cancelled"]);
     expect((await card()).result).toBe("Read again: nothing to change. 2 earlier changes were left alone.");
+  });
+
+  it("keeps an Assignment the Student submitted, and that it is submitted", async () => {
+    await stored("Lab 4 is due next week");
+    await tick(reader(() => [create("Lab 4", due)]));
+    const [lab] = await listAssignments(me.id, {});
+    await setAssignmentStatus(me.id, lab!.id, "submitted");
+    await say(["read_again", { what: "message", words: "lab" }]);
+    await tick(reader(() => [create("Lab 4", due)]));
+    expect((await listAssignments(me.id, { status: "submitted" })).map((a) => a.id)).toEqual([lab!.id]);
+    expect(await pool.query("select 1 from assignment")).toMatchObject({ rowCount: 1 });
+    expect((await card()).result).toBe("Read again: nothing to change. 1 earlier change was left alone.");
   });
 
   it("an AI that is down loses nothing; one that answers nonsense keeps the earlier changes and says so", async () => {

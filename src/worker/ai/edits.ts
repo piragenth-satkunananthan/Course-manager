@@ -4,7 +4,7 @@ import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { undoChange } from "@/server/data/activity";
 import { db, type Tx } from "@/server/db/client";
 import { log } from "@/server/log";
-import { activityEvent, autoChange, autoChangeSource, inboxMessage, sessionChange, user } from "@/server/db/schema";
+import { activityEvent, assignment, autoChange, autoChangeSource, inboxMessage, sessionChange, user } from "@/server/db/schema";
 
 const STILL_ANNOUNCED = "Another message still announces it";
 
@@ -57,7 +57,7 @@ export async function undoEditedOriginals(tx: Tx, studentId: string, edits: { id
 export type Reread = { undone: number; kept: number };
 /**
  * Before a message or a Class File is read again (#147): undo what it changed, newest first, as for an edit. Left alone:
- * what another message says too, what the Undo rule blocks (the Student changed it since), what its file said when only the
+ * what another message says too, what the Undo rule blocks (the Student changed it since), an Assignment they started or submitted, what its file said when only the
  * message is read, and a class whose day has passed, because the AI only sees classes from today.
  */
 export async function undoForReread(tx: Tx, studentId: string, r: { id: string; editOf: string | null }, { withFile, today }: { withFile: boolean; today: string }): Promise<Reread> {
@@ -66,6 +66,7 @@ export async function undoForReread(tx: Tx, studentId: string, r: { id: string; 
   const undone = new Set<string>();
   for (const { change, sources } of found) {
     if (!sources.every((s) => own.has(s)) || (!withFile && (await fromFile(tx, studentId, change.batchId)))) continue;
+    if (change.entityType === "assignment" && change.op === "create" && (await tx.$count(assignment, and(eq(assignment.studentId, studentId), eq(assignment.id, change.entityId), ne(assignment.status, "todo"))))) continue;
     if (change.entityType === "session_change") {
       const [c] = await tx.select({ was: sessionChange.originalDate, now: sessionChange.newDate }).from(sessionChange).where(and(eq(sessionChange.studentId, studentId), eq(sessionChange.id, change.entityId)));
       if (c && [c.was, c.now].every((d) => !d || d < today)) continue;
