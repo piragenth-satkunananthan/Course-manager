@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type CurrentClass, findGroup, hasOverlap, isQuoted, planTimetable, startsOn } from "@/server/domain/weekly-timetable";
+import { type CurrentClass, findGroup, hasOverlap, isQuoted, joinSlots, planTimetable, startsOn } from "@/server/domain/weekly-timetable";
 import { selectDigest } from "@/server/domain/digest";
 
 const now = (o: Partial<CurrentClass> = {}): CurrentClass => ({ id: "mon", weekday: 1, startTime: "08:00", endTime: "10:00", location: "Hall A", repeatEveryWeeks: 1, sessionGroupId: null, effectiveFrom: null, effectiveUntil: null, ...o });
@@ -64,6 +64,13 @@ describe("a weekly timetable from a file (#137)", () => {
     const nameless = { caption: "DS lecture times", text: "Friday 8 - 10, Thursday 0830-0930, Sat 1.30" };
     expect([ok(["Friday 8 - 10"], 5, "08:00", nameless), ok(["Thursday 0830-0930"], 4, "08:30", nameless), ok(["Sat 1.30"], 6, "13:30", nameless)]).toEqual([true, true, true]);
     expect(ok(["Friday 8 - 10"], 5, "08:00", { ...nameless, caption: "lecture times" })).toBe(false);
+  });
+
+  it("joins slots that follow each other, but not another place, group or day, nor after a gap", () => {
+    const c = (weekday: number, start: string, end: string, o: object = {}) => ({ weekday, start, end, location: "Hall A", quote: [start], ...o });
+    expect(joinSlots([c(1, "09:30", "10:30", { location: "hall a" }), c(1, "08:30", "09:30"), c(1, "10:30", "11:30")])).toEqual([{ ...c(1, "08:30", "11:30"), quote: ["08:30", "09:30", "10:30"] }]);
+    const apart = [c(1, "08:30", "09:30"), c(1, "09:30", "10:30", { location: "Hall B" }), c(1, "11:30", "12:30"), c(2, "09:30", "10:30"), c(1, "09:30", "10:30", { sessionGroup: "A" })];
+    expect(joinSlots(apart)).toHaveLength(5);
   });
 
   it("is one line in the digest's Check these, however many classes changed", () => {

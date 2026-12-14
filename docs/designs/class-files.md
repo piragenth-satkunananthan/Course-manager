@@ -84,6 +84,7 @@ set_weekly_classes {
 
 - **Checked against the file.** Models mix up rows, so for each class the AI copies the file's own words (`quote`). The app refuses the operation unless those words are in the file, name the Course, and agree with the day and start time. The end time and the place aren't checked.
 - **A Course left out is never quiet.** If the timetable names one of the Student's Courses and the AI gives nothing for it, the file is Possibly Missed.
+- **Slots are joined.** Hour-long slots that follow each other in the same place are one class, so Attendance counts it once.
 - **Only from a file.** A plain message about one class never replaces a Course's whole timetable: the operation is refused unless its message has a Class File.
 - **Only what differs changes.** A class that is already right keeps its row, and so its Session Changes; a file that names no place doesn't clear one. The same timetable again changes nothing.
 - **A marked class is never taken.** If the file's date is before the last class the Student marked, the new timetable counts from the day after that mark.

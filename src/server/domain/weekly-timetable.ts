@@ -55,6 +55,18 @@ export function isQuoted(c: { weekday: number; start: string; quote: string[] },
   return (!days.length || days.includes(c.weekday)) && timesIn(said).has(c.start);
 }
 
+/** One class for slots that follow each other in the same place, for the same group: a grid gives a 2-hour class an hour at a time. */
+export function joinSlots<T extends ListedClass & { quote: string[] }>(classes: T[]): T[] {
+  const alike = (c: T) => JSON.stringify([c.weekday, tidy(c.sessionGroup ?? ""), tidy(c.location ?? ""), c.everyWeeks ?? 1]);
+  const out: T[] = [];
+  for (const c of [...classes].sort((a, b) => a.start.localeCompare(b.start))) {
+    const i = out.findIndex((p) => p.end === c.start && alike(p) === alike(c));
+    if (i < 0) out.push(c);
+    else out[i] = { ...out[i]!, end: c.end, quote: [...out[i]!.quote, ...c.quote] };
+  }
+  return out;
+}
+
 /** Do two of these classes meet at the same time, for the same Session Group or with one of them for everyone? */
 export const hasOverlap = (classes: (Pick<ListedClass, "weekday" | "start" | "end"> & { group: string | null })[]) =>
   classes.some((a, i) => classes.slice(i + 1).some((b) => a.weekday === b.weekday && a.start < b.end && b.start < a.end && (!a.group || !b.group || a.group === b.group)));

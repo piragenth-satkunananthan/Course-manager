@@ -3,7 +3,7 @@
 import * as z from "zod";
 import { titleKey } from "@/server/domain/auto-change";
 import { addDays, weekdayOf } from "@/server/domain/time";
-import { findGroup, hasOverlap, isQuoted, namesCourse, startsOn } from "@/server/domain/weekly-timetable";
+import { findGroup, hasOverlap, isQuoted, joinSlots, namesCourse, startsOn } from "@/server/domain/weekly-timetable";
 import { CHANGE_KIND, type Operation, opsV2 } from "@/shared/schemas/ai-ops";
 import type { AiContext } from "./context";
 
@@ -144,7 +144,7 @@ export function validateOutput(raw: string, ctx: AiContext): Validated {
   for (const op of parsed.data.operations) {
     const reason = problem(op);
     if (reason) dropped.push({ op, reason, messageIds: op.sourceMessageIds });
-    else valid.push(op);
+    else valid.push(op.op === "set_weekly_classes" ? { ...op, classes: joinSlots(op.classes) } : op);
   }
   const decisions = new Map<string, Decision>(parsed.data.messages.map((m) => [m.id, { decision: m.decision, reason: m.reason }]));
   // A timetable that names a Course of the Student's, with nothing read for it (#137), is never quiet.
