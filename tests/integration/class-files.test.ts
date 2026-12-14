@@ -403,7 +403,7 @@ describe("the AI's turn", () => {
   });
 
   const editCaption = (text: string, at = 60) =>
-    ingest.handle("messages.update", [{ key: { remoteJid: CLASS_GROUP, id: "F1", fromMe: false }, update: { message: { editedMessage: { message: { conversation: text } } }, messageTimestamp: Math.floor(Date.now() / 1000) + at } }]);
+    ingest.handle("messages.update", [{ key: { remoteJid: CLASS_GROUP, id: "F1", fromMe: false, participant: "94770000001@s.whatsapp.net" }, update: { message: { editedMessage: { message: { conversation: text } } }, messageTimestamp: Math.floor(Date.now() / 1000) + at } }]);
 
   it("reads the file again with an edited caption, after withdrawing what the first one did", async () => {
     await post("F1", { caption: "Quiz on Friday" });

@@ -1,12 +1,12 @@
 // Maps raw Baileys events to inbox records (design file 63); first written in the M0 spike. Pure, so it is unit-tested.
 // Structural types instead of Baileys' own, so tests can pass plain literals.
-import { getContentType, normalizeMessageContent, type proto } from "baileys";
+import { getContentType, jidNormalizedUser, normalizeMessageContent, type proto } from "baileys";
 import { cleanFileName, extensionOf, fileProblem, MAX_BYTES } from "@/server/files/rules";
 import { ATTACHMENT_KINDS } from "@/shared/attachment-kinds";
 
-type Key = { remoteJid?: string | null; id?: string | null; fromMe?: boolean | null; participant?: string | null };
+type Key = { remoteJid?: string | null; id?: string | null; fromMe?: boolean | null; participant?: string | null; participantAlt?: string | null };
 type Content = { conversation?: string | null; extendedTextMessage?: { text?: string | null } | null; editedMessage?: { message?: Content } | null } | null | undefined;
-type Msg = { key: Key; message?: Content; messageTimestamp?: number | { toNumber(): number } | null; pushName?: string | null; messageStubType?: number | null };
+type Msg = { key: Key; message?: Content; messageTimestamp?: number | { toNumber(): number } | null; pushName?: string | null; participant?: string | null; messageStubType?: number | null };
 type Update = { key: Key; update: Partial<Msg> };
 
 /**
@@ -19,7 +19,9 @@ export type WaFile = { name: string; size: number; sha256: string; media: WaMedi
 export type WaRecord = {
   group: string;
   id: string;
-  sender: string;
+  sender: string; // the name they chose: never compared
+  from: string[]; // who sent it, by one or both of their WhatsApp ids: compared, never stored as it is or logged
+  mine?: true; // done by the Student: a delete as group admin, or "delete for me" on their phone
   sentAt: number | null; // unix seconds
   type: "notify" | "append" | "edit" | "unread_edit" | "revoke" | "other" | "undecryptable";
   target?: string; // for an unread edit: the id of the message it edits
@@ -80,9 +82,13 @@ export function classify(event: string, payload: unknown, linked: ReadonlySet<st
   const base = (k: Key, m?: Partial<Msg>) => ({
     group: k.remoteJid!,
     id: k.id!,
-    sender: m?.pushName || k.participant || "unknown",
+    sender: m?.pushName || "unknown",
+    from: [k.participant || m?.participant, k.participantAlt] // a copy from the Student's phone can name the sender outside the key
+      .flatMap((j) => (j ? [jidNormalizedUser(j)] : [])),
   });
-  const wanted = (k: Key) => !!k.remoteJid && linked.has(k.remoteJid) && !k.fromMe;
+  // The sender chooses a message's id, and our own rows for its edits and deletes are named "<id>:…".
+  const ours = (k: Key) => !!k.remoteJid && linked.has(k.remoteJid) && !k.id?.includes(":");
+  const wanted = (k: Key) => ours(k) && !k.fromMe;
 
   if (event === "messages.upsert") {
     const p = payload as Upsert;
@@ -99,7 +105,9 @@ export function classify(event: string, payload: unknown, linked: ReadonlySet<st
   }
 
   if (event === "messages.update") {
-    return (payload as Update[]).filter((u) => wanted(u.key)).flatMap((u): WaRecord[] => {
+    return (payload as Update[]).filter((u) => ours(u.key)).flatMap((u): WaRecord[] => {
+      // Here fromMe says who made the change, not whose message it is: as admin, the Student can delete anyone's.
+      if (u.key.fromMe) return u.update.messageStubType === STUB_REVOKE ? [{ ...base(u.key), sentAt: null, type: "revoke", mine: true }] : [];
       const edited = u.update.message?.editedMessage?.message;
       if (edited) return [{ ...base(u.key), sentAt: ts(u.update.messageTimestamp), type: "edit", text: textOf(edited) ?? "" }];
       if (u.update.messageStubType === STUB_REVOKE) return [{ ...base(u.key), sentAt: null, type: "revoke" }];
@@ -109,8 +117,8 @@ export function classify(event: string, payload: unknown, linked: ReadonlySet<st
 
   if (event === "messages.delete") {
     const p = payload as Delete;
-    if ("all" in p) return linked.has(p.jid) ? [{ group: p.jid, id: "*", sender: "unknown", sentAt: null, type: "revoke" }] : [];
-    return p.keys.filter(wanted).map((k): WaRecord => ({ ...base(k), sentAt: null, type: "revoke" }));
+    if ("all" in p) return linked.has(p.jid) ? [{ group: p.jid, id: "*", sender: "unknown", from: [], sentAt: null, type: "revoke" }] : [];
+    return p.keys.filter(wanted).map((k): WaRecord => ({ ...base(k), sentAt: null, type: "revoke", mine: true }));
   }
 
   return [];

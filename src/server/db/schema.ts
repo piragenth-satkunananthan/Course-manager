@@ -565,10 +565,11 @@ export const inboxMessage = pgTable(
     studentId: studentId(),
     waGroupId: uuid("wa_group_id").notNull().references(() => waGroup.id, { onDelete: "cascade" }),
     semesterId: uuid("semester_id").references(() => semester.id, { onDelete: "set null" }), // the Semester when it arrived
-    waMessageId: text("wa_message_id").notNull(), // originals: WhatsApp's id; "<id>:edit:<epoch>"; "<id>:revoke"; "<id>:unread:<edit's id>"
+    waMessageId: text("wa_message_id").notNull(), // originals: WhatsApp's id; "<id>:edit:<epoch>"; "<id>:revoke"; "<id>:unread:<edit's id>"; "<id>:refused:…" (#156)
     kind: inboxKind("kind").notNull(),
     editOf: uuid("edit_of").references((): AnyPgColumn => inboxMessage.id, { onDelete: "set null" }),
     senderName: text("sender_name"),
+    senderHash: text("sender_hash").array(), // the sender's WhatsApp ids, scrambled, to check an edit or a delete (#156); null: not known
     sentAt: timestamp("sent_at", { withTimezone: true }).notNull(), // an edit's own time
     receivedAt: timestamp("received_at", { withTimezone: true }).defaultNow().notNull(),
     textEnc: bytea("text_enc"),

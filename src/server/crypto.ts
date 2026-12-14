@@ -1,6 +1,6 @@
 // Encryption of WhatsApp keys and message text (design §12, file 20): AES-256-GCM with DATA_ENCRYPTION_KEY.
 // Stored format: [keyVersion:1][nonce:12][ciphertext][tag:16]. The version byte lets the key be rotated later.
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 
 const VERSION = 1;
 
@@ -24,3 +24,6 @@ export function decrypt(data: Buffer, key: Buffer): string {
   d.setAuthTag(data.subarray(data.length - 16));
   return Buffer.concat([d.update(data.subarray(13, data.length - 16)), d.final()]).toString("utf8");
 }
+
+/** A WhatsApp id, scrambled (#156): it can only answer "is this the same person, in this group?". */
+export const senderHash = (jid: string, group: string, key: Buffer) => createHmac("sha256", key).update(`sender\0${group}\0${jid}`).digest("base64url");
