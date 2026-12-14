@@ -659,7 +659,7 @@ That one rule covers pairing, group link changes and account deletion. The web a
     { "op": "update_session_change", "sessionChangeId", "fields": { "kind?", "newDate?", "newStart?", "newEnd?", "newLocation?" }, "sourceMessageIds": [] },
     { "op": "remove_session_change", "sessionChangeId", "sourceMessageIds": [] },
     { "op": "extend_semester", "semesterId", "newEndDate", "sourceMessageIds": [] },
-    { "op": "set_weekly_classes", "courseId", "kind", "effectiveFrom?", "classes": [ { "weekday", "start", "end", "location?", "sessionGroup?", "everyWeeks?" } ], "sourceMessageIds": [] }
+    { "op": "set_weekly_classes", "courseId", "kind", "effectiveFrom?", "classes": [ { "quote", "weekday", "start", "end", "location?", "sessionGroup?", "everyWeeks?" } ], "sourceMessageIds": [] }
   ],
   "unknownCourses": [ { "name", "messageIds": [], "proposedOperations": [ … same shapes, with "courseId": null … ] } ]
 }

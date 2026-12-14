@@ -3,7 +3,7 @@
 import * as z from "zod";
 import { titleKey } from "@/server/domain/auto-change";
 import { addDays, weekdayOf } from "@/server/domain/time";
-import { findGroup, hasOverlap, startsOn } from "@/server/domain/weekly-timetable";
+import { findGroup, hasOverlap, isQuoted, namesCourse, startsOn } from "@/server/domain/weekly-timetable";
 import { CHANGE_KIND, type Operation, opsV2 } from "@/shared/schemas/ai-ops";
 import type { AiContext } from "./context";
 
@@ -60,6 +60,12 @@ export function validateOutput(raw: string, ctx: AiContext): Validated {
     return hasOverlap(classes) ? "two classes at the same time" : null;
   }
 
+  // A practical may go by its theory Course's name.
+  const namedBy = (courseId: string) => {
+    const c = ctx.courses.find((x) => x.id === courseId)!;
+    return [c, ...ctx.courses.filter((x) => x.id === c.practicalOf)];
+  };
+
   /** Why an operation can't be applied, or null when it can. */
   function problem(op: Operation): string | null {
     if (!op.sourceMessageIds.every((id) => batchIds.has(id))) return "source message not in this batch";
@@ -95,8 +101,10 @@ export function validateOutput(raw: string, ctx: AiContext): Validated {
       case "set_weekly_classes": {
         if (!courses.has(op.courseId)) return "unknown Course";
         const sources = ctx.messages.filter((m) => op.sourceMessageIds.includes(m.id));
-        if (!sources.some((m) => m.file)) return "a weekly timetable comes from a file"; // one message about one class must not replace the rest
+        const posted = sources.find((m) => m.file);
+        if (!posted) return "a weekly timetable comes from a file"; // one message about one class must not replace the rest
         if (!op.classes.length) return "no classes";
+        if (!op.classes.every((c) => isQuoted(c, namedBy(op.courseId), { text: posted.file!.text, caption: posted.text }))) return "not what the file says";
         const late = op.classes.map((c) => times(c.start, c.end)).find(Boolean);
         if (late) return late;
         if (op.classes.some((c) => c.sessionGroup && !findGroup(groupsOf(op.courseId), c.sessionGroup))) return "unknown Session Group";
@@ -138,9 +146,18 @@ export function validateOutput(raw: string, ctx: AiContext): Validated {
     if (reason) dropped.push({ op, reason, messageIds: op.sourceMessageIds });
     else valid.push(op);
   }
+  const decisions = new Map<string, Decision>(parsed.data.messages.map((m) => [m.id, { decision: m.decision, reason: m.reason }]));
+  // A timetable that names a Course of the Student's, with nothing read for it (#137), is never quiet.
+  const weekly = parsed.data.operations.filter((o) => o.op === "set_weekly_classes");
+  const posted = ctx.messages.find((m) => m.file);
+  if (weekly.length && posted && decisions.get(posted.id)?.decision !== "possibly_missed") {
+    const read = new Set(weekly.flatMap((o) => (courses.has(o.courseId) ? namedBy(o.courseId).map((c) => c.id) : [])));
+    const unread = ctx.courses.filter((c) => !read.has(c.id) && namesCourse(posted.file!.text, [{ code: c.code, name: "", nicknames: [] }]));
+    if (unread.length) decisions.set(posted.id, { decision: "possibly_missed", reason: `${unread.map((c) => c.code).join(", ")}: not clear in the timetable` });
+  }
   return {
     ok: true,
-    decisions: new Map(parsed.data.messages.map((m) => [m.id, { decision: m.decision, reason: m.reason }])),
+    decisions,
     valid: valid.slice(0, max),
     overflow: valid.slice(max),
     dropped,

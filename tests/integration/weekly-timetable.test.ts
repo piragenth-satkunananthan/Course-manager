@@ -14,6 +14,7 @@ import type { AiContext } from "@/server/ai/context";
 import { encrypt, loadKey } from "@/server/crypto";
 import { courseAttendance } from "@/server/data/attendance";
 import { getOccurrences, listClassSessions } from "@/server/data/timetable";
+import { WEEKDAYS } from "@/lib/format";
 import { pool } from "@/server/db/client";
 import { addDays, todayIn, weekdayOf } from "@/server/domain/time";
 import { runBatch } from "../../src/worker/ai/batcher";
@@ -41,6 +42,13 @@ const mark = (date: string) => a(attendance.PUT, "PUT", "/attendance", { body: {
 const monday = { weekday: other, start: "13:00", end: "15:00", location: "Hall B" };
 const weekly = (o: object = {}) => ({ op: "set_weekly_classes", courseId, kind: "lecture", classes: [monday], ...o });
 
+type Listed = { quote?: string[]; weekday: number; start: string; end: string };
+const line = (c: Listed) => `${WEEKDAYS[c.weekday - 1]} | ${c.start} - ${c.end} | CS2010`;
+const listed = (o: object) => (o as { classes: Listed[] }).classes;
+/** A file that says what the operations say, a row for each class. */
+const fileText = (operations: object[]) => operations.flatMap(listed).map(line).join("\n") || "CS2010";
+const quoted = (o: object) => ({ ...o, classes: listed(o).map((c) => ({ quote: [line(c)], ...c })) });
+
 /** The AI reads a file (or, without one, a message) posted `daysAgo` and answers with these operations. */
 async function read(operations: object[], { daysAgo = 1, file = true } = {}) {
   const sentAt = new Date(Date.now() - daysAgo * 86_400_000);
@@ -49,12 +57,12 @@ async function read(operations: object[], { daysAgo = 1, file = true } = {}) {
     await pool.query("insert into inbox_message (student_id, wa_group_id, wa_message_id, kind, sent_at, text_enc, status, batch_id) values ($1, $2, $3, 'text', $4, $5, 'processing', $6) returning id", [studentId, groupId, `M${++n}`, sentAt, encrypt("New timetable", key), batch])
   ).rows[0].id as string;
   if (file)
-    await pool.query("insert into wa_file (student_id, inbox_message_id, file_name, size_bytes, sha256, status, read_status, text_enc, batch_id) values ($1, $2, 'timetable.pdf', 1, $3, 'saved', 'read', $4, $5)", [studentId, message, `x${n}`, encrypt("CS2010", key), batch]);
+    await pool.query("insert into wa_file (student_id, inbox_message_id, file_name, size_bytes, sha256, status, read_status, text_enc, batch_id) values ($1, $2, 'timetable.pdf', 1, $3, 'saved', 'read', $4, $5)", [studentId, message, `x${n}`, encrypt(fileText(operations), key), batch]);
   const ai = {
     model: "fake/model",
     complete: async (chat: { content: string }[]) => {
       const ctx = JSON.parse(chat[1]!.content) as AiContext;
-      return { content: JSON.stringify({ messages: ctx.messages.map((m) => ({ id: m.id, decision: "applied", reason: "t" })), operations: operations.map((o) => ({ ...o, sourceMessageIds: [message] })), unknownCourses: [] }), inputTokens: 1, outputTokens: 1 };
+      return { content: JSON.stringify({ messages: ctx.messages.map((m) => ({ id: m.id, decision: "applied", reason: "t" })), operations: operations.map((o) => ({ ...quoted(o), sourceMessageIds: [message] })), unknownCourses: [] }), inputTokens: 1, outputTokens: 1 };
     },
   };
   expect(await runBatch(batch, ai, key, new Date())).toBe("applied");
@@ -167,6 +175,7 @@ describe("a weekly timetable from a Class File", () => {
     ["no classes", () => weekly({ classes: [] })],
     ["an unknown Course", () => weekly({ courseId: "c9" })],
     ["an unknown Session Group", () => weekly({ classes: [{ ...monday, sessionGroup: "Z" }] })],
+    ["a class the file doesn't have", () => weekly({ classes: [{ ...monday, quote: ["Friday | 08:00 - 09:00 | CS2010"] }] })],
     ["an end before its start", () => weekly({ classes: [{ ...monday, end: "12:00" }] })],
     ["two classes at the same time", () => weekly({ classes: [monday, { ...monday, start: "14:00", end: "16:00" }] })],
     ["a date outside the Semester", () => weekly({ effectiveFrom: addDays(end, 1) })],

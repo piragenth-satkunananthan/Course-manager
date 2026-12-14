@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type CurrentClass, findGroup, hasOverlap, planTimetable, startsOn } from "@/server/domain/weekly-timetable";
+import { type CurrentClass, findGroup, hasOverlap, isQuoted, planTimetable, startsOn } from "@/server/domain/weekly-timetable";
 import { selectDigest } from "@/server/domain/digest";
 
 const now = (o: Partial<CurrentClass> = {}): CurrentClass => ({ id: "mon", weekday: 1, startTime: "08:00", endTime: "10:00", location: "Hall A", repeatEveryWeeks: 1, sessionGroupId: null, effectiveFrom: null, effectiveUntil: null, ...o });
@@ -46,6 +46,24 @@ describe("a weekly timetable from a file (#137)", () => {
     expect(hasOverlap([c({}), c({ start: "10:00", end: "11:00" }), c({ weekday: 2 })])).toBe(false);
     expect(hasOverlap([c({ group: "A" }), c({ group: "B" })])).toBe(false);
     expect(hasOverlap([c({ group: "A" }), c({})])).toBe(true);
+  });
+
+  it("believes a class only when the file's own words name the Course, its day and its start", () => {
+    const ds = [{ code: "CS2010", name: "Data Structures", nicknames: ["ds"] }];
+    const file = { caption: "Timetable", text: "Monday   08:30 - 10:30   SE2010   Software Engineering\nMonday   13:30 - 15:30   CS2010   Data Structures\nTime | Monday | Tuesday\n2.00 pm | IS2040 Hall B | CS 2010 Hall A\nFridays 8-10 only" };
+    const ok = (quote: string[], weekday: number, start: string, f = file) => isQuoted({ quote, weekday, start }, ds, f);
+    expect(ok(["Monday 13:30 - 15:30 CS2010 Data Structures"], 1, "13:30")).toBe(true);
+    expect(ok(["Monday 13:30 - 15:30 CS2010 Data Structures"], 1, "08:30")).toBe(false); // the row above's time
+    expect(ok(["Monday 08:30 - 10:30 SE2010 Software Engineering"], 1, "08:30")).toBe(false); // the row above
+    expect(ok(["Monday 08:30 - 10:30 CS2010 Data Structures"], 1, "08:30")).toBe(false); // not in the file
+    expect(ok(["Monday 13:30 - 15:30 CS2010"], 2, "13:30")).toBe(false);
+    expect(ok(["CS 2010 Hall A", "Tuesday", "2.00 pm"], 2, "14:00")).toBe(true);
+    expect(ok(["IS2040 Hall B", "Monday", "2.00 pm"], 1, "14:00")).toBe(false);
+    // "Fridays" isn't the nickname "ds". A file that never names the Course needs a caption that does.
+    expect(ok(["Fridays 8-10 only"], 5, "08:00")).toBe(false);
+    const nameless = { caption: "DS lecture times", text: "Friday 8 - 10, Thursday 0830-0930, Sat 1.30" };
+    expect([ok(["Friday 8 - 10"], 5, "08:00", nameless), ok(["Thursday 0830-0930"], 4, "08:30", nameless), ok(["Sat 1.30"], 6, "13:30", nameless)]).toEqual([true, true, true]);
+    expect(ok(["Friday 8 - 10"], 5, "08:00", { ...nameless, caption: "lecture times" })).toBe(false);
   });
 
   it("is one line in the digest's Check these, however many classes changed", () => {

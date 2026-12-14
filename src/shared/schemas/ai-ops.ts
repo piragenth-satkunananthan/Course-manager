@@ -57,6 +57,7 @@ export const operation = z.discriminatedUnion("op", [
   z.strictObject({
     op: z.literal("set_weekly_classes"), courseId: id, kind: z.enum(["lecture", "tutorial", "lab"]), effectiveFrom: date.optional(),
     classes: z.array(z.strictObject({
+      quote: z.array(z.string()).min(1), // the file's own words for this class, checked against the file: a misread row is refused
       weekday: z.number().int().min(1).max(7), start: time, end: time, location: text, sessionGroup: text, everyWeeks: z.union([z.literal(1), z.literal(2)]).optional(),
     })),
     ...src,

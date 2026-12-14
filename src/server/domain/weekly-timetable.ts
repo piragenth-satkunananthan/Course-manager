@@ -17,6 +17,44 @@ export function findGroup<T extends { name: string }>(groups: T[], name: string)
   return groups.find((g) => tidy(g.name) === tidy(name)) ?? groups.find((g) => key(g.name) === key(name));
 }
 
+/** Every time of day written in a text, as HH:mm. One without am or pm ("2.00", "01.30") also counts as the afternoon's. */
+function timesIn(text: string) {
+  const found = new Set<string>();
+  const add = (h: string, m = "00", half?: string) => {
+    const hour = Number(h);
+    if (hour > 23 || Number(m) > 59) return;
+    const hours = half ? [(hour % 12) + (half === "p" ? 12 : 0)] : hour < 12 ? [hour, hour + 12] : [hour];
+    for (const x of hours) found.add(`${String(x).padStart(2, "0")}:${m}`);
+  };
+  const t = text.toLowerCase();
+  for (const [, h, m, half] of t.matchAll(/\b(\d{1,2})[.:](\d{2})(?:\s*([ap])\.?m)?/g)) add(h!, m, half); // 08:30, 2.00 pm
+  for (const [, h, half] of t.matchAll(/\b(\d{1,2})\s*([ap])\.?m/g)) add(h!, "00", half); // 2 pm
+  for (const [, h] of t.matchAll(/\b(\d{1,2})(?=\s*(?:-|–|to)\s*\d{1,2}\b)/g)) add(h!); // 8 - 10
+  for (const [, h, m] of t.matchAll(/\b(\d{2})(\d{2})(?=\s*(?:-|–|to|h))/g)) add(h!, m); // 0830-1030
+  return found;
+}
+const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+const daysIn = (text: string) => [...text.toLowerCase().matchAll(/\b(mon|tue|wed|thu|fri|sat|sun)(?:s|nes|rs|ur)?(?:day)?s?\b/g)].map((m) => DAYS.indexOf(m[1]!) + 1);
+
+const words = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+/** Does the text name one of these Courses: the code however it is spaced, the name or a nickname as whole words? */
+export const namesCourse = (text: string, courses: { code: string; name: string; nicknames: string[] }[]) =>
+  courses.some((c) => tidy(text).includes(tidy(c.code)) || [c.name, ...c.nicknames].some((n) => n.trim() && words(text).includes(words(n))));
+
+/**
+ * Does the file say this about the Course? The AI copies the file's own words for each class: they must be in the file,
+ * name the Course (or its caption does, when the file never does), and agree with the day and start it gives. Models mix
+ * up rows, and a wrong class is worse than none.
+ */
+export function isQuoted(c: { weekday: number; start: string; quote: string[] }, courses: Parameters<typeof namesCourse>[1], file: { text: string; caption: string }) {
+  const text = tidy(file.text);
+  if (!c.quote.every((q) => text.includes(tidy(q)))) return false;
+  const said = c.quote.join(" | ");
+  if (!namesCourse(said, courses) && (namesCourse(file.text, courses) || !namesCourse(file.caption, courses))) return false;
+  const days = daysIn(said);
+  return (!days.length || days.includes(c.weekday)) && timesIn(said).has(c.start);
+}
+
 /** Do two of these classes meet at the same time, for the same Session Group or with one of them for everyone? */
 export const hasOverlap = (classes: (Pick<ListedClass, "weekday" | "start" | "end"> & { group: string | null })[]) =>
   classes.some((a, i) => classes.slice(i + 1).some((b) => a.weekday === b.weekday && a.start < b.end && b.start < a.end && (!a.group || !b.group || a.group === b.group)));

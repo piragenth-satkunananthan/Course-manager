@@ -24,7 +24,7 @@ export type Grade = {
 };
 
 // shortcut: wording-only fields are not compared; upgrade to a fuzzy match if M0 shows wrong titles slipping through.
-const FREE_TEXT = new Set(["title", "description", "submitWhere", "topics", "kindLabel"]);
+const FREE_TEXT = new Set(["title", "description", "submitWhere", "topics", "kindLabel", "quote"]);
 const LOOSE = new Set(["location", "newLocation"]); // compared ignoring case and spacing
 const isDeadlineOp = (o: unknown) => /_(assignment|exam)$/.test((o as { op?: string } | null)?.op ?? "");
 
