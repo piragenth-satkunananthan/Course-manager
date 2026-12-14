@@ -134,13 +134,14 @@ export async function listActivity(studentId: string, cursor?: string, filter: A
   const text = (enc: Buffer | null) => (enc ? decrypt(enc, key) : null);
   const filesRead = events.flatMap((e) => (e.kind === "file_read" ? [{ e, p: e.payload as FileRead }] : []));
   const fileChanges = filesRead.length ? await listAutoChanges(studentId, inArray(autoChange.batchId, filesRead.map((f) => f.p.batchId))) : [];
-  const kept = new Set(filesRead.length ? (await db.select({ id: waFile.id }).from(waFile).where(and(eq(waFile.studentId, studentId), eq(waFile.status, "saved"), inArray(waFile.id, filesRead.map((f) => f.p.fileId))))).map((r) => r.id) : []);
+  const fileIds = [...filesRead.map((f) => f.p.fileId), ...events.flatMap((e) => (e.kind === "file_unread" && e.payload.fileId ? [String(e.payload.fileId)] : []))];
+  const kept = new Set(fileIds.length ? (await db.select({ id: waFile.id }).from(waFile).where(and(eq(waFile.studentId, studentId), eq(waFile.status, "saved"), inArray(waFile.id, fileIds)))).map((r) => r.id) : []);
   const items: ActivityItem[] = [
     ...filesRead.map(({ e, p: { fileId, fileName, batchId, otherRows, truncated } }) => ({
       type: "class_file" as const, id: e.id, fileId: kept.has(fileId) ? fileId : null, fileName, otherRows, truncated, changes: fileChanges.filter((c) => c.batchId === batchId), createdAt: e.createdAt.toISOString(),
     })),
     ...(await toItems(changes)).map((c) => ({ type: "auto_change" as const, ...c })),
-    ...events.filter((e) => e.kind !== "file_read").map((e) => ({ type: "event" as const, id: e.id, kind: e.kind, payload: e.payload, createdAt: e.createdAt.toISOString() })),
+    ...events.filter((e) => e.kind !== "file_read").map((e) => ({ type: "event" as const, id: e.id, kind: e.kind, payload: e.kind === "file_unread" ? { ...e.payload, fileId: kept.has(String(e.payload.fileId)) ? e.payload.fileId : null } : e.payload, createdAt: e.createdAt.toISOString() })),
     ...missed.map(({ m, groupSubject, courseId, fileName }) => ({
       type: "possibly_missed" as const, inboxMessageId: m.id, senderName: m.senderName, sentAt: m.sentAt.toISOString(), text: [text(m.textEnc), fileName && `File: "${fileName}"`].filter(Boolean).join("\n") || null, groupSubject,
       reason: m.decision === "possibly_missed" ? m.decisionReason : null, courseId, createdAt: (m.possiblyMissedAt ?? m.receivedAt).toISOString(),

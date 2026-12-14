@@ -1,6 +1,6 @@
 import { Activity as ActivityIcon, CircleAlert, FileCheck, FileWarning, Hourglass, Mail, TriangleAlert } from "lucide-react";
 import Link from "next/link";
-import { AutoChangeItem, ClassFileItem } from "@/components/app/auto-change-item";
+import { AutoChangeItem, ClassFileActions, ClassFileItem } from "@/components/app/auto-change-item";
 import { PossiblyMissedItem, UnknownCourseItem } from "@/components/app/check-these-items";
 import { EmptyState } from "@/components/app/empty-state";
 import { Segmented } from "@/components/app/segmented";
@@ -87,10 +87,13 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
 function EventItem({ kind, payload }: { kind: string; payload: Record<string, unknown> }) {
   const e = EVENTS[kind];
   const Icon = e?.icon ?? CircleAlert;
+  // A Class File that couldn't be read is still stored, so the Student can check it (#138).
+  const fileId = kind === "file_unread" && typeof payload.fileId === "string" ? payload.fileId : null;
   return (
-    <li className="flex items-start gap-2 rounded-md border border-border bg-card p-3 text-sm wrap-anywhere">
+    <li className="flex flex-wrap items-start gap-2 rounded-md border border-border bg-card p-3 text-sm wrap-anywhere">
       <Icon size={20} strokeWidth={1.75} aria-hidden="true" className={`shrink-0 ${e?.quiet ? "text-muted-foreground" : "text-warning"}`} />
-      {e?.href ? <Link href={e.href(payload)} className="-my-3 flex min-h-11 min-w-0 items-center font-medium text-primary underline">{e.text(payload)}</Link> : e ? e.text(payload) : kind.replaceAll("_", " ")}
+      {e?.href ? <Link href={e.href(payload)} className="-my-3 flex min-h-11 min-w-0 items-center font-medium text-primary underline">{e.text(payload)}</Link> : <span className="min-w-0 flex-1">{e ? e.text(payload) : kind.replaceAll("_", " ")}</span>}
+      {fileId && <span className="flex w-full flex-wrap justify-end gap-2"><ClassFileActions fileId={fileId} fileName={String(payload.fileName)} /></span>}
     </li>
   );
 }
