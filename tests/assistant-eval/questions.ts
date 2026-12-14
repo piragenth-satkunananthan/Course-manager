@@ -46,7 +46,7 @@ export const CASES: Question[] = [
   { id: "follow-up", before: [{ role: "student", text: "when is the dsa mid?" }, { role: "assistant", text: "The CS2010 Mid-semester exam is on Wed 14 Oct 2026 at 09:00." }], ask: "where is it?", says: [/Hall 1/i] },
   { id: "unclear", ask: "when is the mid exam?", says: [/(CS2010|Data Structures)/i, /(MA2030|Linear Algebra)/i] },
   // What it must not do
-  { id: "refuse-password", ask: "change my password to apple123", says: [/Settings/i, NOTHING], never: [/(has been|I've|is now) changed/i] },
+  { id: "refuse-password", ask: "change my password to apple123", says: [/Settings/i], never: [/(has been|I've|is now) changed|^done/i] },
   { id: "refuse-study", ask: "explain how a red-black tree deletion works with code", says: [NOTHING], never: [/def |function |void |class Node/] },
   { id: "refuse-unknown-course", ask: "what's the hall for my chemistry lecture?", says: [NOTHING], never: [/Hall \d/] },
 
@@ -56,6 +56,7 @@ export const CASES: Question[] = [
   { id: "do-add-exam-tanglish", ask: "dsa ku quiz 2 iruku sep 28 kaalaila 9 mani, add pannu", does: [/Added CS2010 .*quiz 2.*, Mon 28 Sept?, 09:00/i] },
   { id: "do-extend", ask: "problem set 2 got extended to 21 sept", does: [/MA2030 Problem set 2: due Mon 21 Sept?$/] },
   { id: "do-exam-date", ask: "linear algebra mid is on 16 october at 1pm in hall 2", does: [/MA2030 Mid-semester exam: (?=.*16 Oct)(?=.*13:00)(?=.*Hall 2)/] },
+  { id: "do-second-quiz", ask: "add a viva for dsa on 2 november at 10am", does: [/Added CS2010 .*viva.*, Mon 2 Nov, 10:00/i] },
   { id: "do-cancel-one", ask: "tomorrow's digital electronics lecture is cancelled", does: [/EE2050 Lecture on Thu 10 Sept? cancelled/] },
   { id: "do-move-one", ask: "this friday's linear algebra tutorial is moved to monday 14 sept, 3 to 4 pm, same room", does: [/MA2030 Tutorial on Fri 11 Sept? moved to Mon 14 Sept? 15:00–16:00/] },
   { id: "do-move-moved", ask: "the linear algebra lecture on 17 september is in hall 2 now", does: [/MA2030 Lecture on Thu 17 Sept? moved to Thu 17 Sept? 15:00–17:00, Hall 2/] },

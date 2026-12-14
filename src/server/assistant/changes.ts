@@ -64,6 +64,14 @@ function pick<T extends { title: string; courseCode: string; courseId: string }>
   if (found.length) throw new Choose(`"${said}"`, found.slice(0, 6).map((x) => `${x.courseCode} ${x.title}`));
   throw new ToolProblem(`Not done: no ${what} called "${said}"${c ? ` in ${c.code}` : ""}. Look it up with deadlines.`);
 }
+/** Do two titles share a word, whole or as a start ("mid", "midterm", "Mid-semester")? Words every Exam has, and numbers, say nothing; two different numbers say no. */
+function looksLike(a: string, b: string) {
+  const words = (t: string) => titleKey(t).split(" ");
+  const numbers = (t: string) => words(t).filter((w) => /^\d+$/.test(w)).join();
+  if (numbers(a) && numbers(b) && numbers(a) !== numbers(b)) return false;
+  const telling = (t: string) => words(t).filter((w) => w.length >= 3 && !/^(exam|examination|test|semester|the|for|\d+)$/.test(w)).map((w) => w.slice(0, 3));
+  return telling(a).some((w) => telling(b).includes(w));
+}
 const courseOf = (ask: Ask, said?: string) => (said ? findCourse(ask.courses, said) : null);
 const mine = (ask: Ask) => new Set(ask.courses.map((c) => c.id));
 const only = (changes: Planned[], risky = false): Plan => ({ changes, risky });
@@ -130,13 +138,17 @@ export const CHANGE_TOOLS: Record<string, ChangeTool> = {
     },
   }),
   add_exam: tool({
-    description: "Adds one Exam (also a quiz, a test or a viva). Leave the date out when it isn't announced.",
-    input: z.strictObject({ course, title: z.string().min(1).max(200), date: IsoDate.optional(), start: LocalTime.optional(), place: z.string().max(200).optional(), topics: z.string().max(2000).optional() }),
+    description: "Adds one Exam (also a quiz, a test or a viva) the app doesn't have yet. When an Exam's date, time or place is announced, it is usually there already: use edit_exam. Leave the date out when it isn't announced.",
+    input: z.strictObject({ course, title: z.string().min(1).max(200), date: IsoDate.optional(), start: LocalTime.optional(), place: z.string().max(200).optional(), topics: z.string().max(2000).optional(), anotherOne: z.boolean().optional().describe("true only after this tool said there is a similar Exam, and the Student means a different one") }),
     plan: async (ask, q) => {
       const c = findCourse(ask.courses, q.course);
       if (q.start && !q.date) throw new ToolProblem("Not done: an Exam with a time needs a date.");
-      const same = (await listExams(ask.studentId, { courseId: c.id })).find((e) => titleKey(e.title) === titleKey(q.title));
+      const exams = await listExams(ask.studentId, { courseId: c.id });
+      const same = exams.find((e) => titleKey(e.title) === titleKey(q.title));
       if (same) throw new ToolProblem(`Not done: ${c.code} already has "${same.title}"${same.date ? ` on ${short(same.date)}` : ", with no date yet"}. Use edit_exam to change it.`);
+      // "The mid is on 16 October" means the Mid-semester exam that has no date yet, not a second one.
+      const similar = q.anotherOne ? [] : exams.filter((e) => looksLike(e.title, q.title));
+      if (similar.length) throw new ToolProblem(`Not done: ${c.code} already has ${similar.map((e) => `"${e.title}" (${e.date ? short(e.date) : "no date yet"})`).join(", ")}. If the Student means that one, use edit_exam now. If it is certainly a different Exam, call this again with anotherOne.`);
       const input = ExamCreate.parse({ courseId: c.id, title: q.title, date: q.date, startTime: q.start, location: q.place, topics: q.topics });
       return only([{ step: { do: "create_exam", input }, says: `Added ${c.code} ${input.title}${q.date ? `, ${short(q.date)}` : ", date not announced"}${q.start ? `, ${q.start}` : ""}` }]);
     },
