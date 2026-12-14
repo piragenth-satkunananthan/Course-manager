@@ -1,5 +1,5 @@
 // The file saver (M3, #119, #120; spec #117): PDF and Office files posted in a Course Group become Attachments on the Course's "From WhatsApp"
-// Note, one at a time. A PDF from the Class Group (M4, #134) is stored and its text read for the AI instead. It runs apart from Ingest, so a failed download never touches messages or reminders. Logs hold
+// Note, one at a time. A PDF, Word or Excel file from the Class Group (M4, #134, #135) is stored and its text read for the AI instead. It runs apart from Ingest, so a failed download never touches messages or reminders. Logs hold
 // ids and sizes only, never names.
 import { createHash } from "node:crypto";
 import { and, asc, eq, inArray, isNull, lte, or } from "drizzle-orm";
@@ -8,10 +8,10 @@ import { storageUsed, withFilesLock } from "@/server/data/attachments";
 import { db, type Tx } from "@/server/db/client";
 import { activityEvent, attachment, course, inboxMessage, note, user, waFile, waGroup } from "@/server/db/schema";
 import { type WorkerStorage, workerFirstBytes, workerPutBlob } from "@/server/files/blob";
-import { kindOf, matchesMagic, MAX_TOTAL_BYTES } from "@/server/files/rules";
+import { extensionOf, kindOf, matchesMagic, MAX_TOTAL_BYTES } from "@/server/files/rules";
 import { log } from "@/server/log";
 import type { WaMedia } from "../whatsapp/classify";
-import { readPdf } from "./read-pdf";
+import { readFile } from "./read-file";
 
 export type Download = (media: WaMedia, size: number) => Promise<Uint8Array<ArrayBuffer>>;
 type Deps = { key: Buffer; storage: WorkerStorage; download: Download };
@@ -35,7 +35,9 @@ async function fetchFile(f: Row, { key, download }: Deps) {
   const bytes = await download(JSON.parse(decrypt(f.mediaEnc!, key)) as WaMedia, f.sizeBytes);
   if (bytes.length !== f.sizeBytes) throw new BadFile("size doesn't match");
   if (createHash("sha256").update(bytes).digest("hex") !== f.sha256) throw new BadFile("SHA-256 doesn't match");
-  if (!matchesMagic(kindOf(f.fileName)!, bytes)) throw new BadFile("not a real file of its kind");
+  // With a password, a .docx or .xlsx is written in the old Office format: a Class File is then kept as one that can't be read.
+  const locked = !f.courseId && matchesMagic(kindOf("locked.doc")!, bytes);
+  if (!matchesMagic(kindOf(f.fileName)!, bytes) && !locked) throw new BadFile("not a real file of its kind");
   return bytes;
 }
 const isFull = async (f: Row) => (await storageUsed(f.studentId, { except: f.id })) + f.sizeBytes > MAX_TOTAL_BYTES;
@@ -47,7 +49,7 @@ const releaseCaption = (tx: Tx | typeof db, f: Row) => tx.update(inboxMessage).s
 async function saveClassFile(f: Row, deps: Deps): Promise<"saved" | "skipped" | "full"> {
   if (await isFull(f)) return "full";
   const bytes = await fetchFile(f, deps);
-  const read = await readPdf(bytes);
+  const read = await readFile(bytes, extensionOf(f.fileName));
   return withFilesLock(f.studentId, async (tx) => {
     // During the download: deleted for everyone, the Semester archived, the group unlinked, or reading switched off.
     const [still] = await tx

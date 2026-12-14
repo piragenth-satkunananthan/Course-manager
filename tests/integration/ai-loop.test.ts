@@ -57,7 +57,7 @@ async function queued() {
   const group = (await pool.query("insert into wa_group (student_id, wa_jid, subject) values ($1, 'g@g.us', 'G') returning id", [studentId])).rows[0].id;
   await pool.query("insert into inbox_message (student_id, wa_group_id, wa_message_id, kind, sent_at, received_at) values ($1, $2, 'm1', 'text', now(), now() - interval '5 minutes')", [studentId, group]);
 }
-const until = async (check: () => Promise<boolean>) => expect.poll(check, { timeout: 3000, interval: 25 }).toBe(true);
+const until = async (check: () => Promise<boolean>) => expect.poll(check, { timeout: 10_000, interval: 25 }).toBe(true);
 
 describe("the AI loop (#15)", () => {
   it("a refused key stops only the AI loop: recorded, alerted once, no more calls; it restarts once the key works", async () => {

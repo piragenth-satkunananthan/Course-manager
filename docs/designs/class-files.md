@@ -56,7 +56,10 @@ Files come from other people and the VM is small (887 MB of memory, one CPU; the
 
 - Reading runs in a **child process**: 128 MB heap, 200 MB in all on top of an idle Node (set by the system, because a PDF's unpacked streams don't count as heap), stopped after 60 seconds, with none of the worker's secrets. If the container runs out of memory, the system stops the reader first. A file that crashes or hangs it can't stop messages or reminders.
 - Word and Excel files are zips. The unpacked size is capped at 50 MB **while** unpacking, so a zip bomb is refused. Macros and links are never run or followed.
-- PDF text is taken with its position on the page and rebuilt into rows; plain text order scrambles tables. A page stored sideways is turned upright first. It uses `unpdf`. The Word and Excel libraries are chosen in their ticket.
+- PDF text is taken with its position on the page and rebuilt into rows; plain text order scrambles tables. A page stored sideways is turned upright first. It uses `unpdf`.
+- Word and Excel files are unpacked by Node itself and parsed by `sax` (#135). The ready-made Word and Excel libraries unpack a whole file into memory first, without a cap.
+- Word and Excel tables become one line per row with `|` between the cells. A merged cell's value is repeated in every row and column it covers, so each row can be read by itself. Excel dates, times and percentages are written as a person sees them, dates as 2026-12-14.
+- **Only what a person sees on opening the file is read:** not hidden sheets, rows or columns, nor hidden or deleted text.
 - Old `.doc` and `.xls` files, and password-protected files, are listed as "couldn't read".
 - Logs hold ids, sizes and timings only, never names or text.
 
