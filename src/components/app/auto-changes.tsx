@@ -56,7 +56,7 @@ export function ReadClassFilesSwitch({ reading }: { reading: boolean }) {
         <Switch id="read-class-files" checked={on} onCheckedChange={(next) => save({ readClassFiles: next }, next ? "Files from the Class Group will be read" : "Files from the Class Group are no longer read", () => setOn(next))} disabled={pending} aria-describedby="read-class-files-help" />
       </div>
       <p id="read-class-files-help" className="mt-1 text-sm text-muted-foreground">
-        {on ? "On: " : "Off. Tell your class before you turn this on: "}PDFs posted in the Class Group, marks lists included, are read by an AI service (NVIDIA) and kept until the Semester is archived.
+        {on ? "On: " : "Off. Tell your class before you turn this on: "}PDF, Word and Excel files posted in the Class Group, marks lists included, are read by an AI service (NVIDIA) and kept until the Semester is archived.
       </p>
     </div>
   );

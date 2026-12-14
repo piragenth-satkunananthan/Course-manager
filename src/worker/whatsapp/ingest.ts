@@ -1,11 +1,11 @@
 // Message intake (design file 63). Only linked groups; the Student's own messages are ignored; text is encrypted
 // and never logged. Duplicates are skipped, so offline redelivery is harmless.
 import { jidNormalizedUser, type WASocket } from "baileys";
+import { attachmentKind } from "@/shared/attachment-kinds";
 import { and, arrayOverlaps, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { encrypt, senderHash } from "@/server/crypto";
 import { db, type Tx } from "@/server/db/client";
 import { activityEvent, course, inboxMessage, semester, user, waFile, waGroup, waSession } from "@/server/db/schema";
-import { extensionOf } from "@/server/files/rules";
 import { log } from "@/server/log";
 import { noteRefusedDelete, supersedeCaptions } from "../ai/edits";
 import { classify, type WaRecord } from "./classify";
@@ -190,7 +190,7 @@ export class Ingest {
   /**
    * A new message and its file, together: a redelivered message adds neither, unless it couldn't be decrypted before
    * and now can. A Course Group's file is saved (M3, #119);
-   * a PDF in the Class Group is read by the AI (M4, #134), and its caption waits for it, at most 15 minutes.
+   * a PDF, Word or Excel file in the Class Group is read by the AI (M4, #134, #135), and its caption waits for it, at most 15 minutes.
    */
   private async store(message: typeof inboxMessage.$inferInsert, r: WaRecord, group: Linked) {
     await db.transaction(async (tx) => {
@@ -207,7 +207,7 @@ export class Ingest {
         .returning({ id: inboxMessage.id });
       if (!row) return;
       if (!group.courseId) {
-        if (!r.file || extensionOf(r.file.name) !== "pdf") return;
+        if (!r.file || !["PDF", "Word", "Excel"].includes(attachmentKind(r.file.name)!.label)) return;
         const [me] = await tx.select({ on: user.readClassFiles }).from(user).where(eq(user.id, this.studentId));
         if (!me?.on) return;
         await tx.insert(waFile).values({ ...this.fileRow(row.id, r.file), readStatus: "waiting" });

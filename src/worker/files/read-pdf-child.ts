@@ -1,4 +1,4 @@
-// The PDF reader's own process (#134), started by read-pdf.ts: a PDF on stdin, one JSON answer on stdout. It parses a
+// The PDF reader's own process (#134), started by read-file.ts: a PDF on stdin, one JSON answer on stdout. It parses a
 // file someone else made, so it has a small heap, a time limit and no secrets, and nothing it does can stop the worker.
 import { buffer } from "node:stream/consumers";
 import { getDocumentProxy } from "unpdf";

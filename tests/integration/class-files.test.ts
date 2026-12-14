@@ -1,6 +1,7 @@
-// Seam: a PDF posted in the Class Group (M4, #134), from the WhatsApp event to the changes in the Activity Log, against
-// Postgres and Azurite, with a fake download and a fake AI. The PDFs are real and go through the real reader.
+// Seam: a PDF, Word or Excel file posted in the Class Group (M4, #134, #135), from the WhatsApp event to the changes in the Activity Log, against
+// Postgres and Azurite, with a fake download and a fake AI. The files are real and go through the real reader.
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as accountDelete from "@/app/api/v1/account/delete/route";
 import * as activity from "@/app/api/v1/activity/route";
@@ -75,7 +76,7 @@ describe("which files are read", () => {
     await post("F1");
     await post("F1"); // delivered again
     await post("F2", { fromMe: true });
-    await post("F3", { name: "marks.xlsx" }); // Office files come in #135
+    await post("F3", { name: "slides.pptx" });
     expect(await files()).toMatchObject([{ course_id: null, status: "pending", read_status: "waiting" }]);
   });
 
@@ -132,6 +133,23 @@ describe("reading", () => {
     expect(await save(bytes)).toBe("saved");
     expect(await files()).toMatchObject([{ status: "saved", read_status: status, text_enc: null }]);
     expect((await pool.query("select kind, payload->>'fileName' as name from activity_event")).rows).toEqual([{ kind: "file_unread", name: "exam timetable.pdf" }]);
+  });
+
+  it.each(["exam-timetable.xlsx", "assessments.docx"])("reads %s", async (name) => {
+    const bytes = new Uint8Array(readFileSync(`tests/fixtures/${name}`));
+    await post("F1", { name, bytes });
+    expect(await save(bytes)).toBe("saved");
+    const [f] = await files();
+    expect(f).toMatchObject({ status: "saved", read_status: "read", truncated: false });
+    expect(decrypt(f.text_enc, key)).toMatch(/^.*CS2010.* \| /m);
+  });
+
+  it.each([["an old Excel file", "marks.xls"], ["an old Word file", "notice.doc"], ["a Word file with a password", "notice.docx"]])("says it couldn't read %s, and keeps it", async (_, name) => {
+    const bytes = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 1, 2, 3]);
+    await post("F1", { name, bytes });
+    expect(await save(bytes)).toBe("saved");
+    expect(await files()).toMatchObject([{ status: "saved", read_status: "failed", text_enc: null }]);
+    expect((await pool.query("select kind, payload->>'fileName' as name from activity_event")).rows).toEqual([{ kind: "file_unread", name }]);
   });
 
   it("stops when reading is switched off before the file is downloaded", async () => {
