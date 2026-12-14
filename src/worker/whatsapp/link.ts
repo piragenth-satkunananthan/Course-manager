@@ -116,11 +116,12 @@ export class WhatsAppLink {
     sock.ev.on("creds.update", () => void auth.saveCreds());
     this.ingest.listen(sock.ev, live, {
       admins: async (group) => {
-        const late = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("no answer in 10 s")), 10_000).unref());
+        // Messages wait for this, and Docker gives the worker 10 s to store them when it stops.
+        const late = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("no answer in 4 s")), 4_000).unref());
         const { participants } = await Promise.race([sock.groupMetadata(group), late]);
         return participants.filter((p) => p.admin).flatMap((p) => [p.id, p.lid, p.phoneNumber].filter((id): id is string => !!id));
       },
-      phoneOf: (lid) => sock.signalRepository.lidMapping.getPNForLID(lid),
+      otherId: (id) => (id.endsWith("@lid") ? sock.signalRepository.lidMapping.getPNForLID(id) : sock.signalRepository.lidMapping.getLIDForPN(id, { useUSync: false })),
     });
 
     sock.ev.on("connection.update", async (u) => {

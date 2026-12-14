@@ -6,7 +6,7 @@ import { ATTACHMENT_KINDS } from "@/shared/attachment-kinds";
 
 type Key = { remoteJid?: string | null; id?: string | null; fromMe?: boolean | null; participant?: string | null; participantAlt?: string | null };
 type Content = { conversation?: string | null; extendedTextMessage?: { text?: string | null } | null; editedMessage?: { message?: Content } | null } | null | undefined;
-type Msg = { key: Key; message?: Content; messageTimestamp?: number | { toNumber(): number } | null; pushName?: string | null; messageStubType?: number | null };
+type Msg = { key: Key; message?: Content; messageTimestamp?: number | { toNumber(): number } | null; pushName?: string | null; participant?: string | null; messageStubType?: number | null };
 type Update = { key: Key; update: Partial<Msg> };
 
 /**
@@ -83,9 +83,12 @@ export function classify(event: string, payload: unknown, linked: ReadonlySet<st
     group: k.remoteJid!,
     id: k.id!,
     sender: m?.pushName || "unknown",
-    from: [k.participant, k.participantAlt].flatMap((j) => (j ? [jidNormalizedUser(j)] : [])),
+    from: [k.participant || m?.participant, k.participantAlt] // a copy from the Student's phone can name the sender outside the key
+      .flatMap((j) => (j ? [jidNormalizedUser(j)] : [])),
   });
-  const wanted = (k: Key) => !!k.remoteJid && linked.has(k.remoteJid) && !k.fromMe;
+  // The sender chooses a message's id, and our own rows for its edits and deletes are named "<id>:…".
+  const ours = (k: Key) => !!k.remoteJid && linked.has(k.remoteJid) && !k.id?.includes(":");
+  const wanted = (k: Key) => ours(k) && !k.fromMe;
 
   if (event === "messages.upsert") {
     const p = payload as Upsert;
@@ -102,7 +105,7 @@ export function classify(event: string, payload: unknown, linked: ReadonlySet<st
   }
 
   if (event === "messages.update") {
-    return (payload as Update[]).filter((u) => !!u.key.remoteJid && linked.has(u.key.remoteJid)).flatMap((u): WaRecord[] => {
+    return (payload as Update[]).filter((u) => ours(u.key)).flatMap((u): WaRecord[] => {
       // Here fromMe says who made the change, not whose message it is: as admin, the Student can delete anyone's.
       if (u.key.fromMe) return u.update.messageStubType === STUB_REVOKE ? [{ ...base(u.key), sentAt: null, type: "revoke", mine: true }] : [];
       const edited = u.update.message?.editedMessage?.message;

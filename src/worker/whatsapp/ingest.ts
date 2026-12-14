@@ -1,7 +1,7 @@
 // Message intake (design file 63). Only linked groups; the Student's own messages are ignored; text is encrypted
 // and never logged. Duplicates are skipped, so offline redelivery is harmless.
 import { jidNormalizedUser, type WASocket } from "baileys";
-import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, arrayOverlaps, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { encrypt, senderHash } from "@/server/crypto";
 import { db, type Tx } from "@/server/db/client";
 import { activityEvent, course, inboxMessage, semester, user, waFile, waGroup, waSession } from "@/server/db/schema";
@@ -22,10 +22,10 @@ const UNDECRYPTABLE = "undecryptable";
 const UNREAD_EDIT = "This message was edited, but the new text can't be read here. Check it in WhatsApp.";
 
 const REFUSED_EDIT = "This came as an edit of someone else's message, so nothing was changed. Check it in WhatsApp.";
-const ADMINS_MS = 60_000;
+const ADMINS_MS = 10_000; // long enough that a burst of deletes asks once; short, because a new admin is not in an old list
 
-/** What only the connection knows about people. `admins` asks WhatsApp; `phoneOf` finds a private id's phone number id, without asking. */
-export type People = { admins: (group: string) => Promise<string[]>; phoneOf: (lid: string) => Promise<string | null> };
+/** What only the connection knows about people. `admins` asks WhatsApp; `otherId` finds a person's other id, private or phone number, without asking. */
+export type People = { admins: (group: string) => Promise<string[]>; otherId: (id: string) => Promise<string | null> };
 
 type MessageEvent = "messages.upsert" | "messages.update" | "messages.delete";
 const isMessageEvent = (event: string): event is MessageEvent => event === "messages.upsert" || event === "messages.update" || event === "messages.delete";
@@ -40,7 +40,7 @@ export class Ingest {
   private own = new Set<string>();
   private saving: Promise<unknown> = Promise.resolve();
   private people: People | null = null;
-  private admins = new Map<string, { at: number; ids: string[] }>();
+  private admins = new Map<string, { at: number; ids: string[] | null }>(); // null: not known
 
   constructor(
     private readonly studentId: string,
@@ -104,10 +104,11 @@ export class Ingest {
       } else if (r.type === "other" || r.type === "undecryptable") {
         await this.store({ ...base, waMessageId: r.id, senderHash: hash, kind: "other", sentAt, status: "done", decision: "ignored", decisionReason: r.type === "undecryptable" ? UNDECRYPTABLE : r.contentType ? `no text: ${r.contentType}` : null }, r, group);
       } else if (r.type === "unread_edit") {
+        if ((await this.find(group.groupId, r.target!))?.archived) continue;
         // Flagged until its text arrives, which is the next event when Baileys could read it.
         await db
           .insert(inboxMessage)
-          .values({ ...base, waMessageId: `${r.target}:unread:${r.id}`, kind: "other", sentAt, status: "done", decision: "possibly_missed", decisionReason: UNREAD_EDIT, possiblyMissed: true, possiblyMissedAt: new Date() })
+          .values({ ...base, senderHash: hash, waMessageId: `${r.target}:unread:${r.id}`, kind: "other", sentAt, status: "done", decision: "possibly_missed", decisionReason: UNREAD_EDIT, possiblyMissed: true, possiblyMissedAt: new Date() })
           .onConflictDoNothing();
       } else if (r.type === "edit") {
         const original = await this.find(group.groupId, r.id);
@@ -115,10 +116,12 @@ export class Ingest {
         const seconds = r.sentAt ?? Math.floor(+sentAt / 1000);
         if (original && !sameSender(original.senderHash, hash)) {
           // Its text is shown, and goes no further: the AI reads only rows of kind text and edit.
-          await db
+          const [refused] = await db
             .insert(inboxMessage)
-            .values({ ...base, senderName: null, waMessageId: `${r.id}:refused:${seconds}:${hash?.[0] ?? ""}`, kind: "other", sentAt, textEnc: encrypt(r.text ?? "", this.key), status: "done", decision: "possibly_missed", decisionReason: REFUSED_EDIT, possiblyMissed: true, possiblyMissedAt: new Date() })
-            .onConflictDoNothing();
+            .values({ ...base, senderName: null, waMessageId: `${r.id}:refused:${seconds}`, kind: "other", sentAt, textEnc: encrypt(r.text ?? "", this.key), status: "done", decision: "possibly_missed", decisionReason: REFUSED_EDIT, possiblyMissed: true, possiblyMissedAt: new Date() })
+            .onConflictDoNothing()
+            .returning({ id: inboxMessage.id });
+          if (refused && hash) await this.settleUnreadEdits(db, group.groupId, r.id, hash); // listed once, with its text
           continue;
         }
         // An edit is its own row with the edit's time, so its correction wins over the original (§3). It brings no name.
@@ -140,7 +143,7 @@ export class Ingest {
           await db.transaction(async (tx) => {
             const [first] = await tx
               .insert(inboxMessage)
-              .values({ ...base, senderName: null, waMessageId: `${r.id}:refused:delete:${hash?.[0] ?? ""}`, kind: "other", sentAt, status: "done", decision: "ignored", decisionReason: "deleted by someone else" })
+              .values({ ...base, senderName: null, waMessageId: `${r.id}:refused:delete`, kind: "other", sentAt, status: "done", decision: "ignored", decisionReason: "deleted by someone else" })
               .onConflictDoNothing()
               .returning({ id: inboxMessage.id });
             if (first) await noteRefusedDelete(tx, this.studentId, original.id);
@@ -163,28 +166,26 @@ export class Ingest {
 
   /** Both of a person's ids where they can be known, so a message and its edit that name them differently still match. */
   private async idsOf(from: string[]) {
-    const lid = from.length === 1 && from[0]!.endsWith("@lid") ? from[0]! : null;
-    const phone = lid && (await this.people?.phoneOf(lid).catch(() => null));
-    return phone ? [...from, jidNormalizedUser(phone)] : from;
+    const other = from.length === 1 && (await this.people?.otherId(from[0]!).catch(() => null));
+    return other ? [...from, jidNormalizedUser(other)] : from;
   }
 
-  /** Not known counts as no: the delete is then refused, and the Activity Log says so. */
+  /** Not known counts as no: the delete is then refused, and the Activity Log says it couldn't be confirmed. */
   private async isAdmin(group: string, from: string[]) {
     let known = this.admins.get(group);
     if (!known || Date.now() - known.at > ADMINS_MS) {
       const ids = await this.people?.admins(group).catch((e) => void log.warn("group admins not known", { error: e }));
-      if (!ids) return false;
-      this.admins.set(group, (known = { at: Date.now(), ids: ids.map((id) => jidNormalizedUser(id)) }));
+      this.admins.set(group, (known = { at: Date.now(), ids: ids?.map((id) => jidNormalizedUser(id)) ?? null }));
     }
-    return from.some((id) => known.ids.includes(id));
+    return from.some((id) => known.ids?.includes(id));
   }
 
-  /** The message's newest text is known, or it is deleted: its edits that couldn't be read need no checking any more. */
-  private settleUnreadEdits = (on: typeof db | Tx, groupId: string, waMessageId: string) =>
+  /** The message's newest text is known, or it is deleted: its edits that couldn't be read need no checking any more. With `by`, only that person's. */
+  private settleUnreadEdits = (on: typeof db | Tx, groupId: string, waMessageId: string, by?: string[]) =>
     on
       .update(inboxMessage)
       .set({ possiblyMissed: false })
-      .where(and(eq(inboxMessage.studentId, this.studentId), eq(inboxMessage.waGroupId, groupId), sql`starts_with(${inboxMessage.waMessageId}, ${`${waMessageId}:unread:`})`, eq(inboxMessage.possiblyMissed, true)));
+      .where(and(eq(inboxMessage.studentId, this.studentId), eq(inboxMessage.waGroupId, groupId), sql`starts_with(${inboxMessage.waMessageId}, ${`${waMessageId}:unread:`})`, eq(inboxMessage.possiblyMissed, true), by && arrayOverlaps(inboxMessage.senderHash, by)));
 
   /**
    * A new message and its file, together: a redelivered message adds neither, unless it couldn't be decrypted before
@@ -198,8 +199,10 @@ export class Ingest {
         .values(message)
         .onConflictDoUpdate({
           target: [inboxMessage.studentId, inboxMessage.waGroupId, inboxMessage.waMessageId],
-          set: { semesterId: sql`excluded.semester_id`, senderHash: sql`excluded.sender_hash`, senderName: sql`excluded.sender_name`, kind: sql`excluded.kind`, status: sql`excluded.status`, decision: sql`excluded.decision`, decisionReason: sql`excluded.decision_reason`, textEnc: sql`excluded.text_enc`, receivedAt: sql`excluded.received_at` },
-          setWhere: and(eq(inboxMessage.kind, "other"), eq(inboxMessage.decisionReason, UNDECRYPTABLE), isNull(inboxMessage.revokedAt), or(isNull(inboxMessage.senderHash), sql`${inboxMessage.senderHash} && excluded.sender_hash`)),
+          set: { semesterId: sql`excluded.semester_id`, senderHash: sql`coalesce(excluded.sender_hash, ${inboxMessage.senderHash})`, senderName: sql`excluded.sender_name`, kind: sql`excluded.kind`, status: sql`excluded.status`, decision: sql`excluded.decision`, decisionReason: sql`excluded.decision_reason`, textEnc: sql`excluded.text_enc`, receivedAt: sql`excluded.received_at` },
+          setWhere: and(eq(inboxMessage.kind, "other"), eq(inboxMessage.decisionReason, UNDECRYPTABLE), isNull(inboxMessage.revokedAt), 
+            // Only a copy from the Student's own phone can come without a sender: WhatsApp names one on everything members send.
+            sql`(${inboxMessage.senderHash} is null or excluded.sender_hash is null or ${inboxMessage.senderHash} && excluded.sender_hash)`),
         })
         .returning({ id: inboxMessage.id });
       if (!row) return;

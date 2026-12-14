@@ -53,7 +53,7 @@ export async function undoEditedOriginals(tx: Tx, studentId: string, edits: { id
 /** A delete that was refused (#156): for each change its message made, the Activity Log says that it was kept, and why. */
 export async function noteRefusedDelete(tx: Tx, studentId: string, originalId: string) {
   for (const { change } of await changesFrom(tx, studentId, await family(tx, studentId, originalId)))
-    await tx.insert(activityEvent).values({ studentId, kind: "change_kept", payload: { autoChangeId: change.id, summary: change.summary, reason: "The delete didn't come from the sender or a group admin", messageId: originalId } });
+    await tx.insert(activityEvent).values({ studentId, kind: "change_kept", payload: { autoChangeId: change.id, summary: change.summary, reason: "It couldn't be confirmed that the sender or a group admin deleted it", messageId: originalId } });
 }
 
 /** An edited caption takes its Class File over (#134): the captions before it that weren't read yet never will be. */

@@ -29,18 +29,20 @@ let a: ReturnType<typeof client>;
 let studentId: string;
 let ingest: Ingest;
 let wa: Awaited<ReturnType<typeof connect>>;
+let lookups = 0;
 let admins: string[] | null; // null: they can't be looked up
-const phones = new Map<string, string>(); // the library's own list of who is who
+const otherIds = new Map<string, string>(); // the library's own list of who is who
 
 /** What the library does with a message it has decrypted: `messages.upsert` first, then whatever the message means. */
 async function connect() {
   const ev = makeEventBuffer(quiet);
   ingest.listen(ev, () => true, {
     admins: async () => {
+      lookups++;
       if (!admins) throw new Error("WhatsApp didn't answer");
       return admins;
     },
-    phoneOf: async (lid) => phones.get(lid) ?? null,
+    otherId: async (id) => otherIds.get(id) ?? null,
   });
   const { keys } = await loadAuthState(studentId, key);
   const secrets = new MessageSecretStore(keys, () => me.id, quiet);
@@ -94,7 +96,7 @@ const inbox = async () => (await rows()).filter((r) => r.kind !== "other" || r.m
 beforeEach(async () => {
   await resetData();
   secretOf.clear();
-  phones.clear();
+  otherIds.clear();
   admins = [];
   const student = await seedStudent("a@example.com");
   studentId = student.id;
@@ -250,7 +252,9 @@ describe("who sent it (#156)", () => {
     const forged = edit("M1", "E1", t0 + 60, { conversation: "Report cancelled" }, OTHER, undefined, OTHER);
     await wa.receive(forged);
     expect((await rows()).filter((r) => r.kind === "edit")).toEqual([]);
-    expect((await rows()).find((r) => r.text === "Report cancelled")).toMatchObject({ kind: "other", missed: true });
+    expect((await rows()).filter((r) => r.missed)).toMatchObject([{ kind: "other", text: "Report cancelled" }]); // listed once
+    const digest = await loadCheckThese(studentId, new Date(0), false);
+    expect(digest.possiblyMissed).toMatchObject([{ text: null, reason: expect.stringContaining("an edit of someone else's message") }]);
   });
 
   it.each([["the group's admins don't include them", [] as string[]], ["the admins can't be looked up", null]])("a delete by someone else changes nothing when %s; the sender's own still works", async (_, list) => {
@@ -272,7 +276,7 @@ describe("who sent it (#156)", () => {
     await wa.receive(forged);
     await wa.receive(forged);
     await ingest.saved();
-    expect(await reasons()).toEqual(["The delete didn't come from the sender or a group admin"]);
+    expect(await reasons()).toEqual(["It couldn't be confirmed that the sender or a group admin deleted it"]);
   });
 
   it("a delete by a current group admin works, whichever of their two ids WhatsApp lists", async () => {
@@ -300,10 +304,17 @@ describe("who sent it (#156)", () => {
     message.key.participantAlt = PHONE;
     await wa.receive(message);
     await wa.receive(plainEdit(PHONE, "E1", t0 + 60, "Report due Thursday"));
-    phones.set(OTHER, "94770000002:0@s.whatsapp.net");
+    otherIds.set(OTHER, "94770000002:0@s.whatsapp.net");
     await wa.receive(from(OTHER, "M2", t0, { conversation: "Quiz on Monday" }));
     await wa.receive(deletion("M2", "R2", t0 + 60, "94770000002@s.whatsapp.net"));
     expect(await inbox()).toMatchObject([{ kind: "text" }, { kind: "edit", text: "Report due Thursday" }, { kind: "text", revoked: true }, { kind: "revoke" }]);
+  });
+
+  it("matches them the other way round too: a message by private id, its edit by phone number only", async () => {
+    await wa.receive(text("M1", "Report due Friday"));
+    otherIds.set(PHONE, KAVIN);
+    await wa.receive(plainEdit(PHONE, "E1", t0 + 60, "Report due Thursday"));
+    expect(await inbox()).toMatchObject([{ kind: "text" }, { kind: "edit", edits: "M1" }]);
   });
 
   it("handles a message stored before senders were kept as today", async () => {
@@ -322,6 +333,31 @@ describe("who sent it (#156)", () => {
     expect(await rows()).toMatchObject([{ kind: "text", text: "Report due Friday" }]);
   });
 
+  it.each([["names the sender outside the key", KAVIN], ["names no sender", undefined]])("takes the copy of an unreadable message that the Student's own phone sends, when it %s", async (_, participant) => {
+    await wa.receive(unreadable("M1"));
+    const copy = text("M1", "Report due Friday");
+    await wa.receive({ ...copy, participant, key: { remoteJid: GROUP, id: "M1", fromMe: false } } as WAMessage);
+    expect(await rows()).toMatchObject([{ kind: "text", text: "Report due Friday" }]);
+    await wa.receive(deletion("M1", "R1", t0 + 60, OTHER));
+    expect((await inbox())[0]).toMatchObject({ kind: "text", revoked: false }); // whose it is, is still known
+  });
+
+  it("a message whose id looks like one of our own rows can't block the sender's delete", async () => {
+    await wa.receive(text("M1", "Report due Friday"));
+    await wa.receive(from(OTHER, "M1:revoke", t0 + 30, { conversation: "hi" }));
+    await wa.receive(deletion("M1", "R1", t0 + 60));
+    expect(await inbox()).toMatchObject([{ kind: "text", revoked: true }, { kind: "revoke", edits: "M1" }]);
+  });
+
+  it("asks WhatsApp for the admins once for a burst of deletes, also when it doesn't answer", async () => {
+    admins = null;
+    lookups = 0;
+    await wa.receive(text("M1", "Report due Friday"));
+    for (const id of ["R1", "R2", "R3"]) await wa.receive(deletion("M1", id, t0 + 60, OTHER));
+    await ingest.saved();
+    expect(lookups).toBe(1);
+  });
+
   it("stores no WhatsApp id: not as a name, and the sender only scrambled, differently in each group", async () => {
     await pool.query("insert into wa_group (student_id, wa_jid, subject, linked_semester_id) select $1, '120363000000000002@g.us', 'Batch 22', id from semester", [studentId]);
     await ingest.reloadGroups();
@@ -337,13 +373,20 @@ describe("who sent it (#156)", () => {
 
   it("after the Semester is archived, erases the scrambled senders and ignores edits and deletes of its messages", async () => {
     await wa.receive(text("M1", "Report due Friday"));
+    await wa.receive(plainEdit(OTHER, "E0", t0 + 30, "Report cancelled"));
+    await wa.receive(deletion("M1", "R0", t0 + 30, OTHER));
     await ingest.saved();
+    const hashes = (await pool.query("select unnest(sender_hash) as h from inbox_message")).rows.map((r) => r.h as string);
+    expect(hashes.length).toBeGreaterThan(0);
     const { id } = (await pool.query("select id from semester")).rows[0];
     await a(archive.POST, "POST", `/semesters/${id}/archive`, { params: { id } });
-    expect((await pool.query("select sender_hash from inbox_message")).rows).toEqual([{ sender_hash: null }]);
+    const left = JSON.stringify((await pool.query("select * from inbox_message")).rows);
+    for (const h of hashes) expect(left).not.toContain(h);
+    const before = await inbox();
     await wa.receive(plainEdit(KAVIN, "E1", t0 + 60, "Report due Thursday"));
+    await wa.receive(edit("M1", "E2", t0 + 60, { conversation: "Report due Thursday" }));
     await wa.receive(deletion("M1", "R1", t0 + 90));
-    expect(await inbox()).toMatchObject([{ kind: "text", text: null, revoked: false }]);
+    expect(await inbox()).toEqual(before);
   });
 });
 

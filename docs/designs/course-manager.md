@@ -229,7 +229,7 @@ shouldIgnoreJid(jid)? ── not a linked group (and not the Student's own JID) 
    │ linked group
    ▼
 INSERT inbox_message (status = pending)  ◀── unique (student, group, wa_message_id)
-   │   originals keep their id; edits get "<id>:edit:<epoch>"; deletes get "<id>:revoke"; an edit that can't be read "<id>:unread:<edit's id>"
+   │   originals keep their id; edits get "<id>:edit:<epoch>"; deletes get "<id>:revoke"; an edit that can't be read "<id>:unread:<edit's id>"; one refused "<id>:refused:…"
    │ every 60 s: pick a group whose newest pending message is 2 min old, or whose oldest is 5 min old
    ▼
 ai_batch: build context ─▶ NIM chat completion (temperature 0, JSON output)
@@ -1740,8 +1740,8 @@ Every file M0 and M1 create or change is listed below with what it holds and why
     - **`messages.upsert`, both `notify` and `append`:**
       - **Text** (plain or extended): insert into `inbox_message` with `kind = text`, `semester_id` (the group's linked Semester, directly or through its Course), the encrypted `text_enc`, `sent_at` from `messageTimestamp`, and `status = pending`. Duplicates are skipped, except that a readable copy replaces a message that couldn't be decrypted (#158).
       - **Protocol messages and anything that isn't text:** insert with `kind = other`, `decision = ignored`, `status = done`.
-    - **`messages.update` carrying `update.message.editedMessage`:** insert a row with `kind = edit` and `wa_message_id = <original id>:edit:<update.messageTimestamp>`. `edit_of` points at the original row, `sent_at` is the edit's timestamp, and `text_enc` holds the edited text.
-    - **A delete** (`messages.update` with a revoke stub, or `messages.delete`): set `revoked_at` on the original, then insert a row with `kind = revoke`, `wa_message_id = <original id>:revoke` and `status = pending`, so the batcher picks it up.
+    - **`messages.update` carrying `update.message.editedMessage`:** if it comes from the original's sender (U55), insert a row with `kind = edit` and `wa_message_id = <original id>:edit:<update.messageTimestamp>`. `edit_of` points at the original row, `sent_at` is the edit's timestamp, and `text_enc` holds the edited text.
+    - **A delete** (`messages.update` with a revoke stub, or `messages.delete`): if it comes from someone allowed to (U55), set `revoked_at` on the original, then insert a row with `kind = revoke`, `wa_message_id = <original id>:revoke` and `status = pending`, so the batcher picks it up.
 
 ##### 64. `src/worker/ai/batcher.ts`, `context.ts`, `prompt.ts`, `nim-client.ts`, `validate.ts`, `apply.ts`, `edits.ts` (Create, 7 files)
 *   **Type / Scope**: The AI processor.

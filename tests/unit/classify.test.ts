@@ -107,6 +107,11 @@ describe("classify", () => {
     expect(r!.mine).toBeUndefined();
   });
 
+  it("finds the sender outside the key, as in a copy from the Student's phone (#156)", () => {
+    const copy = { key: { remoteJid: G, id: "A1", fromMe: false }, participant: "111:7@lid", message: { conversation: "hi" }, messageTimestamp: 9 };
+    expect(classify("messages.upsert", { type: "notify", messages: [copy] }, linked)).toMatchObject([{ id: "A1", from: ["111@lid"] }]);
+  });
+
   it("knows a delete made by the Student: as group admin, or 'delete for me' (#156)", () => {
     const asAdmin = classify("messages.update", [{ key: key("E1", G, true), update: { message: null, messageStubType: 1 } }, { key: key("E2", G, true), update: { status: 3 } }], linked);
     const forMe = classify("messages.delete", { keys: [key("E3")] }, linked);
