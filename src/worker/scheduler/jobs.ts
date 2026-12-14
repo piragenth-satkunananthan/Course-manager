@@ -36,14 +36,14 @@ export async function loadCheckThese(studentId: string, since: Date, paused: boo
       .where(and(eq(autoChange.studentId, studentId), ne(autoChange.risk, "normal"), isNull(autoChange.undoneAt), gt(autoChange.createdAt, since)))
       .orderBy(autoChange.createdAt),
     db
-      .select({ senderName: inboxMessage.senderName, groupSubject: waGroup.subject, textEnc: inboxMessage.textEnc })
+      .select({ senderName: inboxMessage.senderName, groupSubject: waGroup.subject, textEnc: inboxMessage.textEnc, decision: inboxMessage.decision, decisionReason: inboxMessage.decisionReason })
       .from(inboxMessage)
       .innerJoin(waGroup, eq(waGroup.id, inboxMessage.waGroupId))
       .where(and(eq(inboxMessage.studentId, studentId), eq(inboxMessage.possiblyMissed, true), isNull(inboxMessage.revokedAt), gt(inboxMessage.possiblyMissedAt, since)))
       .orderBy(inboxMessage.sentAt),
     db.select({ name: unknownCourseMention.name }).from(unknownCourseMention).where(and(eq(unknownCourseMention.studentId, studentId), eq(unknownCourseMention.status, "open"))).orderBy(unknownCourseMention.createdAt),
   ]);
-  const possiblyMissed = missed.map((m) => ({ senderName: m.senderName, groupSubject: m.groupSubject, text: m.textEnc ? decrypt(m.textEnc, key) : null }));
+  const possiblyMissed = missed.map((m) => ({ senderName: m.senderName, groupSubject: m.groupSubject, text: m.textEnc ? decrypt(m.textEnc, key) : null, reason: m.decision === "possibly_missed" ? m.decisionReason : null }));
   return { riskyChanges, possiblyMissed, unknownCourses, paused };
 }
 

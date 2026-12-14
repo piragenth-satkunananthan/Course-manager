@@ -1,7 +1,5 @@
 // Downloads and decrypts one file from WhatsApp into memory (M3, #119). If it has left WhatsApp's servers, the sender's
-// phone is asked to upload it again. Not Baileys' downloadMediaMessage: in 7.0.0-rc14 a connection that drops part-way
-// is an uncaught error that ends the worker, an abandoned request keeps running, the sender picks the server, and the
-// re-upload step never runs.
+// phone is asked to upload it again. Not Baileys' downloadMediaMessage: it has no limit on size or on the whole time.
 import { createDecipheriv } from "node:crypto";
 import { getMediaKeys, type WAMessage, type WASocket } from "baileys";
 import type { Download } from "./saver";

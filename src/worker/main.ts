@@ -38,7 +38,7 @@ log("info", "worker started");
 
 let whatsapp: WhatsAppLink | null = null;
 const stop = async () => {
-  whatsapp?.stop();
+  await whatsapp?.stop();
   lock.removeAllListeners("end");
   await lock.end();
   process.exit(0);

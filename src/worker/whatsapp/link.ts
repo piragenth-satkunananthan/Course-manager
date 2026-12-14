@@ -7,7 +7,7 @@ import pino from "pino";
 import { db } from "@/server/db/client";
 import { recordHealth } from "@/server/data/health";
 import { waGroup, waSession } from "@/server/db/schema";
-import { log } from "@/server/log";
+import { log, safeMessage } from "@/server/log";
 import { downloader } from "../files/download";
 import { raiseAlert } from "../scheduler/alerts";
 import { loadAuthState, wipeAuth } from "./auth-store";
@@ -68,8 +68,10 @@ export class WhatsAppLink {
     await this.health(true, "unlinked"); // deliberately unlinked counts as healthy (§10)
   }
 
-  stop() {
+  /** Stores what has arrived before the worker exits: WhatsApp won't send it again. */
+  async stop() {
     this.close();
+    await this.ingest.saved();
   }
 
   /** How the file saver downloads (M3, #119); null while WhatsApp isn't connected. */
@@ -91,7 +93,8 @@ export class WhatsAppLink {
     const gen = ++this.generation;
     const auth = (this.auth ??= await loadAuthState(this.studentId, this.key));
     await auth.flush();
-    const logger = pino({ level: "error" }); // Baileys' own logs: errors only, to keep message content out of them
+    // Baileys' own logs: errors only, to keep message content out of them, and without a failed query's values (WhatsApp ids).
+    const logger = pino({ level: "error", serializers: { err: safeMessage, error: safeMessage } });
     // WhatsApp refuses an out-of-date web client with 405, and Baileys' bundled version ages (Dec 2026 outage).
     // Falls back to the bundled version when web.whatsapp.com can't be reached.
     const { version, error } = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(10_000) });
@@ -111,11 +114,7 @@ export class WhatsAppLink {
     let codeRequested = false;
 
     sock.ev.on("creds.update", () => void auth.saveCreds());
-    for (const event of ["messages.upsert", "messages.update", "messages.delete"] as const) {
-      sock.ev.on(event, (payload: unknown) => {
-        if (live()) this.ingest.handle(event, payload).catch((e) => log.error("ingest failed", { event, error: e }));
-      });
-    }
+    this.ingest.listen(sock.ev, live);
 
     sock.ev.on("connection.update", async (u) => {
       if (!live()) return;
@@ -123,7 +122,9 @@ export class WhatsAppLink {
         // Only once the QR event shows the handshake is done: asking on "connecting" gets a 401 from WhatsApp.
         if (this.pairingPhone && !auth.creds.registered && !codeRequested && u.qr) {
           codeRequested = true;
-          const code = await sock.requestPairingCode(this.pairingPhone);
+          const code = await sock.requestPairingCode(this.pairingPhone).catch((e) => void log.warn("whatsapp refused a pairing code", { error: e }));
+          if (!live()) return;
+          if (!code) return await this.failPairing("WhatsApp didn't give a code. Check the number and try again.");
           await this.setStatus("pairing", { pairingCode: code });
         }
         if (u.connection === "open") await this.opened(sock);
@@ -151,7 +152,7 @@ export class WhatsAppLink {
   private async closed(code: number | undefined, message: string | undefined) {
     this.open = false;
     const pairing = this.pairingPhone !== null;
-    const action = disconnectAction(code, this.attempt);
+    const action = disconnectAction(code, this.attempt, message);
     log.warn("whatsapp closed", { code, action: action.action, reason: message });
 
     // While pairing, restartRequired is the normal next step; any other close ends the attempt with a readable error.

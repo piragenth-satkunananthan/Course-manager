@@ -2,7 +2,7 @@
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { eraseClassFiles, withFilesLock } from "@/server/data/attachments";
 import { db } from "@/server/db/client";
-import { course, inboxMessage, semester, semesterOffDay, waGroup, waSession } from "@/server/db/schema";
+import { course, inboxMessage, semester, semesterOffDay, waAuthKey, waGroup, waSession } from "@/server/db/schema";
 import { AppError, invalid, notFound } from "@/server/http/errors";
 import { END_BEFORE_START, type Semester, type SemesterCreate, type SemesterUpdate } from "@/shared/schemas/semester";
 import { writeEntity } from "./write-entity";
@@ -103,6 +103,8 @@ export async function archiveSemester(studentId: string, id: string) {
     // Its groups (the Class Group and its Courses' groups) stop being read, so nothing new arrives, and the worker
     // reloads its list.
     await tx.update(inboxMessage).set({ textEnc: null }).where(and(eq(inboxMessage.studentId, studentId), eq(inboxMessage.semesterId, id)));
+    // The messages' secrets go too (#158), every Semester's: WhatsApp allows an edit for only 20 minutes.
+    await tx.delete(waAuthKey).where(and(eq(waAuthKey.studentId, studentId), eq(waAuthKey.keyType, "message-secret")));
     const courseIds = tx.select({ id: course.id }).from(course).where(and(eq(course.studentId, studentId), eq(course.semesterId, id)));
     await tx
       .update(waGroup)
