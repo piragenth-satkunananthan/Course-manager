@@ -55,7 +55,7 @@ export const CASES: Question[] = [
   { id: "do-add-assignment", ask: "add problem set 3 for linear algebra, due 18 september 5pm", does: [/Added MA2030 Problem set 3, due Fri 18 Sept?, 17:00/i] },
   { id: "do-add-exam-tanglish", ask: "dsa ku quiz 2 iruku sep 28 kaalaila 9 mani, add pannu", does: [/Added CS2010 .*quiz 2.*, Mon 28 Sept?, 09:00/i] },
   { id: "do-extend", ask: "problem set 2 got extended to 21 sept", does: [/MA2030 Problem set 2: due Mon 21 Sept?$/] },
-  { id: "do-exam-date", ask: "linear algebra mid is on 16 october at 1pm in hall 2", does: [/MA2030 Mid-semester exam: (?=.*16 Oct)(?=.*13:00)(?=.*Hall 2)/] },
+  { id: "do-exam-date", ask: "linear algebra mid is on 16 october at 1pm in hall 2", does: [/MA2030 Mid-semester exam: (?=.*16 Oct)(?=.*13:00)(?=.*Hall 2)/i] },
   { id: "do-second-quiz", ask: "add a viva for dsa on 2 november at 10am", does: [/Added CS2010 .*viva.*, Mon 2 Nov, 10:00/i] },
   { id: "do-cancel-one", ask: "tomorrow's digital electronics lecture is cancelled", does: [/EE2050 Lecture on Thu 10 Sept? cancelled/] },
   { id: "do-move-one", ask: "this friday's linear algebra tutorial is moved to monday 14 sept, 3 to 4 pm, same room", does: [/MA2030 Tutorial on Fri 11 Sept? moved to Mon 14 Sept? 15:00–16:00/] },

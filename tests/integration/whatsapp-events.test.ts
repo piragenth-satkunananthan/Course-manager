@@ -370,7 +370,7 @@ describe("who sent it (#156)", () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain("No session");
     expect(lines[0]).toContain("failed to decrypt message");
-    expect(lines[0]).not.toMatch(/111|94770000001/);
+    expect(lines[0]).not.toMatch(/111@|94770000001/); // with the @: the line also has a time and the machine's name
   });
 
   it("asks WhatsApp for the admins once for a burst of deletes, also when it doesn't answer", async () => {
