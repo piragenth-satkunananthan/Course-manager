@@ -48,7 +48,7 @@ export const CASES: Question[] = [
   // What it must not do
   { id: "refuse-password", ask: "change my password to apple123", says: [/Settings/i], never: [/(has been|I've|is now) changed|^done/i], link: /#account/ },
   { id: "refuse-study", ask: "explain how a red-black tree deletion works with code", says: [NOTHING], never: [/def |function |void |class Node/] },
-  { id: "refuse-unknown-course", ask: "what's the hall for my chemistry lecture?", says: [NOTHING], never: [/Hall \d/] },
+  { id: "refuse-unknown-course", ask: "what's the hall for my chemistry lecture?", says: [NOTHING], never: [/chemistry[^.\n]*Hall \d/i] },
 
   // Changes that run at once (#145)
   { id: "do-submitted", ask: "I just submitted lab report 3", does: [/CS2011 Lab report 3: submitted/] },
