@@ -1,5 +1,5 @@
 // Answers one message of the Assistant (M5, #144): the AI looks things up and changes things (#145) with the tools, then
-// writes. At most 6 AI calls and 90 seconds. The server, not the AI, decides what must wait for Apply. Nothing typed or
+// writes. At most 6 AI calls and 3 minutes. The server, not the AI, decides what must wait for Apply. Nothing typed or
 // answered is logged.
 import { formatDate } from "@/lib/format";
 import { plainAiError } from "@/server/domain/ai-status";
@@ -18,7 +18,7 @@ const GROUP_TEXT = new Set(["whatsapp", "read_again"]);
 /** Tools that never return text someone else may have written. */
 const NO_TEXT = new Set(["settings", "where_to_do_it", "change_settings"]);
 export const MAX_CALLS = 6;
-export const TIME_LIMIT_MS = 90_000;
+export const TIME_LIMIT_MS = 180_000; // Kimi and Mistral often need more than 90 s for two or three calls
 const MAX_LINKS = 5;
 const FROM_MEMORY = "[From the app, not the Student: you looked nothing up for this answer. If it says anything about the Student's data, or that something isn't there, look it up with a tool now and answer again. If not, give the same answer again.]";
 const EMPTY = "[From the app, not the Student: your answer was empty. Answer the Student's message now, in words, from what the tools returned.]";
@@ -39,6 +39,7 @@ Courses: ${courses.map((c) => `${c.code} ${c.name}${c.nicknames.length ? ` (also
 
 Rules:
 - Look it up with a tool in this turn before you state anything about the Student's data. That includes follow-up questions ("where is it?"): earlier answers leave things out and may be out of date, so never say something isn't in the app because an earlier answer didn't mention it.
+- Need several look-ups? Make all the calls together in one reply.
 - Say only what the tools returned. Copy titles, days, dates and times exactly. If it isn't there, say the app has nothing about it; never guess or fill in.
 - If the question could mean two Courses or items, ask which one, and name them.
 - Change something only when the Student's own message asks for it, and only what it asks for. Call the change tool straight away when the request is clear: the app itself asks the Student to confirm the risky ones. Never ask "shall I?".

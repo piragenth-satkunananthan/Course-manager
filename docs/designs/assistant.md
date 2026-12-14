@@ -30,7 +30,7 @@ Changing something takes several taps and knowing where it lives, and some thing
 
 ```text
 Chat panel ──► POST /api/v1/assistant/messages {text}
-  web app: loop, at most 6 AI calls (7 after an empty answer) and 90 s per message
+  web app: loop, at most 6 AI calls (7 after an empty answer) and 3 minutes per message
     ├─ AI (NIM, tool calling) picks a tool
     ├─ look-up tool  → run it, give the result back to the AI
     └─ change tool   → validate → safe?  run it through the same data functions as the screens

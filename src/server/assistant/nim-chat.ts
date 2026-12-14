@@ -11,7 +11,7 @@ export type ChatMessage =
 export type ToolSpec = { type: "function"; function: { name: string; description: string; parameters: unknown } };
 export type AskAi = (messages: ChatMessage[], opts: { tools: ToolSpec[]; mayCall: boolean; signal: AbortSignal }) => Promise<{ content: string; calls: ToolCall[] }>;
 
-/** The models think first, and that counts here: enough for both, and about what they can write in the 90 s a message gets. */
+/** The models think first, and that counts here: enough for both, and well inside the 3 minutes a message gets. */
 const MAX_TOKENS = 6_000;
 
 const Reply = z.object({

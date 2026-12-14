@@ -125,25 +125,23 @@ export const TOOLS: Record<string, Tool> = {
   }),
 
   courses: tool({
-    description: "This Semester's Courses: name, lecturer, nicknames, Session Groups. With `course`, also its weekly classes (day, time, place).",
+    description: "This Semester's Courses: name, lecturer, nicknames, Session Groups and weekly classes (day, time, place). Without `course`, all of them at once: the whole week.",
     doing: "Looking at your Courses…",
     input: z.strictObject({ course }),
     run: async (ask, q) => {
       const c = q.course ? findCourse(ask.courses, q.course) : null;
       const group = (x: Course, id: string | null) => x.sessionGroups.find((g) => g.id === id)?.name ?? null;
-      const weekly = c ? await listClassSessions(ask.studentId, c.id) : [];
+      const weekly = new Map(await Promise.all((c ? [c] : ask.courses).map(async (x) => [x.id, await listClassSessions(ask.studentId, x.id)] as const)));
       return {
         data: {
           courses: (c ? [c] : ask.courses).map((x) => ({
             code: x.code, name: x.name, lecturer: x.lecturerName, nicknames: x.nicknames.map((n) => n.nickname), practicalOf: ask.courses.find((t) => t.id === x.practicalOfCourseId)?.code ?? null,
             sessionGroups: x.sessionGroups.map((g) => g.name), mySessionGroup: group(x, x.mySessionGroupId), leastAttendancePercent: x.attendanceMinPercent,
-          })),
-          ...(c ? {
-            weeklyClasses: weekly.map((s) => ({
-              kind: SESSION_KIND_LABEL[s.kind], weekday: WEEKDAYS[s.weekday - 1], start: s.startTime, end: s.endTime, place: s.location, sessionGroup: group(c, s.sessionGroupId) ?? "everyone",
+            weeklyClasses: weekly.get(x.id)!.map((s) => ({
+              kind: SESSION_KIND_LABEL[s.kind], weekday: WEEKDAYS[s.weekday - 1], start: s.startTime, end: s.endTime, place: s.location, sessionGroup: group(x, s.sessionGroupId) ?? "everyone",
               ...(s.repeatEveryWeeks === 2 ? { every2WeeksFromWeek: s.startsWeek } : {}), ...(s.effectiveFrom ? { from: day(s.effectiveFrom) } : {}), ...(s.effectiveUntil ? { until: day(s.effectiveUntil) } : {}),
             })),
-          } : {}),
+          })),
         },
         items: c ? [] : ask.courses.map((x) => ({ label: x.code, href: `/courses/${x.id}` })),
         page: c ? { label: c.code, href: `/courses/${c.id}` } : { label: "Courses", href: "/courses" },

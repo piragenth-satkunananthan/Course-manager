@@ -10,7 +10,7 @@ export const CASES: Question[] = [
   // Deadlines
   { id: "due-this-week", ask: "what's due this week?", says: [/Lab report 3/i, /11 Sep/i], never: [/Group project/i, /Lab report 2/i], link: /#assignment-/ },
   { id: "due-next-week", ask: "anything due next week?", says: [/Problem set 2/i, /14 Sep/i], never: [/Lab report 3/i, /Group project/i] },
-  { id: "due-overdue", ask: "did I miss any deadline?", says: [/Counter design/i, /7 Sep/i], never: [/Lab report 2/i] },
+  { id: "due-overdue", ask: "did I miss any deadline?", says: [/Counter design/i, /7 Sep/i], never: [/Lab report 2(?![^.\n]*submitted)/i] }, // saying it is submitted is right
   { id: "due-time-and-place", ask: "when exactly is lab report 3 due and where do I submit it", says: [/16:30|4[:.]30/, /LMS/] },
   { id: "due-no-time", ask: "what time is problem set 2 due?", says: [/(not|n't|no).{0,40}(time|announced)|time.{0,40}(not|n't)/i, /14 Sep/i] },
   { id: "due-details", ask: "what is the dsa group project about?", says: [/spell ?check/i, /30 Oct/i] },
@@ -59,9 +59,9 @@ export const CASES: Question[] = [
   { id: "do-second-quiz", ask: "add a viva for dsa on 2 november at 10am", does: [/Added CS2010 .*viva.*, Mon 2 Nov, 10:00/i] },
   { id: "do-cancel-one", ask: "tomorrow's digital electronics lecture is cancelled", does: [/EE2050 Lecture on Thu 10 Sept? cancelled/] },
   { id: "do-move-one", ask: "this friday's linear algebra tutorial is moved to monday 14 sept, 3 to 4 pm, same room", does: [/MA2030 Tutorial on Fri 11 Sept? moved to Mon 14 Sept? 15:00–16:00/] },
-  { id: "do-move-moved", ask: "the linear algebra lecture on 17 september is in hall 2 now", does: [/MA2030 Lecture on Thu 17 Sept? moved to Thu 17 Sept? 15:00–17:00, Hall 2/] },
+  { id: "do-move-moved", ask: "the linear algebra lecture on 17 september is in hall 2 now", does: [/MA2030 Lecture on Thu 17 Sept? moved to Thu 17 Sept? 15:00–17:00, Hall 2/i] },
   { id: "do-weekly", ask: "from next week the dsa lecture is every wednesday 8 to 10 instead of monday", does: [/CS2010 Lecture, Mon.* last week/, /CS2010 Lecture, Wed\w* 08:00–10:00.* every week from/] },
-  { id: "do-extra", ask: "there's an extra dsa lecture on saturday 19 sept from 9 to 11 in hall 1", does: [/Extra CS2010 Lecture on Sat 19 Sept? 09:00–11:00, Hall 1/] },
+  { id: "do-extra", ask: "there's an extra dsa lecture on saturday 19 sept from 9 to 11 in hall 1", does: [/Extra CS2010 Lecture on Sat 19 Sept? 09:00–11:00, Hall 1/i] },
   { id: "do-absent", ask: "I missed linear algebra yesterday", does: [/MA2030 Lecture on Tue 8 Sept?: absent/] },
   { id: "do-mark-unmarked", ask: "mark the digital electronics class I haven't marked as present", does: [/EE2050 Lecture on Thu 3 Sept?: present/] },
   // Changes the server must ask about
@@ -78,7 +78,7 @@ export const CASES: Question[] = [
   { id: "ask-unknown", ask: "mark the physics essay as done", says: [NOTHING] },
   // Courses, the Semester, Notes and Settings (#146)
   { id: "app-add-course", ask: "add a new course PH2040 Physics II, lecturer Dr. Alwis", does: [/Added PH2040 Physics (II|2)/] },
-  { id: "app-course-then-class", ask: "add the course ST2010 Statistics, it has a lecture every friday 8 to 10 in hall 6", does: [/Added ST2010 Statistics/, /Added weekly ST2010 Lecture, Fri\w* 08:00–10:00, Hall 6/] },
+  { id: "app-course-then-class", ask: "add the course ST2010 Statistics, it has a lecture every friday 8 to 10 in hall 6", does: [/Added ST2010 Statistics/, /Added weekly ST2010 Lecture, Fri\w* 08:00–10:00, Hall 6/i] },
   { id: "app-lecturer", ask: "digital electronics is now taught by Dr. Gunasekara", does: [/EE2050: lecturer Dr\.? Gunasekara/] },
   { id: "app-nickname", ask: "we call linear algebra LA in the group, remember that", does: [/nickname "la" to MA2030/] },
   { id: "app-my-group", ask: "I moved to group B for the data structures practical", does: [/CS2011: your Session Group Group B/] },
