@@ -228,6 +228,22 @@ export const TOOLS: Record<string, Tool> = {
   }),
 };
 
+/** What the chat never does (A5), or can't yet, and where each is done. */
+export const ELSEWHERE: Record<string, readonly [label: string, href: string, note?: string]> = {
+  password: ["Settings → Account", "/settings#account"], alert_email_address: ["Settings → Email and alerts", "/settings#email"],
+  ai_key_or_model: ["Settings → AI", "/settings#ai"], whatsapp_link: ["Settings → WhatsApp", "/settings#whatsapp"], read_files_from_class_group: ["Settings → WhatsApp", "/settings#whatsapp"],
+  google_drive: ["Settings → Online classes", "/settings#online-classes"], record_online_classes: ["Settings → Online classes", "/settings#online-classes"],
+  export: ["Settings → Your data", "/settings#data"], delete_account: ["Settings → Account", "/settings#account"], new_current_or_archived_semester: ["Settings → Semesters", "/settings#semesters"],
+  calendar_feed: ["Settings → Calendar Feed", "/settings#calendar-feed"], appearance: ["Settings → Appearance", "/settings#appearance"], upload_a_file: ["the Course's Notes", "/notes"], session_group_rename_or_delete: ["the Course's page", "/courses"],
+  sign_in_email: ["Settings → Email and alerts", "/settings#email", "The login email itself can't be changed in the app; only the address the app's emails go to can."],
+};
+TOOLS.where_to_do_it = tool({
+  description: "Where in the app the Student does what this chat can't do. Call it whenever they ask for one of these.",
+  doing: "Finding where that is…",
+  input: z.strictObject({ what: z.enum(Object.keys(ELSEWHERE) as [string, ...string[]]) }),
+  run: async (_, { what }) => ({ data: { notDoneHere: true, doItIn: ELSEWHERE[what]![0], note: ELSEWHERE[what]![2] }, page: { label: ELSEWHERE[what]![0], href: ELSEWHERE[what]![1] } }),
+});
+
 export const specsOf = (tools: Record<string, { description: string; input: z.ZodType }>): ToolSpec[] => Object.entries(tools).map(([name, t]) => ({ type: "function", function: { name, description: t.description, parameters: z.toJSONSchema(t.input, { io: "input" }) } }));
 
 /** Runs the tool the AI picked. Anything wrong with the request comes back as words for the AI. */
