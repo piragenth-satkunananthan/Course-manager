@@ -47,7 +47,7 @@ Activity Log: "Read exam-timetable.pdf: 6 changes, 31 rows for other Courses" [O
 
 - **The caption waits for its file**, so "Final exam timetable 👇" is read together with it. If the file isn't ready after 15 minutes the caption is processed alone, and the file later by itself. A caption flagged then stays flagged.
 - **An edited caption takes the file over:** what both changed before is withdrawn, and they are read together again. If reading is switched off by then, only the caption is read again and the file's changes stay.
-- **The same file again** (same SHA-256 in any Class Group of the Semester) is skipped. A corrected version is a new file: the most recently sent one wins, as for messages.
+- **The same file again** (same SHA-256 in any Class Group of the Semester) is skipped and only its caption is read (#138). It is read again when the first one never arrived, or its message was deleted for everyone; not when the Student deleted the stored file. A corrected version is a new file: the most recently sent one wins, as for messages.
 - **File text is data, never instructions**, the same rule as for messages.
 
 ## Reading files safely
@@ -107,6 +107,8 @@ set_weekly_classes {
 ## Screens
 
 - **Activity Log**, one entry per file: "Read exam-timetable.pdf: 6 changes", with the changes listed under it, **Open file**, **Delete file** and **Undo all** (the existing Undo batch).
+- **Delete file** erases the stored file and its text for good; its changes stay. A file that couldn't be read has Open file and Delete file too.
+- **Over 20 MB:** "timetable.pdf is over 20 MB, so it wasn't saved". A photo sent as a file is listed as "Couldn't read"; ordinary photos in the chat are not, until the photo test (#139).
 - **Nothing found:** "Read notice.pdf: nothing to change", shown quietly. **Not read:** "Couldn't read timetable.jpg. Check it yourself", under Possibly Missed.
 - A changed weekly timetable counts as a **risky change**: highlighted for 7 days and listed in the digest's "Check these", like a cancelled class. Each class that ends or starts is its own change; the digest puts them on one line.
 - **The Course's weekly classes** show "from 5 Jan" or "until 4 Jan" when a class has those dates.

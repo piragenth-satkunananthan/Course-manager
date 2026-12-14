@@ -7,6 +7,9 @@ import * as accountDelete from "@/app/api/v1/account/delete/route";
 import * as activity from "@/app/api/v1/activity/route";
 import * as batchUndo from "@/app/api/v1/ai-batches/[id]/undo/route";
 import * as classFile from "@/app/api/v1/class-files/[id]/file/route";
+import * as classFileDelete from "@/app/api/v1/class-files/[id]/route";
+import { exportArchive, exportData } from "@/server/data/export";
+import * as exam1 from "@/app/api/v1/exams/[id]/route";
 import * as exams from "@/app/api/v1/exams/route";
 import * as courses from "@/app/api/v1/courses/route";
 import * as settings from "@/app/api/v1/settings/route";
@@ -52,6 +55,7 @@ const post = (id: string, o: { group?: string; name?: string; caption?: string; 
 const reading = (on: boolean) => pool.query(`update "user" set read_class_files = $2 where id = $1`, [studentId, on]);
 const files = async () => (await pool.query("select id, course_id, status, read_status, truncated, text_enc from wa_file order by created_at")).rows;
 const save = (bytes: Uint8Array = timetable) => saveNext(studentId, { key, storage, download: vi.fn(async () => bytes as Uint8Array<ArrayBuffer>) });
+const stored = async (id: string) => (await firstBytes(blobConfig(), `${studentId}/${id}`)) !== null;
 /** Is the group's message ready for the AI by itself at that time? */
 const ready = async (at: Date) => (await readyGroups(at)).length === 1;
 
@@ -163,7 +167,6 @@ describe("reading", () => {
 });
 
 describe("keeping and erasing", () => {
-  const stored = async (id: string) => (await firstBytes(blobConfig(), `${studentId}/${id}`)) !== null;
   const archive = () => a(semesterArchive.POST, "POST", `/semesters/${semesterId}/archive`, { params: { id: semesterId } });
 
   it("counts towards the 3 GB of files", async () => {
@@ -173,8 +176,9 @@ describe("keeping and erasing", () => {
     await pool.query("update wa_file set size_bytes = 2000000000");
     await pool.query("insert into inbox_message (student_id, wa_group_id, wa_message_id, kind, sent_at) select $1, id, 'big', 'other', now() from wa_group where wa_jid = $2", [studentId, CLASS_GROUP]);
     await pool.query("insert into wa_file (student_id, inbox_message_id, file_name, size_bytes, sha256, status, read_status) select $1, id, 'big.pdf', 1221225472, 'x', 'saved', 'read' from inbox_message where wa_message_id = 'big'", [studentId]);
-    await post("F2");
-    expect(await save()).toBe("full");
+    const other = makePdf([[{ x: 50, y: 800, text: "another file" }]]) as Uint8Array<ArrayBuffer>;
+    await post("F2", { bytes: other });
+    expect(await save(other)).toBe("full");
   });
 
   it("erases the file and its text with the account", async () => {
@@ -222,6 +226,83 @@ describe("keeping and erasing", () => {
     const [f] = await files();
     expect(f).toMatchObject({ status: "skipped", text_enc: null });
     expect(await stored(f.id)).toBe(false);
+  });
+});
+
+describe("repeats, long files and other kinds (#138)", () => {
+  const events = async () => (await pool.query("select kind, payload->>'fileName' as name from activity_event order by created_at")).rows;
+  const revoke = (id: string) => ingest.handle("messages.delete", { keys: [{ remoteJid: CLASS_GROUP, id, fromMe: false }] });
+
+  it("skips the same file in any Class Group of the Semester, and reads its caption at once", async () => {
+    const OTHER = "120363000000000009@g.us";
+    await pool.query("insert into wa_group (student_id, wa_jid, subject, linked_semester_id) values ($1, $2, 'Batch 2', $3)", [studentId, OTHER, semesterId]);
+    await ingest.reloadGroups();
+    await post("F1");
+    await post("F2", { group: OTHER, name: "again.pdf", caption: "Timetable again" });
+    expect(await files()).toHaveLength(1);
+    expect((await readyGroups(minutes(3))).length).toBe(1);
+    await save();
+    await post("F3");
+    await post("F4", { bytes: makePdf([[{ x: 50, y: 800, text: "CS2010 corrected" }]]) });
+    expect(await files()).toHaveLength(2); // a corrected version is a new file
+  });
+
+  it("reads it again when the first one was deleted for everyone or never arrived, not when the Student erased it", async () => {
+    await post("F1");
+    await save();
+    await revoke("F1");
+    await post("F2");
+    expect(await files()).toHaveLength(2);
+    await pool.query("update wa_file set status = 'failed' where status = 'pending'");
+    await post("F3");
+    expect(await files()).toHaveLength(3);
+    await pool.query("insert into ai_batch (student_id, wa_group_id) select student_id, id from wa_group limit 1");
+    await pool.query("update wa_file set status = 'skipped', batch_id = (select id from ai_batch limit 1) where status = 'pending'");
+    await post("F4");
+    expect(await files()).toHaveLength(3);
+  });
+
+  it("lists a file over 20 MB and a photo sent as a file, only while reading is on", async () => {
+    const send = (id: string, fileName: string, mimetype: string, fileLength: number) => ingest.handle("messages.upsert", {
+      type: "notify",
+      messages: [{ key: { remoteJid: CLASS_GROUP, id, fromMe: false, participant: "94770000001@s.whatsapp.net" }, messageTimestamp: Math.floor(Date.now() / 1000), pushName: "K", message: { documentMessage: { fileName, mimetype, fileLength, mediaKey: new Uint8Array([9]), fileSha256: new Uint8Array([1]), directPath: "/v/1" } } }],
+    });
+    await send("B1", "timetable.pdf", "application/pdf", 21 * 1024 * 1024);
+    await send("P1", "timetable.jpg", "image/jpeg", 1000);
+    await send("S1", "slides.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation", 21 * 1024 * 1024);
+    expect(await events()).toEqual([{ kind: "file_too_large", name: "timetable.pdf" }, { kind: "file_unread", name: "timetable.jpg" }]);
+    expect(await files()).toEqual([]);
+    await reading(false);
+    await send("P2", "timetable.jpg", "image/jpeg", 1000);
+    expect(await events()).toHaveLength(2);
+  });
+
+  it("the Student can delete a file, also one that couldn't be read; nobody else can", async () => {
+    const scan = makePdf([[]]) as Uint8Array<ArrayBuffer>;
+    await post("F1", { bytes: scan });
+    await save(scan);
+    const [f] = await files();
+    const unread = async () => (await a(activity.GET, "GET", "/activity")).json.items.find((i: { kind?: string }) => i.kind === "file_unread").payload.fileId;
+    expect(await unread()).toBe(f.id);
+    const del = (who: typeof a) => who(classFileDelete.DELETE, "DELETE", `/class-files/${f.id}`, { params: { id: f.id } });
+    expect((await del(client((await seedStudent("b@example.com")).cookie))).status).toBe(404);
+    expect(await stored(f.id)).toBe(true);
+    expect((await del(a)).status).toBe(204);
+    expect(await stored(f.id)).toBe(false);
+    expect(await unread()).toBeNull();
+    expect(await storageUsed(studentId)).toBe(0);
+    expect((await del(a)).status).toBe(404);
+  });
+
+  it("Export holds the files, never their text", async () => {
+    await post("F1");
+    await save();
+    const [f] = await files();
+    const zip = Buffer.from(await new Response(await exportArchive(studentId)).arrayBuffer()).toString("latin1");
+    expect(zip).toContain(`files/${f.id}-exam timetable.pdf`);
+    const data = await exportData(studentId);
+    expect(data.classFiles).toEqual([{ id: f.id, fileName: "exam timetable.pdf", sizeBytes: timetable.length, createdAt: expect.any(Date) }]);
+    expect(JSON.stringify(data)).not.toContain("text_enc");
   });
 });
 
@@ -305,6 +386,21 @@ describe("the AI's turn", () => {
 
     expect((await a(batchUndo.POST, "POST", `/ai-batches/${entry.changes[0].batchId}/undo`, { params: { id: entry.changes[0].batchId } })).json.undone).toHaveLength(2);
     expect(await examTitles()).toEqual([]);
+  });
+
+  it("deleting the message for everyone undoes its changes, except one the Student edited, and keeps the file", async () => {
+    await post("F1");
+    await save();
+    await aiTick(ai(() => ({ operations: [exam("Final"), exam("Practical", "2026-12-15")] })), key, minutes(1));
+    const all = (await a(exams.GET, "GET", "/exams")).json as { id: string; title: string; version: number }[];
+    const final = all.find((e) => e.title === "Final")!;
+    expect((await a(exam1.PATCH, "PATCH", `/exams/${final.id}`, { params: { id: final.id }, body: { location: "Hall 9", expectedVersion: final.version } })).status).toBe(200);
+    await ingest.handle("messages.delete", { keys: [{ remoteJid: CLASS_GROUP, id: "F1", fromMe: false }] });
+    await aiTick(ai(() => ({})), key, minutes(2));
+    expect(await examTitles()).toEqual(["Final"]);
+    const [f] = await files();
+    expect(f.status).toBe("saved");
+    expect(await stored(f.id)).toBe(true);
   });
 
   it("applies up to 40 changes; the rest are Possibly Missed, under the file's name", async () => {

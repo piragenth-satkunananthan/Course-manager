@@ -2,7 +2,7 @@
 // Structural types instead of Baileys' own, so tests can pass plain literals.
 import { getContentType, jidNormalizedUser, normalizeMessageContent, type proto } from "baileys";
 import { cleanFileName, extensionOf, fileProblem, MAX_BYTES } from "@/server/files/rules";
-import { ATTACHMENT_KINDS } from "@/shared/attachment-kinds";
+import { ATTACHMENT_KINDS, attachmentKind } from "@/shared/attachment-kinds";
 
 type Key = { remoteJid?: string | null; id?: string | null; fromMe?: boolean | null; participant?: string | null; participantAlt?: string | null };
 type Content = { conversation?: string | null; extendedTextMessage?: { text?: string | null } | null; editedMessage?: { message?: Content } | null } | null | undefined;
@@ -28,6 +28,7 @@ export type WaRecord = {
   text?: string;
   file?: WaFile; // a PDF or Office file sent as a document, with or without a caption (M3, #119, #120)
   tooLarge?: string; // the name of such a file over 20 MB: told to the Student, not saved
+  photo?: string; // the name of a photo sent as a file: a Class File that can't be read yet (#138)
   contentType?: string; // for a message with no text: what it was (reactionMessage, stickerMessage…), to spot gaps
 };
 
@@ -51,13 +52,13 @@ function documentExt(name: string, mimetype: string | null | undefined) {
   return (saved.find(([ext]) => ext === extensionOf(name)) ?? saved.find(([, k]) => k.contentType === mimetype))?.[0];
 }
 
-/** The PDF or Office file in a new message; only its name when it's over 20 MB. Other kinds and incomplete pointers: nothing. */
-function fileOf(m: Msg): { file?: WaFile; tooLarge?: string } {
+/** The PDF or Office file in a new message; only its name when it's over 20 MB or a photo. Other kinds and incomplete pointers: nothing. */
+function fileOf(m: Msg): { file?: WaFile; tooLarge?: string; photo?: string } {
   const d = isEdit(m.message) ? undefined : inner(m.message)?.documentMessage;
   if (!d?.mediaKey?.length || !d.fileSha256?.length || !d.directPath) return {};
   const raw = d.fileName || d.title || "file";
   const ext = documentExt(raw, d.mimetype);
-  if (!ext) return {};
+  if (!ext) return attachmentKind(raw)?.label === "Photo" || /^image\/(png|jpeg)$/.test(d.mimetype ?? "") ? { photo: cleanFileName(raw) } : {};
   const name = cleanFileName(extensionOf(raw) === ext ? raw : `${raw}.${ext}`);
   const size = Number(d.fileLength ?? 0);
   if (size > MAX_BYTES) return { tooLarge: name };

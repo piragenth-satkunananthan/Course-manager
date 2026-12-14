@@ -56,6 +56,41 @@ test("a file's entry lists its changes, opens the file, and undoes them all", as
   expect(await (await page.request.get("/api/v1/assignments")).json()).toEqual([]);
 });
 
+test("a weekly timetable replaces the Course's lectures, Undo all brings them back, and the file can be deleted (#137, #138)", async ({ page }, info) => {
+  const min = info.project.name === "phone" ? 44 : 40;
+  const me = await start(page, "cf-weekly");
+  const { courseId, shift } = await seedCourse(page, "CF2030");
+  const headers = { origin: new URL(page.url()).origin };
+  for (const c of [{ kind: "lecture", weekday: 1 }, { kind: "lab", weekday: 2 }])
+    expect((await page.request.post(`/api/v1/courses/${courseId}/class-sessions`, { headers, data: { ...c, startTime: "08:00", endTime: "10:00" } })).status()).toBe(201);
+  seedAutoChange(courseId, "Lecture timetable", shift(5), me.email, "timetable");
+  const classes = page.getByRole("list", { name: "CF2030 weekly classes" }).getByRole("listitem");
+  await page.goto(`/courses/${courseId}`);
+  await expect(classes).toHaveCount(3);
+  await expect(classes.filter({ hasText: "Monday 08:00–10:00 Lecture" })).toContainText(/until /);
+  await expect(classes.filter({ hasText: "Wednesday 13:30–15:30 Lecture" })).toContainText(/from .*Hall B/);
+  await expect(classes.filter({ hasText: "Tuesday 08:00–10:00 Lab" })).not.toContainText(/until|from/);
+
+  await page.goto("/activity");
+  await expect(page.getByText("Timetable changed", { exact: true })).toHaveCount(2);
+  expect(await auditLayout(page, min)).toMatchObject({ sidewaysScroll: 0, h1Count: 1, small: [] });
+  await page.screenshot({ path: `test-results/screenshots/${info.project.name}-timetable-file.png`, fullPage: true });
+  await page.getByRole("button", { name: "Undo all" }).click();
+  await page.getByRole("button", { name: "Undo 2 changes" }).click();
+  await expect(page.getByText("Undid 2 changes", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Delete file" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Delete Lecture timetable.pdf?" });
+  expect((await auditLayout(page, min)).small).toEqual([]);
+  await dialog.getByRole("button", { name: "Delete file" }).click();
+  await expect(page.getByText("File deleted", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open file" })).toHaveCount(0);
+
+  await page.goto(`/courses/${courseId}`);
+  await expect(classes).toHaveCount(2);
+  await expect(classes.filter({ hasText: "Monday 08:00–10:00 Lecture" })).not.toContainText(/until/);
+});
+
 test.describe("320 px, dark", () => {
   test.use({ viewport: { width: 320, height: 800 }, colorScheme: "dark" });
   test("a long file name fits", async ({ page }, info) => {

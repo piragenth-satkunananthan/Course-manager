@@ -115,7 +115,46 @@ function UndoBatch({ batchId, open, label, from }: { batchId: string; open: numb
   );
 }
 
-/** A Class File the AI read (#134): what came of it, with Open file and Undo all. */
+/** Open file and Delete file (#138), for a Class File that is still stored. */
+export function ClassFileActions({ fileId, fileName }: { fileId: string; fileName: string }) {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  async function remove() {
+    setPending(true);
+    const res = await apiFetch(`/class-files/${fileId}`, { method: "DELETE" });
+    setPending(false);
+    setConfirming(false);
+    if (!res.ok) return toastApiError(res.error);
+    toast.success("File deleted");
+    router.refresh();
+  }
+  return (
+    <>
+      <Button variant="ghost" onClick={() => setConfirming(true)} disabled={pending}>Delete file</Button>
+      <Button variant="outline" asChild>
+        <a href={`/api/v1/class-files/${fileId}/file`} target="_blank" rel="noopener">Open file</a>
+      </Button>
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {fileName}?</AlertDialogTitle>
+            <AlertDialogDescription>The file is erased from Course-manager for good. It stays in the WhatsApp group, and changes made from it stay too.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <Button variant="destructive" onClick={remove} disabled={pending}>
+              {pending && <LoaderCircle size={20} className="animate-spin" aria-hidden="true" />}
+              Delete file
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
+
+/** A Class File the AI read (#134): what came of it, with Open file, Delete file and Undo all. */
 export function ClassFileItem({ item }: { item: ClassFile }) {
   const open = item.changes.filter((c) => !c.undoneAt).length;
   const found = item.changes.length ? plural(item.changes.length, "change") : "nothing to change";
@@ -131,11 +170,7 @@ export function ClassFileItem({ item }: { item: ClassFile }) {
       {item.truncated && <p className="mt-1 text-sm text-muted-foreground">The file is long, so only its first part was read. Check the rest yourself.</p>}
       <div className="mt-2 flex flex-wrap justify-end gap-2">
         {open > 1 && <UndoBatch batchId={item.changes[0]!.batchId} open={open} label="Undo all" from="file" />}
-        {item.fileId && (
-          <Button variant="outline" asChild>
-            <a href={`/api/v1/class-files/${item.fileId}/file`} target="_blank" rel="noopener">Open file</a>
-          </Button>
-        )}
+        {item.fileId && <ClassFileActions fileId={item.fileId} fileName={item.fileName} />}
       </div>
       {item.changes.length > 0 && (
         <ul className="mt-2 space-y-2" aria-label={`Changes from ${item.fileName}`}>

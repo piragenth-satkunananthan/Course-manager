@@ -111,7 +111,7 @@ export async function archiveSemester(studentId: string, id: string) {
       .set({ linkedCourseId: null, linkedSemesterId: null, linkedAt: null })
       .where(and(eq(waGroup.studentId, studentId), sql`(${waGroup.linkedSemesterId} = ${id} or ${waGroup.linkedCourseId} in ${courseIds})`));
     await tx.update(waSession).set({ groupsReloadRequestedAt: new Date() }).where(eq(waSession.studentId, studentId));
-    await eraseClassFiles(tx, studentId, id, "Couldn't archive the Semester: some files from the Class Group couldn't be erased. Try again.");
+    await eraseClassFiles(tx, studentId, { semesterId: id }, "Couldn't archive the Semester: some files from the Class Group couldn't be erased. Try again.");
     return toDto(row);
   });
 }

@@ -3,6 +3,7 @@
 import { jidNormalizedUser, type WASocket } from "baileys";
 import { attachmentKind } from "@/shared/attachment-kinds";
 import { and, arrayOverlaps, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { encrypt, senderHash } from "@/server/crypto";
 import { db, type Tx } from "@/server/db/client";
 import { activityEvent, course, inboxMessage, semester, user, waFile, waGroup, waSession } from "@/server/db/schema";
@@ -207,9 +208,13 @@ export class Ingest {
         .returning({ id: inboxMessage.id });
       if (!row) return;
       if (!group.courseId) {
-        if (!r.file || !["PDF", "Word", "Excel"].includes(attachmentKind(r.file.name)!.label)) return;
+        const name = r.file?.name ?? r.tooLarge;
+        if (!r.photo && !(name && ["PDF", "Word", "Excel"].includes(attachmentKind(name)!.label))) return;
         const [me] = await tx.select({ on: user.readClassFiles }).from(user).where(eq(user.id, this.studentId));
         if (!me?.on) return;
+        if (r.photo) await tx.insert(activityEvent).values({ studentId: this.studentId, kind: "file_unread", payload: { fileName: r.photo } });
+        if (r.tooLarge) await tx.insert(activityEvent).values({ studentId: this.studentId, kind: "file_too_large", payload: { fileName: r.tooLarge } });
+        if (!r.file || (await this.isRepeat(tx, r.file.sha256, group.semesterId))) return;
         await tx.insert(waFile).values({ ...this.fileRow(row.id, r.file), readStatus: "waiting" });
         if (message.kind === "text") await tx.update(inboxMessage).set({ nextAttemptAt: new Date(Date.now() + CAPTION_WAIT_MS) }).where(eq(inboxMessage.id, row.id));
         return;
@@ -217,6 +222,26 @@ export class Ingest {
       if (r.tooLarge) await tx.insert(activityEvent).values({ studentId: this.studentId, kind: "file_too_large", payload: { fileName: r.tooLarge } });
       if (r.file) await tx.insert(waFile).values({ ...this.fileRow(row.id, r.file), courseId: group.courseId });
     });
+  }
+
+  /**
+   * The same file as one posted before in a Class Group of the Semester (#138): its caption is read, the file isn't.
+   * One that never got here (failed, switched off) or whose message was deleted for everyone doesn't count; one the
+   * Student erased after it was read does.
+   */
+  private async isRepeat(tx: Tx, sha256: string, semesterId: string | null) {
+    const original = alias(inboxMessage, "original"); // an edited caption takes its file over
+    const [same] = await tx
+      .select({ id: waFile.id })
+      .from(waFile)
+      .innerJoin(inboxMessage, eq(inboxMessage.id, waFile.inboxMessageId))
+      .leftJoin(original, eq(original.id, inboxMessage.editOf))
+      .where(and(
+        eq(waFile.studentId, this.studentId), isNull(waFile.courseId), eq(waFile.sha256, sha256), semesterId ? eq(inboxMessage.semesterId, semesterId) : undefined,
+        or(inArray(waFile.status, ["pending", "no_space", "saved"]), isNotNull(waFile.batchId)), isNull(inboxMessage.revokedAt), isNull(original.revokedAt),
+      ))
+      .limit(1);
+    return !!same;
   }
 
   /** A message and its edits. */

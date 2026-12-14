@@ -128,16 +128,16 @@ export async function eraseAttachmentBlobs(tx: Tx, studentId: string, scope: { n
     : and(base, inArray(attachment.noteId, scope.noteIds ?? []));
   const rows = await tx.select({ blobName: attachment.blobName }).from(attachment).where(where);
   await deleteBlobsOrThrow(rows.map((r) => r.blobName), message);
-  if (scope === "all") await eraseClassFiles(tx, studentId, undefined, message);
+  if (scope === "all") await eraseClassFiles(tx, studentId, {}, message);
 }
 
 /**
- * Class Files (#134), all or one Semester's: their blobs and text go, whatever their status (a crash can leave a blob
+ * Class Files (#134), all, one Semester's or one (#138): their blobs and text go, whatever their status (a crash can leave a blob
  * before "saved"). The rows stay, so the Activity Log still knows which changes came from a file. Call inside withFilesLock.
  */
-export async function eraseClassFiles(tx: Tx, studentId: string, semesterId: string | undefined, message: string) {
+export async function eraseClassFiles(tx: Tx, studentId: string, { semesterId, id }: { semesterId?: string; id?: string }, message: string) {
   const where = and(
-    eq(waFile.studentId, studentId), isNull(waFile.courseId),
+    eq(waFile.studentId, studentId), isNull(waFile.courseId), id ? eq(waFile.id, id) : undefined,
     semesterId ? inArray(waFile.inboxMessageId, tx.select({ id: inboxMessage.id }).from(inboxMessage).where(and(eq(inboxMessage.studentId, studentId), eq(inboxMessage.semesterId, semesterId)))) : undefined,
   );
   const rows = await tx.update(waFile).set({ status: "skipped", textEnc: null, mediaEnc: null, nextAttemptAt: null }).where(where).returning({ id: waFile.id });

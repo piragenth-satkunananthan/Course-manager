@@ -58,7 +58,7 @@ export function ownStudent(prefix: string, password = "own student password", wi
 }
 
 /** A real Auto Change: a WhatsApp message processed by the real AI batch, with a fake AI creating `title`. */
-export function seedAutoChange(courseId: string, title: string, dueDate: string, email = "student@example.com", mode: "create" | "missed" | "unknown" | "batch" | "file" = "create") {
+export function seedAutoChange(courseId: string, title: string, dueDate: string, email = "student@example.com", mode: "create" | "missed" | "unknown" | "batch" | "file" | "timetable" = "create") {
   execFileSync("npx", ["tsx", "e2e/support/seed-auto-change.ts", email, courseId, title, dueDate, mode], { env: { ...process.env, ...E2E_ENV }, stdio: "inherit" });
 }
 
