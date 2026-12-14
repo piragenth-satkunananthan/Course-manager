@@ -43,6 +43,11 @@ describe("validateOutput: schema", () => {
     expect(r.ok && r.decisions.get("m2")).toEqual({ decision: "ignored", reason: "r" });
   });
 
+  it("accepts a decision without its reason", () => {
+    const r = validateOutput(JSON.stringify({ messages: [{ id: "m1", decision: "applied" }], operations: [create()], unknownCourses: [] }), ctx);
+    expect(r.ok && [r.valid.length, r.decisions.get("m1")]).toEqual([1, { decision: "applied", reason: "" }]);
+  });
+
   it("treats blank text the AI sends as not given, so no empty location is stored", () => {
     const r = validateOutput(out([{ op: "create_exam", courseId: "c1", title: "CA", date: "2026-11-27", location: "", topics: " ", sourceMessageIds: ["m1"] }]), ctx);
     expect(r.ok && r.valid).toEqual([{ op: "create_exam", courseId: "c1", title: "CA", date: "2026-11-27", sourceMessageIds: ["m1"] }]);
@@ -223,5 +228,45 @@ describe("validateOutput: changing an existing Session Change", () => {
     const none = validateOutput(out([create({ dueDate: "2030-01-01" }), { op: "extend_semester", semesterId: "sem", newEndDate: "2027-01-08", sourceMessageIds: ["m1"] }]), { ...ctx, semester: null });
     expect(none.ok && none.valid).toHaveLength(1);
     expect(reasons(none)).toEqual(["unknown Semester"]);
+  });
+});
+
+describe("validateOutput: a weekly timetable from a file (#137)", () => {
+  const text = "Monday | 08:30 - 09:30 | CS2010 | Hall A\nMonday | 09:30 - 10:30 | CS2010 | Hall A\nTuesday | 13:30 - 15:30 | CS2010 (Group A)\nFriday | 10:30 - 12:30 | CS2020";
+  const courses = [{ id: "c1", code: "CS2010", name: "Data Structures", nicknames: ["ds"], sessionGroups: ["A", "B"] }, { id: "p1", code: "CS2011", name: "DS Practical", nicknames: [], practicalOf: "c1" }];
+  const posted: AiContext = { ...ctx, courses, messages: [{ ...ctx.messages[0]!, file: { name: "t.pdf", text, truncated: false } }, ctx.messages[1]!] };
+  const at = (i: number, weekday: number, start: string, end: string, o: object = {}) => ({ quote: [text.split("\n")[i]!], weekday, start, end, ...o });
+  const weekly = (o: object = {}) => ({ op: "set_weekly_classes", courseId: "c1", kind: "lecture", classes: [at(0, 1, "08:30", "09:30")], sourceMessageIds: ["m1"], ...o });
+  const run = (ops: unknown[], c = posted) => validateOutput(out(ops), c);
+
+  it("accepts it, joins slots that follow each other, and lets a practical go by its theory Course's name", () => {
+    const r = run([weekly({ classes: [at(0, 1, "08:30", "09:30"), at(1, 1, "09:30", "10:30")] }), weekly({ courseId: "p1", kind: "lab", effectiveFrom: "2026-11-30" })]);
+    expect(reasons(r)).toEqual([]);
+    expect(r.ok && r.valid).toMatchObject([{ classes: [{ start: "08:30", end: "10:30" }] }, { courseId: "p1" }]);
+    expect(r.ok && r.decisions.get("m1")).toMatchObject({ decision: "applied" });
+  });
+
+  it.each([
+    ["unknown Course", [weekly({ courseId: "c9" })]],
+    ["no classes", [weekly({ classes: [] })]],
+    ["not what the file says", [weekly({ classes: [at(3, 5, "10:30", "12:30")] })]],
+    ["the end is before the start", [weekly({ classes: [at(0, 1, "08:30", "08:00")] })]],
+    ["unknown Session Group", [weekly({ classes: [at(2, 2, "13:30", "15:30", { sessionGroup: "C" })] })]],
+    ["date outside the Semester", [weekly({ effectiveFrom: "2027-02-01" })]],
+    ["two classes at the same time", [weekly({ classes: [at(0, 1, "08:30", "09:30"), at(0, 1, "08:30", "10:30", { sessionGroup: "A" })] })]],
+  ])("refuses: %s", (reason, ops) => expect(reasons(run(ops))).toEqual([reason]));
+
+  it("refuses both of two timetables for one Course, one without a file, and one posted as the Semester ends", () => {
+    expect(reasons(run([weekly(), weekly()]))).toEqual(["two timetables for one Course", "two timetables for one Course"]);
+    expect(reasons(run([weekly({ sourceMessageIds: ["m2"] })]))).toEqual(["a weekly timetable comes from a file"]);
+    const last = { ...posted, messages: [{ ...posted.messages[0]!, sentAt: "2026-12-18T04:00:00Z" }] };
+    expect(reasons(run([weekly()], last))).toEqual(["date outside the Semester"]);
+  });
+
+  it("says which of the Student's Courses the timetable names but nothing was read for", () => {
+    const two = { ...posted, courses: [...courses, { id: "c2", code: "CS 2020", name: "Databases", nicknames: [] }] };
+    const r = run([weekly()], two);
+    expect(r.ok && r.valid).toHaveLength(1);
+    expect(r.ok && r.decisions.get("m1")).toEqual({ decision: "possibly_missed", reason: "CS 2020: not clear in the timetable" });
   });
 });

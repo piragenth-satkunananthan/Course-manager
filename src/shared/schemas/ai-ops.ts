@@ -78,7 +78,8 @@ export const CHANGE_KIND = { cancelled: "cancel", rescheduled: "reschedule", ext
 export const DECISIONS = ["applied", "question", "ignored", "unknown_course", "possibly_missed", "other_group"] as const;
 
 export const opsV2 = z.strictObject({
-  messages: z.array(z.strictObject({ id, decision: z.enum(DECISIONS), reason: z.string() })),
+  // Mistral sometimes leaves the reason out of a right answer: only shown to the Student, so not worth a rejection.
+  messages: z.array(z.strictObject({ id, decision: z.enum(DECISIONS), reason: z.string().default("") })),
   operations: z.array(operation),
   unknownCourses: z.array(z.strictObject({ name: z.string(), messageIds: z.array(id), proposedOperations: z.array(proposed) })),
 });
