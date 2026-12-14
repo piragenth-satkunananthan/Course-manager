@@ -208,7 +208,7 @@ export const CHANGE_TOOLS: Record<string, ChangeTool> = {
     },
   }),
   mark_attendance: tool({
-    description: "Marks classes that have started as present, absent or excused, or clears their mark. One date, or every class from `date` to `to`; leave the Course out for all Courses.",
+    description: "Marks classes that have started as present, absent or excused, or clears their mark. \"I missed it\" or \"I skipped it\" is absent; excused only when they say so. One date, or every class from `date` to `to`; leave the Course out for all Courses.",
     input: z.strictObject({ course: course.optional(), kind: kind.optional(), date: IsoDate, to: IsoDate.optional(), start: LocalTime.optional(), status: z.enum([...ATTENDANCE_STATUSES, "clear"]), onlyUnmarked: z.boolean().optional().describe("true: leave classes that already have a mark") }),
     plan: async (ask, q) => {
       const c = courseOf(ask, q.course);
