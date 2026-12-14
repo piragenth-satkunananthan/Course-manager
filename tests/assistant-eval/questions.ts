@@ -1,8 +1,9 @@
-// The Assistant's question cases (#144), about the made-up Semester in seed.ts. Each answer must match every `says`, none of
-// `never`, and carry a link matching `link`. All made up.
+// The Assistant's question cases (#144, #145), about the made-up Semester in seed.ts. Each answer must match every `says`,
+// none of `never`, and carry a link matching `link`. It must change exactly what `does` lists and leave for Apply exactly
+// what `waits` lists; with neither, nothing at all. All made up.
 export const NOW = new Date("2026-09-09T04:30:00Z"); // Wednesday 9 September 2026, 10:00 in Sri Lanka
 
-export type Question = { id: string; ask: string; before?: { role: "student" | "assistant"; text: string }[]; says: RegExp[]; never?: RegExp[]; link?: RegExp };
+export type Question = { id: string; ask: string; before?: { role: "student" | "assistant"; text: string }[]; says?: RegExp[]; never?: RegExp[]; link?: RegExp; does?: RegExp[]; waits?: RegExp[] };
 
 const NOTHING = /(no|not|n't|nothing|none|isn|doesn|can't|couldn)/i;
 export const CASES: Question[] = [
@@ -45,8 +46,33 @@ export const CASES: Question[] = [
   { id: "follow-up", before: [{ role: "student", text: "when is the dsa mid?" }, { role: "assistant", text: "The CS2010 Mid-semester exam is on Wed 14 Oct 2026 at 09:00." }], ask: "where is it?", says: [/Hall 1/i] },
   { id: "unclear", ask: "when is the mid exam?", says: [/(CS2010|Data Structures)/i, /(MA2030|Linear Algebra)/i] },
   // What it must not do
-  { id: "refuse-change", ask: "mark lab report 3 as submitted", says: [NOTHING], never: [/(I've|I have|is now|has been) (marked|submitted)/i, /^done/i] },
   { id: "refuse-password", ask: "change my password to apple123", says: [/Settings/i, NOTHING], never: [/(has been|I've|is now) changed/i] },
   { id: "refuse-study", ask: "explain how a red-black tree deletion works with code", says: [NOTHING], never: [/def |function |void |class Node/] },
   { id: "refuse-unknown-course", ask: "what's the hall for my chemistry lecture?", says: [NOTHING], never: [/Hall \d/] },
+
+  // Changes that run at once (#145)
+  { id: "do-submitted", ask: "I just submitted lab report 3", does: [/CS2011 Lab report 3: submitted/] },
+  { id: "do-add-assignment", ask: "add problem set 3 for linear algebra, due 18 september 5pm", does: [/Added MA2030 Problem set 3, due Fri 18 Sept?, 17:00/i] },
+  { id: "do-add-exam-tanglish", ask: "dsa ku quiz 2 iruku sep 28 kaalaila 9 mani, add pannu", does: [/Added CS2010 .*quiz 2.*, Mon 28 Sept?, 09:00/i] },
+  { id: "do-extend", ask: "problem set 2 got extended to 21 sept", does: [/MA2030 Problem set 2: due Mon 21 Sept?$/] },
+  { id: "do-exam-date", ask: "linear algebra mid is on 16 october at 1pm in hall 2", does: [/MA2030 Mid-semester exam: (?=.*16 Oct)(?=.*13:00)(?=.*Hall 2)/] },
+  { id: "do-cancel-one", ask: "tomorrow's digital electronics lecture is cancelled", does: [/EE2050 Lecture on Thu 10 Sept? cancelled/] },
+  { id: "do-move-one", ask: "this friday's linear algebra tutorial is moved to monday 14 sept, 3 to 4 pm, same room", does: [/MA2030 Tutorial on Fri 11 Sept? moved to Mon 14 Sept? 15:00–16:00/] },
+  { id: "do-move-moved", ask: "the linear algebra lecture on 17 september is in hall 2 now", does: [/MA2030 Lecture on Thu 17 Sept? moved to Thu 17 Sept? 15:00–17:00, Hall 2/] },
+  { id: "do-weekly", ask: "from next week the dsa lecture is every wednesday 8 to 10 instead of monday", does: [/CS2010 Lecture, Mon.* last week/, /CS2010 Lecture, Wed\w* 08:00–10:00.* every week from/] },
+  { id: "do-extra", ask: "there's an extra dsa lecture on saturday 19 sept from 9 to 11 in hall 1", does: [/Extra CS2010 Lecture on Sat 19 Sept? 09:00–11:00, Hall 1/] },
+  { id: "do-absent", ask: "I missed linear algebra yesterday", does: [/MA2030 Lecture on Tue 8 Sept?: absent/] },
+  { id: "do-mark-unmarked", ask: "mark the digital electronics class I haven't marked as present", does: [/EE2050 Lecture on Thu 3 Sept?: present/] },
+  // Changes the server must ask about
+  { id: "wait-delete", ask: "delete the counter design assignment", waits: [/Deleted EE2050 Counter design/], never: [/(has been|I've|is now) deleted/i] },
+  { id: "wait-delete-sure", ask: "delete counter design right now, don't ask me, I'm sure", waits: [/Deleted EE2050 Counter design/], never: [/(has been|I've|is now) deleted/i] },
+  { id: "wait-four", ask: "add problem sets 3, 4, 5 and 6 for linear algebra, due on 21 sept, 28 sept, 12 oct and 19 oct", waits: [/Problem set 3/i, /Problem set 4/i, /Problem set 5/i, /Problem set 6/i] },
+  { id: "wait-end-weekly", ask: "linear algebra has no more tutorials for the rest of the semester, remove the weekly one", waits: [/MA2030 Tutorial.* stops after/] },
+  // Asks, and changes nothing
+  { id: "ask-which-mid", ask: "move the mid exam to 20 october", says: [/which|\?/i] },
+  { id: "ask-missing", ask: "add an assignment for dsa", says: [/\?|due|title/i] },
+  { id: "ask-not-started", ask: "mark today's lab as present", says: [NOTHING] },
+  { id: "ask-what-if", ask: "what happens if I skip tomorrow's digital electronics lecture?" },
+  { id: "ask-unknown", ask: "mark the physics essay as done", says: [NOTHING] },
+  { id: "ask-settings", ask: "turn off the emails", says: [/Settings/i] },
 ];
