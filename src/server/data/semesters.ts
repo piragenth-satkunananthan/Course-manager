@@ -2,7 +2,7 @@
 import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { eraseClassFiles, withFilesLock } from "@/server/data/attachments";
 import { db } from "@/server/db/client";
-import { assistantMessage, course, inboxMessage, semester, semesterOffDay, waAuthKey, waGroup, waSession } from "@/server/db/schema";
+import { assistantAction, assistantMessage, assistantProposal, course, inboxMessage, semester, semesterOffDay, waAuthKey, waGroup, waSession } from "@/server/db/schema";
 import { AppError, invalid, notFound } from "@/server/http/errors";
 import { END_BEFORE_START, type Semester, type SemesterCreate, type SemesterUpdate } from "@/shared/schemas/semester";
 import { writeEntity } from "./write-entity";
@@ -112,7 +112,7 @@ export async function archiveSemester(studentId: string, id: string) {
       .where(and(eq(waGroup.studentId, studentId), sql`(${waGroup.linkedSemesterId} = ${id} or ${waGroup.linkedCourseId} in ${courseIds})`));
     await tx.update(waSession).set({ groupsReloadRequestedAt: new Date() }).where(eq(waSession.studentId, studentId));
     // Its chat with the Assistant (#144), and what was said while no Semester was current.
-    await tx.delete(assistantMessage).where(and(eq(assistantMessage.studentId, studentId), or(eq(assistantMessage.semesterId, id), isNull(assistantMessage.semesterId))));
+    for (const t of [assistantMessage, assistantProposal, assistantAction]) await tx.delete(t).where(and(eq(t.studentId, studentId), or(eq(t.semesterId, id), isNull(t.semesterId))));
     await eraseClassFiles(tx, studentId, { semesterId: id }, "Couldn't archive the Semester: some files from the Class Group couldn't be erased. Try again.");
     return toDto(row);
   });

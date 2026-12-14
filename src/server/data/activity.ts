@@ -5,11 +5,12 @@ import { buildContext } from "@/server/ai/context";
 import { isHandled, validateOutput } from "@/server/ai/validate";
 import { decrypt, loadKey } from "@/server/crypto";
 import { db, type Tx } from "@/server/db/client";
-import { activityEvent, aiBatch, assignment, autoChange, classSession, sessionChange, autoChangeSource, course, courseNickname, entityVersion, exam, inboxMessage, semester, suppression, unknownCourseMention, waFile, waGroup } from "@/server/db/schema";
+import { activityEvent, aiBatch, assignment, assistantAction, autoChange, classSession, sessionChange, autoChangeSource, course, courseNickname, entityVersion, exam, inboxMessage, semester, suppression, unknownCourseMention, waFile, waGroup } from "@/server/db/schema";
 import { canUndo, HIGHLIGHT_DAYS, onlyUndoneInBatch, titleKey } from "@/server/domain/auto-change";
 import { AppError, invalid, notFound } from "@/server/http/errors";
 import type { FileRead, ActivityFilter, ActivityItem, AutoChangeItem, BatchUndoResult, ResolveResult, UnknownCourseResolve } from "@/shared/schemas/activity";
 import { pgAdapter } from "./ai-context";
+import { listActions } from "./assistant-changes";
 import { createCourse, getCourse } from "./courses";
 import { activeChangeFor } from "./timetable";
 import { iso } from "./util";
@@ -99,6 +100,8 @@ export async function listActivity(studentId: string, cursor?: string, filter: A
   const key = loadKey();
   const missedAt = sql`coalesce(${inboxMessage.possiblyMissedAt}, ${inboxMessage.receivedAt})`;
   const first = db.$with("first").as(db.select({ id: inboxMessage.id, senderName: inboxMessage.senderName, sentAt: inboxMessage.sentAt, textEnc: inboxMessage.textEnc, groupSubject: waGroup.subject }).from(inboxMessage).innerJoin(waGroup, eq(waGroup.id, inboxMessage.waGroupId)));
+  // What the Student changed through the Assistant (#145). Read first, to stay inside the 5-connection pool.
+  const chat = want.changes ? await listActions(and(eq(assistantAction.studentId, studentId), olderThan(after, assistantAction.createdAt, assistantAction.id)), newestFirst(assistantAction.createdAt, assistantAction.id), PAGE) : [];
   const [changes, events, missed, unknown] = await Promise.all([
     !want.changes
       ? none
@@ -137,6 +140,7 @@ export async function listActivity(studentId: string, cursor?: string, filter: A
   const fileIds = [...filesRead.map((f) => f.p.fileId), ...events.flatMap((e) => (e.kind === "file_unread" && e.payload.fileId ? [String(e.payload.fileId)] : []))];
   const kept = new Set(fileIds.length ? (await db.select({ id: waFile.id }).from(waFile).where(and(eq(waFile.studentId, studentId), eq(waFile.status, "saved"), inArray(waFile.id, fileIds)))).map((r) => r.id) : []);
   const items: ActivityItem[] = [
+    ...chat.map((c) => ({ type: "chat_change" as const, ...c })),
     ...filesRead.map(({ e, p: { fileId, fileName, batchId, otherRows, truncated } }) => ({
       type: "class_file" as const, id: e.id, fileId: kept.has(fileId) ? fileId : null, fileName, otherRows, truncated, changes: fileChanges.filter((c) => c.batchId === batchId), createdAt: e.createdAt.toISOString(),
     })),
@@ -162,7 +166,7 @@ export async function listActivity(studentId: string, cursor?: string, filter: A
  * Undo that the Undo rule allows but the timetable can't take (U16): bringing back a class change when the class has
  * another change now, or ending the Semester earlier while classes are changed in the weeks it would lose.
  */
-async function undoWouldBreak(tx: Tx, c: Change, before: Record<string, unknown> | null) {
+export async function undoWouldBreak(tx: Tx, c: Pick<Change, "entityType" | "op" | "studentId" | "entityId">, before: Record<string, unknown> | null) {
   if (c.entityType === "session_change" && c.op === "delete") {
     const [row] = await tx.select().from(sessionChange).where(and(eq(sessionChange.studentId, c.studentId), eq(sessionChange.id, c.entityId)));
     if (row?.classSessionId && (await activeChangeFor(tx, c.studentId, row.classSessionId, row.originalDate!))) return "This class has another change now";

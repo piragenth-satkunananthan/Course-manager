@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { AssistantAction } from "./assistant";
 import { Id } from "./common";
 import { Course, CourseCreate } from "./course";
 
@@ -37,7 +38,11 @@ export const ClassFileItem = z.object({
 });
 export type ClassFileItem = z.infer<typeof ClassFileItem>;
 
+/** A change the Student made through the Assistant (#145): "You, in chat". */
+export const ChatChangeItem = AssistantAction.extend({ type: z.literal("chat_change") });
+
 export const ActivityItem = z.discriminatedUnion("type", [
+  ChatChangeItem,
   AutoChangeItem.extend({ type: z.literal("auto_change") }),
   PossiblyMissedItem,
   UnknownCourseItem,

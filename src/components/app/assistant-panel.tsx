@@ -1,19 +1,23 @@
 "use client";
 // The Assistant (M5, #144): the Ask button on every page, and its chat: a side panel on desktop, the whole screen on a phone.
+// What it changed (#145) shows as cards with Undo, and what must be confirmed as one with Apply and Cancel.
 import { LoaderCircle, MessageCircleQuestion, SendHorizontal } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import * as z from "zod";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { ChatChange } from "@/components/app/chat-change";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { apiFetch, toastApiError } from "@/lib/api-fetch";
-import { ASSISTANT_MAX_CHARS, AssistantEvent, AssistantMessage } from "@/shared/schemas/assistant";
+import { ASSISTANT_MAX_CHARS, AssistantEvent, AssistantMessage, type AssistantProposal } from "@/shared/schemas/assistant";
 import { ErrorBody } from "@/shared/schemas/common";
 
-const EXAMPLES = ["What's due this week?", "When is my next class?", "How many more classes can I miss?"];
+const EXAMPLES = ["What's due this week?", "How many more classes can I miss?", "Mark today's classes as present"];
+const Decided = z.object({ message: AssistantMessage.nullable(), problem: z.string().nullable() });
 const NO_ANSWER = "Couldn't reach the server. Check your connection and try again.";
 
 /** Sends a message and reads the server's events as they come. Resolves to the saved messages, or why there are none. */
@@ -38,7 +42,38 @@ async function ask(text: string, onDoing: (text: string) => void): Promise<{ mes
   }
 }
 
+/** Changes waiting for the Student: exactly what will happen, then Apply or Cancel. */
+function Proposal({ item, onDecided }: { item: AssistantProposal; onDecided: (m: AssistantMessage | null) => void }) {
+  const [pending, setPending] = useState(false);
+  async function decide(what: "apply" | "cancel") {
+    setPending(true);
+    const res = await apiFetch(`/assistant/proposals/${item.id}/${what}`, { method: "POST", schema: Decided });
+    setPending(false);
+    if (!res.ok) {
+      toast.error(res.error.message);
+      return onDecided(null);
+    }
+    if (res.data.problem) toast.error(res.data.problem);
+    onDecided(res.data.message);
+  }
+  if (item.status === "applied") return null; // its changes are listed instead
+  const open = item.status === "open";
+  return (
+    <section aria-label="Waiting for you" className="mt-2 rounded-md border border-warning bg-warning-subtle p-3">
+      <p className="font-semibold">{open ? "Nothing has changed yet. Apply this?" : item.status === "cancelled" ? "Cancelled: nothing was changed" : "Not applied: ask again"}</p>
+      <ul className={`mt-1 list-disc pl-5 wrap-anywhere ${open ? "" : "text-muted-foreground"}`}>{item.changes.map((c, i) => <li key={i}>{c}</li>)}</ul>
+      {open && (
+        <div className="mt-2 flex flex-wrap justify-end gap-2">
+          <Button variant="outline" disabled={pending} onClick={() => decide("cancel")}>Cancel</Button>
+          <Button disabled={pending} onClick={() => decide("apply")}>Apply</Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function AssistantPanel() {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<AssistantMessage[] | null>(null); // null: not loaded yet
   const [text, setText] = useState("");
@@ -71,7 +106,21 @@ export function AssistantPanel() {
     if ("error" in r) {
       setError(r.error);
       setText((typed) => typed || q); // to send again, unless something new was typed
-    } else setMessages((m) => [...(m ?? []), ...r.messages]);
+    } else {
+      setMessages((m) => [...(m ?? []), ...r.messages]);
+      if (r.messages.some((m) => m.actions.length)) router.refresh(); // the page behind shows the change
+    }
+  }
+
+  const replace = (next: AssistantMessage) => setMessages((all) => all?.map((m) => (m.id === next.id ? next : m)) ?? null);
+  /** After Apply or Cancel; null: it was refused, so read how everything stands now. */
+  async function decided(next: AssistantMessage | null) {
+    if (next) replace(next);
+    else {
+      const res = await apiFetch("/assistant/messages", { schema: z.array(AssistantMessage) });
+      if (res.ok) setMessages(res.data);
+    }
+    router.refresh();
   }
 
   async function clear() {
@@ -95,7 +144,7 @@ export function AssistantPanel() {
       <SheetContent side="right" className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md">
         <SheetHeader className="border-b border-border pr-14">
           <SheetTitle>Ask</SheetTitle>
-          <SheetDescription>Answers from your timetable, Deadlines, Attendance and Notes.</SheetDescription>
+          <SheetDescription>Ask about your timetable, Deadlines, Attendance and Notes, or say what to change.</SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           {messages === null && !asking && !error && <p className="text-muted-foreground">Loading…</p>}
@@ -112,6 +161,21 @@ export function AssistantPanel() {
               <li key={m.id} className={m.role === "student" ? "ml-8 rounded-md bg-primary-subtle p-3" : "mr-8 rounded-md border border-border bg-card p-3"}>
                 <span className="sr-only">{m.role === "student" ? "You: " : "Answer: "}</span>
                 <span className="wrap-anywhere whitespace-pre-line">{m.text}</span>
+                {m.actions.length > 0 && (
+                  <ul aria-label="Changes" className="mt-2 space-y-2">
+                    {m.actions.map((a) => (
+                      <ChatChange key={a.id} item={a} onUndone={(next) => replace({ ...m, actions: m.actions.map((x) => (x.id === next.id ? next : x)) })} />
+                    ))}
+                  </ul>
+                )}
+                {m.proposal && <Proposal item={m.proposal} onDecided={decided} />}
+                {m.choices.length > 0 && m.id === messages.at(-1)?.id && !asking && (
+                  <ul aria-label="Which one?" className="mt-2 space-y-2">
+                    {m.choices.map((c) => (
+                      <li key={c}><Button variant="outline" className="h-auto min-h-11 w-full justify-start py-2 text-left whitespace-normal md:min-h-10" onClick={() => send(c)}>{c}</Button></li>
+                    ))}
+                  </ul>
+                )}
                 {m.links.length > 0 && (
                   <ul aria-label="Links" className="mt-2 flex flex-wrap gap-2">
                     {m.links.map((l) => (
@@ -139,7 +203,7 @@ export function AssistantPanel() {
           <div className="flex items-end gap-2">
             <Textarea
               ref={box}
-              aria-label="Your question" aria-describedby="ask-notice" placeholder="Ask about your Courses" rows={2} maxLength={ASSISTANT_MAX_CHARS} value={text} className="max-h-40 flex-1"
+              aria-label="Your message" aria-describedby="ask-notice" placeholder="Ask, or say what to change" rows={2} maxLength={ASSISTANT_MAX_CHARS} value={text} className="max-h-40 flex-1"
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
@@ -159,7 +223,7 @@ export function AssistantPanel() {
           <AlertDialogContent onCloseAutoFocus={(e) => (e.preventDefault(), box.current?.focus())}>
             <AlertDialogHeader>
               <AlertDialogTitle>Clear this chat?</AlertDialogTitle>
-              <AlertDialogDescription>Every question and answer is erased. Nothing else in the app changes. This can&apos;t be undone.</AlertDialogDescription>
+              <AlertDialogDescription>Every question and answer is erased. Changes it made stay, but can no longer be undone from the chat or the Activity Log.</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>

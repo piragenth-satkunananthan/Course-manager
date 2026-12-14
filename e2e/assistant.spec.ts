@@ -23,7 +23,7 @@ test("ask with the keyboard, follow the answer's link, come back to the chat, an
   expect((await auditLayout(page, min)).small).toEqual([]);
   await page.screenshot({ path: `test-results/screenshots/${info.project.name}-ask-empty.png` });
 
-  const box = panel.getByRole("textbox", { name: "Your question" });
+  const box = panel.getByRole("textbox", { name: "Your message" });
   await box.fill("what's due?");
   await box.press("Enter");
   await expect(panel.getByRole("status")).toHaveText("Looking at your Deadlines…");

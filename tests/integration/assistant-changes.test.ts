@@ -1,0 +1,229 @@
+// Seam: changing things through the Assistant's chat API (M5, #145), with a fake AI: what runs at once, what waits for
+// Apply, what it asks about, Undo, and the Activity Log.
+import { beforeEach, describe, expect, it } from "vitest";
+import * as undo from "@/app/api/v1/assistant/actions/[id]/undo/route";
+import * as messages from "@/app/api/v1/assistant/messages/route";
+import * as apply from "@/app/api/v1/assistant/proposals/[id]/apply/route";
+import * as cancel from "@/app/api/v1/assistant/proposals/[id]/cancel/route";
+import type { AskAi, ChatMessage } from "@/server/assistant/nim-chat";
+import { listActivity } from "@/server/data/activity";
+import { createAssignment, createExam, listAssignments, listExams, updateAssignment } from "@/server/data/assessments";
+import { sendMessage } from "@/server/data/assistant";
+import { putAttendance } from "@/server/data/attendance";
+import { createCourse } from "@/server/data/courses";
+import { createSemester } from "@/server/data/semesters";
+import { createClassSession, getOccurrences, listClassSessions } from "@/server/data/timetable";
+import { pool } from "@/server/db/client";
+import { AssignmentCreate } from "@/shared/schemas/assignment";
+import type { AssistantEvent, AssistantMessage } from "@/shared/schemas/assistant";
+import { CourseCreate } from "@/shared/schemas/course";
+import { ExamCreate } from "@/shared/schemas/exam";
+import { client, resetData, seedStudent } from "./api";
+
+const NOW = new Date("2026-09-09T04:30:00Z"); // Wed 9 Sep 2026, 10:00 in Colombo
+let me: { id: string; cookie: string }, other: typeof me;
+let dsa: string, maths: string, lecture: string;
+let heard: ChatMessage[] = [];
+
+beforeEach(async () => {
+  await resetData();
+  [me, other] = [await seedStudent("a@example.com"), await seedStudent("b@example.com")];
+  const sem = await createSemester(me.id, { name: "S1", startDate: "2026-08-03", endDate: "2026-12-18" });
+  const course = async (code: string, name: string) => (await createCourse(me.id, CourseCreate.parse({ semesterId: sem.id, code, name, colour: "blue" }))).id;
+  [dsa, maths] = [await course("CS2010", "Data Structures"), await course("MA2030", "Linear Algebra")];
+  lecture = (await createClassSession(me.id, dsa, { kind: "lecture", weekday: 1, startTime: "08:00", endTime: "10:00", location: "Hall 1", repeatEveryWeeks: 1, startsWeek: 1, sessionGroupId: null })).id;
+});
+
+/** Sends a message to an AI that makes these calls at once, then says "Right." Returns the answer. */
+async function say(...calls: [string, object][]): Promise<AssistantMessage> {
+  let turn = 0;
+  const ai: AskAi = async (m) => {
+    heard = m;
+    return turn++ ? { content: "Right.", calls: [] } : { content: "", calls: calls.map(([name, args], i) => ({ id: `c${i}`, type: "function", function: { name, arguments: JSON.stringify(args) } })) };
+  };
+  const raw = await new Response(await sendMessage(me.id, "do it", { ai, now: NOW })).text();
+  const last = JSON.parse(raw.trim().split("\n\n").at(-1)!.slice(6)) as AssistantEvent;
+  if (last.type !== "done") throw new Error(JSON.stringify(last));
+  return last.messages[1]!;
+}
+const toldAi = () => heard.filter((m) => m.role === "tool").map((m) => JSON.parse(m.content));
+const api = (who = me) => client(who.cookie);
+const doUndo = (id: string, who = me) => api(who)(undo.POST, "POST", `/assistant/actions/${id}/undo`, { params: { id } });
+const decide = (what: typeof apply, id: string, who = me) => api(who)(what.POST, "POST", `/assistant/proposals/${id}/x`, { params: { id } });
+const add = (title: string, dueDate = "2026-09-11", courseId = dsa) => createAssignment(me.id, AssignmentCreate.parse({ courseId, title, dueDate }));
+const titles = async () => (await listAssignments(me.id, {})).map((a) => a.title).sort();
+
+describe("small changes run at once, as the Student's own, with Undo", () => {
+  it("adds an Assignment", async () => {
+    const m = await say(["add_assignment", { course: "data structures", title: "Lab report 3", dueDate: "2026-09-18", dueTime: "16:30" }]);
+    expect(m.actions).toMatchObject([{ summary: "Added CS2010 Lab report 3, due Fri 18 Sept, 16:30", canUndo: true }]);
+    expect(await listAssignments(me.id, {})).toMatchObject([{ title: "Lab report 3", courseId: dsa, dueTime: "16:30", source: "manual" }]);
+    expect(toldAi()).toEqual([{ done: ["Added CS2010 Lab report 3, due Fri 18 Sept, 16:30"] }]);
+    expect((await doUndo(m.actions[0]!.id)).json).toMatchObject({ undoneAt: expect.any(String), canUndo: false });
+    expect(await titles()).toEqual([]);
+    expect((await doUndo(m.actions[0]!.id)).status).toBe(409);
+  });
+
+  it("edits one and hands it in; each is undone on its own", async () => {
+    await add("Lab report 3");
+    const m = await say(["edit_assignment", { title: "lab report", set: { dueDate: "2026-09-14", details: "Two pages" }, status: "submitted" }]);
+    expect(m.actions.map((a) => a.summary)).toEqual(["CS2010 Lab report 3: due Mon 14 Sept, details changed", "CS2010 Lab report 3: submitted"]);
+    for (const a of m.actions) expect((await doUndo(a.id)).status).toBe(200);
+    expect(await listAssignments(me.id, {})).toMatchObject([{ dueDate: "2026-09-11", description: null, status: "todo" }]);
+  });
+
+  it("adds and edits an Exam; taking its date away takes the time too", async () => {
+    await say(["add_exam", { course: "CS2010", title: "Mid exam", date: "2026-10-14", start: "09:00" }]);
+    const m = await say(["edit_exam", { title: "mid", set: { date: null } }]);
+    expect(await listExams(me.id, {})).toMatchObject([{ date: null, startTime: null }]);
+    await doUndo(m.actions[0]!.id);
+    expect(await listExams(me.id, {})).toMatchObject([{ date: "2026-10-14", startTime: "09:00" }]);
+  });
+
+  it("moves, cancels and restores one class", async () => {
+    const on = async (d: string) => (await getOccurrences(me.id, d, d)).map((o) => [o.status, o.startTime, o.endTime]);
+    await say(["change_class", { course: "CS2010", date: "2026-09-14", action: "move", newDate: "2026-09-15", newStart: "13:00", newEnd: "15:00" }]);
+    expect(await on("2026-09-15")).toEqual([["rescheduled", "13:00", "15:00"]]);
+    const m = await say(["change_class", { course: "CS2010", date: "2026-09-15", action: "cancel" }]); // the moved one
+    expect((await getOccurrences(me.id, "2026-09-14", "2026-09-15")).map((o) => o.status)).toEqual(["cancelled"]);
+    await doUndo(m.actions[0]!.id);
+    await say(["change_class", { course: "CS2010", date: "2026-09-15", action: "restore" }]);
+    expect(await on("2026-09-14")).toEqual([["normal", "08:00", "10:00"]]);
+    await say(["add_class", { course: "CS2010", kind: "tutorial", date: "2026-09-16", start: "10:00", end: "11:00" }]);
+    expect(await on("2026-09-16")).toEqual([["extra", "10:00", "11:00"]]);
+  });
+
+  it("changes a weekly class from now on, keeping earlier weeks and marks", async () => {
+    await putAttendance(me.id, { classSessionId: lecture, date: "2026-09-07", status: "present" }, NOW);
+    const m = await say(["change_weekly_class", { course: "CS2010", to: { weekday: 3, start: "14:00", end: "16:00" } }]);
+    expect(m.proposal).toBeNull();
+    const weeks = (await getOccurrences(me.id, "2026-09-07", "2026-09-17")).map((o) => [o.date, o.startTime, o.attendance]);
+    expect(weeks).toEqual([["2026-09-07", "08:00", "present"], ["2026-09-09", "14:00", null], ["2026-09-16", "14:00", null]]);
+    for (const a of [...m.actions].reverse()) expect((await doUndo(a.id)).status).toBe(200);
+    expect((await getOccurrences(me.id, "2026-09-07", "2026-09-17")).map((o) => o.date)).toEqual(["2026-09-07", "2026-09-14"]);
+  });
+
+  it("marks Attendance, only for classes that have started", async () => {
+    const m = await say(["mark_attendance", { course: "CS2010", date: "2026-09-07", status: "absent" }]);
+    expect(m.actions[0]!.summary).toBe("CS2010 Lecture on Mon 7 Sept: absent");
+    await doUndo(m.actions[0]!.id);
+    expect((await getOccurrences(me.id, "2026-09-07", "2026-09-07"))[0]!.attendance).toBeNull();
+    const later = await say(["mark_attendance", { course: "CS2010", date: "2026-09-14", status: "present" }]);
+    expect(later.actions).toEqual([]);
+    expect(toldAi()[0].notDone).toMatch(/no class that has started/);
+  });
+});
+
+describe("the server decides what must wait for Apply (A6)", () => {
+  it("deleting: nothing happens until Apply, which runs it once", async () => {
+    await add("Essay");
+    const m = await say(["delete_deadline", { kind: "assignment", title: "essay" }]);
+    expect(m).toMatchObject({ actions: [], proposal: { status: "open", changes: ["Deleted CS2010 Essay"] } });
+    expect(toldAi()[0].note).toMatch(/NOT done/);
+    expect(await titles()).toEqual(["Essay"]);
+    expect((await decide(apply, m.proposal!.id, other)).status).toBe(404);
+    const [one, two] = await Promise.all([decide(apply, m.proposal!.id), decide(apply, m.proposal!.id)]);
+    expect([one.status, two.status].sort()).toEqual([200, 409]);
+    expect(await titles()).toEqual([]);
+    const done = [one, two].find((r) => r.status === 200)!.json.message as AssistantMessage;
+    expect(done).toMatchObject({ proposal: { status: "applied" }, actions: [{ summary: "Deleted CS2010 Essay", canUndo: true }] });
+    await doUndo(done.actions[0]!.id);
+    expect(await titles()).toEqual(["Essay"]);
+  });
+
+  it("more than 3 at once: all of them wait together", async () => {
+    const calls = [1, 2, 3, 4].map((n): [string, object] => ["add_assignment", { course: "MA2030", title: `Sheet ${n}`, dueDate: "2026-09-20" }]);
+    const m = await say(...calls);
+    expect(m.actions).toEqual([]);
+    expect(m.proposal!.changes).toHaveLength(4);
+    expect((await say(...calls.slice(0, 3))).actions).toHaveLength(3);
+  });
+
+  it("marking a whole month waits; ending a weekly class waits", async () => {
+    expect((await say(["mark_attendance", { date: "2026-08-03", to: "2026-09-09", status: "present" }])).proposal!.changes).toHaveLength(6);
+    expect((await say(["end_weekly_class", { course: "CS2010" }])).proposal!.changes[0]).toMatch(/stops after/);
+    expect(await listClassSessions(me.id, dsa)).toMatchObject([{ effectiveUntil: null }]);
+  });
+
+  it("Cancel, an item changed meanwhile, and 15 minutes: nothing is done", async () => {
+    const essay = await add("Essay");
+    const ask = async () => (await say(["delete_deadline", { kind: "assignment", title: "essay" }])).proposal!.id;
+    const cancelled = await ask();
+    expect((await decide(cancel, cancelled)).json.message.proposal.status).toBe("cancelled");
+    expect((await decide(apply, cancelled)).status).toBe(409);
+
+    const stale = await ask();
+    await updateAssignment(me.id, essay.id, { expectedVersion: essay.version, dueDate: "2026-09-30" });
+    expect((await decide(apply, stale)).json.error.message).toMatch(/changed meanwhile/);
+
+    const old = await ask();
+    await pool.query("update assistant_proposal set created_at = now() - interval '16 minutes' where id = $1", [old]);
+    expect((await decide(apply, old)).json.error.message).toMatch(/15 minutes/);
+    expect(await titles()).toEqual(["Essay"]);
+  });
+
+  it("typing yes applies nothing: the AI has no way to apply", async () => {
+    await add("Essay");
+    await say(["delete_deadline", { kind: "assignment", title: "essay" }]);
+    await say(["apply", {}], ["apply_proposal", {}]);
+    expect(toldAi()).toEqual([{ problem: 'There is no tool "apply".' }, { problem: 'There is no tool "apply_proposal".' }]);
+    expect(await titles()).toEqual(["Essay"]);
+    expect(heard.find((m) => m.role === "assistant" && m.content.includes("waiting for Apply"))).toBeTruthy(); // it knows
+  });
+});
+
+describe("when it isn't clear", () => {
+  it("two possible items: buttons, and nothing changes", async () => {
+    await createExam(me.id, ExamCreate.parse({ courseId: dsa, title: "Mid exam", date: "2026-10-14" }));
+    await createExam(me.id, ExamCreate.parse({ courseId: maths, title: "Mid exam", date: "2026-10-15" }));
+    const m = await say(["edit_exam", { title: "mid exam", set: { date: "2026-10-20" } }]);
+    expect(m).toMatchObject({ actions: [], proposal: null, choices: ["CS2010 Mid exam", "MA2030 Mid exam"] });
+    expect((await listExams(me.id, {})).map((e) => e.date)).toEqual(["2026-10-14", "2026-10-15"]);
+    expect((await say(["edit_exam", { title: "CS2010 Mid exam", set: { start: "09:00" } }])).actions).toHaveLength(1); // a button's words work
+  });
+
+  it.each([
+    ["add_assignment", { course: "Physics", title: "X", dueDate: "2026-09-18" }, /No Course called/],
+    ["add_assignment", { course: "CS2010", title: "lab-report 3", dueDate: "2026-09-18" }, /already has "Lab report 3"/],
+    ["add_assignment", { course: "CS2010", title: "X", dueDate: "2026-02-30" }, /Not a real date/],
+    ["edit_assignment", { title: "poster", status: "submitted" }, /no Assignment called/],
+    ["change_class", { course: "CS2010", date: "2026-09-15", action: "cancel" }, /has no class/],
+    ["change_class", { course: "CS2010", date: "2026-09-14", action: "move", newStart: "11:00" }, /new end time/],
+    ["change_weekly_class", { course: "CS2010", to: { start: "12:00", end: "11:00" } }, /after the start/],
+    ["add_class", { course: "CS2010", kind: "lecture", date: "2027-02-01", start: "08:00", end: "09:00" }, /inside the Semester/],
+  ])("%s %j is refused, in words for the AI", async (name, args, why) => {
+    await add("Lab report 3");
+    const m = await say([name, args]);
+    expect([m.actions, m.proposal]).toEqual([[], null]);
+    expect(toldAi()[0].notDone).toMatch(why);
+  });
+});
+
+it("lists what was done when the AI fails halfway", async () => {
+  let turn = 0;
+  const ai: AskAi = async () => {
+    if (turn++) throw new Error("NIM 503");
+    return { content: "", calls: [{ id: "c", type: "function", function: { name: "add_assignment", arguments: JSON.stringify({ course: "CS2010", title: "Essay", dueDate: "2026-09-18" }) } }] };
+  };
+  await new Response(await sendMessage(me.id, "add it and more", { ai, now: NOW })).text();
+  const { json } = await api()(messages.GET, "GET", "/assistant/messages");
+  expect(json[1]).toMatchObject({ text: expect.stringMatching(/stopped before it finished/), actions: [{ summary: expect.stringContaining("Essay"), canUndo: true }] });
+});
+
+it("Undo stops once the Student changed the item since; another Student can't undo it", async () => {
+  const m = await say(["add_assignment", { course: "CS2010", title: "Essay", dueDate: "2026-09-18" }]);
+  expect((await doUndo(m.actions[0]!.id, other)).status).toBe(404);
+  const [a] = await listAssignments(me.id, {});
+  await updateAssignment(me.id, a!.id, { expectedVersion: a!.version, title: "Long essay" });
+  expect((await doUndo(m.actions[0]!.id)).json.error).toMatchObject({ code: "UNDO_BLOCKED", message: "You edited this after the change" });
+});
+
+it("is in the Activity Log, not under Needs attention; clearing the chat keeps the change", async () => {
+  await say(["add_assignment", { course: "CS2010", title: "Essay", dueDate: "2026-09-18" }]);
+  for (const filter of ["all", "changes"] as const) expect((await listActivity(me.id, undefined, filter)).items).toMatchObject([{ type: "chat_change", summary: "Added CS2010 Essay, due Fri 18 Sept", canUndo: true }]);
+  expect((await listActivity(me.id, undefined, "attention")).items).toEqual([]);
+  expect((await listActivity(other.id)).items).toEqual([]);
+  await api()(messages.DELETE, "DELETE", "/assistant/messages");
+  expect((await listActivity(me.id)).items).toEqual([]);
+  expect(await titles()).toEqual(["Essay"]);
+});
