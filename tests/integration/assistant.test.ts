@@ -182,6 +182,12 @@ describe("what the tools see", () => {
     expect(asked).toEqual([]);
   });
 
+  it("search gives an Exam's place and an Assignment's details too", async () => {
+    await createExam(a.id, { courseId, title: "Mid exam", date: "2026-10-14", startTime: "09:00", location: "Hall 1", topics: "Trees", kindLabel: null });
+    await createAssignment(a.id, { courseId, title: "Mid project", dueDate: "2026-10-30", dueTime: null, description: "Build a trie", submitWhere: "LMS", isGroupWork: false });
+    expect(await look(a, "search", { words: "mid" })).toMatchObject({ data: { exams: [{ start: "09:00", place: "Hall 1", topics: "Trees" }], assignments: [{ details: "Build a trie", submitWhere: "LMS" }] } });
+  });
+
   it("not their chat either", async () => {
     script = [{ content: "Hello." }];
     await say("hi");
