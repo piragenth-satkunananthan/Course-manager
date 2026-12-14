@@ -74,7 +74,7 @@ export const TOOLS: Record<string, Tool> = {
   }),
 
   deadlines: tool({
-    description: "Assignments (with due dates) and Exams of this Semester, soonest first. `status` is for Assignments: open (not submitted, the default), submitted or all. Exams with no date yet are included when no dates are given.",
+    description: "Assignments and Exams of this Semester, soonest first, with everything the app has on them: dates, times, what an Assignment is about and where to submit it, an Exam's place and topics. `status` is for Assignments: open (not submitted, the default), submitted or all. Exams with no date yet are included when no dates are given.",
     doing: "Looking at your Deadlines…",
     input: z.strictObject({ course, kind: z.enum(["assignments", "exams", "both"]).default("both"), status: z.enum(["open", "submitted", "all"]).default("open"), from: IsoDate.optional(), to: IsoDate.optional() }),
     run: async (ask, q) => {
@@ -191,7 +191,7 @@ export const TOOLS: Record<string, Tool> = {
   }),
 
   search: tool({
-    description: "Finds Courses, Assignments, Exams and Notes by words in their title (Notes: also their text), in every Semester, archived ones too.",
+    description: "Finds Courses, Assignments, Exams and Notes by words in their title (Notes: also their text), in every Semester, archived ones too. It only finds them: for what one is about, its time or its place, use deadlines or notes next.",
     doing: "Searching…",
     input: z.strictObject({ words: z.string().trim().min(2).max(100) }),
     run: async (ask, { words }) => {

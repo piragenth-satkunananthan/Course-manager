@@ -72,7 +72,7 @@ describe("answering", () => {
   it("looks it up, says what it is doing, and answers with links to what the answer names", async () => {
     await addAssignment("Lab report 3", "2026-09-11");
     await addAssignment("Essay", "2026-10-02");
-    script = [{ calls: [["deadlines", {}]] }, { content: "Lab report 3 is due Fri 11 Sept 2026." }];
+    script = [{ calls: [["deadlines", {}]] }, { content: "**Lab report 3** is due Fri 11 Sept 2026." }]; // bold is dropped: the panel shows plain text
     const got = await say("what's due this week?");
     expect(got.map((e) => (e.type === "doing" ? e.text : e.type))).toEqual(["Thinking…", "Looking at your Deadlines…", "done"]);
     const saved = await history();

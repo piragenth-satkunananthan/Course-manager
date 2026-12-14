@@ -72,7 +72,7 @@ Four typical commands with five tools, one run each. This shows it is feasible; 
 
 ## Data (expand-only migration)
 
-- `assistant_message`: Student, Semester, role, text (encrypted), cards (encrypted), time.
+- `assistant_message` (built in #144): Student, Semester, role, text (encrypted), links (encrypted), time. A question that got no answer isn't stored. Not in Export.
 - `assistant_proposal`: Student, the tool calls (encrypted), the versions of the items they touch, status (`open`, `applied`, `cancelled`, `expired`).
 - `assistant_action`: what was done, with the values before it, so items without version history (Courses, Notes, Settings, Attendance) can be undone.
 - All three are erased by "Clear chat", by archiving the Semester and by deleting the account. Clearing the chat keeps the changes themselves.
@@ -88,8 +88,11 @@ Four typical commands with five tools, one run each. This shows it is feasible; 
 - 10 messages a minute and 1,000 characters each. One message at a time.
 - The free AI tier is shared with group reading. When it is busy the chat says "The AI is busy. Try again in a minute", and nothing is half done: changes already made are listed with Undo.
 - Nothing typed or answered is logged; only ids, tool names and timings.
+- Settings look-ups leave out the email address: the AI doesn't need it.
 
 ## Evaluation before it goes live
+
+`npm run assistant-eval` (#144): 36 questions so far, in `tests/assistant-eval/`; the change commands come with #145 to #147.
 
 At least 60 made-up commands: each tool, unclear requests, two similar items, things it must refuse, and instructions hidden in a group message. **Bar: no wrong change, every risky change asked about, and at least 95% overall, twice in a row** on the model in use. Results on Kimi and Mistral are recorded.
 

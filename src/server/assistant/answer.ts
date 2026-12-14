@@ -66,7 +66,8 @@ export async function answer(ask: Ask, history: { role: "student" | "assistant";
       if (!reply.calls.length || calls === MAX_CALLS) {
         if (!reply.content) throw new Error("NIM sent an empty answer");
         report();
-        return { text: reply.content, links: linksFor(reply.content, found) };
+        const said = reply.content.replace(/\*\*(.+?)\*\*/g, "$1"); // the panel shows plain text; models add bold anyway
+        return { text: said, links: linksFor(said, found) };
       }
       messages.push({ role: "assistant", content: reply.content, tool_calls: reply.calls });
       for (const c of reply.calls) {
