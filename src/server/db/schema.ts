@@ -569,6 +569,7 @@ export const inboxMessage = pgTable(
     kind: inboxKind("kind").notNull(),
     editOf: uuid("edit_of").references((): AnyPgColumn => inboxMessage.id, { onDelete: "set null" }),
     senderName: text("sender_name"),
+    senderHash: text("sender_hash").array(), // the sender's WhatsApp ids, scrambled, to check an edit or a delete (#156); null: not known
     sentAt: timestamp("sent_at", { withTimezone: true }).notNull(), // an edit's own time
     receivedAt: timestamp("received_at", { withTimezone: true }).defaultNow().notNull(),
     textEnc: bytea("text_enc"),

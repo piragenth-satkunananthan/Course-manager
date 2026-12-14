@@ -114,7 +114,14 @@ export class WhatsAppLink {
     let codeRequested = false;
 
     sock.ev.on("creds.update", () => void auth.saveCreds());
-    this.ingest.listen(sock.ev, live);
+    this.ingest.listen(sock.ev, live, {
+      admins: async (group) => {
+        const late = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("no answer in 10 s")), 10_000).unref());
+        const { participants } = await Promise.race([sock.groupMetadata(group), late]);
+        return participants.filter((p) => p.admin).flatMap((p) => [p.id, p.lid, p.phoneNumber].filter((id): id is string => !!id));
+      },
+      phoneOf: (lid) => sock.signalRepository.lidMapping.getPNForLID(lid),
+    });
 
     sock.ev.on("connection.update", async (u) => {
       if (!live()) return;

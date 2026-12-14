@@ -102,7 +102,7 @@ export async function archiveSemester(studentId: string, id: string) {
     // D1: message text is kept only until its Semester is archived; the decision rows stay. So are Class Files (#134, F9).
     // Its groups (the Class Group and its Courses' groups) stop being read, so nothing new arrives, and the worker
     // reloads its list.
-    await tx.update(inboxMessage).set({ textEnc: null }).where(and(eq(inboxMessage.studentId, studentId), eq(inboxMessage.semesterId, id)));
+    await tx.update(inboxMessage).set({ textEnc: null, senderHash: null }).where(and(eq(inboxMessage.studentId, studentId), eq(inboxMessage.semesterId, id)));
     // The messages' secrets go too (#158), every Semester's: WhatsApp allows an edit for only 20 minutes.
     await tx.delete(waAuthKey).where(and(eq(waAuthKey.studentId, studentId), eq(waAuthKey.keyType, "message-secret")));
     const courseIds = tx.select({ id: course.id }).from(course).where(and(eq(course.studentId, studentId), eq(course.semesterId, id)));

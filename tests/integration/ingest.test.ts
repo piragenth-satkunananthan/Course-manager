@@ -78,7 +78,7 @@ describe("ingest", () => {
   it("stores an edit as its own row with the edit's time, linked to the original", async () => {
     await ingest.handle("messages.upsert", { type: "notify", messages: [msg("A1", COURSE_GROUP, "due Friday")] });
     await ingest.handle("messages.update", [
-      { key: { remoteJid: COURSE_GROUP, id: "A1", fromMe: false }, update: { message: { editedMessage: { message: { conversation: "sorry, due Thursday" } } }, messageTimestamp: 1763709999 } },
+      { key: { remoteJid: COURSE_GROUP, id: "A1", fromMe: false, participant: "94770000001@s.whatsapp.net" }, update: { message: { editedMessage: { message: { conversation: "sorry, due Thursday" } } }, messageTimestamp: 1763709999 } },
     ]);
     const edit = (await rows()).find((r) => r.kind === "edit");
     expect(edit).toMatchObject({ wa_message_id: "A1:edit:1763709999", status: "pending", sent: 1763709999, has_original: true });
@@ -87,7 +87,7 @@ describe("ingest", () => {
 
   it("stores a delete in either event form as a revoke row linked to the original, and marks the original", async () => {
     await ingest.handle("messages.upsert", { type: "notify", messages: [msg("A1", COURSE_GROUP, "x"), msg("A2", COURSE_GROUP, "y")] });
-    await ingest.handle("messages.update", [{ key: { remoteJid: COURSE_GROUP, id: "A1", fromMe: false }, update: { message: null, messageStubType: 1 } }]);
+    await ingest.handle("messages.update", [{ key: { remoteJid: COURSE_GROUP, id: "A1", fromMe: false, participant: "94770000001@s.whatsapp.net" }, update: { message: null, messageStubType: 1 } }]);
     await ingest.handle("messages.delete", { keys: [{ remoteJid: COURSE_GROUP, id: "A2", fromMe: false }] });
     const r = await rows();
     expect(r.filter((x) => x.kind === "revoke").map((x) => [x.wa_message_id, x.status, x.has_original, x.text_enc])).toEqual([

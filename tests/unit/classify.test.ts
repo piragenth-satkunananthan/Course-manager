@@ -16,8 +16,8 @@ describe("classify", () => {
       ],
     }, linked);
     expect(out).toEqual([
-      { group: G, id: "A1", sender: "Kavin", sentAt: 1763700000, type: "append", text: "Lab 3 due Friday" },
-      { group: G, id: "A2", sender: "94770000001@s.whatsapp.net", sentAt: 1763700060, type: "append", text: "see https://x" },
+      { group: G, id: "A1", sender: "Kavin", from: ["94770000001@s.whatsapp.net"], sentAt: 1763700000, type: "append", text: "Lab 3 due Friday" },
+      { group: G, id: "A2", sender: "unknown", from: ["94770000001@s.whatsapp.net"], sentAt: 1763700060, type: "append", text: "see https://x" },
     ]);
   });
 
@@ -88,8 +88,8 @@ describe("classify", () => {
     const envelope = (id: string, secretEncType: number) => ({ key: key(id), messageTimestamp: 9, pushName: "Kavin", message: { secretEncryptedMessage: { targetMessageKey: { id: "D1" }, secretEncType } } });
     const out = classify("messages.upsert", { type: "notify", messages: [envelope("X1", 2), envelope("X2", 1)] }, linked);
     expect(out).toEqual([
-      { group: G, id: "X1", sender: "Kavin", sentAt: 9, type: "unread_edit", target: "D1" },
-      { group: G, id: "X2", sender: "Kavin", sentAt: 9, type: "other", contentType: "secretEncryptedMessage" },
+      { group: G, id: "X1", sender: "Kavin", from: ["94770000001@s.whatsapp.net"], sentAt: 9, type: "unread_edit", target: "D1" },
+      { group: G, id: "X2", sender: "Kavin", from: ["94770000001@s.whatsapp.net"], sentAt: 9, type: "other", contentType: "secretEncryptedMessage" },
     ]);
   });
 
@@ -98,7 +98,19 @@ describe("classify", () => {
       { key: key("D1"), update: { message: { editedMessage: { message: { conversation: "due Thursday" } } }, messageTimestamp: 1763709999 } },
       { key: key("D2"), update: { status: 3 } },
     ], linked);
-    expect(out).toEqual([{ group: G, id: "D1", sender: "94770000001@s.whatsapp.net", sentAt: 1763709999, type: "edit", text: "due Thursday" }]);
+    expect(out).toEqual([{ group: G, id: "D1", sender: "unknown", from: ["94770000001@s.whatsapp.net"], sentAt: 1763709999, type: "edit", text: "due Thursday" }]);
+  });
+
+  it("names who sent an event by both their ids, without the device (#156)", () => {
+    const [r] = classify("messages.update", [{ key: { ...key("E1"), participant: "111:7@lid", participantAlt: "94770000001:7@s.whatsapp.net" }, update: { message: null, messageStubType: 1 } }], linked);
+    expect(r).toMatchObject({ type: "revoke", from: ["111@lid", "94770000001@s.whatsapp.net"] });
+    expect(r!.mine).toBeUndefined();
+  });
+
+  it("knows a delete made by the Student: as group admin, or 'delete for me' (#156)", () => {
+    const asAdmin = classify("messages.update", [{ key: key("E1", G, true), update: { message: null, messageStubType: 1 } }, { key: key("E2", G, true), update: { status: 3 } }], linked);
+    const forMe = classify("messages.delete", { keys: [key("E3")] }, linked);
+    expect([...asAdmin, ...forMe].map((r) => [r.id, r.type, r.mine])).toEqual([["E1", "revoke", true], ["E3", "revoke", true]]);
   });
 
   it("records a revoke from either event form", () => {

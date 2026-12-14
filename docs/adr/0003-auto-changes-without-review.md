@@ -12,7 +12,7 @@ The point of Course-manager is that Deadlines and class changes appear without t
 The safety model replaces review (design §3, §9):
 
 - **Every write is versioned.** Each change to an AI-writable item writes an `entity_version` row and an `auto_change` row linked to the messages that caused it, shown in the Activity Log.
-- **Undo.** Any Auto Change can be undone while nothing has changed the item since (the Undo rule); timetable changes and Semester extensions too (U16). An edited or deleted message withdraws what it caused.
+- **Undo.** Any Auto Change can be undone while nothing has changed the item since (the Undo rule); timetable changes and Semester extensions too (U16). An edited or deleted message withdraws what it caused, if the edit comes from its sender, or the delete from its sender, a group admin or the Student (#156).
 - **Field ownership and precedence.** The AI can't touch status or submission, Courses or Nicknames. For each field, the most recently **sent** message wins (`field_set_at`), so a late, older message never overwrites a correction.
 - **Validation before anything applies.** Every id must be real; dates must fall in the Semester; at most 10 operations per batch, the rest flagged Possibly Missed with an alert.
 - **Risky changes are visible.** Cancellations and Deadlines moved later are highlighted for 7 days (U3) and listed in the digest's "Check these".
