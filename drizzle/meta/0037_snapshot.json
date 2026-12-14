@@ -1,5 +1,5 @@
 {
-  "id": "f823249d-c468-41ec-80fc-ccd06a8d2ca9",
+  "id": "7c34accb-1a61-4697-9916-551e51a5ee19",
   "prevId": "5af2afc7-60ff-4c4e-9cf5-5e7da32aabf8",
   "version": "7",
   "dialect": "postgresql",
@@ -673,6 +673,13 @@
           "type": "bytea",
           "primaryKey": false,
           "notNull": false
+        },
+        "heard_group": {
+          "name": "heard_group",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",

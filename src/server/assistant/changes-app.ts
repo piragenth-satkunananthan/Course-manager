@@ -196,10 +196,12 @@ export const APP_CHANGE_TOOLS: Record<string, ChangeTool> = {
     description: "Has the AI read one stored WhatsApp message or Class File again, when it was read wrongly: what it changed before is undone, then it is read as if new. It takes a minute or two, so say it is being read, not what came of it.",
     input: z.strictObject({ what: z.enum(["message", "file"]), ...storedQuery }),
     plan: async (ask, { what, ...q }) => {
-      const found = (await findStored(ask, q)).filter((m) => m.isFile === (what === "file"));
+      const { found, near } = await findStored(ask, q, (m) => m.isFile === (what === "file"));
+      const choose = (all: typeof found) => new Choose(`the ${what}`, all.slice(0, 6).map((m) => `Read again ${m.what}`));
+      if (near.length) throw choose(near); // close isn't enough to pick one
       if (!found.length) throw new ToolProblem(`Not done: there is no such ${what}. ${NOT_STORED}`);
       // The buttons name a message by its time, not its words: pressing one sends it as the Student's own message.
-      if (found.length > 1) throw new Choose(`the ${what}`, found.slice(0, 6).map((m) => `Read again ${m.what}`));
+      if (found.length > 1) throw choose(found);
       return only([{ step: { do: "read_again", messageId: found[0]!.messageId }, says: `Reading ${found[0]!.what} again` }]);
     },
   }),

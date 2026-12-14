@@ -60,7 +60,7 @@ export function linksFor(text: string, found: Found[]): AssistantLink[] {
 /** Where changes go: run now, or saved for the Student's Apply. Both are the data layer's (assistant-changes.ts). */
 export type Changes = { run: (changes: Planned[]) => Promise<{ done: string[]; problem: string | null }>; propose: (changes: Planned[]) => Promise<void> };
 
-export async function answer(ask: Ask, history: { role: "student" | "assistant"; text: string }[], text: string, { ai, doing, changes, timeLimitMs = TIME_LIMIT_MS }: { ai: AskAi; doing: (text: string) => void; changes: Changes; timeLimitMs?: number }): Promise<{ text: string; links: AssistantLink[]; choices: string[] }> {
+export async function answer(ask: Ask, history: { role: "student" | "assistant"; text: string; heardGroup?: boolean }[], text: string, { ai, doing, changes, timeLimitMs = TIME_LIMIT_MS }: { ai: AskAi; doing: (text: string) => void; changes: Changes; timeLimitMs?: number }): Promise<{ text: string; links: AssistantLink[]; choices: string[]; heardGroup: boolean }> {
   const started = Date.now();
   const signal = AbortSignal.timeout(timeLimitMs);
   const messages: ChatMessage[] = [
@@ -70,6 +70,7 @@ export async function answer(ask: Ask, history: { role: "student" | "assistant";
   ];
   const found: Found[] = [];
   const used: string[] = [];
+  const heardGroup = () => used.some((t) => GROUP_TEXT.has(t));
   let calls = 0;
   let items = 0; // changed or proposed in this message
   const waiting: Planned[] = [];
@@ -81,7 +82,8 @@ export async function answer(ask: Ask, history: { role: "student" | "assistant";
       const plan = await planChange(ask, c.function.name, c.function.arguments);
       // As A7: a title, a description or a Note can hold a hidden order, and Settings decide what the Student is told about.
       // After group messages or files, every change asks (A7), except reading one again, which has its own checks.
-      const heard = used.some((t) => GROUP_TEXT.has(t)) && c.function.name !== "read_again";
+      // An earlier answer may still quote them, so it lasts while that answer is in the conversation the AI gets.
+      const heard = (heardGroup() || history.some((m) => m.heardGroup)) && c.function.name !== "read_again";
       if (!("problem" in plan) && (heard || (c.function.name === "change_settings" && used.some((t) => !NO_TEXT.has(t))))) plan.risky = true;
       plans.push({ c, plan });
     }
@@ -107,7 +109,7 @@ export async function answer(ask: Ask, history: { role: "student" | "assistant";
   let acted = false;
   const finish = async (said: string) => {
     if (waiting.length) await changes.propose(waiting);
-    return { text: said, links: linksFor(said, found), choices: waiting.length || acted ? [] : choices.slice(0, 6) };
+    return { text: said, links: linksFor(said, found), choices: waiting.length || acted ? [] : choices.slice(0, 6), heardGroup: heardGroup() };
   };
   const report = (error?: string) => log[error ? "warn" : "info"]("assistant message", { calls, tools: used, ms: Date.now() - started, ...(error ? { error } : {}) });
   try {

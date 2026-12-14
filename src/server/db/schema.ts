@@ -524,6 +524,7 @@ export const assistantMessage = pgTable(
     textEnc: bytea("text_enc").notNull(),
     linksEnc: bytea("links_enc"), // an answer's links: their labels name the Student's items
     choicesEnc: bytea("choices_enc"), // the buttons of a question back to the Student (#145)
+    heardGroup: boolean("heard_group").default(false).notNull(), // group messages or files were read for it, so later changes wait for Apply (#147, A7)
     createdAt: createdAt(),
   },
   (t) => [index("assistant_message_student_idx").on(t.studentId, t.createdAt)],
