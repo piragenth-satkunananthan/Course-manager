@@ -492,7 +492,8 @@ The main ones:
 | `GET /api/v1/search?q=` (M2 #56) | `q` 2–100 characters | `SearchResults` |
 | Notes (M2 #55) | | `GET/POST /api/v1/courses/:id/notes`, `GET/PATCH/DELETE /api/v1/notes/:id` (PATCH carries `expectedVersion`; 409 `CONFLICT` with `current`; DELETE erases its Attachments' blobs first) |
 | Attachments (M2 #57, #58) | | `POST /api/v1/notes/:id/attachments` `{fileName, sizeBytes}` → 201 `{attachmentId, uploadUrl, expiresAt}` (a 10-minute create-only link; at most 10 live per Student); `POST /api/v1/attachments/:id/complete` → `Attachment` or 400 (first bytes and real size checked); `GET /api/v1/attachments/:id/file` → 302 to a 5-minute read link; `DELETE /api/v1/attachments/:id` → 204 (blob first) |
-| `GET /api/v1/export` (M2 #61, #62) | session | streamed `course-manager-export-YYYY-MM-DD.zip`: `files/<id>-<name>` for every Attachment, then `data.json` (`formatVersion`, `exportedAt`, `timeZone`, `student`, `googleDrive` (`{email}` or null, #126; never the token), `tables`, `missingFiles`) |
+| Class Files (M4, `class-files.md`) | | `GET /api/v1/class-files/:id/file` → 302 to a 5-minute read link · `DELETE /api/v1/class-files/:id` → 204, erases the file and its text |
+| `GET /api/v1/export` (M2 #61, #62) | session | streamed `course-manager-export-YYYY-MM-DD.zip`: `files/<id>-<name>` for every Attachment and stored Class File, then `data.json` (`formatVersion`, `exportedAt`, `timeZone`, `student`, `googleDrive` (`{email}` or null, #126; never the token), `tables`, `missingFiles`) |
 
 The worker exposes no endpoints; it communicates only through the database. The `/api/v1` prefix means a future breaking change can ship as `/api/v2` while `v1` keeps working.
 

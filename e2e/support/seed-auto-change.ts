@@ -3,6 +3,7 @@
 // Mode "missed": the AI calls the message possibly missed (no Practical Course). Mode "unknown": `title` is an
 // Unknown Course, with one proposed Assignment (#14). Mode "batch": one message, two Assignments (`title` A and B, #22).
 // Mode "file": the same two, from a PDF named `title`.pdf posted in the Class Group, read by the real reader (#134).
+// Mode "timetable": such a PDF with one weekly lecture, Wednesday 13:30 to 15:30 (#137).
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { loadKey } from "@/server/crypto";
@@ -23,11 +24,12 @@ const [c] = await db.select({ semesterId: course.semesterId }).from(course).wher
 await db.update(semester).set({ isCurrent: false }).where(eq(semester.studentId, u!.id));
 await db.update(semester).set({ isCurrent: true }).where(eq(semester.id, c!.semesterId));
 const code = (await db.select({ code: course.code }).from(course).where(eq(course.id, courseId)))[0]!.code;
-const inFile = mode === "file";
+const inFile = mode === "file" || mode === "timetable";
+const row = `Wednesday  13:30 - 15:30  ${code}  Hall B`;
 const jid = `${inFile ? c!.semesterId : courseId}@g.us`;
 await db.insert(waGroup).values({ studentId: u!.id, waJid: jid, ...(inFile ? { subject: "Class group", linkedSemesterId: c!.semesterId } : { subject: "Course group", linkedCourseId: courseId }) }).onConflictDoNothing();
 if (inFile) await db.update(user).set({ readClassFiles: true }).where(eq(user.id, u!.id));
-const pdf = makePdf([[{ x: 50, y: 800, text: `${code}  ${dueDate}` }, { x: 50, y: 780, text: `ZZ9999  ${dueDate}` }]]) as Uint8Array<ArrayBuffer>;
+const pdf = makePdf([mode === "timetable" ? [{ x: 50, y: 800, text: row }] : [{ x: 50, y: 800, text: `${code}  ${dueDate}` }, { x: 50, y: 780, text: `ZZ9999  ${dueDate}` }]]) as Uint8Array<ArrayBuffer>;
 const document = { fileName: `${title}.pdf`, fileLength: pdf.length, mediaKey: new Uint8Array([1]), fileSha256: createHash("sha256").update(pdf).digest(), directPath: "/x" };
 const ingest = new Ingest(u!.id, key);
 await ingest.reloadGroups();
@@ -49,6 +51,8 @@ await aiTick(
       const reply =
         mode === "missed"
           ? { messages: ids.map((id) => ({ id, decision: "possibly_missed", reason: `${code} has no Practical Course` })), operations: [], unknownCourses: [] }
+          : mode === "timetable"
+            ? { messages: ids.map((id) => ({ id, decision: "applied", reason: "e2e" })), operations: [{ op: "set_weekly_classes", courseId, kind: "lecture", classes: [{ quote: [row], weekday: 3, start: "13:30", end: "15:30", location: "Hall B" }], sourceMessageIds: ids }], unknownCourses: [] }
           : mode === "batch" || inFile
             ? { messages: ids.map((id) => ({ id, decision: "applied", reason: "e2e" })), operations: [{ ...assignment, title: `${title} A` }, { ...assignment, title: `${title} B` }], unknownCourses: [] }
           : mode === "unknown"
