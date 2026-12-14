@@ -7,7 +7,7 @@ import pino from "pino";
 import { db } from "@/server/db/client";
 import { recordHealth } from "@/server/data/health";
 import { waGroup, waSession } from "@/server/db/schema";
-import { log } from "@/server/log";
+import { log, safeMessage } from "@/server/log";
 import { downloader } from "../files/download";
 import { raiseAlert } from "../scheduler/alerts";
 import { loadAuthState, wipeAuth } from "./auth-store";
@@ -68,7 +68,7 @@ export class WhatsAppLink {
     await this.health(true, "unlinked"); // deliberately unlinked counts as healthy (§10)
   }
 
-  /** WhatsApp won't send again what it has delivered, so what has arrived is stored first. */
+  /** Stores what has arrived before the worker exits: WhatsApp won't send it again. */
   async stop() {
     this.close();
     await this.ingest.saved();
@@ -93,7 +93,8 @@ export class WhatsAppLink {
     const gen = ++this.generation;
     const auth = (this.auth ??= await loadAuthState(this.studentId, this.key));
     await auth.flush();
-    const logger = pino({ level: "error" }); // Baileys' own logs: errors only, to keep message content out of them
+    // Baileys' own logs: errors only, to keep message content out of them, and without a failed query's values (WhatsApp ids).
+    const logger = pino({ level: "error", serializers: { err: safeMessage, error: safeMessage } });
     // WhatsApp refuses an out-of-date web client with 405, and Baileys' bundled version ages (Dec 2026 outage).
     // Falls back to the bundled version when web.whatsapp.com can't be reached.
     const { version, error } = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(10_000) });

@@ -229,7 +229,7 @@ shouldIgnoreJid(jid)? ── not a linked group (and not the Student's own JID) 
    │ linked group
    ▼
 INSERT inbox_message (status = pending)  ◀── unique (student, group, wa_message_id)
-   │   originals keep their id; edits get "<id>:edit:<epoch>"; deletes get "<id>:revoke"
+   │   originals keep their id; edits get "<id>:edit:<epoch>"; deletes get "<id>:revoke"; an edit that can't be read "<id>:unread:<edit's id>"
    │ every 60 s: pick a group whose newest pending message is 2 min old, or whose oldest is 5 min old
    ▼
 ai_batch: build context ─▶ NIM chat completion (temperature 0, JSON output)
@@ -324,7 +324,7 @@ An Auto Change writes a field only if its message's time is later than that fiel
 | `wa_session` | `student_id` (primary key), `creds_enc bytea`, `status` (`unlinked`, `pairing`, `connected`, `logged_out` or `error`), `pairing_phone`, `pairing_code`, `pairing_requested_at`, `unlink_requested_at`, `groups_reload_requested_at`, `last_connected_at`, `disconnected_at` (for the banner's "since"), `last_event_at`, `last_error` | Baileys credentials, encrypted (§12). The `*_requested_at` columns are how the web app asks the worker to act (§8, request poller). |
 | `wa_auth_key` | `student_id`, `key_type`, `key_id`, `value_enc bytea` | Baileys signal keys, encrypted. Primary key `(student_id, key_type, key_id)`. Replaces Baileys' file-based store, which its docs mark as a demo. |
 | `wa_group` | `wa_jid`, `subject`, `linked_course_id`, `linked_semester_id`, `linked_at` | A check constraint allows at most one of the two links. Unique `(student_id, wa_jid)`. Setting a Semester current moves every `linked_semester_id` to it (U14). |
-| `inbox_message` | `wa_group_id`, `semester_id` (the Semester the group was linked to when the message arrived, directly or through its Course), `wa_message_id`, `kind`, `edit_of` (for edits and revokes, the original row), `sender_name`, `sent_at`, `received_at`, `text_enc bytea`, `revoked_at` (set on the original when it is deleted), `possibly_missed boolean`, `possibly_missed_at` (when last flagged; the digest lists those since the last one), `status` (`pending`, `processing` or `done`), `processing_started_at`, `attempts`, `next_attempt_at`, `batch_id`, `decision` (`ignored`, `question`, `applied`, `unknown_course`, `possibly_missed`, `rejected` or `superseded`), `decision_reason` | Unique `(student_id, wa_group_id, wa_message_id)`. `kind` is `text`, `edit`, `revoke` or `other`. Originals keep WhatsApp's id; an edit gets `<id>:edit:<edit epoch seconds>`; a revoke gets `<id>:revoke`. An edit's `sent_at` is the **edit's** timestamp. `text_enc` is AES-256-GCM and is kept until the Semester in `semester_id` is archived (D1), so re-linking a group later doesn't change which messages are erased. Messages that aren't text get `kind = other` and `decision = ignored` with no AI call. |
+| `inbox_message` | `wa_group_id`, `semester_id` (the Semester the group was linked to when the message arrived, directly or through its Course), `wa_message_id`, `kind`, `edit_of` (for edits and revokes, the original row), `sender_name`, `sent_at`, `received_at`, `text_enc bytea`, `revoked_at` (set on the original when it is deleted), `possibly_missed boolean`, `possibly_missed_at` (when last flagged; the digest lists those since the last one), `status` (`pending`, `processing` or `done`), `processing_started_at`, `attempts`, `next_attempt_at`, `batch_id`, `decision` (`ignored`, `question`, `applied`, `unknown_course`, `possibly_missed`, `rejected` or `superseded`), `decision_reason` | Unique `(student_id, wa_group_id, wa_message_id)`. `kind` is `text`, `edit`, `revoke` or `other`. Originals keep WhatsApp's id; an edit gets `<id>:edit:<edit epoch seconds>`; a revoke gets `<id>:revoke`; an edit that can't be read gets `<id>:unread:<edit's id>`, with decision `possibly_missed` (#158). An edit's `sent_at` is the **edit's** timestamp. `text_enc` is AES-256-GCM and is kept until the Semester in `semester_id` is archived (D1), so re-linking a group later doesn't change which messages are erased. Messages that aren't text get `kind = other` and `decision = ignored` with no AI call. |
 | `ai_batch` | `wa_group_id`, `started_at`, `finished_at`, `model_id`, `prompt_version`, `input_tokens`, `output_tokens`, `status`, `error` | One batch has many `inbox_message` rows (`inbox_message.batch_id`). Used to track the NIM budget and for "Undo batch". |
 
 **Email and operations**
@@ -731,7 +731,7 @@ Every change is logged and can be undone, singly or by batch. Risky ones are hig
   - the container restarts with `unless-stopped`;
   - startup checks gate only their own loop.
 - **Idempotency:**
-  - Inbox inserts use `ON CONFLICT DO NOTHING`.
+  - Inbox inserts skip duplicates; only a row for a message that couldn't be decrypted is replaced, by its readable copy (#158).
   - A batch commits all of its operations and its message status updates in one transaction. A crash **before** commit leaves the rows `processing`, and they go back to `pending` after 10 minutes. A crash **after** commit leaves nothing to redo. The rerun calls NIM again and may get a different answer, which is acceptable because nothing from the failed attempt was kept.
   - Digests are unique per day.
   - Reminders are unique per Deadline, and each has an `email_log` row written before sending.
@@ -964,14 +964,14 @@ The author decided each of these after the five-stage review. Each one has been 
 | U51 | (2026-12-01, product owner, #106) Settings → Appearance lets the Student force Light or Dark on one device (System, the default, follows the device), kept in a per-device cookie read by the root layout. Replaces U36's "no switch". |
 | U52 | (2026-12-13, product owner, M4, spec #133) The AI reads files posted in Class Groups, not Course Groups: PDF, Word and Excel first, then photos and scans after a test. What it finds is applied without review, including a new weekly timetable (ADR-0003). Every file may be sent to NVIDIA (ADR-0004). Files are kept and open from the Activity Log, replacing D5 of #117. See `docs/designs/class-files.md`. |
 | U53 | (2026-12-13, product owner, M5) The Assistant is a chat that controls the whole app and answers from app data. Small changes apply at once with Undo; risky ones wait for Apply. Chat history is kept encrypted until the Semester is archived. See `docs/designs/assistant.md`. |
-| U54 | (2026-12-14, product owner, #158) An edit that can't be read is listed under Possibly Missed instead of being dropped. Baileys keeps a small secret per message to read its edits: it is stored encrypted, for linked groups only, until a Semester is archived or WhatsApp is unlinked. An HTTP 401 or 403 while connecting is not a logout: the worker tries again and keeps the link. |
+| U54 | (2026-12-14, product owner, #158) An edit that can't be read is listed under Possibly Missed instead of being dropped. Baileys keeps a small secret per message to read its edits: it is stored encrypted, for linked groups only, until a Semester is archived or WhatsApp is unlinked. Added by the agent, because the new Baileys version reports a refused connection, where the old one hung: an HTTP 401 or 403 while connecting is not a logout, so the worker tries again and keeps the link. |
 
 ## Risks and Mitigations
 
 | Risk | Likelihood | Impact | Mitigation in this design | Accepted residue |
 |---|---|---|---|---|
 | WhatsApp bans the personal number for using an unofficial client (ADR-0002) | Unknown | The capture path stops, and the student loses their own WhatsApp | Read-only (§8); no presence or read receipts | Accepted by the author. Reminders keep working for Deadlines already in the app, and the student can enter new ones by hand. |
-| A WhatsApp protocol change breaks Baileys | Likely at some point | The capture path stops | The capture heartbeat alerts within 1 hour; Baileys is pinned to the version M0 tested | Updating Baileys is manual work. |
+| A WhatsApp protocol change breaks Baileys | Likely at some point | The capture path stops | The capture heartbeat alerts within 1 hour; Baileys is pinned to the version last tested | Updating Baileys is manual work. |
 | NIM stops being free, changes its terms, or retires the pinned model | Possible | Auto Changes stop | The AI loop alone stops and alerts (§8); the provider is OpenAI-compatible and swappable after the evaluation passes (ADR-0004) | A move may cost money. |
 | Reminder emails land in spam | Possible | G2 fails without anyone noticing | Gmail filter; M0 Primary-inbox check; weekly check of the inbox against `email_log` (G2) | |
 | The Azure credit or student eligibility runs out | Certain within about 12 months | Hosting stops | No budget alerts (the author's decision); the subscription is disabled, not billed, when the credit ends; portable images; AWS named as the fallback (G5) | The move itself is not designed. |
@@ -1152,7 +1152,7 @@ Every file M0 and M1 create or change is listed below with what it holds and why
 **Fixed choices for implementation:**
 
 - **Runtime:** Node.js 22 LTS, with npm.
-- **Versions:** every dependency is pinned to an exact version in `package.json`, using the latest stable release of each major at implementation time: Next.js 16, React 19, Better Auth 1.x, drizzle-orm, zod, Tailwind 4. Baileys is pinned to the exact version M0 tested.
+- **Versions:** every dependency is pinned to an exact version in `package.json`, using the latest stable release of each major at implementation time: Next.js 16, React 19, Better Auth 1.x, drizzle-orm, zod, Tailwind 4. Baileys is pinned to the exact version last tested.
 - **Email: Resend, chosen by the author,** called over HTTPS with `fetch` (no SDK, so tests can redirect it with `EMAIL_API_BASE_URL`). v1 uses Resend's test sender, which only delivers to the address the Resend account was registered with, so **the Resend account is registered with the student's Gmail**. A second Student would need a verified domain.
 - **Tooling:**
   - esbuild bundles the worker and tools;
@@ -1736,7 +1736,7 @@ Every file M0 and M1 create or change is listed below with what it holds and why
 *   **Type / Scope**: Message intake.
 *   **Proposed Changes**: Only for linked groups, ignoring the Student's own messages. Nothing is ever logged with its text.
     - **`messages.upsert`, both `notify` and `append`:**
-      - **Text** (plain or extended): insert into `inbox_message` with `kind = text`, `semester_id` (the group's linked Semester, directly or through its Course), the encrypted `text_enc`, `sent_at` from `messageTimestamp`, and `status = pending`. Duplicates are skipped with `ON CONFLICT DO NOTHING`.
+      - **Text** (plain or extended): insert into `inbox_message` with `kind = text`, `semester_id` (the group's linked Semester, directly or through its Course), the encrypted `text_enc`, `sent_at` from `messageTimestamp`, and `status = pending`. Duplicates are skipped, except that a readable copy replaces a message that couldn't be decrypted (#158).
       - **Protocol messages and anything that isn't text:** insert with `kind = other`, `decision = ignored`, `status = done`.
     - **`messages.update` carrying `update.message.editedMessage`:** insert a row with `kind = edit` and `wa_message_id = <original id>:edit:<update.messageTimestamp>`. `edit_of` points at the original row, `sent_at` is the edit's timestamp, and `text_enc` holds the edited text.
     - **A delete** (`messages.update` with a revoke stub, or `messages.delete`): set `revoked_at` on the original, then insert a row with `kind = revoke`, `wa_message_id = <original id>:revoke` and `status = pending`, so the batcher picks it up.

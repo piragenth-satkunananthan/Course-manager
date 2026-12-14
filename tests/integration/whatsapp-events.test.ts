@@ -10,6 +10,8 @@ import * as courses from "@/app/api/v1/courses/route";
 import * as semesters from "@/app/api/v1/semesters/route";
 import { decrypt, loadKey } from "@/server/crypto";
 import { pool } from "@/server/db/client";
+import { selectDigest } from "@/server/domain/digest";
+import { loadCheckThese } from "../../src/worker/scheduler/jobs";
 import { loadAuthState } from "../../src/worker/whatsapp/auth-store";
 import { Ingest } from "../../src/worker/whatsapp/ingest";
 import { client, resetData, seedStudent } from "./api";
@@ -58,14 +60,14 @@ const text = (id: string, words: string, at = t0) => from(KAVIN, id, at, withSec
 const pdf = (caption?: string) => ({ documentMessage: { fileName: "Lab 4.pdf", mimetype: "application/pdf", fileLength: 1000, mediaKey: randomBytes(32), fileSha256: randomBytes(32), directPath: "/v/lab4", caption } });
 
 /** An edit as WhatsApp sends it now: encrypted with the secret of the message it edits. */
-function edit(target: string, id: string, at: number, content: proto.IMessage, who = KAVIN) {
+function edit(target: string, id: string, at: number, content: proto.IMessage, who = KAVIN, timestampMs = at * 1000) {
   const iv = randomBytes(12);
-  const plain = proto.Message.encode({ protocolMessage: { type: proto.Message.ProtocolMessage.Type.MESSAGE_EDIT, key: { remoteJid: GROUP, id: target }, editedMessage: content, timestampMs: at * 1000 } }).finish();
-  const encPayload = messageSecretCrypto.encryptAddon(plain, secretOf.get(target) ?? randomBytes(32), iv, target, { originalSender: who, addonSender: who }, "Message Edit");
+  const plain = proto.Message.encode({ protocolMessage: { type: proto.Message.ProtocolMessage.Type.MESSAGE_EDIT, key: { remoteJid: GROUP, id: target }, editedMessage: content, timestampMs } }).finish();
+  const encPayload = messageSecretCrypto.encryptAddon(plain, secretOf.get(target) ?? randomBytes(32), iv, target, { originalSender: KAVIN, addonSender: who }, "Message Edit");
   return from(who, id, at, { secretEncryptedMessage: { targetMessageKey: { remoteJid: GROUP, id: target, participant: KAVIN, fromMe: false }, encPayload, encIv: iv, secretEncType: 2 } });
 }
 const deletion = (target: string, id: string, at: number) => from(KAVIN, id, at, { protocolMessage: { type: proto.Message.ProtocolMessage.Type.REVOKE, key: { remoteJid: GROUP, id: target } } });
-const unreadable = (id: string, message?: proto.IMessage) => from(KAVIN, id, t0, message, { messageStubType: proto.WebMessageInfo.StubType.CIPHERTEXT, messageStubParameters: ["No session"] });
+const unreadable = (id: string, message?: proto.IMessage) => from(KAVIN, id, t0, message, { pushName: "Before", messageStubType: proto.WebMessageInfo.StubType.CIPHERTEXT, messageStubParameters: ["No session"] });
 
 const rows = async () => {
   await ingest.saved();
@@ -93,12 +95,12 @@ beforeEach(async () => {
 });
 
 describe("an encrypted edit", () => {
-  it("is stored beside its original, under the sender's name, and nothing is flagged", async () => {
+  it("is stored beside its original, and nothing is flagged", async () => {
     await wa.receive(text("M1", "Report due Friday"));
     await wa.receive(edit("M1", "E1", t0 + 60, { conversation: "Report due Thursday" }));
     expect(await inbox()).toMatchObject([
       { kind: "text", text: "Report due Friday", status: "pending" },
-      { kind: "edit", text: "Report due Thursday", status: "pending", edits: "M1", sender: "Kavin", missed: false },
+      { kind: "edit", text: "Report due Thursday", status: "pending", edits: "M1", sender: null, missed: false },
     ]);
   });
 
@@ -116,6 +118,8 @@ describe("an encrypted edit", () => {
     expect(await inbox()).toMatchObject([{ kind: "text", text: "Report due Friday", status: "pending" }, { kind: "other", status: "done", missed: true, text: null }]);
     const { items } = (await a(activity.GET, "GET", "/activity?filter=attention")).json;
     expect(items).toMatchObject([{ type: "possibly_missed", senderName: "Kavin", groupSubject: "CS2010 group", text: null, reason: expect.stringContaining("edited") }]);
+    const digest = await loadCheckThese(studentId, new Date(0), false);
+    expect(selectDigest([], new Set(), "2026-12-14", digest)?.checkThese).toEqual(["Possibly missed, Kavin in CS2010 group. This message was edited, but the new text can't be read here. Check it in WhatsApp."]);
   });
 
   it("from someone else is not applied; the sender's own edit still is, and settles the flag", async () => {
@@ -124,6 +128,13 @@ describe("an encrypted edit", () => {
     expect(await inbox()).toMatchObject([{ kind: "text" }, { kind: "other", missed: true, text: null }]);
     await wa.receive(edit("M1", "E2", t0 + 90, { conversation: "Report due Thursday" }));
     expect(await inbox()).toMatchObject([{ kind: "text" }, { kind: "edit", text: "Report due Thursday" }]);
+  });
+
+  it("dated in the future by the sender's phone is stored with the present time, so a later correction still wins", async () => {
+    await wa.receive(text("M1", "Report due Friday"));
+    await wa.receive(edit("M1", "E1", t0 + 60, { conversation: "Report due Thursday" }, KAVIN, Date.UTC(2099, 0, 1)));
+    await ingest.saved();
+    expect((await pool.query("select sent_at <= now() as ok from inbox_message where kind = 'edit'")).rows).toEqual([{ ok: true }]);
   });
 
   it("that was read before and is sent again doesn't settle a newer one that couldn't be", async () => {
@@ -187,7 +198,7 @@ describe("a message that can't be decrypted at first", () => {
     const again = from(KAVIN, "M1", t0, withSecret("M1", pdf("Lab 4 due Friday")));
     await wa.receive(again);
     await wa.receive(again);
-    expect(await rows()).toMatchObject([{ kind: "text", status: "pending", text: "Lab 4 due Friday", file: "Lab 4.pdf" }]);
+    expect(await rows()).toMatchObject([{ kind: "text", status: "pending", text: "Lab 4 due Friday", file: "Lab 4.pdf", sender: "Kavin" }]);
   });
 
   it("is never replaced the other way round: a late unreadable copy keeps the text", async () => {
@@ -212,7 +223,7 @@ it("adds nothing when a message, its edit and its delete are all sent again", as
   expect(await rows()).toEqual(before);
 });
 
-it("keeps no trace of the people the Student writes to privately: only a group message's secret is stored", async () => {
+it("stores the secret of a group message, never of one the Student sends privately", async () => {
   await wa.receive(text("M1", "Report due Friday"));
   await wa.receive({ key: { remoteJid: "94771112222@s.whatsapp.net", id: "P1", fromMe: true }, messageTimestamp: t0, message: withSecret("P1", { conversation: "hi" }) } as WAMessage);
   await wa.secrets.flush();

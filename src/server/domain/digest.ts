@@ -7,7 +7,7 @@ export const isDigestWindow = isDigestDue;
 
 export type CheckTheseInput = {
   riskyChanges: { summary: string; risk: "normal" | "moved_later" | "cancelled" }[];
-  possiblyMissed: { senderName: string | null; groupSubject: string; text: string | null }[];
+  possiblyMissed: { senderName: string | null; groupSubject: string; text: string | null; reason?: string | null }[];
   unknownCourses: { name: string }[];
   paused: boolean;
 };
@@ -18,7 +18,7 @@ const clip = (t: string) => (t.length > 120 ? `${t.slice(0, 119)}…` : t);
 function checkThese(c: CheckTheseInput) {
   return [
     ...c.riskyChanges.map((r) => `${r.risk === "cancelled" ? "Cancelled" : "Moved later"}: ${r.summary}`),
-    ...c.possiblyMissed.map((m) => `Possibly missed, ${m.senderName ?? "a message"} in ${m.groupSubject}${m.text ? `: "${clip(m.text)}"` : ""}`),
+    ...c.possiblyMissed.map((m) => `Possibly missed, ${m.senderName ?? "a message"} in ${m.groupSubject}${m.text ? `: "${clip(m.text)}"` : m.reason ? `. ${m.reason}` : ""}`),
     ...c.unknownCourses.map((u) => `Unknown Course "${u.name}": add it, link it to a Course, or ignore it`),
     ...(c.paused ? ["Auto Changes are paused: new announcements aren't applied"] : []),
   ];

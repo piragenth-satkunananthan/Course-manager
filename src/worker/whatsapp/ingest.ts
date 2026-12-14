@@ -82,7 +82,8 @@ export class Ingest {
       const group = this.linked.get(r.group);
       if (!group || r.id === "*") continue; // "*": a whole chat cleared on the phone, not a revoke
       const base = { studentId: this.studentId, waGroupId: group.groupId, semesterId: group.semesterId, senderName: r.sender };
-      const sentAt = r.sentAt ? new Date(r.sentAt * 1000) : new Date();
+      // The sender's phone writes an edit's time. One in the future would win over every later correction.
+      const sentAt = new Date(Math.min(r.sentAt ? r.sentAt * 1000 : Infinity, Date.now()));
 
       if (r.type === "notify" || r.type === "append") {
         await this.store({ ...base, waMessageId: r.id, kind: "text", sentAt, textEnc: encrypt(r.text ?? "", this.key) }, r, group);
@@ -95,12 +96,13 @@ export class Ingest {
           .values({ ...base, waMessageId: `${r.target}:unread:${r.id}`, kind: "other", sentAt, status: "done", decision: "possibly_missed", decisionReason: UNREAD_EDIT, possiblyMissed: true, possiblyMissedAt: new Date() })
           .onConflictDoNothing();
       } else if (r.type === "edit") {
-        // An edit is its own row with the edit's time, so its correction wins over the original (§3).
+        // An edit is its own row with the edit's time, so its correction wins over the original (§3). It carries no name,
+        // and who made it isn't checked until #156, so none is stored.
         const original = await this.find(group.groupId, r.id);
         await db.transaction(async (tx) => {
           const [edit] = await tx
             .insert(inboxMessage)
-            .values({ ...base, senderName: original?.senderName ?? r.sender, waMessageId: `${r.id}:edit:${r.sentAt ?? Math.floor(+sentAt / 1000)}`, kind: "edit", editOf: original?.id ?? null, sentAt, textEnc: encrypt(r.text ?? "", this.key) })
+            .values({ ...base, senderName: null, waMessageId: `${r.id}:edit:${r.sentAt ?? Math.floor(+sentAt / 1000)}`, kind: "edit", editOf: original?.id ?? null, sentAt, textEnc: encrypt(r.text ?? "", this.key) })
             .onConflictDoNothing()
             .returning({ id: inboxMessage.id });
           if (!edit) return; // sent again: a newer edit may have come since
@@ -142,7 +144,7 @@ export class Ingest {
         .values(message)
         .onConflictDoUpdate({
           target: [inboxMessage.studentId, inboxMessage.waGroupId, inboxMessage.waMessageId],
-          set: { kind: sql`excluded.kind`, status: sql`excluded.status`, decision: sql`excluded.decision`, decisionReason: sql`excluded.decision_reason`, textEnc: sql`excluded.text_enc`, receivedAt: sql`excluded.received_at` },
+          set: { semesterId: sql`excluded.semester_id`, senderName: sql`excluded.sender_name`, kind: sql`excluded.kind`, status: sql`excluded.status`, decision: sql`excluded.decision`, decisionReason: sql`excluded.decision_reason`, textEnc: sql`excluded.text_enc`, receivedAt: sql`excluded.received_at` },
           setWhere: and(eq(inboxMessage.kind, "other"), eq(inboxMessage.decisionReason, UNDECRYPTABLE), isNull(inboxMessage.revokedAt)),
         })
         .returning({ id: inboxMessage.id });
@@ -187,7 +189,7 @@ export class Ingest {
 
   private async find(groupId: string, waMessageId: string) {
     const [row] = await db
-      .select({ id: inboxMessage.id, senderName: inboxMessage.senderName })
+      .select({ id: inboxMessage.id })
       .from(inboxMessage)
       .where(and(eq(inboxMessage.studentId, this.studentId), eq(inboxMessage.waGroupId, groupId), eq(inboxMessage.waMessageId, waMessageId)));
     return row;
