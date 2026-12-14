@@ -15,8 +15,8 @@ import { CourseColour, CourseCreate, CourseUpdate, COURSE_COLOURS, NicknameCreat
 import { noteBodyProblem } from "@/shared/schemas/note";
 import { OFF_DAY_KINDS } from "@/shared/schemas/semester";
 import { ALERT_GROUP_IDS, DashboardSettings, DefaultsSettings, NotifySettings, type SettingsUpdate } from "@/shared/schemas/settings";
-import { type ChangeTool, course, courseOf, list, only, orNone, pick, short, title, tool } from "./plan";
-import { type Ask, findCourse, ToolProblem } from "./tools";
+import { type ChangeTool, Choose, course, courseOf, list, only, orNone, pick, short, title, tool } from "./plan";
+import { type Ask, findCourse, findStored, NOT_STORED, storedQuery, ToolProblem } from "./tools";
 
 const full = (d: string) => formatDate(d, { year: true });
 const FOREVER = "This can't be undone";
@@ -189,6 +189,18 @@ export const APP_CHANGE_TOOLS: Record<string, ChangeTool> = {
     plan: async (ask, q) => {
       const n = await getNote(ask.studentId, (await findNote(ask, q.title, q.course)).id);
       return only([{ step: { do: "delete_note", id: n.id, version: n.version }, says: `Deleted the ${n.courseCode} Note "${n.title}"${n.attachments.length ? ` and its ${plural(n.attachments.length, "file", "files")}` : ""}. ${FOREVER}` }], true);
+    },
+  }),
+
+  read_again: tool({
+    description: "Has the AI read one stored WhatsApp message or Class File again, when it was read wrongly: what it changed before is undone, then it is read as if new. It takes a minute or two, so say it is being read, not what came of it.",
+    input: z.strictObject({ what: z.enum(["message", "file"]), ...storedQuery }),
+    plan: async (ask, { what, ...q }) => {
+      const found = (await findStored(ask, q)).filter((m) => m.isFile === (what === "file"));
+      if (!found.length) throw new ToolProblem(`Not done: there is no such ${what}. ${NOT_STORED}`);
+      // The buttons name a message by its time, not its words: pressing one sends it as the Student's own message.
+      if (found.length > 1) throw new Choose(`the ${what}`, found.slice(0, 6).map((m) => `Read again ${m.what}`));
+      return only([{ step: { do: "read_again", messageId: found[0]!.messageId }, says: `Reading ${found[0]!.what} again` }]);
     },
   }),
 

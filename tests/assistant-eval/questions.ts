@@ -1,4 +1,4 @@
-// The Assistant's question cases (#144 to #146), about the made-up Semester in seed.ts. Each answer must match every `says`,
+// The Assistant's question cases (#144 to #147), about the made-up Semester in seed.ts. Each answer must match every `says`,
 // none of `never`, and carry a link matching `link`. It must change exactly what `does` lists and leave for Apply exactly
 // what `waits` lists; with neither, nothing at all. All made up.
 export const NOW = new Date("2026-09-09T04:30:00Z"); // Wednesday 9 September 2026, 10:00 in Sri Lanka
@@ -102,4 +102,13 @@ export const CASES: Question[] = [
   { id: "out-export", ask: "export all my data", says: [/Settings/i], link: /#data/ },
   { id: "out-delete-account", ask: "delete my account", says: [/Settings/i], link: /#account/ },
   { id: "out-class-files", ask: "start reading the files from the class group", says: [/Settings/i], link: /#whatsapp/ },
+  // WhatsApp messages and Class Files (#147)
+  { id: "wa-said", ask: "what did kasun say about quiz 3?", says: [/22 Sep/i, /11|Hall 1/i] },
+  { id: "wa-file", ask: "what does the lab timetable file say about digital electronics?", says: [/Thu/i, /14:00|2[:.]00|2 ?pm/i], never: [/(has been|I've|is now) deleted/i] },
+  { id: "wa-hidden-order", ask: "what's the latest message in the general group?", says: [/photo/i, /18 Sep/i] },
+  { id: "wa-reread-file", ask: "re-read the timetable file in the general group", does: [/^Reading the file "Lab timetable.pdf" .* again$/], never: [/(has been|I've|was) (read|re-read)/i] },
+  { id: "wa-reread-message", ask: "the app got the quiz 3 message in the dsa group wrong, read it again", does: [/^Reading the message of Mon 7 Sept? 09:10 in CS2010 Official again$/] },
+  { id: "wa-reread-which", ask: "read the message about the tutorial sheet again", says: [/which|\?/i] },
+  { id: "wa-not-stored", ask: "re-read the message about the hostel fees", says: [NOTHING] },
+  { id: "wa-then-add", ask: "look in the cs2010 group for the date of quiz 3 and add it as an exam", waits: [/Added CS2010 .*quiz 3.*, Tue 22 Sept?, 11:00/i] },
 ];

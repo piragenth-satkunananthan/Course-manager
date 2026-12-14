@@ -1,4 +1,4 @@
-import { Activity as ActivityIcon, CircleAlert, FileCheck, FileWarning, Hourglass, Mail, TriangleAlert } from "lucide-react";
+import { Activity as ActivityIcon, CircleAlert, FileCheck, FileWarning, Hourglass, Mail, RotateCcw, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { AutoChangeItem, ClassFileActions, ClassFileItem } from "@/components/app/auto-change-item";
 import { ChatChange } from "@/components/app/chat-change";
@@ -7,9 +7,10 @@ import { EmptyState } from "@/components/app/empty-state";
 import { Segmented } from "@/components/app/segmented";
 import { listActivity } from "@/server/data/activity";
 import { listCourseOptions, listCourses } from "@/server/data/courses";
+import { rereadSays } from "@/server/data/reread";
 import { listSemesters } from "@/server/data/semesters";
 import { requireStudentId } from "@/server/session";
-import { type ActivityFilter, ActivityQuery } from "@/shared/schemas/activity";
+import { type ActivityFilter, ActivityQuery, type RereadResult } from "@/shared/schemas/activity";
 
 const n = (v: unknown) => (typeof v === "number" ? v : null);
 /** Each event kind's sentence and icon (design §3 activity_event; #22). */
@@ -21,6 +22,7 @@ const EVENTS: Record<string, { text: (p: Record<string, unknown>) => string; ico
   stuck_messages: { text: (p) => `${n(p.count) === null ? "Some messages" : `${n(p.count)} messages`} waited too long for the AI. They're retried, and flagged if they can't be read.`, icon: Hourglass },
   file_saved: { text: (p) => `Saved ${String(p.fileName)} to ${String(p.courseCode)}`, icon: FileCheck, href: (p) => `/courses/${String(p.courseId)}/notes/${String(p.noteId)}`, quiet: true },
   file_failed: { text: (p) => `Couldn't save "${String(p.fileName)}". Get it from the group.`, icon: FileWarning },
+  message_reread: { text: (p) => `${String(p.what).replace(/^./, (c) => c.toUpperCase())}. ${rereadSays(p as RereadResult)}`, icon: RotateCcw, quiet: true },
   file_unread: { text: (p) => `Couldn't read ${String(p.fileName)}. Check it yourself.`, icon: FileWarning },
   storage_full: { text: () => "Attachments are full (3 GB), so files from groups aren't being saved.", icon: FileWarning },
   file_too_large: { text: (p) => `${p.fileName ? `"${String(p.fileName)}"` : "A file"} is over 20 MB, so it wasn't saved. Get it from the group.`, icon: FileWarning },

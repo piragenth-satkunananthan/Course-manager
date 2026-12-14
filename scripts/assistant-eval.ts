@@ -53,7 +53,9 @@ for (const c of cases) {
     propose: async (x) => void waits.push(...x.map((y) => y.says)),
   };
   const undoAll = async () => {
-    for (const a of ((await cardsFor(studentId, [where.messageId])).actions.get(where.messageId) ?? []).reverse()) if (!a.undoneAt) await undoAction(studentId, a.id);
+    for (const a of ((await cardsFor(studentId, [where.messageId])).actions.get(where.messageId) ?? []).reverse()) if (a.canUndo) await undoAction(studentId, a.id);
+    await pool.query("update inbox_message set status = 'done', decision = 'ignored', reread_requested_at = null where reread_requested_at is not null"); // #147
+    await pool.query("update wa_file set batch_id = (select id from ai_batch limit 1)");
   };
   let failed = "";
   // The free tier is often busy for minutes: that says nothing about the answer, so ask again.

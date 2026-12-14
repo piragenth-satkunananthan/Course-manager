@@ -37,7 +37,8 @@ export type Step =
   | { do: "create_note"; courseId: string; title: string; body: unknown }
   | { do: "update_note"; id: string; version: number; set: NoteSet; was: NoteSet }
   | { do: "delete_note"; id: string; version: number; unused?: true }
-  | { do: "settings"; set: SettingsUpdate; was: SettingsUpdate };
+  | { do: "settings"; set: SettingsUpdate; was: SettingsUpdate }
+  | { do: "read_again"; messageId: string }; // #147
 type NoteSet = { title?: string; body?: unknown };
 export type Planned = { step: Step; says: string };
 /** The same words for a change that hasn't happened yet. */

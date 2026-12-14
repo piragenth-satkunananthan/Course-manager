@@ -87,6 +87,19 @@ export function AssistantPanel() {
     if (open) end.current?.scrollIntoView({ block: "end" });
   }, [open, messages, asking, error]);
 
+  // Reading a message again (#147) ends in the worker, a minute or two later: look until its result is there.
+  const waiting = open && !!messages?.some((m) => m.actions.some((a) => a.waiting));
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(async () => {
+      const res = await apiFetch("/assistant/messages", { schema: z.array(AssistantMessage) });
+      if (!res.ok || res.data.some((m) => m.actions.some((a) => a.waiting))) return;
+      setMessages(res.data);
+      router.refresh();
+    }, 10_000);
+    return () => clearInterval(timer);
+  }, [waiting, router]);
+
   async function openChange(next: boolean) {
     setOpen(next);
     if (!next || messages || asking) return;
@@ -165,7 +178,7 @@ export function AssistantPanel() {
                 {m.actions.length > 0 && (
                   <ul aria-label="Changes" className="mt-2 space-y-2">
                     {m.actions.map((a) => (
-                      <ChatChange key={a.id} item={a} onUndone={(next) => replace({ ...m, actions: m.actions.map((x) => (x.id === next.id ? next : x)) })} />
+                      <ChatChange key={a.id} item={a} onLeave={() => setOpen(false)} onUndone={(next) => replace({ ...m, actions: m.actions.map((x) => (x.id === next.id ? next : x)) })} />
                     ))}
                   </ul>
                 )}

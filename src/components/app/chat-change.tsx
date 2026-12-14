@@ -1,6 +1,7 @@
 "use client";
 // One change made through the Assistant (M5, #145), as the server did it, with Undo or why not. In the chat and the Activity Log.
 import { CircleCheck, MessageCircleQuestion, Undo2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -12,7 +13,7 @@ import { instantToLocal } from "@/server/domain/time";
 import { AssistantAction } from "@/shared/schemas/assistant";
 
 /** `inLog`: the Activity Log's copy says who made it and when. `onUndone` keeps the chat's copy right without a reload. */
-export function ChatChange({ item, inLog = false, onUndone }: { item: AssistantAction; inLog?: boolean; onUndone?: (a: AssistantAction) => void }) {
+export function ChatChange({ item, inLog = false, onUndone, onLeave }: { item: AssistantAction; inLog?: boolean; onUndone?: (a: AssistantAction) => void; onLeave?: () => void }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   async function undo() {
@@ -38,7 +39,9 @@ export function ChatChange({ item, inLog = false, onUndone }: { item: AssistantA
         <span className={item.undoneAt ? "text-muted-foreground line-through" : ""}>{item.summary}</span>
       </p>
       {inLog && <p className="mt-1 text-sm text-muted-foreground">You, in chat · {formatDate(at.date)}, {at.time}</p>}
-      {item.undoneAt ? (
+      {item.result !== null ? (
+        <p className="mt-1 text-sm text-muted-foreground" role="status">{item.result}{!item.waiting && !inLog && <> <Link href="/activity" onClick={onLeave} className="font-medium text-primary underline">See the Activity Log</Link></>}</p>
+      ) : item.undoneAt ? (
         <Badge variant="secondary" className="mt-1 text-muted-foreground"><CircleCheck aria-hidden="true" />Undone</Badge>
       ) : (
         <div className="mt-2 flex flex-col items-end gap-1">

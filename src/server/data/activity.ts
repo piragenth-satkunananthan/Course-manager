@@ -110,7 +110,7 @@ export async function listActivity(studentId: string, cursor?: string, filter: A
     db
       .select()
       .from(activityEvent)
-      .where(and(eq(activityEvent.studentId, studentId), filter === "attention" ? notInArray(activityEvent.kind, ["change_kept", "file_saved", "file_read"]) : filter === "changes" ? eq(activityEvent.kind, "file_read") : undefined, olderThan(after, activityEvent.createdAt, activityEvent.id)))
+      .where(and(eq(activityEvent.studentId, studentId), filter === "attention" ? notInArray(activityEvent.kind, ["change_kept", "file_saved", "file_read", "message_reread"]) : filter === "changes" ? eq(activityEvent.kind, "file_read") : undefined, olderThan(after, activityEvent.createdAt, activityEvent.id)))
       .orderBy(...newestFirst(activityEvent.createdAt, activityEvent.id))
       .limit(PAGE),
     !want.attention
