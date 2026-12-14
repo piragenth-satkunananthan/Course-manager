@@ -191,17 +191,20 @@ export const TOOLS: Record<string, Tool> = {
   }),
 
   search: tool({
-    description: "Finds Courses, Assignments, Exams and Notes by words in their title (Notes: also their text), in every Semester, archived ones too. It only finds them: for what one is about, its time or its place, use deadlines or notes next.",
+    description: "Finds Courses, Assignments, Exams and Notes by words in their title (Notes: also their text), in every Semester, archived ones too. For a Note's whole text, use notes next.",
     doing: "Searching…",
     input: z.strictObject({ words: z.string().trim().min(2).max(100) }),
     run: async (ask, { words }) => {
       const r = await search(ask.studentId, words);
       const older = (s: string | null) => s ?? "current";
+      // With the details: an AI that found the item here says "no place given" rather than look again.
+      const a = new Map(r.assignments.length ? (await listAssignments(ask.studentId, {})).map((x) => [x.id, x]) : []);
+      const e = new Map(r.exams.length ? (await listExams(ask.studentId, {})).map((x) => [x.id, x]) : []);
       return {
         data: {
           courses: r.courses.map((c) => ({ code: c.code, name: c.name, semester: older(c.semesterName) })),
-          assignments: r.assignments.map((a) => ({ title: a.title, course: a.courseCode, due: day(a.dueDate), status: a.status, semester: older(a.semesterName) })),
-          exams: r.exams.map((e) => ({ title: e.title, course: e.courseCode, date: e.date ? day(e.date) : "not announced", semester: older(e.semesterName) })),
+          assignments: r.assignments.map((x) => ({ title: x.title, course: x.courseCode, due: day(x.dueDate), time: a.get(x.id)?.dueTime ?? "not announced", status: x.status, submitWhere: a.get(x.id)?.submitWhere, details: a.get(x.id)?.description, semester: older(x.semesterName) })),
+          exams: r.exams.map((x) => ({ title: x.title, course: x.courseCode, date: x.date ? day(x.date) : "not announced", start: e.get(x.id)?.startTime ?? "not announced", place: e.get(x.id)?.location, topics: e.get(x.id)?.topics, semester: older(x.semesterName) })),
           notes: r.notes.map((n) => ({ noteId: n.id, title: n.title, course: n.courseCode, found: n.snippet, semester: older(n.semesterName) })),
         },
         items: [
