@@ -29,6 +29,9 @@ export async function loadAuthState(studentId: string, key: Buffer) {
       await db.transaction(async (tx) => {
         for (const [type, entries] of Object.entries(data)) {
           for (const [keyId, value] of Object.entries(entries ?? {})) {
+            // Baileys keeps a secret per message, to read its edits. The id starts with the chat: for a private chat that
+            // is a person the Student wrote to, and chats that aren't linked are never stored (#158).
+            if (type === "message-secret" && !keyId.split("_")[0]!.endsWith("@g.us")) continue;
             const where = and(eq(waAuthKey.studentId, studentId), eq(waAuthKey.keyType, type), eq(waAuthKey.keyId, keyId));
             if (value == null) await tx.delete(waAuthKey).where(where);
             else {
@@ -38,6 +41,10 @@ export async function loadAuthState(studentId: string, key: Buffer) {
           }
         }
       });
+    },
+    async *listIds(type) {
+      const rows = await db.select({ id: waAuthKey.keyId }).from(waAuthKey).where(and(eq(waAuthKey.studentId, studentId), eq(waAuthKey.keyType, type)));
+      for (const r of rows) yield r.id;
     },
   };
 

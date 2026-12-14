@@ -3,11 +3,12 @@ const BACKOFF_MS = [5_000, 30_000, 120_000, 300_000];
 
 export type DisconnectAction = { action: "logged_out" } | { action: "replaced" } | { action: "mismatch" } | { action: "reconnect"; delayMs: number };
 
-export function disconnectAction(code: number | undefined, attempt: number): DisconnectAction {
-  switch (code) {
+export function disconnectAction(code: number | undefined, attempt: number, message = ""): DisconnectAction {
+  // Baileys also passes on the HTTP status of a refused connection: a 401 or 403 there is not a logout (#158).
+  switch (message.startsWith("WebSocket Error") ? undefined : code) {
     case 401: // loggedOut
     case 403: // forbidden
-    // 500 (badSession) is not here: Baileys reports any unknown stream error as 500, so it reconnects (U39).
+    // 500 (badSession) is not here: it doesn't say the link is gone, so it reconnects (U39).
       return { action: "logged_out" };
     case 440: // connectionReplaced: another instance is connected
       return { action: "replaced" };

@@ -555,7 +555,10 @@ That one rule covers pairing, group link changes and account deletion. The web a
   - The worker never calls read receipts, presence or send functions. The protocol itself still sends delivery receipts, key uploads and decryption-retry requests.
 - **Intake (file 63):**
   - `messages.upsert` of type `notify` **and** `append` (Context7 confirms both types), from linked groups.
+  - Events are taken as Baileys emits them, not through `ev.on` (#158): while catching up, its buffer merges an edit or a delete into the message, and drops what it holds when the connection ends. They are stored one at a time, in order.
   - `messages.update` carrying `editedMessage`: an edit arrives on the original message's key, with its own `messageTimestamp`.
+  - WhatsApp sends edits encrypted. Baileys emits the encrypted edit first, then the `messages.update` if it could read it and it came from the message's sender. The first is stored flagged Possibly Missed; the second, or a delete, clears the flag (U54).
+  - A message that can't be decrypted is stored empty. When it arrives again and is readable, it takes the empty row's place.
   - Deleted messages, arriving either as `messages.update` with a revoke stub or as `messages.delete` (the exact form is checked in M0).
   - Protocol messages that also arrive through `messages.upsert` are stored as `kind = other`.
 - **Pairing:**
@@ -704,6 +707,7 @@ A write that changes nothing (§3) produces no Auto Change. An operation naming 
 - its decision is `ignored` or `question`, and its text contains a date, a time ("4.30", "3pm", "16:30") or a deadline word (due, submit, deadline, quiz, exam, viva, cancel, postpone). This is a plain keyword check, with no AI involved;
 - its operations failed rule 1, or were cut by rule 2;
 - the batch's output was rejected;
+- it is an edit that couldn't be read (U54);
 - it is a Session Group message for a group not set up, not picked, or on a Course with no groups (U50); another group's message (`other_group`) is not flagged (U26).
 
 Possibly Missed messages show in the Activity Log with their text and "Add Assignment" and "Add Exam" buttons, which open a form pre-filled with the group's Course (and, for an Assignment, the message as its description). A message whose reason is "<code> has no Practical Course" also offers "Add Practical Course", with "Practical of" set. Adding from the message, or Dismiss, removes it from the list. They also appear in the digest's "Check these" section (those since the last digest).
@@ -812,7 +816,7 @@ Every change is logged and can be undone, singly or by batch. Risky ones are hig
   - backups age out within 7 days through a Blob lifecycle rule.
 - **Dependencies:**
   - exact versions are pinned, and `npm audit --audit-level=high` runs in CI;
-  - Baileys is pinned to the exact version of the official WhiskeySockets package that M0 tested. Context7 lists `@whiskeysockets/baileys`; the name is confirmed at install time, because unofficial forks have been reported to steal sessions (unverified report).
+  - Baileys is pinned to the exact version of the official WhiskeySockets package last tested (7.2.1 since #158). Context7 lists `@whiskeysockets/baileys`; the name is confirmed at install time, because unofficial forks have been reported to steal sessions (unverified report).
   - If `npm audit` reports a high-severity issue in a transitive dependency of Baileys that has no fix, it goes into `audit-allowlist.json` with a reason and a review date, so CI doesn't fail permanently.
 
 ### 13. Testing strategy
@@ -821,7 +825,7 @@ Every change is logged and can be undone, singly or by batch. Risky ones are hig
 |---|---|---|
 | Unit | Vitest | Pure domain rules: occurrence expansion; effective due instant (23:59 rule, time zone); Final Reminder selection; digest selection; **Undo rule truth table** (edit after change, later change, undo of create, batch undo with partial skips); `field_set_at` precedence (late older message, message after manual edit, message before manual edit); AI output validator (every rejection rule in §9). |
 | Integration | Vitest + a real Postgres (CI service container) | Data layer scoping: two Students are seeded, and every function returns NOT_FOUND for the other's ids. Also: operation applier transactions; inbox idempotency (same message twice); crash between apply and mark-done (re-run creates no duplicate); digest uniqueness per day. |
-| WhatsApp ingest | Vitest with recorded, synthetic Baileys event payloads | Unlinked JIDs are ignored. `notify` and `append` are both stored. An edit (`messages.update` with `editedMessage`) becomes a `<id>:edit:<epoch>` row carrying the edit's time. Both forms of revoke become a `<id>:revoke` row. Each disconnect reason maps to its action in §8. No test talks to real WhatsApp. |
+| WhatsApp ingest | Vitest with recorded, synthetic Baileys event payloads | Unlinked JIDs are ignored. `notify` and `append` are both stored. An edit (`messages.update` with `editedMessage`) becomes a `<id>:edit:<epoch>` row carrying the edit's time. Both forms of revoke become a `<id>:revoke` row. Each disconnect reason maps to its action in §8. The same is tested through Baileys' real event buffer and edit decryption (#158). No test talks to real WhatsApp. |
 | AI evaluation | `scripts/ai-eval.ts`, run by hand | The M0 test set is **split in two**: a *tuning* half, used while writing the prompt, and a *held-out* half, used only for grading. Each case is `{ id, category, now, fixture: {semester, linkedTo, courses, occurrences, sessionChanges, assignments, exams, suppressions, recentMessages?}, thread: [{id, senderName, sentAt, kind, text, editOf?}], expected: {operations[], decisions{}} }`, scored ignoring operation order and generated ids. **Pass bar on the held-out half: 100% on deadline-affecting cases and at least 95% overall.** Missed deadlines are reported separately from wrong changes. Required synthetic cases: an edit that corrects an item, a delete, a repost, "the cancelled class is back on", and a batch that extends the Semester and adds a due date after the old end. It is re-run on every change of model, prompt or schema. Real messages live outside the repo (in `AI_EVAL_DIR`); only synthetic cases are committed. |
 | End-to-end | Playwright, against `docker compose` locally and in CI, with `NODE_ENV=test` (raised rate limits) and a fresh database for each run | Sign in; create a Semester, Course, Class Session and Assignment; dashboard shows it; mark Submitted; seeded Auto Change gets undone; Undo is blocked after an edit; password-reset email is captured by a fake email provider. |
 | Capacity | `docker stats` sampling | Measured in M0 and after the first M1 deploy against the §1 budget, including a 20 MB burst on the web container. |
@@ -960,6 +964,7 @@ The author decided each of these after the five-stage review. Each one has been 
 | U51 | (2026-12-01, product owner, #106) Settings → Appearance lets the Student force Light or Dark on one device (System, the default, follows the device), kept in a per-device cookie read by the root layout. Replaces U36's "no switch". |
 | U52 | (2026-12-13, product owner, M4, spec #133) The AI reads files posted in Class Groups, not Course Groups: PDF, Word and Excel first, then photos and scans after a test. What it finds is applied without review, including a new weekly timetable (ADR-0003). Every file may be sent to NVIDIA (ADR-0004). Files are kept and open from the Activity Log, replacing D5 of #117. See `docs/designs/class-files.md`. |
 | U53 | (2026-12-13, product owner, M5) The Assistant is a chat that controls the whole app and answers from app data. Small changes apply at once with Undo; risky ones wait for Apply. Chat history is kept encrypted until the Semester is archived. See `docs/designs/assistant.md`. |
+| U54 | (2026-12-14, product owner, #158) An edit that can't be read is listed under Possibly Missed instead of being dropped. Baileys keeps a small secret per message to read its edits: it is stored encrypted, for linked groups only, until a Semester is archived or WhatsApp is unlinked. An HTTP 401 or 403 while connecting is not a logout: the worker tries again and keeps the link. |
 
 ## Risks and Mitigations
 

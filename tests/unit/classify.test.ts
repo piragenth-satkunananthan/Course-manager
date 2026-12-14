@@ -84,6 +84,15 @@ describe("classify", () => {
     ]);
   });
 
+  it("records an encrypted edit as unread, on the message it edits; other encrypted messages stay other (#158)", () => {
+    const envelope = (id: string, secretEncType: number) => ({ key: key(id), messageTimestamp: 9, pushName: "Kavin", message: { secretEncryptedMessage: { targetMessageKey: { id: "D1" }, secretEncType } } });
+    const out = classify("messages.upsert", { type: "notify", messages: [envelope("X1", 2), envelope("X2", 1)] }, linked);
+    expect(out).toEqual([
+      { group: G, id: "X1", sender: "Kavin", sentAt: 9, type: "unread_edit", target: "D1" },
+      { group: G, id: "X2", sender: "Kavin", sentAt: 9, type: "other", contentType: "secretEncryptedMessage" },
+    ]);
+  });
+
   it("records an edit on the original key with the edit's own timestamp", () => {
     const out = classify("messages.update", [
       { key: key("D1"), update: { message: { editedMessage: { message: { conversation: "due Thursday" } } }, messageTimestamp: 1763709999 } },

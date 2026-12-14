@@ -1,10 +1,12 @@
 // Message intake (design file 63). Only linked groups; the Student's own messages are ignored; text is encrypted
-// and never logged. Duplicates are skipped (ON CONFLICT DO NOTHING), so offline redelivery is harmless.
+// and never logged. Duplicates are skipped, so offline redelivery is harmless.
+import type { WASocket } from "baileys";
 import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { encrypt } from "@/server/crypto";
 import { db, type Tx } from "@/server/db/client";
 import { activityEvent, course, inboxMessage, user, waFile, waGroup, waSession } from "@/server/db/schema";
 import { extensionOf } from "@/server/files/rules";
+import { log } from "@/server/log";
 import { supersedeCaptions } from "../ai/edits";
 import { classify, type WaRecord } from "./classify";
 
@@ -15,11 +17,19 @@ const RETRY_NOW = {
   nextAttemptAt: sql`case when ${waFile.status} = 'saved' then null else ${waFile.nextAttemptAt} end`,
 };
 
+/** Why a row is empty: the same message, sent again and readable, takes its place. */
+const UNDECRYPTABLE = "undecryptable";
+const UNREAD_EDIT = "This message was edited, but the new text can't be read here. Check it in WhatsApp.";
+
+type MessageEvent = "messages.upsert" | "messages.update" | "messages.delete";
+const isMessageEvent = (event: string): event is MessageEvent => event === "messages.upsert" || event === "messages.update" || event === "messages.delete";
+
 type Linked = { groupId: string; semesterId: string | null; courseId: string | null };
 
 export class Ingest {
   private linked = new Map<string, Linked>();
   private own = new Set<string>();
+  private saving: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly studentId: string,
@@ -44,8 +54,30 @@ export class Ingest {
   /** For Baileys' shouldIgnoreJid: every chat except linked groups and the Student's own JID is dropped before decryption. */
   shouldIgnoreJid = (jid: string) => !this.linked.has(jid) && !this.own.has(jid);
 
-  async handle(event: "messages.upsert" | "messages.update" | "messages.delete", payload: unknown) {
+  /**
+   * Takes each message event as Baileys sends it. `ev.on` is too late (#158): while catching up, Baileys' buffer merges
+   * an edit or a delete into its message, and drops what it still holds when the connection ends.
+   */
+  listen(ev: WASocket["ev"], live: () => boolean) {
+    const emit = ev.emit;
+    ev.emit = (event, data) => {
+      if (isMessageEvent(event) && live()) this.handle(event, data).catch((e) => log.error("ingest failed", { event, error: e }));
+      return emit(event, data);
+    };
+  }
+
+  /** Resolves when everything received so far is stored. */
+  saved = () => this.saving;
+
+  /** Reads the event at once, because Baileys changes these objects later, and stores one event after another, in order. */
+  async handle(event: MessageEvent, payload: unknown) {
     const records = classify(event, payload, new Set(this.linked.keys()));
+    const stored = this.saving.then(() => this.save(records));
+    this.saving = stored.catch(() => undefined);
+    await stored;
+  }
+
+  private async save(records: WaRecord[]) {
     for (const r of records) {
       const group = this.linked.get(r.group);
       if (!group || r.id === "*") continue; // "*": a whole chat cleared on the phone, not a revoke
@@ -55,17 +87,25 @@ export class Ingest {
       if (r.type === "notify" || r.type === "append") {
         await this.store({ ...base, waMessageId: r.id, kind: "text", sentAt, textEnc: encrypt(r.text ?? "", this.key) }, r, group);
       } else if (r.type === "other" || r.type === "undecryptable") {
-        await this.store({ ...base, waMessageId: r.id, kind: "other", sentAt, status: "done", decision: "ignored", decisionReason: r.contentType ? `no text: ${r.contentType}` : null }, r, group);
+        await this.store({ ...base, waMessageId: r.id, kind: "other", sentAt, status: "done", decision: "ignored", decisionReason: r.type === "undecryptable" ? UNDECRYPTABLE : r.contentType ? `no text: ${r.contentType}` : null }, r, group);
+      } else if (r.type === "unread_edit") {
+        // Flagged until its text arrives, which is the next event when Baileys could read it.
+        await db
+          .insert(inboxMessage)
+          .values({ ...base, waMessageId: `${r.target}:unread:${r.id}`, kind: "other", sentAt, status: "done", decision: "possibly_missed", decisionReason: UNREAD_EDIT, possiblyMissed: true, possiblyMissedAt: new Date() })
+          .onConflictDoNothing();
       } else if (r.type === "edit") {
         // An edit is its own row with the edit's time, so its correction wins over the original (§3).
         const original = await this.find(group.groupId, r.id);
         await db.transaction(async (tx) => {
           const [edit] = await tx
             .insert(inboxMessage)
-            .values({ ...base, waMessageId: `${r.id}:edit:${r.sentAt ?? Math.floor(+sentAt / 1000)}`, kind: "edit", editOf: original?.id ?? null, sentAt, textEnc: encrypt(r.text ?? "", this.key) })
+            .values({ ...base, senderName: original?.senderName ?? r.sender, waMessageId: `${r.id}:edit:${r.sentAt ?? Math.floor(+sentAt / 1000)}`, kind: "edit", editOf: original?.id ?? null, sentAt, textEnc: encrypt(r.text ?? "", this.key) })
             .onConflictDoNothing()
             .returning({ id: inboxMessage.id });
-          if (edit && original) await this.moveFile(tx, original.id, edit.id);
+          if (!edit) return; // sent again: a newer edit may have come since
+          if (original) await this.moveFile(tx, original.id, edit.id);
+          await this.settleUnreadEdits(tx, group.groupId, r.id);
         });
       } else if (r.type === "revoke") {
         const original = await this.find(group.groupId, r.id);
@@ -77,18 +117,35 @@ export class Ingest {
           await db.update(waFile).set({ status: "skipped", mediaEnc: null, nextAttemptAt: null }).where(and(inArray(waFile.inboxMessageId, this.versions(original.id)), ne(waFile.status, "saved"), isNull(waFile.courseId)));
         }
         await db.insert(inboxMessage).values({ ...base, waMessageId: `${r.id}:revoke`, kind: "revoke", editOf: original?.id ?? null, sentAt }).onConflictDoNothing();
+        await this.settleUnreadEdits(db, group.groupId, r.id);
       }
     }
     if (records.length) await db.update(waSession).set({ lastEventAt: new Date() }).where(eq(waSession.studentId, this.studentId));
   }
 
+  /** The message's newest text is known, or it is deleted: its edits that couldn't be read need no checking any more. */
+  private settleUnreadEdits = (on: typeof db | Tx, groupId: string, waMessageId: string) =>
+    on
+      .update(inboxMessage)
+      .set({ possiblyMissed: false })
+      .where(and(eq(inboxMessage.studentId, this.studentId), eq(inboxMessage.waGroupId, groupId), sql`starts_with(${inboxMessage.waMessageId}, ${`${waMessageId}:unread:`})`, eq(inboxMessage.possiblyMissed, true)));
+
   /**
-   * A new message and its file, together: a redelivered message adds neither. A Course Group's file is saved (M3, #119);
+   * A new message and its file, together: a redelivered message adds neither, unless it couldn't be decrypted before
+   * and now can. A Course Group's file is saved (M3, #119);
    * a PDF in the Class Group is read by the AI (M4, #134), and its caption waits for it, at most 15 minutes.
    */
   private async store(message: typeof inboxMessage.$inferInsert, r: WaRecord, group: Linked) {
     await db.transaction(async (tx) => {
-      const [row] = await tx.insert(inboxMessage).values(message).onConflictDoNothing().returning({ id: inboxMessage.id });
+      const [row] = await tx
+        .insert(inboxMessage)
+        .values(message)
+        .onConflictDoUpdate({
+          target: [inboxMessage.studentId, inboxMessage.waGroupId, inboxMessage.waMessageId],
+          set: { kind: sql`excluded.kind`, status: sql`excluded.status`, decision: sql`excluded.decision`, decisionReason: sql`excluded.decision_reason`, textEnc: sql`excluded.text_enc`, receivedAt: sql`excluded.received_at` },
+          setWhere: and(eq(inboxMessage.kind, "other"), eq(inboxMessage.decisionReason, UNDECRYPTABLE), isNull(inboxMessage.revokedAt)),
+        })
+        .returning({ id: inboxMessage.id });
       if (!row) return;
       if (!group.courseId) {
         if (!r.file || extensionOf(r.file.name) !== "pdf") return;
@@ -130,7 +187,7 @@ export class Ingest {
 
   private async find(groupId: string, waMessageId: string) {
     const [row] = await db
-      .select({ id: inboxMessage.id })
+      .select({ id: inboxMessage.id, senderName: inboxMessage.senderName })
       .from(inboxMessage)
       .where(and(eq(inboxMessage.studentId, this.studentId), eq(inboxMessage.waGroupId, groupId), eq(inboxMessage.waMessageId, waMessageId)));
     return row;

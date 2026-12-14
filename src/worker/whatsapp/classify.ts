@@ -21,16 +21,18 @@ export type WaRecord = {
   id: string;
   sender: string;
   sentAt: number | null; // unix seconds
-  type: "notify" | "append" | "edit" | "revoke" | "other" | "undecryptable";
+  type: "notify" | "append" | "edit" | "unread_edit" | "revoke" | "other" | "undecryptable";
+  target?: string; // for an unread edit: the id of the message it edits
   text?: string;
   file?: WaFile; // a PDF or Office file sent as a document, with or without a caption (M3, #119, #120)
   tooLarge?: string; // the name of such a file over 20 MB: told to the Student, not saved
   contentType?: string; // for a message with no text: what it was (reactionMessage, stickerMessage…), to spot gaps
 };
 
-// proto.WebMessageInfo.StubType values (checked against baileys 7.0.0-rc14)
+// proto.WebMessageInfo.StubType values (checked against baileys 7.2.1)
 const STUB_REVOKE = 1;
 const STUB_CIPHERTEXT = 2;
+const ENCRYPTED_EDIT = 2; // SecretEncryptedMessage.SecretEncType.MESSAGE_EDIT
 
 // WhatsApp wraps many messages (disappearing, view-once, documents with captions); Baileys unwraps them (#92).
 const inner = (m: Content) => normalizeMessageContent(m as proto.IMessage | undefined);
@@ -85,9 +87,13 @@ export function classify(event: string, payload: unknown, linked: ReadonlySet<st
   if (event === "messages.upsert") {
     const p = payload as Upsert;
     return p.messages.filter((m) => wanted(m.key)).map((m): WaRecord => {
+      // Baileys sends an encrypted edit as it came, then (when it could read it) once more through messages.update.
+      const secret = inner(m.message)?.secretEncryptedMessage;
+      if (secret?.secretEncType === ENCRYPTED_EDIT && secret.targetMessageKey?.id) return { ...base(m.key, m), sentAt: ts(m.messageTimestamp), type: "unread_edit", target: secret.targetMessageKey.id };
       const text = textOf(m.message);
-      const type = !m.message && m.messageStubType === STUB_CIPHERTEXT ? "undecryptable" : text === undefined ? "other" : p.type;
-      const contentType = type === "other" ? getContentType(isEdit(m.message) ? (m.message as proto.IMessage) : inner(m.message)) : undefined;
+      const contentType = text === undefined ? getContentType(isEdit(m.message) ? (m.message as proto.IMessage) : inner(m.message)) : undefined;
+      // It can arrive with the group's key and nothing else, so "no content" decides, not "no message".
+      const type = text !== undefined ? p.type : !contentType && m.messageStubType === STUB_CIPHERTEXT ? "undecryptable" : "other";
       return { ...base(m.key, m), sentAt: ts(m.messageTimestamp), type, ...(text === undefined ? {} : { text }), ...(contentType ? { contentType } : {}), ...fileOf(m) };
     });
   }

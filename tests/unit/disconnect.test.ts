@@ -19,4 +19,8 @@ describe("disconnectAction (design §8 table)", () => {
     );
     expect(disconnectAction(undefined, 0)).toEqual({ action: "reconnect", delayMs: 5_000 });
   });
+  it("keeps the link when the connection itself is refused: an HTTP 401 or 403 is not a logout (#158)", () => {
+    for (const code of [401, 403, 411, 440]) expect(disconnectAction(code, 1, `WebSocket Error (Unexpected server response: ${code})`)).toEqual({ action: "reconnect", delayMs: 30_000 });
+    expect(disconnectAction(401, 0, "Connection Failure")).toEqual({ action: "logged_out" });
+  });
 });

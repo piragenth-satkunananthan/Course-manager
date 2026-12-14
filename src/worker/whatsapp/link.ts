@@ -68,8 +68,10 @@ export class WhatsAppLink {
     await this.health(true, "unlinked"); // deliberately unlinked counts as healthy (§10)
   }
 
-  stop() {
+  /** WhatsApp won't send again what it has delivered, so what has arrived is stored first. */
+  async stop() {
     this.close();
+    await this.ingest.saved();
   }
 
   /** How the file saver downloads (M3, #119); null while WhatsApp isn't connected. */
@@ -111,11 +113,7 @@ export class WhatsAppLink {
     let codeRequested = false;
 
     sock.ev.on("creds.update", () => void auth.saveCreds());
-    for (const event of ["messages.upsert", "messages.update", "messages.delete"] as const) {
-      sock.ev.on(event, (payload: unknown) => {
-        if (live()) this.ingest.handle(event, payload).catch((e) => log.error("ingest failed", { event, error: e }));
-      });
-    }
+    this.ingest.listen(sock.ev, live);
 
     sock.ev.on("connection.update", async (u) => {
       if (!live()) return;
@@ -123,7 +121,9 @@ export class WhatsAppLink {
         // Only once the QR event shows the handshake is done: asking on "connecting" gets a 401 from WhatsApp.
         if (this.pairingPhone && !auth.creds.registered && !codeRequested && u.qr) {
           codeRequested = true;
-          const code = await sock.requestPairingCode(this.pairingPhone);
+          const code = await sock.requestPairingCode(this.pairingPhone).catch((e) => void log.warn("whatsapp refused a pairing code", { error: e }));
+          if (!live()) return;
+          if (!code) return await this.failPairing("WhatsApp didn't give a code. Check the number and try again.");
           await this.setStatus("pairing", { pairingCode: code });
         }
         if (u.connection === "open") await this.opened(sock);
@@ -151,7 +151,7 @@ export class WhatsAppLink {
   private async closed(code: number | undefined, message: string | undefined) {
     this.open = false;
     const pairing = this.pairingPhone !== null;
-    const action = disconnectAction(code, this.attempt);
+    const action = disconnectAction(code, this.attempt, message);
     log.warn("whatsapp closed", { code, action: action.action, reason: message });
 
     // While pairing, restartRequired is the normal next step; any other close ends the attempt with a readable error.
