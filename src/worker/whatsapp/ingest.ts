@@ -71,6 +71,7 @@ export class Ingest {
    */
   listen(ev: WASocket["ev"], live: () => boolean, people: People) {
     this.people = people;
+    this.admins.clear(); // an answer the last connection couldn't get may be had now
     const emit = ev.emit;
     ev.emit = (event, data) => {
       if (isMessageEvent(event) && live()) this.handle(event, data).catch((e) => log.error("ingest failed", { event, error: e }));
@@ -141,12 +142,11 @@ export class Ingest {
         if (original && !r.mine && !sameSender(original.senderHash, hash) && !(await this.isAdmin(r.group, from))) {
           // Kept apart from the sender's own delete, which may still come.
           await db.transaction(async (tx) => {
-            const [first] = await tx
+            await tx
               .insert(inboxMessage)
               .values({ ...base, senderName: null, waMessageId: `${r.id}:refused:delete`, kind: "other", sentAt, status: "done", decision: "ignored", decisionReason: "deleted by someone else" })
-              .onConflictDoNothing()
-              .returning({ id: inboxMessage.id });
-            if (first) await noteRefusedDelete(tx, this.studentId, original.id);
+              .onConflictDoNothing();
+            await noteRefusedDelete(tx, this.studentId, original.id);
           });
           continue;
         }

@@ -12,6 +12,7 @@ import * as semesters from "@/app/api/v1/semesters/route";
 import { decrypt, loadKey } from "@/server/crypto";
 import { pool } from "@/server/db/client";
 import { selectDigest } from "@/server/domain/digest";
+import { libraryLogger } from "../../src/worker/whatsapp/link";
 import { loadCheckThese } from "../../src/worker/scheduler/jobs";
 import { loadAuthState } from "../../src/worker/whatsapp/auth-store";
 import { Ingest } from "../../src/worker/whatsapp/ingest";
@@ -269,12 +270,14 @@ describe("who sent it (#156)", () => {
 
   it("a refused delete of a message that changed something says once that the change was kept, and why", async () => {
     await wa.receive(text("M1", "Report due Friday"));
+    await wa.receive(deletion("M1", "R0", t0 + 30, OTHER)); // before the AI read it: nothing to say yet, and no reason to stay silent later
     await ingest.saved();
     const { id: messageId } = (await pool.query("select id from inbox_message where wa_message_id = 'M1'")).rows[0];
     await pool.query("with b as (insert into ai_batch (student_id, wa_group_id) select $1, id from wa_group returning id), c as (insert into auto_change (student_id, batch_id, entity_type, entity_id, op, after_version, summary) select $1, id, 'assignment', gen_random_uuid(), 'create', 1, 'Added Report' from b returning id) insert into auto_change_source (auto_change_id, inbox_message_id) select id, $2 from c", [studentId, messageId]);
     const forged = deletion("M1", "R1", t0 + 60, OTHER);
     await wa.receive(forged);
     await wa.receive(forged);
+    await wa.receive(deletion("M1", "R2", t0 + 70, OTHER));
     await ingest.saved();
     expect(await reasons()).toEqual(["It couldn't be confirmed that the sender or a group admin deleted it"]);
   });
@@ -347,6 +350,27 @@ describe("who sent it (#156)", () => {
     await wa.receive(from(OTHER, "M1:revoke", t0 + 30, { conversation: "hi" }));
     await wa.receive(deletion("M1", "R1", t0 + 60));
     expect(await inbox()).toMatchObject([{ kind: "text", revoked: true }, { kind: "revoke", edits: "M1" }]);
+  });
+
+  it("asks again on a new connection when the last one couldn't find out", async () => {
+    admins = null;
+    await wa.receive(text("M1", "Report due Friday"));
+    await wa.receive(deletion("M1", "R1", t0 + 60, OTHER));
+    await ingest.saved();
+    admins = [OTHER];
+    wa = await connect();
+    await wa.receive(deletion("M1", "R2", t0 + 70, OTHER));
+    expect((await inbox())[0]).toMatchObject({ kind: "text", revoked: true });
+  });
+
+  it("writes no WhatsApp id to the log when the library reports an error", () => {
+    const lines: string[] = [];
+    const logger = libraryLogger({ write: (line) => void lines.push(line) });
+    logger.child({ class: "x" }).error({ key: { participant: KAVIN, participantAlt: PHONE }, author: KAVIN, node: `<message from="${PHONE}"/>`, err: new Error("No session") }, "failed to decrypt message");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("No session");
+    expect(lines[0]).toContain("failed to decrypt message");
+    expect(lines[0]).not.toMatch(/111|94770000001/);
   });
 
   it("asks WhatsApp for the admins once for a burst of deletes, also when it doesn't answer", async () => {

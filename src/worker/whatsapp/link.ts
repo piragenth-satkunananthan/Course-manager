@@ -3,7 +3,7 @@
 // messages, presence or read receipts.
 import makeWASocket, { fetchLatestWaWebVersion, jidNormalizedUser, makeCacheableSignalKeyStore, type WASocket } from "baileys";
 import { eq } from "drizzle-orm";
-import pino from "pino";
+import pino, { type DestinationStream } from "pino";
 import { db } from "@/server/db/client";
 import { recordHealth } from "@/server/data/health";
 import { waGroup, waSession } from "@/server/db/schema";
@@ -21,6 +21,10 @@ const GROUP_SYNC_MS = 6 * 3_600_000;
 const DEVICE_LIMIT = "WhatsApp's linked-device limit is reached. Remove a device in WhatsApp → Linked devices, then try again.";
 
 type Status = "unlinked" | "pairing" | "connected" | "logged_out" | "error";
+
+/** Baileys' own logs: what went wrong and nothing else, because its other fields hold WhatsApp ids and message content. */
+export const libraryLogger = (to?: DestinationStream) =>
+  pino({ level: "error", formatters: { log: ({ err, error }) => ({ err, error }) }, serializers: { err: safeMessage, error: safeMessage } }, to);
 
 export class WhatsAppLink {
   private sock: WASocket | null = null;
@@ -93,8 +97,7 @@ export class WhatsAppLink {
     const gen = ++this.generation;
     const auth = (this.auth ??= await loadAuthState(this.studentId, this.key));
     await auth.flush();
-    // Baileys' own logs: errors only, to keep message content out of them, and without a failed query's values (WhatsApp ids).
-    const logger = pino({ level: "error", serializers: { err: safeMessage, error: safeMessage } });
+    const logger = libraryLogger();
     // WhatsApp refuses an out-of-date web client with 405, and Baileys' bundled version ages (Dec 2026 outage).
     // Falls back to the bundled version when web.whatsapp.com can't be reached.
     const { version, error } = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(10_000) });
