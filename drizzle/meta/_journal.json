@@ -246,6 +246,13 @@
       "when": 1797255897460,
       "tag": "0034_timetable_risk",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797258770272,
+      "tag": "0035_assistant_chat",
+      "breakpoints": true
     }
   ]
 }
