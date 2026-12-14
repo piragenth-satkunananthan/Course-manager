@@ -1,5 +1,5 @@
 // Class Sessions, Session Changes and the occurrences built from them (design files 40, 41, 45).
-import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, max, or, sql } from "drizzle-orm";
 import { db } from "@/server/db/client";
 import { attendance, classSession, course, semester, sessionChange, sessionGroup } from "@/server/db/schema";
 import { expandOccurrences, isOccurrenceDate, type SessionInput } from "@/server/domain/occurrences";
@@ -45,11 +45,13 @@ export async function listClassSessions(studentId: string, courseId: string) {
   return rows.map(toSession);
 }
 
-export async function createClassSession(studentId: string, courseId: string, input: ClassSessionCreate) {
-  await ownCourse(studentId, courseId);
+/** `effectiveFrom` (#145): its first date, when it doesn't count from the start of the Semester. */
+export async function createClassSession(studentId: string, courseId: string, input: ClassSessionCreate, effectiveFrom: string | null = null) {
+  const c = await ownCourse(studentId, courseId);
+  if (effectiveFrom && (effectiveFrom < c.start || effectiveFrom > c.end)) throw invalid("effectiveFrom", OUTSIDE_SEMESTER);
   await assertGroupOf(studentId, courseId, input.sessionGroupId, "sessionGroupId");
   return db.transaction(async (tx) => {
-    const { row } = await writeEntity(tx, { studentId, entityType: "class_session", op: "create", proposed: { courseId, ...input }, ...student() });
+    const { row } = await writeEntity(tx, { studentId, entityType: "class_session", op: "create", proposed: { courseId, ...input, ...(effectiveFrom && { effectiveFrom }) }, ...student() });
     return sessionDto(row);
   });
 }
@@ -64,6 +66,17 @@ export async function updateClassSession(studentId: string, id: string, { expect
   if (endTime <= startTime) throw invalid("endTime", "The end time must be after the start time");
   await assertGroupOf(studentId, current.courseId, input.sessionGroupId, "sessionGroupId");
   return db.transaction(async (tx) => sessionDto((await writeEntity(tx, { studentId, entityType: "class_session", op: "update", entityId: id, proposed: input, expectedVersion, ...student(), toDto: sessionDto })).row));
+}
+
+/** Ends the weekly class after `until` (#145): nothing is deleted, so earlier weeks and their marks stay. */
+export async function endClassSession(studentId: string, id: string, expectedVersion: number, until: string) {
+  return db.transaction(async (tx) => sessionDto((await writeEntity(tx, { studentId, entityType: "class_session", op: "update", entityId: id, proposed: { effectiveUntil: until }, expectedVersion, ...student(), toDto: sessionDto })).row));
+}
+
+/** The last date of this weekly class that has an Attendance mark. */
+export async function lastMarkOf(studentId: string, classSessionId: string) {
+  const [r] = await db.select({ last: max(attendance.occurrenceDate) }).from(attendance).where(and(eq(attendance.studentId, studentId), eq(attendance.classSessionId, classSessionId)));
+  return r?.last ?? null;
 }
 
 /** Deletes the weekly class (kept for history, hidden everywhere), and for good its Session Changes and Attendance marks, as the Student is told. */
