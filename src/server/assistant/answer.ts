@@ -8,7 +8,7 @@ import { addDays, instantToLocal } from "@/server/domain/time";
 import { log } from "@/server/log";
 import type { AssistantLink } from "@/shared/schemas/assistant";
 import type { AskAi, ChatMessage, ToolCall } from "./nim-chat";
-import { CHANGE_TOOLS, MAX_AT_ONCE, planChange, type Planned, sizeOf } from "./changes";
+import { beforeApply, CHANGE_TOOLS, MAX_AT_ONCE, planChange, type Planned, sizeOf } from "./changes";
 import { type Ask, type Found, runTool, specsOf, TOOLS } from "./tools";
 
 const SPECS = [...specsOf(TOOLS), ...specsOf(CHANGE_TOOLS)];
@@ -80,8 +80,9 @@ export async function answer(ask: Ask, history: { role: "student" | "assistant";
         choices = plan.choices ?? choices;
         out.set(c.id, { notDone: plan.problem });
       } else if (plan.risky || items > MAX_AT_ONCE || waiting.length) {
-        waiting.push(...plan.changes); // once something waits, the rest of the message waits with it, in order
-        out.set(c.id, { waiting: plan.changes.map((x) => x.says), note: "NOT done yet. The Student sees exactly this with Apply and Cancel buttons." });
+        // Once something waits, the rest of the message waits with it, in order. An AI that asks twice gets it once.
+        waiting.push(...plan.changes.filter((x) => !waiting.some((w) => JSON.stringify(w.step) === JSON.stringify(x.step))));
+        out.set(c.id, { waiting: plan.changes.map(beforeApply), note: "NOT done yet. The Student sees exactly this with Apply and Cancel buttons." });
       } else {
         acted = true;
         const r = await changes.run(plan.changes);

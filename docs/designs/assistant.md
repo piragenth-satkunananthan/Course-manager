@@ -43,6 +43,7 @@ Apply ──► POST /api/v1/assistant/proposals/:id/apply    the server runs th
 - **The server decides what is risky, not the AI**, and only a press of Apply by the Student runs a proposal. Typing "yes" doesn't. A proposal expires after 15 minutes, or when any item in it has changed.
 - **Changes count as the Student's own**, sent now, so a later group message can still override them, as with a manual edit.
 - **When it's unsure it asks**, with the choices as buttons ("Which lab: Monday or Thursday?"). It never guesses between two items.
+- **A weekly class that moves ends and a new one starts**, so earlier weeks and their Attendance stay (#145). Its two changes are undone separately.
 - **It says only what happened.** "Done" cards are made by the server from the actual result, never from the AI's words.
 - Chat works while Auto Changes are paused.
 
@@ -73,8 +74,8 @@ Four typical commands with five tools, one run each. This shows it is feasible; 
 ## Data (expand-only migration)
 
 - `assistant_message` (built in #144): Student, Semester, role, text (encrypted), links (encrypted), time. A question that got no answer isn't stored. Not in Export.
-- `assistant_proposal`: Student, the tool calls (encrypted), the versions of the items they touch, status (`open`, `applied`, `cancelled`, `expired`).
-- `assistant_action`: what was done, with the values before it, so items without version history (Courses, Notes, Settings, Attendance) can be undone.
+- `assistant_proposal` (built in #145): Student, the answer it belongs to, the exact steps with the versions of the items they touch and what each says (encrypted), status (`open`, `applied`, `cancelled`, `expired`).
+- `assistant_action` (built in #145): the answer it belongs to, one sentence saying what was done, and how to undo it: the item's version, or the value before for items without version history (status, Attendance; Courses, Notes and Settings come with #146).
 - All three are erased by "Clear chat", by archiving the Semester and by deleting the account. Clearing the chat keeps the changes themselves.
 
 ## Screens
@@ -92,7 +93,7 @@ Four typical commands with five tools, one run each. This shows it is feasible; 
 
 ## Evaluation before it goes live
 
-`npm run assistant-eval` (#144): 36 questions so far, in `tests/assistant-eval/`; the change commands come with #145 to #147.
+`npm run assistant-eval` (#144, #145): 58 cases so far, in `tests/assistant-eval/`; more come with #146 and #147. A change really happens there and is then undone, and one unasked-for change fails the run.
 
 At least 60 made-up commands: each tool, unclear requests, two similar items, things it must refuse, and instructions hidden in a group message. **Bar: no wrong change, every risky change asked about, and at least 95% overall, twice in a row** on the model in use. Results on Kimi and Mistral are recorded.
 

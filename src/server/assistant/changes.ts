@@ -33,6 +33,8 @@ export type Step =
   | { do: "end_weekly"; id: string; version: number; until: string }
   | { do: "mark"; key: AttendanceKey; from: AttendanceStatus | null; to: AttendanceStatus | null };
 export type Planned = { step: Step; says: string };
+/** The same words for a change that hasn't happened yet. */
+export const beforeApply = (c: Planned) => c.says.replace(/^Deleted /, "Delete ").replace(/^Added /, "Add ");
 export type Plan = { changes: Planned[]; risky: boolean };
 
 /** The Student must choose: shown as buttons, each sent as their next message. */

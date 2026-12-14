@@ -25,7 +25,7 @@ export function ChatChange({ item, inLog = false, onUndone }: { item: AssistantA
       return router.refresh();
     }
     onUndone?.(res.data);
-    toast.success(`Undone: ${item.summary}`);
+    if (inLog) toast.success(`Undone: ${item.summary}`); // in the chat it would cover the box, and the card says so
     router.refresh();
   }
   const at = instantToLocal(new Date(item.createdAt));

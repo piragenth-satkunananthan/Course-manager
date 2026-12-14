@@ -115,6 +115,7 @@ export function AssistantPanel() {
   const replace = (next: AssistantMessage) => setMessages((all) => all?.map((m) => (m.id === next.id ? next : m)) ?? null);
   /** After Apply or Cancel; null: it was refused, so read how everything stands now. */
   async function decided(next: AssistantMessage | null) {
+    box.current?.focus(); // the buttons go away
     if (next) replace(next);
     else {
       const res = await apiFetch("/assistant/messages", { schema: z.array(AssistantMessage) });

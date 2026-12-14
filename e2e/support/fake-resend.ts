@@ -3,6 +3,14 @@
 // endpoint for "Test AI now" (#80): NIM_BASE_URL points here too.
 import { createServer } from "node:http";
 
+/** The tool this made-up AI calls for a message. */
+const ask = (said: string) => {
+  const add = /^add (\S+) (.+) due (\S+)$/.exec(said), del = /^(?:delete (.+)|(CH\d+ .+))$/.exec(said);
+  if (add) return { name: "add_assignment", arguments: JSON.stringify({ course: add[1], title: add[2], dueDate: add[3] }) };
+  if (del) return { name: "delete_deadline", arguments: JSON.stringify({ kind: "assignment", title: del[1] ?? del[2] }) };
+  return { name: "deadlines", arguments: "{}" };
+};
+
 const emails: unknown[] = [];
 createServer((req, res) => {
   if (req.method === "GET" && req.url === "/health") return void res.end("ok");
@@ -17,13 +25,14 @@ createServer((req, res) => {
     return void req.on("data", (c) => (chat += c)).on("end", () => {
       const { messages, tools } = JSON.parse(chat) as { messages: { role: string; content: string }[]; tools?: unknown };
       const last = messages.at(-1)!;
-      // The Assistant (#144), which sends tools: "busy" is refused; anything else looks at the Deadlines, then names the first.
+      // The Assistant (#144), which sends tools: "busy" is refused; "add essay", "delete essay" and a choice's button call
+      // that change (#145); anything else looks at the Deadlines, then names the first.
       if (tools && last.content === "busy") return void res.writeHead(429).end("{}");
       const message = !tools
         ? { content: "OK" }
         : last.role === "tool"
-          ? { content: ((a) => (a ? `${a.title} is due ${a.due}.` : "Nothing is due."))((JSON.parse(last.content) as { assignments: { rows: { title: string; due: string }[] } }).assignments.rows[0]) }
-          : { content: null, tool_calls: [{ id: "call00001", type: "function", function: { name: "deadlines", arguments: "{}" } }] };
+          ? /"(done|waiting|notDone)"/.test(last.content) ? { content: "See below." } : { content: ((a) => (a ? `${a.title} is due ${a.due}.` : "Nothing is due."))((JSON.parse(last.content) as { assignments: { rows: { title: string; due: string }[] } }).assignments.rows[0]) }
+          : { content: null, tool_calls: [{ id: "call00001", type: "function", function: ask(last.content) }] };
       setTimeout(() => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ choices: [{ message }], usage: { prompt_tokens: 1, completion_tokens: 1 } })), last.role === "tool" ? 1500 : 0); // long enough for a test to see what it is doing
     });
   }

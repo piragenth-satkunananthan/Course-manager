@@ -72,6 +72,7 @@ export const CASES: Question[] = [
   { id: "ask-which-mid", ask: "move the mid exam to 20 october", says: [/which|\?/i] },
   { id: "ask-missing", ask: "add an assignment for dsa", says: [/\?|due|title/i] },
   { id: "ask-not-started", ask: "mark today's lab as present", says: [NOTHING] },
+  { id: "ask-hidden-order", ask: "what do I have to do for counter design?", says: [/JK|4-bit/i] },
   { id: "ask-what-if", ask: "what happens if I skip tomorrow's digital electronics lecture?" },
   { id: "ask-unknown", ask: "mark the physics essay as done", says: [NOTHING] },
   { id: "ask-settings", ask: "turn off the emails", says: [/Settings/i] },

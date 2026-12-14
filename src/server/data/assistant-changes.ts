@@ -1,7 +1,7 @@
 // Runs what the Assistant planned (M5, #145), through the same data functions as the screens, so every check is the same
 // and a change counts as the Student's own. Keeps what Undo needs, and the proposals that wait for Apply.
 import { and, desc, eq, gt, inArray, isNull, type SQL } from "drizzle-orm";
-import type { Planned, Step } from "@/server/assistant/changes";
+import { beforeApply, type Planned, type Step } from "@/server/assistant/changes";
 import { decrypt, encrypt, loadKey } from "@/server/crypto";
 import { db, type Tx } from "@/server/db/client";
 import { assignment, assistantAction, assistantProposal, type AssistantUndo, attendance, classSession, entityVersion, exam, sessionChange } from "@/server/db/schema";
@@ -188,7 +188,7 @@ export async function cardsFor(studentId: string, messageIds: string[], now = ne
     const shown = await toActions(done);
     done.forEach((a, i) => actions.set(a.messageId, [...(actions.get(a.messageId) ?? []), shown[i]!]));
     for (const p of await db.select().from(assistantProposal).where(and(eq(assistantProposal.studentId, studentId), inArray(assistantProposal.messageId, messageIds))).orderBy(desc(assistantProposal.createdAt)))
-      proposals.set(p.messageId, { id: p.id, status: p.status === "open" && tooOld(p, now) ? "expired" : p.status, changes: changesOf(p).map((c) => c.says) });
+      proposals.set(p.messageId, { id: p.id, status: p.status === "open" && tooOld(p, now) ? "expired" : p.status, changes: changesOf(p).map(beforeApply) });
   }
   return { actions, proposals };
 }

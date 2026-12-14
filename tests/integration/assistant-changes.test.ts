@@ -118,7 +118,7 @@ describe("the server decides what must wait for Apply (A6)", () => {
   it("deleting: nothing happens until Apply, which runs it once", async () => {
     await add("Essay");
     const m = await say(["delete_deadline", { kind: "assignment", title: "essay" }]);
-    expect(m).toMatchObject({ actions: [], proposal: { status: "open", changes: ["Deleted CS2010 Essay"] } });
+    expect(m).toMatchObject({ actions: [], proposal: { status: "open", changes: ["Delete CS2010 Essay"] } });
     expect(toldAi()[0].note).toMatch(/NOT done/);
     expect(await titles()).toEqual(["Essay"]);
     expect((await decide(apply, m.proposal!.id, other)).status).toBe(404);
@@ -137,6 +137,11 @@ describe("the server decides what must wait for Apply (A6)", () => {
     expect(m.actions).toEqual([]);
     expect(m.proposal!.changes).toHaveLength(4);
     expect((await say(...calls.slice(0, 3))).actions).toHaveLength(3);
+  });
+
+  it("the same change asked for twice is listed once", async () => {
+    await add("Essay");
+    expect((await say(["delete_deadline", { kind: "assignment", title: "essay" }], ["delete_deadline", { kind: "assignment", title: "Essay" }])).proposal!.changes).toEqual(["Delete CS2010 Essay"]);
   });
 
   it("marking a whole month waits; ending a weekly class waits", async () => {
