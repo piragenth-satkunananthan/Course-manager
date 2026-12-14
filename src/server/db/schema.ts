@@ -1,4 +1,5 @@
 // Every table lives here (design file 17). #5 adds Better Auth's tables; later tickets add the domain tables.
+import type { Step } from "@/server/assistant/changes";
 import { sql } from "drizzle-orm";
 import { COURSE_COLOURS } from "@/shared/schemas/course";
 import { OFF_DAY_KINDS } from "@/shared/schemas/semester";
@@ -504,11 +505,10 @@ export const activityEvent = pgTable(
   (t) => [index("activity_event_student_idx").on(t.studentId, t.createdAt)],
 );
 
-/** How to take back one change made by chat (#145): a version of an item, or what a status or a mark was before. */
+/** How to take back one change made by chat (#145): a version of an item, or the opposite step where items have no history. */
 export type AssistantUndo =
   | { kind: "version"; entityType: "assignment" | "exam" | "session_change" | "class_session"; entityId: string; version: number }
-  | { kind: "status"; id: string; from: string; to: string }
-  | { kind: "mark"; key: { classSessionId: string; date: string } | { sessionChangeId: string }; from: string | null; to: string | null };
+  | { kind: "step"; step: Step };
 
 /** The Assistant's chat (M5, #144), encrypted. Erased by Clear chat, archiving its Semester and deleting the account. */
 export const assistantRole = pgEnum("assistant_role", ["student", "assistant"]);

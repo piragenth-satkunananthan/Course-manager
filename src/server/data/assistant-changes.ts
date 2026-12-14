@@ -9,6 +9,7 @@ import { canUndo } from "@/server/domain/auto-change";
 import { AppError, notFound } from "@/server/http/errors";
 import { log } from "@/server/log";
 import type { AssistantAction, AssistantProposal } from "@/shared/schemas/assistant";
+import type { AttendanceKey } from "@/shared/schemas/attendance";
 import { createAssignment, createExam, deleteAssignment, deleteExam, setAssignmentStatus, updateAssignment, updateExam } from "./assessments";
 import { clearAttendance, putAttendance } from "./attendance";
 import { undoWouldBreak } from "./activity";
@@ -22,13 +23,14 @@ type Where = { studentId: string; semesterId: string | null; messageId: string }
 type DbOrTx = typeof db | Tx;
 
 const version = (entityType: keyof typeof TABLES, r: { id: string; version: number }): AssistantUndo => ({ kind: "version", entityType, entityId: r.id, version: r.version });
+const opposite = (step: Step): AssistantUndo => ({ kind: "step", step });
 
 /** One step, and how to take it back. */
 async function run(studentId: string, s: Step): Promise<AssistantUndo> {
   switch (s.do) {
     case "create_assignment": return version("assignment", await createAssignment(studentId, s.input));
     case "update_assignment": return version("assignment", await updateAssignment(studentId, s.id, { ...s.set, expectedVersion: s.version }));
-    case "set_status": await setAssignmentStatus(studentId, s.id, s.to); return { kind: "status", id: s.id, from: s.from, to: s.to };
+    case "set_status": await setAssignmentStatus(studentId, s.id, s.to); return opposite({ ...s, from: s.to, to: s.from });
     case "create_exam": return version("exam", await createExam(studentId, s.input));
     case "update_exam": return version("exam", await updateExam(studentId, s.id, { ...s.set, expectedVersion: s.version }));
     case "delete":
@@ -41,7 +43,7 @@ async function run(studentId: string, s: Step): Promise<AssistantUndo> {
     case "mark":
       if (s.to) await putAttendance(studentId, { ...s.key, status: s.to });
       else await clearAttendance(studentId, s.key);
-      return { kind: "mark", key: s.key, from: s.from, to: s.to };
+      return opposite({ ...s, from: s.to, to: s.from });
   }
 }
 
@@ -66,7 +68,7 @@ export async function runChanges(where: Where, changes: Planned[]): Promise<{ do
 
 // ---- Undo ----------------------------------------------------------------------------------
 
-const markWhere = (studentId: string, key: Extract<AssistantUndo, { kind: "mark" }>["key"]) =>
+const markWhere = (studentId: string, key: AttendanceKey) =>
   "classSessionId" in key
     ? and(eq(attendance.studentId, studentId), eq(attendance.classSessionId, key.classSessionId), eq(attendance.occurrenceDate, key.date))
     : and(eq(attendance.studentId, studentId), eq(attendance.sessionChangeId, key.sessionChangeId));
@@ -82,10 +84,7 @@ async function undoState(x: DbOrTx, a: typeof assistantAction.$inferSelect, lock
     const [next] = await x.select({ actor: entityVersion.actor }).from(entityVersion).where(and(eq(entityVersion.studentId, a.studentId), eq(entityVersion.entityType, u.entityType), eq(entityVersion.entityId, u.entityId), gt(entityVersion.version, u.version))).orderBy(entityVersion.version).limit(1);
     return canUndo({ undoneAt: null, afterVersion: u.version }, row?.version ?? -1, next?.actor ?? null);
   }
-  const [row] = u.kind === "status"
-    ? await x.select({ now: assignment.status }).from(assignment).where(and(eq(assignment.studentId, a.studentId), eq(assignment.id, u.id), isNull(assignment.deletedAt)))
-    : await x.select({ now: attendance.status }).from(attendance).where(markWhere(a.studentId, u.key));
-  return (row?.now ?? null) === u.to ? { ok: true } : { ok: false, reason: "You edited this after the change" };
+  return (await changedSince(a.studentId, u.step)) ? { ok: false, reason: "You edited this after the change" } : { ok: true };
 }
 
 export async function undoAction(studentId: string, id: string): Promise<AssistantAction> {
@@ -105,9 +104,8 @@ export async function undoAction(studentId: string, id: string): Promise<Assista
       const restore = op === "create" ? { deletedAt: new Date() } : op === "delete" ? { deletedAt: null } : { ...v.before };
       await writeEntity(tx, { studentId, entityType: u.entityType, op: "undo", entityId: u.entityId, restore, restoreFieldSetAt: v.beforeFieldSetAt, actor: "student", setAt: new Date().toISOString() });
     }
-    // These two open their own transaction: they touch no row locked here, and a second press waits on the lock above.
-    if (u.kind === "status") await setAssignmentStatus(studentId, u.id, u.from as "todo" | "in_progress" | "submitted");
-    if (u.kind === "mark") await (u.from ? putAttendance(studentId, { ...u.key, status: u.from as "present" | "absent" | "excused" }) : clearAttendance(studentId, u.key));
+    // A step opens its own transaction: it touches no row locked here, and a second press waits on the lock above.
+    if (u.kind === "step") await run(studentId, u.step);
     const [row] = await tx.update(assistantAction).set({ undoneAt: new Date() }).where(mine).returning();
     return row!;
   });

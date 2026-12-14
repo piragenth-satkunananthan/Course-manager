@@ -23,7 +23,7 @@ type Unversioned<T> = Omit<T, "expectedVersion">;
 export type Step =
   | { do: "create_assignment"; input: AssignmentCreate }
   | { do: "update_assignment"; id: string; version: number; set: Unversioned<AssignmentUpdate> }
-  | { do: "set_status"; id: string; from: string; to: (typeof ASSIGNMENT_STATUSES)[number] }
+  | { do: "set_status"; id: string; from: (typeof ASSIGNMENT_STATUSES)[number]; to: (typeof ASSIGNMENT_STATUSES)[number] }
   | { do: "create_exam"; input: ExamCreate }
   | { do: "update_exam"; id: string; version: number; set: Unversioned<ExamUpdate> }
   | { do: "delete"; type: "assignment" | "exam" | "session_change"; id: string; version: number }
