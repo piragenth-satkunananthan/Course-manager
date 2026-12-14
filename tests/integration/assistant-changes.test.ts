@@ -224,6 +224,16 @@ describe("Courses, the Semester, Notes and Settings (#146)", () => {
     expect((await getSettings(me.id)).readClassFiles).toBe(false);
   });
 
+  it("waits for Apply when item text was read in the same message", async () => {
+    let turn = 0;
+    const call = (name: string, args: object) => ({ content: "", calls: [{ id: `t${turn}`, type: "function" as const, function: { name, arguments: JSON.stringify(args) } }] });
+    const ai: AskAi = async () => [call("deadlines", {}), call("change_settings", { alertsOff: ["whatsapp"] }), { content: "Right.", calls: [] }][turn++]!;
+    await new Response(await sendMessage(me.id, "what's due?", { ai, now: NOW })).text();
+    const { json } = await api()(messages.GET, "GET", "/assistant/messages");
+    expect(json[1]).toMatchObject({ actions: [], proposal: { status: "open", changes: ["Settings: alert emails off: whatsapp"] } });
+    expect((await getSettings(me.id)).alertsOff).toEqual([]);
+  });
+
   // A5, one for each: no tool does it, and the answer links to where it is done.
   it.each([
     ["password", "/settings#account"], ["sign_in_email", "/settings#email"], ["ai_key_or_model", "/settings#ai"], ["whatsapp_link", "/settings#whatsapp"],

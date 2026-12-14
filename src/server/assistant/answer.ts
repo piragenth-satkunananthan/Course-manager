@@ -13,6 +13,8 @@ import { beforeApply, type Planned } from "./plan";
 import { type Ask, type Found, runTool, specsOf, startAsk, TOOLS } from "./tools";
 
 const SPECS = [...specsOf(TOOLS), ...specsOf(CHANGE_TOOLS)];
+/** Look-ups that return text someone else may have written. */
+const READS_TEXT = new Set(["timetable", "deadlines", "notes", "search"]);
 export const MAX_CALLS = 6;
 export const TIME_LIMIT_MS = 90_000;
 const MAX_LINKS = 5;
@@ -73,7 +75,12 @@ export async function answer(ask: Ask, history: { role: "student" | "assistant";
   /** All the changes of one AI reply together: "more than 3 at once" counts them all (A6). */
   async function change(wanted: ToolCall[]) {
     const plans = [];
-    for (const c of wanted) plans.push({ c, plan: await planChange(ask, c.function.name, c.function.arguments) });
+    for (const c of wanted) {
+      const plan = await planChange(ask, c.function.name, c.function.arguments);
+      // As A7: a title, a description or a Note can hold a hidden order, and Settings decide what the Student is told about.
+      if (!("problem" in plan) && c.function.name === "change_settings" && used.some((t) => READS_TEXT.has(t))) plan.risky = true;
+      plans.push({ c, plan });
+    }
     items += plans.reduce((n, { plan }) => n + ("problem" in plan ? 0 : sizeOf(plan)), 0);
     const out = new Map<string, unknown>();
     for (const { c, plan } of plans) {

@@ -61,6 +61,8 @@ Apply ──► POST /api/v1/assistant/proposals/:id/apply    the server runs th
 
 **Not in the chat, besides A5** (#146): adding, switching or archiving a Semester (archiving also erases the chat itself), deleting or renaming a Session Group, reading files from the Class Group, recording online classes, uploading files, and changing text already in a Note. The chat says where each is done, with a link (`where_to_do_it`).
 
+**A Settings change waits for Apply when titles, details or Notes were read in the same message** (#146), so an order hidden in one can't switch off an alert. Asked for plainly, it happens at once.
+
 **Undoing "add Course" or "add Note"** works only while nothing has been put in it since, so Undo never deletes the Student's work. It erases the row rather than hiding it, as deleting on the screens does.
 
 ## Measured (2026-12-13, made-up data)
