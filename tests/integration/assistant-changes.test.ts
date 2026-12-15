@@ -1,5 +1,5 @@
 // Seam: changing things through the Assistant's chat API (M5, #145), with a fake AI: what runs at once, what waits for
-// Apply, what it asks about, Undo, and the Activity Log.
+// Apply, what it asks about, Undo, and the Activity Log. Courses, the Semester, Notes and Settings too (#146).
 import { beforeEach, describe, expect, it } from "vitest";
 import * as undo from "@/app/api/v1/assistant/actions/[id]/undo/route";
 import * as messages from "@/app/api/v1/assistant/messages/route";
@@ -10,14 +10,17 @@ import { listActivity } from "@/server/data/activity";
 import { createAssignment, createExam, listAssignments, listExams, updateAssignment } from "@/server/data/assessments";
 import { sendMessage } from "@/server/data/assistant";
 import { putAttendance } from "@/server/data/attendance";
-import { createCourse } from "@/server/data/courses";
-import { createSemester } from "@/server/data/semesters";
+import { createCourse, listCourses } from "@/server/data/courses";
+import { getNote, listNotes } from "@/server/data/notes";
+import { createSemester, listSemesters } from "@/server/data/semesters";
+import { getSettings, updateSettings } from "@/server/data/settings";
 import { createClassSession, getOccurrences, listClassSessions } from "@/server/data/timetable";
 import { pool } from "@/server/db/client";
 import { AssignmentCreate } from "@/shared/schemas/assignment";
 import type { AssistantEvent, AssistantMessage } from "@/shared/schemas/assistant";
 import { CourseCreate } from "@/shared/schemas/course";
 import { ExamCreate } from "@/shared/schemas/exam";
+import { noteText } from "@/shared/schemas/note";
 import { client, resetData, seedStudent } from "./api";
 
 const NOW = new Date("2026-09-09T04:30:00Z"); // Wed 9 Sep 2026, 10:00 in Colombo
@@ -119,6 +122,127 @@ describe("small changes run at once, as the Student's own, with Undo", () => {
     const later = await say(["mark_attendance", { course: "CS2010", date: "2026-09-14", status: "present" }]);
     expect(later.actions).toEqual([]);
     expect(toldAi()[0].notDone).toMatch(/no class that has started/);
+  });
+});
+
+describe("Courses, the Semester, Notes and Settings (#146)", () => {
+  const courses = async () => (await listCourses(me.id, {})).filter((c) => !c.archivedAt);
+  const undoIt = async (m: AssistantMessage) => expect((await doUndo(m.actions[0]!.id)).status).toBe(200);
+
+  it("adds a Course, which the next call can already use; Undo only while nothing is in it", async () => {
+    const m = await say(["add_course", { code: "PH2040", name: "Physics", lecturer: "Dr. Alwis" }]);
+    expect(await courses()).toMatchObject([{ code: "CS2010" }, { code: "MA2030" }, { code: "PH2040", lecturerName: "Dr. Alwis", colour: "violet" }]);
+    const nick = await say(["nickname", { course: "physics", nickname: "Phy", action: "add" }]);
+    expect((await doUndo(m.actions[0]!.id)).json.error.code).toBe("UNDO_BLOCKED");
+    await undoIt(nick);
+    await undoIt(m);
+    expect((await courses()).map((c) => c.code)).toEqual(["CS2010", "MA2030"]);
+  });
+
+  it("edits only what was said, and puts it back", async () => {
+    await say(["edit_course", { course: "CS2010", set: { lecturer: "Dr. Perera" } }]);
+    const m = await say(["edit_course", { course: "CS2010", set: { name: "Data Structures and Algorithms", leastAttendancePercent: 75 } }]);
+    expect((await courses())[0]).toMatchObject({ name: "Data Structures and Algorithms", attendanceMinPercent: 75, lecturerName: "Dr. Perera", code: "CS2010" });
+    await undoIt(m);
+    expect((await courses())[0]).toMatchObject({ name: "Data Structures", attendanceMinPercent: 80, lecturerName: "Dr. Perera" });
+  });
+
+  it("adds a Session Group and picks it; removing a nickname asks first", async () => {
+    const added = await say(["add_session_group", { course: "CS2010", name: "Group B" }]);
+    const picked = await say(["edit_course", { course: "CS2010", set: { mySessionGroup: "B" } }]);
+    expect(picked.actions[0]!.summary).toBe("CS2010: your Session Group Group B");
+    expect((await doUndo(added.actions[0]!.id)).status).toBe(409); // it is the Student's own now
+    await undoIt(picked);
+    await undoIt(added);
+    await say(["nickname", { course: "CS2010", nickname: "dsa", action: "add" }]);
+    expect((await say(["nickname", { course: "CS2010", nickname: "DSA", action: "remove" }])).proposal!.changes).toEqual(['Remove the nickname "dsa" from CS2010']);
+  });
+
+  it("archives a Course after Apply, with Undo", async () => {
+    const id = (await say(["remove_course", { course: "MA2030", how: "archive" }])).proposal!.id;
+    const done = (await decide(apply, id)).json.message as AssistantMessage;
+    expect((await courses()).map((c) => c.code)).toEqual(["CS2010"]);
+    await undoIt(done);
+    expect((await courses()).map((c) => c.code)).toEqual(["CS2010", "MA2030"]);
+  });
+
+  it("deleting a Course or a Note asks, says it can't be undone, and has no Undo", async () => {
+    await say(["add_note", { course: "MA2030", title: "Matrices", text: "Rank" }]);
+    for (const [call, args, says] of [["delete_note", { title: "matrices" }, /^Delete the MA2030 Note "Matrices".* can't be undone$/], ["remove_course", { course: "MA2030", how: "delete" }, /^Delete MA2030 .* can't be undone$/]] as const) {
+      const m = await say([call, args]);
+      expect(m.actions).toEqual([]);
+      expect(m.proposal!.changes).toEqual([expect.stringMatching(says)]);
+      const done = (await decide(apply, m.proposal!.id)).json.message as AssistantMessage;
+      expect(done.actions[0]).toMatchObject({ canUndo: false, undoBlockedReason: "This can't be undone" });
+      expect((await doUndo(done.actions[0]!.id)).status).toBe(409);
+    }
+    expect((await courses()).map((c) => c.code)).toEqual(["CS2010"]);
+  });
+
+  it("new Semester dates wait for Apply; a new name doesn't", async () => {
+    const now = async () => (await listSemesters(me.id))[0]!;
+    await undoIt(await say(["edit_semester", { name: "Year 2" }]));
+    const m = await say(["edit_semester", { endDate: "2026-12-25" }]);
+    expect(m.proposal!.changes).toEqual(["S1: ends Fri 25 Dec 2026 instead of Fri 18 Dec 2026"]);
+    const done = (await decide(apply, m.proposal!.id)).json.message as AssistantMessage;
+    expect((await now()).endDate).toBe("2026-12-25");
+    await say(["day_off", { action: "add", kind: "holiday", date: "2026-12-24" }]);
+    expect((await doUndo(done.actions[0]!.id)).json.error.message).toMatch(/fall outside/); // the screens' rule holds for Undo too
+    expect(await now()).toMatchObject({ name: "S1", endDate: "2026-12-25" });
+  });
+
+  it("adds a Holiday and a Break Week; removing one asks", async () => {
+    const m = await say(["day_off", { action: "add", kind: "holiday", date: "2026-09-14", name: "Poya" }], ["day_off", { action: "add", kind: "break_week", date: "2026-10-07" }]);
+    expect(m.actions.map((a) => a.summary)).toEqual(["Added Holiday Mon 14 Sept, Poya", "Added Break Week Mon 5 Oct to Sun 11 Oct"]);
+    expect(await getOccurrences(me.id, "2026-09-14", "2026-09-14")).toEqual([]);
+    await undoIt(m);
+    expect(await getOccurrences(me.id, "2026-09-14", "2026-09-14")).toHaveLength(1);
+    expect((await say(["day_off", { action: "remove", kind: "break_week", date: "2026-10-09" }])).proposal!.changes).toEqual(["Remove Break Week Mon 5 Oct to Sun 11 Oct"]);
+  });
+
+  it("adds to a Note without touching what is there", async () => {
+    await say(["add_note", { course: "CS2010", title: "Trees", text: "Red-black" }]);
+    const [n] = await listNotes(me.id, dsa);
+    const m = await say(["edit_note", { title: "trees", addText: "AVL\n\nB-tree", newTitle: "Balanced trees" }]);
+    expect(await getNote(me.id, n!.id)).toMatchObject({ title: "Balanced trees", body: { content: [{ content: [{ text: "Red-black" }] }, { content: [{ text: "AVL" }] }, {}, { content: [{ text: "B-tree" }] }] } });
+    await undoIt(m);
+    const back = await getNote(me.id, n!.id);
+    expect([back.title, noteText(back.body)]).toEqual(["Trees", "Red-black"]);
+  });
+
+  it("changes Settings, keeping the rest, with the screens' checks", async () => {
+    const before = await getSettings(me.id);
+    const m = await say(["change_settings", { notify: { quietStart: "22:00", quietEnd: "06:00" }, autoChangesPaused: true, dashboard: { hidden: ["recent"] }, defaults: { timeFormat: "12h" } }]);
+    expect(m.actions[0]!.summary).toBe("Settings: Auto Changes paused, quiet hours from 22:00, quiet hours until 06:00, hidden on the dashboard: Recent changes, 12-hour times");
+    expect(await getSettings(me.id)).toEqual({ ...before, autoChangesPaused: true, notify: { ...before.notify, quietStart: "22:00", quietEnd: "06:00" }, dashboard: { ...before.dashboard, hidden: ["recent"] }, defaults: { ...before.defaults, timeFormat: "12h" } });
+    await updateSettings(me.id, { notify: { digestDays: 5 } }); // something else in Settings doesn't block Undo
+    await undoIt(m);
+    expect(await getSettings(me.id)).toEqual({ ...before, notify: { ...before.notify, digestDays: 5 } });
+    expect((await say(["change_settings", { notify: { quietStart: "05:00", quietEnd: "09:00" } }])).actions).toEqual([]);
+    expect(toldAi()[0].notDone).toMatch(/digest can't be sent during quiet hours/);
+    expect((await say(["change_settings", { readClassFiles: true }])).actions).toEqual([]); // not from the chat
+    expect((await getSettings(me.id)).readClassFiles).toBe(false);
+  });
+
+  it("waits for Apply when item text was read in the same message", async () => {
+    let turn = 0;
+    const call = (name: string, args: object) => ({ content: "", calls: [{ id: `t${turn}`, type: "function" as const, function: { name, arguments: JSON.stringify(args) } }] });
+    const ai: AskAi = async () => [call("deadlines", {}), call("change_settings", { alertsOff: ["whatsapp"] }), { content: "Right.", calls: [] }][turn++]!;
+    await new Response(await sendMessage(me.id, "what's due?", { ai, now: NOW })).text();
+    const { json } = await api()(messages.GET, "GET", "/assistant/messages");
+    expect(json[1]).toMatchObject({ actions: [], proposal: { status: "open", changes: ["Settings: alert emails off: whatsapp"] } });
+    expect((await getSettings(me.id)).alertsOff).toEqual([]);
+  });
+
+  // A5, one for each: no tool does it, and the answer links to where it is done.
+  it.each([
+    ["password", "/settings#account"], ["sign_in_email", "/settings#email"], ["ai_key_or_model", "/settings#ai"], ["whatsapp_link", "/settings#whatsapp"],
+    ["google_drive", "/settings#online-classes"], ["export", "/settings#data"], ["delete_account", "/settings#account"],
+  ])("%s stays out of the chat", async (what, href) => {
+    const m = await say(["where_to_do_it", { what }], ["change_settings", { [what]: "x" }]);
+    expect(m).toMatchObject({ actions: [], proposal: null, links: [{ href }] });
+    expect(toldAi()[0].notDoneHere).toBe(true);
+    expect(toldAi()[1].notDone).toMatch(/Unrecognized key/);
   });
 });
 

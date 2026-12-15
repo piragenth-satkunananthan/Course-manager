@@ -2,7 +2,7 @@
 // item itself, so the AI never passes an id, and two possible matches become a question with buttons. Nothing is
 // written here: src/server/data/assistant-changes.ts runs the steps, at once or after Apply.
 import * as z from "zod";
-import { formatDate, SESSION_KIND_LABEL, WEEKDAYS } from "@/lib/format";
+import { SESSION_KIND_LABEL, WEEKDAYS } from "@/lib/format";
 import { attendanceKey } from "@/lib/occurrence-key";
 import { listAssignments, listExams } from "@/server/data/assessments";
 import { getOccurrences, lastMarkOf, listClassSessions } from "@/server/data/timetable";
@@ -10,60 +10,19 @@ import { titleKey } from "@/server/domain/auto-change";
 import { canMark } from "@/server/domain/occurrences";
 import { addDays, instantToLocal } from "@/server/domain/time";
 import { findGroup, startsOn } from "@/server/domain/weekly-timetable";
-import { AssignmentCreate, ASSIGNMENT_STATUSES, type AssignmentUpdate } from "@/shared/schemas/assignment";
-import { ATTENDANCE_STATUSES, type AttendanceKey, type AttendanceStatus } from "@/shared/schemas/attendance";
+import { AssignmentCreate, ASSIGNMENT_STATUSES } from "@/shared/schemas/assignment";
+import { ATTENDANCE_STATUSES } from "@/shared/schemas/attendance";
 import { IsoDate, LocalTime } from "@/shared/schemas/common";
 import type { Course } from "@/shared/schemas/course";
-import { ExamCreate, type ExamUpdate } from "@/shared/schemas/exam";
-import { type ClassSession, ClassSessionCreate, SESSION_KINDS, type Occurrence, SessionChangeCreate, type SessionChangeUpdate } from "@/shared/schemas/timetable";
+import { ExamCreate } from "@/shared/schemas/exam";
+import { type ClassSession, ClassSessionCreate, SESSION_KINDS, type Occurrence, SessionChangeCreate } from "@/shared/schemas/timetable";
+import { APP_CHANGE_TOOLS } from "./changes-app";
+import { type ChangeTool, Choose, course, courseOf, list, only, orNone, pick, type Plan, type Planned, short, title, tool } from "./plan";
 import { type Ask, findCourse, ToolProblem } from "./tools";
 
-type Unversioned<T> = Omit<T, "expectedVersion">;
-/** One write, with everything it needs, so a proposal can be stored and run later without the AI. */
-export type Step =
-  | { do: "create_assignment"; input: AssignmentCreate }
-  | { do: "update_assignment"; id: string; version: number; set: Unversioned<AssignmentUpdate> }
-  | { do: "set_status"; id: string; from: (typeof ASSIGNMENT_STATUSES)[number]; to: (typeof ASSIGNMENT_STATUSES)[number] }
-  | { do: "create_exam"; input: ExamCreate }
-  | { do: "update_exam"; id: string; version: number; set: Unversioned<ExamUpdate> }
-  | { do: "delete"; type: "assignment" | "exam" | "session_change"; id: string; version: number }
-  | { do: "change_class"; input: SessionChangeCreate }
-  | { do: "update_change"; id: string; version: number; set: Unversioned<SessionChangeUpdate> }
-  | { do: "add_weekly"; courseId: string; input: ClassSessionCreate; effectiveFrom: string | null }
-  | { do: "end_weekly"; id: string; version: number; until: string }
-  | { do: "mark"; key: AttendanceKey; from: AttendanceStatus | null; to: AttendanceStatus | null };
-export type Planned = { step: Step; says: string };
-/** The same words for a change that hasn't happened yet. */
-export const beforeApply = (c: Planned) => c.says.replace(/^Deleted /, "Delete ").replace(/^Added /, "Add ");
-export type Plan = { changes: Planned[]; risky: boolean };
-
-/** The Student must choose: shown as buttons, each sent as their next message. */
-export class Choose extends ToolProblem {
-  constructor(what: string, readonly choices: string[]) {
-    super(`Not done: ${what} could be any of: ${choices.join("; ")}. Nothing was changed. Ask which one; the Student sees them as buttons.`);
-  }
-}
-
-type ChangeTool = { description: string; input: z.ZodType; plan: (ask: Ask, input: never) => Promise<Plan> };
-const tool = <S extends z.ZodType>(t: { description: string; input: S; plan: (ask: Ask, input: z.output<S>) => Promise<Plan> }): ChangeTool => t as unknown as ChangeTool;
-
-const tidy = (s: string) => titleKey(s).replaceAll(" ", "");
-const short = (d: string) => formatDate(d);
-const course = z.string().min(1).max(100).describe("The Course's code, name or nickname");
-const title = z.string().min(1).max(200).describe("The title as the app has it, or its main words");
 const kind = z.enum(SESSION_KINDS);
 const at = { start: LocalTime, end: LocalTime, place: z.string().max(100).optional() };
 
-/** The one item these words mean; asks when there are several, says so when there is none. */
-function pick<T extends { title: string; courseCode: string; courseId: string }>(all: T[], said: string, c: Course | null, what: string): T {
-  const pool = all.filter((x) => !c || x.courseId === c.id);
-  const words = titleKey(said).split(" ");
-  const exact = pool.filter((x) => tidy(x.title) === tidy(said));
-  const found = exact.length ? exact : pool.filter((x) => words.every((w) => titleKey(`${x.title} ${x.courseCode}`).split(" ").some((t) => t.startsWith(w))));
-  if (found.length === 1) return found[0]!;
-  if (found.length) throw new Choose(`"${said}"`, found.slice(0, 6).map((x) => `${x.courseCode} ${x.title}`));
-  throw new ToolProblem(`Not done: no ${what} called "${said}"${c ? ` in ${c.code}` : ""}. Look it up with deadlines.`);
-}
 /** Do two titles share a word, whole or as a start ("mid", "midterm", "Mid-semester")? Words every Exam has, and numbers, say nothing; two different numbers say no. */
 function looksLike(a: string, b: string) {
   const words = (t: string) => titleKey(t).split(" ");
@@ -72,12 +31,7 @@ function looksLike(a: string, b: string) {
   const telling = (t: string) => words(t).filter((w) => w.length >= 3 && !/^(exam|examination|test|semester|the|for|\d+)$/.test(w)).map((w) => w.slice(0, 3));
   return telling(a).some((w) => telling(b).includes(w));
 }
-const courseOf = (ask: Ask, said?: string) => (said ? findCourse(ask.courses, said) : null);
 const mine = (ask: Ask) => new Set(ask.courses.map((c) => c.id));
-const only = (changes: Planned[], risky = false): Plan => ({ changes, risky });
-const list = (set: object, names: Record<string, (v: never) => string>) =>
-  Object.entries(set).filter(([, v]) => v !== undefined).map(([k, v]) => names[k]!(v as never)).join(", ");
-const orNone = (s: string | null) => s || "none";
 
 /** The one class that meets then. */
 async function findClass(ask: Ask, q: { course: string; kind?: string; date: string; start?: string }): Promise<Occurrence> {
@@ -105,6 +59,7 @@ const assignmentSet = z.strictObject({ title: z.string().min(1).max(200), dueDat
 const examSet = z.strictObject({ title: z.string().min(1).max(200), date: IsoDate.nullable().describe("null: not announced yet"), start: LocalTime.nullable(), place: z.string().max(200).nullable(), topics: z.string().max(2000).nullable() }).partial();
 
 export const CHANGE_TOOLS: Record<string, ChangeTool> = {
+  ...APP_CHANGE_TOOLS,
   add_assignment: tool({
     description: "Adds one Assignment. Leave dueTime out when no time was given.",
     input: z.strictObject({ course, title: z.string().min(1).max(200), dueDate: IsoDate, dueTime: LocalTime.optional(), details: z.string().max(2000).optional(), submitWhere: z.string().max(200).optional(), groupWork: z.boolean().optional() }),
@@ -287,7 +242,7 @@ export async function planChange(ask: Ask, name: string, args: string): Promise<
   const t = CHANGE_TOOLS[name]!;
   const input = t.input.safeParse(raw);
   if (!input.success) return { problem: `Not done: ${z.prettifyError(input.error)}` };
-  if (!ask.semester) return { problem: "Not done: there is no current Semester. It is set in Settings." };
+  if (!ask.semester && name !== "change_settings") return { problem: "Not done: there is no current Semester. It is set in Settings." };
   try {
     return await t.plan(ask, input.data as never);
   } catch (e) {

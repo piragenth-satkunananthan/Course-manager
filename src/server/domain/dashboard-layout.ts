@@ -5,6 +5,7 @@ import { DASHBOARD_SECTION_IDS } from "@/shared/schemas/settings";
 export const DASHBOARD_SECTIONS = DASHBOARD_SECTION_IDS;
 export const DEFAULT_DUE_SOON_DAYS = 14;
 export type DashboardSection = (typeof DASHBOARD_SECTIONS)[number];
+export const DASHBOARD_SECTION_LABELS: Record<DashboardSection, string> = { overdue: "Overdue", today: "Today", dueSoon: "Due soon", tbaExams: "Exams with date TBA", checkThese: "Check these", recent: "Recent changes" };
 export type DashboardLayout = { order: string[]; hidden: string[] };
 
 /** A saved order made whole: unknown ids dropped, sections it doesn't list added at the end. */

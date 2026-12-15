@@ -1,17 +1,24 @@
 // Runs what the Assistant planned (M5, #145), through the same data functions as the screens, so every check is the same
 // and a change counts as the Student's own. Keeps what Undo needs, and the proposals that wait for Apply.
 import { and, desc, eq, gt, inArray, isNull, type SQL } from "drizzle-orm";
-import { beforeApply, type Planned, type Step } from "@/server/assistant/changes";
+import { beforeApply, type Planned, type Step } from "@/server/assistant/plan";
 import { decrypt, encrypt, loadKey } from "@/server/crypto";
 import { db, type Tx } from "@/server/db/client";
-import { assignment, assistantAction, assistantProposal, type AssistantUndo, attendance, classSession, entityVersion, exam, sessionChange } from "@/server/db/schema";
+import { assignment, assistantAction, assistantProposal, type AssistantUndo, attendance, classSession, course, courseNickname, entityVersion, exam, note, semester, semesterOffDay, sessionChange, sessionGroup, waGroup } from "@/server/db/schema";
 import { canUndo } from "@/server/domain/auto-change";
 import { AppError, notFound } from "@/server/http/errors";
 import { log } from "@/server/log";
 import type { AssistantAction, AssistantProposal } from "@/shared/schemas/assistant";
 import type { AttendanceKey } from "@/shared/schemas/attendance";
 import { createAssignment, createExam, deleteAssignment, deleteExam, setAssignmentStatus, updateAssignment, updateExam } from "./assessments";
+import { listAttachments } from "./attachments";
 import { clearAttendance, putAttendance } from "./attendance";
+import { addNickname, archiveCourse, createCourse, deleteCourse, removeNickname, unarchiveCourse, updateCourse } from "./courses";
+import { createNote, deleteNote, updateNote } from "./notes";
+import { createOffDay, deleteOffDay } from "./off-days";
+import { updateSemester } from "./semesters";
+import { createSessionGroup, deleteSessionGroup } from "./session-groups";
+import { getSettings, updateSettings } from "./settings";
 import { undoWouldBreak } from "./activity";
 import { createClassSession, createSessionChange, deleteSessionChange, endClassSession, updateSessionChange } from "./timetable";
 import { iso } from "./util";
@@ -24,6 +31,7 @@ type DbOrTx = typeof db | Tx;
 
 const version = (entityType: keyof typeof TABLES, r: { id: string; version: number }): AssistantUndo => ({ kind: "version", entityType, entityId: r.id, version: r.version });
 const opposite = (step: Step): AssistantUndo => ({ kind: "step", step });
+const NEVER: AssistantUndo = { kind: "never" };
 
 /** One step, and how to take it back. */
 async function run(studentId: string, s: Step): Promise<AssistantUndo> {
@@ -44,8 +52,65 @@ async function run(studentId: string, s: Step): Promise<AssistantUndo> {
       if (s.to) await putAttendance(studentId, { ...s.key, status: s.to });
       else await clearAttendance(studentId, s.key);
       return opposite({ ...s, from: s.to, to: s.from });
+
+    case "create_course": {
+      const c = await createCourse(studentId, s.input);
+      return opposite({ do: "delete_course", id: c.id, code: c.code, unused: true });
+    }
+    case "update_course": await updateCourse(studentId, s.id, s.set); return opposite({ ...s, set: s.was, was: s.set });
+    case "archive_course": await (s.archive ? archiveCourse : unarchiveCourse)(studentId, s.id); return opposite({ ...s, archive: !s.archive });
+    case "delete_course": await deleteCourse(studentId, s.id, s.code); return NEVER;
+    case "nickname":
+      if (s.add) await addNickname(studentId, s.courseId, s.nickname);
+      else await removeNickname(studentId, (await nicknameOf(studentId, s))!.id);
+      return opposite({ ...s, add: !s.add });
+    case "group":
+      if (s.add) await createSessionGroup(studentId, s.courseId, { name: s.name });
+      else await deleteSessionGroup(studentId, (await groupOf(studentId, s))!.id);
+      return opposite({ ...s, add: !s.add });
+    case "update_semester": {
+      const r = await updateSemester(studentId, s.id, { ...s.set, expectedVersion: s.version });
+      return opposite({ ...s, version: r.version, set: s.was, was: s.set });
+    }
+    case "off_day":
+      if (s.add) await createOffDay(studentId, s.semesterId, { kind: s.kind, date: s.date, name: s.name });
+      else await deleteOffDay(studentId, (await offDayOf(studentId, s))!.id);
+      return opposite({ ...s, add: !s.add });
+    case "create_note": {
+      const n = await createNote(studentId, s.courseId, { title: s.title });
+      const { version } = s.body ? await updateNote(studentId, n.id, { expectedVersion: n.version, body: s.body }) : n;
+      return opposite({ do: "delete_note", id: n.id, version, unused: true });
+    }
+    case "update_note": {
+      const n = await updateNote(studentId, s.id, { ...s.set, expectedVersion: s.version });
+      return opposite({ do: "update_note", id: s.id, version: n.version, set: s.was, was: {} });
+    }
+    case "delete_note": await deleteNote(studentId, s.id); return NEVER;
+    case "settings": await updateSettings(studentId, s.set); return opposite({ ...s, set: s.was, was: s.set });
   }
 }
+
+type StepOf<K extends Step["do"]> = Extract<Step, { do: K }>;
+const courseOf = async (studentId: string, id: string) => (await db.select().from(course).where(and(eq(course.studentId, studentId), eq(course.id, id))))[0];
+const nicknameOf = async (studentId: string, s: StepOf<"nickname">) => (await db.select().from(courseNickname).where(and(eq(courseNickname.studentId, studentId), eq(courseNickname.courseId, s.courseId), eq(courseNickname.nickname, s.nickname))))[0];
+const groupOf = async (studentId: string, s: StepOf<"group">) => (await db.select().from(sessionGroup).where(and(eq(sessionGroup.studentId, studentId), eq(sessionGroup.courseId, s.courseId), eq(sessionGroup.name, s.name))))[0];
+const offDayOf = async (studentId: string, s: StepOf<"off_day">) =>
+  (await db.select().from(semesterOffDay).where(and(eq(semesterOffDay.studentId, studentId), eq(semesterOffDay.semesterId, s.semesterId), eq(semesterOffDay.kind, s.kind), eq(semesterOffDay.date, s.date))))[0];
+
+/** Is there anything in a Course? Undoing "add" must never delete work the Student did in it since. */
+async function courseInUse(studentId: string, id: string) {
+  for (const t of [classSession, sessionChange, assignment, exam, note, sessionGroup, courseNickname] as const)
+    if ((await db.select({ id: t.id }).from(t).where(and(eq(t.studentId, studentId), eq(t.courseId, id))).limit(1)).length) return true;
+  const [practical] = await db.select({ id: course.id }).from(course).where(and(eq(course.studentId, studentId), eq(course.practicalOfCourseId, id))).limit(1);
+  const [group] = await db.select({ id: waGroup.id }).from(waGroup).where(and(eq(waGroup.studentId, studentId), eq(waGroup.linkedCourseId, id))).limit(1);
+  return !!(practical || group);
+}
+/** Do these fields still hold what they did? Inside an object (a part of Settings), only the fields named. */
+const still = (was: object, now: object): boolean =>
+  Object.entries(was).every(([k, v]) => {
+    const n = (now as Record<string, unknown>)[k];
+    return v && n && typeof v === "object" && !Array.isArray(v) ? still(v, n) : JSON.stringify(v ?? null) === JSON.stringify(n ?? null);
+  });
 
 /**
  * Runs the changes in order and records each. Stops at the first that fails, and says what was done before it.
@@ -77,6 +142,7 @@ const markWhere = (studentId: string, key: AttendanceKey) =>
 async function undoState(x: DbOrTx, a: typeof assistantAction.$inferSelect, lock = false): Promise<{ ok: true } | { ok: false; reason: string }> {
   if (a.undoneAt) return { ok: false, reason: "Already undone" };
   const u = a.undo;
+  if (u.kind === "never") return { ok: false, reason: "This can't be undone" };
   if (u.kind === "version") {
     const table = TABLES[u.entityType];
     const q = x.select({ version: table.version }).from(table).where(and(eq(table.studentId, a.studentId), eq(table.id, u.entityId)));
@@ -143,7 +209,36 @@ async function changedSince(studentId: string, s: Step) {
     const [m] = await db.select({ status: attendance.status }).from(attendance).where(markWhere(studentId, s.key));
     return (m?.status ?? null) !== s.from;
   }
-  if (!("version" in s)) return false;
+  switch (s.do) {
+    case "create_assignment": case "create_exam": case "change_class": case "add_weekly": case "create_course": case "create_note": return false;
+    case "update_course": {
+      const c = await courseOf(studentId, s.id);
+      return !c || !still(s.was, { ...c, mySessionGroupId: c.sessionGroupId });
+    }
+    case "archive_course": {
+      const c = await courseOf(studentId, s.id);
+      return !c || !!c.archivedAt === s.archive;
+    }
+    case "delete_course": return (await courseOf(studentId, s.id))?.code !== s.code || (!!s.unused && (await courseInUse(studentId, s.id)));
+    case "nickname": return !!(await nicknameOf(studentId, s)) === s.add;
+    case "group": {
+      const g = await groupOf(studentId, s);
+      return !!g === s.add || (!!g && (await courseOf(studentId, s.courseId))?.sessionGroupId === g.id);
+    }
+    case "off_day": {
+      const o = await offDayOf(studentId, s);
+      return !!o === s.add || (!!o && o.name !== s.name);
+    }
+    case "update_semester": {
+      const [r] = await db.select({ version: semester.version, archivedAt: semester.archivedAt }).from(semester).where(and(eq(semester.studentId, studentId), eq(semester.id, s.id)));
+      return r?.version !== s.version || !!r.archivedAt;
+    }
+    case "update_note": case "delete_note": {
+      const [n] = await db.select({ version: note.version }).from(note).where(and(eq(note.studentId, studentId), eq(note.id, s.id)));
+      return n?.version !== s.version || (s.do === "delete_note" && !!s.unused && (await listAttachments(studentId, s.id)).length > 0);
+    }
+    case "settings": return !still(s.was, await getSettings(studentId));
+  }
   const table = TABLES[s.do === "delete" ? s.type : s.do === "update_assignment" ? "assignment" : s.do === "update_exam" ? "exam" : s.do === "update_change" ? "session_change" : "class_session"];
   const [row] = await db.select({ version: table.version }).from(table).where(and(eq(table.studentId, studentId), eq(table.id, s.id), isNull(table.deletedAt)));
   return row?.version !== s.version;

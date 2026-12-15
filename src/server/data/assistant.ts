@@ -3,7 +3,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import { answer, NoAnswer } from "@/server/assistant/answer";
 import { type AskAi, nimChat } from "@/server/assistant/nim-chat";
-import type { Planned } from "@/server/assistant/changes";
+import type { Planned } from "@/server/assistant/plan";
 import { startAsk } from "@/server/assistant/tools";
 import { decrypt, encrypt, loadKey } from "@/server/crypto";
 import { db } from "@/server/db/client";

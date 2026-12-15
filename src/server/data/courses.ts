@@ -112,6 +112,11 @@ export async function archiveCourse(studentId: string, id: string) {
   return toCourse(studentId, row!);
 }
 
+/** Undo of archiving by chat (#146). */
+export async function unarchiveCourse(studentId: string, id: string) {
+  await db.update(course).set({ archivedAt: null }).where(mine(studentId, id));
+}
+
 /** Hard delete, guarded by typing the code. Cascades to everything under the Course (§3). */
 export async function deleteCourse(studentId: string, id: string, confirmCode: string) {
   const [row] = await db.select({ code: course.code }).from(course).where(mine(studentId, id));

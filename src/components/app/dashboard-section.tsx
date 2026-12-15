@@ -9,10 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { apiFetch } from "@/lib/api-fetch";
+import { DASHBOARD_SECTION_LABELS as LABELS } from "@/server/domain/dashboard-layout";
 import { DASHBOARD_SECTION_IDS, type DashboardSettings } from "@/shared/schemas/settings";
 
 type Id = (typeof DASHBOARD_SECTION_IDS)[number];
-const LABELS: Record<Id, string> = { overdue: "Overdue", today: "Today", dueSoon: "Due soon", tbaExams: "Exams with date TBA", checkThese: "Check these", recent: "Recent changes" };
 const DAYS = [3, 5, 7, 10, 14, 21, 30];
 const DEFAULT: DashboardSettings = { dueSoonDays: 14, order: [...DASHBOARD_SECTION_IDS], hidden: [] };
 
