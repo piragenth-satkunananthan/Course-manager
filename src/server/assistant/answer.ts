@@ -18,7 +18,8 @@ const GROUP_TEXT = new Set(["whatsapp", "read_again"]);
 /** Tools that never return text someone else may have written. */
 const NO_TEXT = new Set(["settings", "where_to_do_it", "change_settings"]);
 export const MAX_CALLS = 6;
-const RETRY_AFTER_MS = 2_000;
+/** NVIDIA's free tier refuses calls in bursts: the waits before each of up to 3 more tries. */
+export const RETRY_AFTER_MS = [2_000, 5_000, 10_000];
 export const TIME_LIMIT_MS = 180_000; // Kimi and Mistral often need more than 90 s for two or three calls
 const MAX_LINKS = 5;
 const FROM_MEMORY = "[From the app, not the Student: you looked nothing up for this answer. If it says anything about the Student's data, or that something isn't there, look it up with a tool now and answer again. If not, give the same answer again.]";
@@ -81,7 +82,7 @@ export async function answer(ask: Ask, history: { role: "student" | "assistant";
   let choices: string[] = [];
   /** All the changes of one AI reply together: "more than 3 at once" counts them all (A6). */
   async function change(wanted: ToolCall[]) {
-    const plans = [];
+    const plans: { c: ToolCall; plan: Awaited<ReturnType<typeof planChange>> }[] = [];
     for (const c of wanted) {
       const plan = await planChange(ask, c.function.name, c.function.arguments);
       // As A7: a title, a description or a Note can hold a hidden order, and Settings decide what the Student is told about.
@@ -90,6 +91,12 @@ export async function answer(ask: Ask, history: { role: "student" | "assistant";
       const heard = (heardGroup() || history.some((m) => m.heardGroup)) && c.function.name !== "read_again";
       if (!("problem" in plan) && (heard || (c.function.name === "change_settings" && used.some((t) => !NO_TEXT.has(t))))) plan.risky = true;
       plans.push({ c, plan });
+    }
+    // Several read again in one reply: the Student asked for one, so none is, and they choose which.
+    const rereads = plans.filter(({ c, plan }) => c.function.name === "read_again" && !("problem" in plan));
+    if (rereads.length > 1) {
+      const pick = rereads.map(({ plan }) => ("problem" in plan ? "" : plan.changes[0]!.says.replace(/^Reading (.*) again$/, "Read again $1")));
+      for (const r of rereads) r.plan = { problem: "Not done: messages and files are read again one at a time. Several fit, so the Student is shown them as buttons to choose from.", choices: pick };
     }
     items += plans.reduce((n, { plan }) => n + ("problem" in plan ? 0 : sizeOf(plan)), 0);
     const out = new Map<string, unknown>();
@@ -113,7 +120,7 @@ export async function answer(ask: Ask, history: { role: "student" | "assistant";
   let acted = false;
   let limit = MAX_CALLS;
   let toldOnce = false;
-  let retried = false;
+  let retries = 0;
   const finish = async (said: string) => {
     if (waiting.length) await changes.propose(waiting);
     return { text: said, links: linksFor(said, found), choices: waiting.length || acted ? [] : choices.slice(0, 6), heardGroup: heardGroup() };
@@ -124,13 +131,13 @@ export async function answer(ask: Ask, history: { role: "student" | "assistant";
     while (calls < limit) {
       calls++;
       const call = () => ai(messages, { tools: SPECS, mayCall: calls < limit, signal });
-      // NVIDIA fails a call now and then (a 503 halfway through an answer): one more try, after a pause.
-      const reply = await call().catch(async (e: Error) => {
-        if (retried || !/^NIM (429|5\d\d)/.test(e.message)) throw e;
-        retried = true;
-        await new Promise((r) => setTimeout(r, RETRY_AFTER_MS));
-        return call();
-      });
+      // NVIDIA fails calls now and then (429 or 503 halfway through an answer): try again, after a pause.
+      const retry = async (e: Error): Promise<Awaited<ReturnType<typeof call>>> => {
+        if (retries >= RETRY_AFTER_MS.length || !/^NIM (429|5\d\d)/.test(e.message)) throw e;
+        await new Promise((r) => setTimeout(r, RETRY_AFTER_MS[retries++]));
+        return call().catch(retry);
+      };
+      const reply = await call().catch(retry);
       if (!reply.calls.length || calls === limit) {
         // Told once: an empty answer, or a follow-up answered from earlier answers, which leave things out.
         const fromMemory = !used.length && history.length > 0;

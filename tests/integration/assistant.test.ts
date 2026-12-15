@@ -11,6 +11,7 @@ import { createNote } from "@/server/data/notes";
 import { createClassSession } from "@/server/data/timetable";
 import { sendMessage } from "@/server/data/assistant";
 import { runTool, startAsk } from "@/server/assistant/tools";
+import { RETRY_AFTER_MS } from "@/server/assistant/answer";
 import type { ChatMessage } from "@/server/assistant/nim-chat";
 import { pool } from "@/server/db/client";
 import type { AssistantEvent } from "@/shared/schemas/assistant";
@@ -42,6 +43,7 @@ beforeAll(async () => {
   vi.stubEnv("NIM_BASE_URL", `http://127.0.0.1:${(nim.address() as { port: number }).port}`);
   vi.stubEnv("NIM_API_KEY", "nvapi-test");
   vi.stubEnv("NIM_MODEL", "fake/model");
+  RETRY_AFTER_MS.fill(10); // the real waits are seconds
 });
 afterAll(() => (nim.close(), vi.unstubAllEnvs()));
 
@@ -132,17 +134,17 @@ describe("answering", () => {
     [{ content: "" }, "The AI didn't give an answer. Try again."],
     [{ content: "half an ans", finish: "length" }, "The AI didn't give an answer. Try again."],
   ] as [Reply, string][])("says plainly that the AI failed (%j), and stores nothing", async (reply, message) => {
-    // An empty answer, and NVIDIA being busy, get one more try.
-    script = [reply, ...(reply.content === "" || (reply.status ?? 0) >= 429 ? [reply] : []), { content: "Fine now." }];
+    // An empty answer gets one more try; NVIDIA being busy, three.
+    script = [reply, ...(reply.content === "" ? [reply] : (reply.status ?? 0) >= 429 ? [reply, reply, reply] : []), { content: "Fine now." }];
     expect((await say("hi")).at(-1)).toEqual({ type: "failed", message });
     expect(await history()).toEqual([]);
     expect((await say("hi")).at(-1)).toMatchObject({ type: "done" }); // not stuck as busy
   });
 
-  it("tries a call once more when NVIDIA fails it mid-answer, so what was started gets finished", async () => {
-    script = [{ calls: [["courses", {}]] }, { status: 503 }, { content: "You have CS2010." }];
+  it("tries a call again when NVIDIA refuses it mid-answer, so what was started gets finished", async () => {
+    script = [{ calls: [["courses", {}]] }, { status: 503 }, { status: 429 }, { content: "You have CS2010." }];
     expect((await say("my courses?")).at(-1)).toMatchObject({ type: "done", messages: [{}, { text: "You have CS2010." }] });
-    expect(asked).toHaveLength(3);
+    expect(asked).toHaveLength(4);
   });
 
   it("logs no question, answer or title", async () => {

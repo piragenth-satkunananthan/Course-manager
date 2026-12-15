@@ -22,6 +22,7 @@ import { CourseCreate } from "@/shared/schemas/course";
 import { ExamCreate } from "@/shared/schemas/exam";
 import { noteText } from "@/shared/schemas/note";
 import { client, resetData, seedStudent } from "./api";
+import { RETRY_AFTER_MS } from "@/server/assistant/answer";
 
 const NOW = new Date("2026-09-09T04:30:00Z"); // Wed 9 Sep 2026, 10:00 in Colombo
 let me: { id: string; cookie: string }, other: typeof me;
@@ -336,7 +337,8 @@ describe("when it isn't clear", () => {
   });
 });
 
-it("lists what was done when the AI fails halfway", async () => {
+it("lists what was done when the AI fails halfway, after trying again", async () => {
+  RETRY_AFTER_MS.fill(10); // the real waits are seconds
   let turn = 0;
   const ai: AskAi = async () => {
     if (turn++) throw new Error("NIM 503");
