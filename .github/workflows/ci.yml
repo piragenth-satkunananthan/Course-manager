@@ -1,4 +1,5 @@
-# Every push: lint, typecheck, audit, unit, integration and end-to-end tests. On main: build and push images (design file 80).
+# Every push: lint, typecheck, audit, unit, integration and end-to-end tests. Pull requests: build the images too.
+# On main: build and push them (design file 80).
 name: CI
 on:
   push:
@@ -43,7 +44,8 @@ jobs:
         with: { name: playwright-report, path: test-results, retention-days: 7 }
 
   images:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    # Pull requests build without pushing: an image that won't build is found before the merge (#169).
+    if: github.event_name == 'pull_request' || (github.ref == 'refs/heads/main' && github.event_name == 'push')
     needs: check
     runs-on: ubuntu-24.04
     permissions: { contents: read, packages: write }
@@ -53,15 +55,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
+      - if: github.event_name == 'push'
+        uses: docker/login-action@v4
         with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
       - uses: docker/build-push-action@v7
         with:
           context: .
           target: ${{ matrix.target }}
-          push: true
+          push: ${{ github.event_name == 'push' }}
           tags: ghcr.io/${{ github.repository_owner }}/course-manager-${{ matrix.target }}:${{ github.sha }}
           # Links the package to this repo, so the deploy job's GITHUB_TOKEN can pull it.
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           cache-from: type=gha,scope=${{ matrix.target }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.target }}
+          cache-to: ${{ github.event_name == 'push' && format('type=gha,mode=max,scope={0}', matrix.target) || '' }}

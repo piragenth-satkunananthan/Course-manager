@@ -114,6 +114,25 @@ export function WhatsAppSection({ initial, courses, semester, autoChangesPaused,
     setState(initial);
   }
 
+  // A group made since the worker's last fetch: ask for the list once, and show it when the worker has had time (§8).
+  const connected = state.status === "connected";
+  useEffect(() => {
+    if (!connected) return;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    let gone = false;
+    void apiFetch("/whatsapp/groups", { method: "POST" }).then((res) => {
+      if (!res.ok || gone) return;
+      t = setTimeout(async () => {
+        const fresh = await apiFetch("/whatsapp", { schema: WhatsAppStatus });
+        if (fresh.ok) setState(fresh.data);
+      }, 5000);
+    });
+    return () => {
+      gone = true;
+      clearTimeout(t);
+    };
+  }, [connected]);
+
   // While pairing, the worker updates the row; poll it every 2 seconds (design §8).
   useEffect(() => {
     if (state.status !== "pairing") return;

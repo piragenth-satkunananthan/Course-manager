@@ -6,6 +6,7 @@ import * as dashboard from "@/app/api/v1/dashboard/route";
 import * as semesterArchive from "@/app/api/v1/semesters/[id]/archive/route";
 import * as semesters from "@/app/api/v1/semesters/route";
 import * as groupLink from "@/app/api/v1/whatsapp/groups/[id]/link/route";
+import * as groupList from "@/app/api/v1/whatsapp/groups/route";
 import * as pairing from "@/app/api/v1/whatsapp/pairing/route";
 import * as whatsapp from "@/app/api/v1/whatsapp/route";
 import { pool } from "@/server/db/client";
@@ -48,6 +49,12 @@ describe("pairing and unlinking", () => {
 });
 
 describe("group links", () => {
+  it("asks the worker for a fresh group list when Settings opens", async () => {
+    expect((await session())?.groups_reload_requested_at ?? null).toBeNull();
+    expect((await a(groupList.POST, "POST", "/whatsapp/groups")).status).toBe(204);
+    expect((await session()).groups_reload_requested_at).toBeInstanceOf(Date);
+  });
+
   it("links a group to a Course or to the Semester, asks the worker to reload, and unlinks", async () => {
     const toCourse = await a(groupLink.PUT, "PUT", `/whatsapp/groups/${groupId}/link`, { params: { id: groupId }, body: { courseId } });
     expect(toCourse.json).toMatchObject({ id: groupId, linkedCourseId: courseId, linkedSemesterId: null });

@@ -482,6 +482,7 @@ The main ones:
 | `GET /api/v1/whatsapp` | none | `{status, pairingCode?, lastError?, lastEventAt, groups[{id, subject, linkedCourseId?, linkedSemesterId?}]}`, polled every 2 s while pairing |
 | `POST /api/v1/whatsapp/pairing` · `DELETE /api/v1/whatsapp` | `{phone}` (digits with country code) · none | status · 204 (logs out and wipes the session) |
 | `PUT /api/v1/whatsapp/groups/:id/link` · `DELETE /api/v1/whatsapp/groups/:id/link` | `{courseId}` or `{semesterId}` · none | group · 204 |
+| `POST /api/v1/whatsapp/groups` | none | 204 (asks the worker for a fresh group list) |
 | `GET /api/v1/settings` · `PATCH /api/v1/settings` | `{autoChangesPaused?, readClassFiles?}` (the second is M4) | settings |
 | `POST /api/v1/account/delete` | `{password}` | 204, then signs out; a wrong password is a field error |
 | `/api/auth/*` | served by Better Auth (sign-in, sign-out, password reset, change password) | |
@@ -547,7 +548,7 @@ So an NIM outage or a retired model stops only Auto Changes, never reminders.
 
 - **`pairing_requested_at`:** start pairing.
 - **`unlink_requested_at`:** call Baileys `logout()`, wipe `creds_enc` and the `wa_auth_key` rows, and set `status = unlinked`.
-- **`groups_reload_requested_at`:** reload `linkedGroupJids`.
+- **`groups_reload_requested_at`:** reload `linkedGroupJids` and fetch the group names again (file 62).
 
 That one rule covers pairing, group link changes and account deletion. The web app polls `GET /api/v1/whatsapp` every 2 seconds while pairing.
 
@@ -1609,7 +1610,7 @@ Every file M0 and M1 create or change is listed below with what it holds and why
 *   **Type / Scope**: Data access.
 *   **Proposed Changes**:
     - **Reads** the link status and the groups.
-    - **Writes** requests for the worker to act on: `pairing_requested_at` (with `pairing_phone`), `unlink_requested_at`, and `groups_reload_requested_at` when a group link changes.
+    - **Writes** requests for the worker to act on: `pairing_requested_at` (with `pairing_phone`), `unlink_requested_at`, and `groups_reload_requested_at` when a group link changes or Settings → WhatsApp opens (`POST /api/v1/whatsapp/groups`), so a new group shows up within seconds.
     - **Delivery:** the worker's request poller reads them within 2 seconds (§8). This is the only channel from the web app to the worker.
 
 ##### 48. `src/server/data/settings.ts` and `src/server/data/account.ts` (Create)
@@ -1644,7 +1645,7 @@ Every file M0 and M1 create or change is listed below with what it holds and why
     - `assignments/`, `assignments/[id]/`, `assignments/[id]/status/`
     - `exams/`, `exams/[id]/`
     - `activity/`, `auto-changes/[id]/undo/`, `ai-batches/[id]/undo/`, `unknown-courses/[id]/resolve/`
-    - `whatsapp/`, `whatsapp/pairing/`, `whatsapp/groups/[id]/link/`
+    - `whatsapp/`, `whatsapp/pairing/`, `whatsapp/groups/`, `whatsapp/groups/[id]/link/`
     - `settings/`, `account/delete/`
 
     Each file exports only the HTTP methods §7 lists for that path. Its schemas come from Group 5.
@@ -1738,7 +1739,7 @@ Every file M0 and M1 create or change is listed below with what it holds and why
 
 ##### 62. `src/worker/whatsapp/groups.ts` (Create)
 *   **Type / Scope**: Group sync.
-*   **Proposed Changes**: Calls `groupFetchAllParticipating()` after pairing and then every 6 hours, and upserts `wa_group` (jid, subject). It doesn't create or remove links, which belong to the Student.
+*   **Proposed Changes**: Calls `groupFetchAllParticipating()` after pairing, every 6 hours and on a `groups_reload_requested_at` request, and upserts `wa_group` (jid, subject). It doesn't create or remove links, which belong to the Student.
 
 ##### 63. `src/worker/whatsapp/ingest.ts` (Create)
 *   **Type / Scope**: Message intake.

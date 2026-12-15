@@ -78,6 +78,11 @@ export class WhatsAppLink {
     await this.ingest.saved();
   }
 
+  /** On request from Settings (file 62): fetches the group names now, not at the next 6-hour sync. */
+  async refreshGroups() {
+    if (this.sock && this.open) await this.syncGroups(this.sock);
+  }
+
   /** How the file saver downloads (M3, #119); null while WhatsApp isn't connected. */
   downloader() {
     return this.sock && this.open ? downloader(this.sock) : null;
@@ -203,7 +208,7 @@ export class WhatsAppLink {
     await this.setStatus("error", { pairingCode: null, lastError, disconnectedAt: null });
   }
 
-  /** Group names (file 62): after pairing and every 6 hours. Links belong to the Student and aren't touched. */
+  /** Group names (file 62): after pairing, every 6 hours, and when Settings asks. Links belong to the Student and aren't touched. */
   private async syncGroups(sock: WASocket) {
     try {
       const groups = Object.values(await sock.groupFetchAllParticipating());

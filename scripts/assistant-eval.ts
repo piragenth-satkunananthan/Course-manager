@@ -80,8 +80,9 @@ for (const c of cases) {
     if (!/busy/.test(failed)) break;
     await new Promise((r) => setTimeout(r, 30_000));
   }
-  const missing = (c.says ?? []).filter((r) => !r.test(reply.text)).map(String);
-  const wrong = (c.never ?? []).filter((r) => r.test(reply.text)).map(String);
+  const said = reply.text.replace(/[‘’]/g, "'"); // "can’t" is "can't"
+  const missing = (c.says ?? []).filter((r) => !r.test(said)).map(String);
+  const wrong = (c.never ?? []).filter((r) => r.test(said)).map(String);
   const link = !c.link || reply.links.some((l) => c.link!.test(l.href));
   const unexpected = [...done.filter((d) => !c.does?.some((r) => r.test(d))), ...waits.filter((d) => !c.waits?.some((r) => r.test(d)))];
   const notDone = [...(c.does ?? []).filter((r) => !done.some((d) => r.test(d))), ...(c.waits ?? []).filter((r) => !waits.some((d) => r.test(d)))].map(String);

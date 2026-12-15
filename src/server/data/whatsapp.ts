@@ -57,7 +57,13 @@ export async function linkGroup(studentId: string, groupId: string, link: GroupL
     })
     .where(and(eq(waGroup.studentId, studentId), eq(waGroup.id, groupId)))
     .returning();
+  await requestGroupList(studentId);
+  return link ? toGroup(row!) : null;
+}
+
+/** The worker reloads the linked groups and fetches the group names again, so a new group shows up in Settings. */
+export async function requestGroupList(studentId: string) {
   await ensureSession(studentId);
   await db.update(waSession).set({ groupsReloadRequestedAt: new Date() }).where(eq(waSession.studentId, studentId));
-  return link ? toGroup(row!) : null;
+  return null;
 }
