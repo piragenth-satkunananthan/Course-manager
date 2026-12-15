@@ -56,13 +56,13 @@ export async function clearChat(studentId: string) {
 }
 
 /** Stores the question and its answer together; not if the Semester was archived meanwhile, which erased the chat. */
-async function save(studentId: string, semesterId: string | null, question: { text: string; at: Date }, reply: { id: string; text: string; links: AssistantLink[]; choices: string[] }) {
+async function save(studentId: string, semesterId: string | null, question: { text: string; at: Date }, reply: { id: string; text: string; links: AssistantLink[]; choices: string[]; heardGroup: boolean }) {
   const key = loadKey();
   const saved = await db.transaction(async (tx): Promise<Row[]> => {
-    const base = { studentId, semesterId, linksEnc: null, choicesEnc: null };
+    const base = { studentId, semesterId, linksEnc: null, choicesEnc: null, heardGroup: false };
     const rows = [
       { ...base, id: crypto.randomUUID(), role: "student" as const, textEnc: encrypt(question.text, key), createdAt: question.at },
-      { ...base, id: reply.id, role: "assistant" as const, textEnc: encrypt(reply.text, key), linksEnc: encrypt(JSON.stringify(reply.links), key), choicesEnc: encrypt(JSON.stringify(reply.choices), key), createdAt: new Date(Math.max(Date.now(), +question.at + 1)) },
+      { ...base, id: reply.id, role: "assistant" as const, textEnc: encrypt(reply.text, key), linksEnc: encrypt(JSON.stringify(reply.links), key), choicesEnc: encrypt(JSON.stringify(reply.choices), key), heardGroup: reply.heardGroup, createdAt: new Date(Math.max(Date.now(), +question.at + 1)) },
     ];
     const [s] = semesterId ? await tx.select({ archivedAt: semester.archivedAt }).from(semester).where(and(eq(semester.studentId, studentId), eq(semester.id, semesterId))).for("share") : [{ archivedAt: null }];
     if (!s || s.archivedAt) return rows;
@@ -100,10 +100,11 @@ export async function sendMessage(studentId: string, text: string, { ai, now = n
       const send = (e: AssistantEvent) => open && controller.enqueue(encoder.encode(`data: ${JSON.stringify(e)}\n\n`));
       const work = async () => {
         const ask = await startAsk(studentId, now);
-        const history = await listChat(studentId, REMEMBERED);
+        const heard = new Set((await db.select({ id: assistantMessage.id }).from(assistantMessage).where(and(eq(assistantMessage.studentId, studentId), assistantMessage.heardGroup))).map((r) => r.id));
+        const history = (await listChat(studentId, REMEMBERED)).map((m) => ({ ...withCards(m), heardGroup: heard.has(m.id) }));
         const where = { studentId, semesterId: ask.semester?.id ?? null, messageId: crypto.randomUUID() };
         const changes = { run: (c: Planned[]) => runChanges(where, c), propose: (c: Planned[]) => saveProposal(where, c) };
-        const reply = await answer(ask, history.map(withCards), text, { ai: ai ?? nimChat(await getNimConfig(studentId)), doing: (t) => send({ type: "doing", text: t }), changes });
+        const reply = await answer(ask, history, text, { ai: ai ?? nimChat(await getNimConfig(studentId)), doing: (t) => send({ type: "doing", text: t }), changes });
         send({ type: "done", messages: await save(studentId, where.semesterId, { text, at: now }, { id: where.messageId, ...reply }) });
       };
       void work()

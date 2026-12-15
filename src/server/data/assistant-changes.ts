@@ -17,6 +17,7 @@ import { addNickname, archiveCourse, createCourse, deleteCourse, removeNickname,
 import { createNote, deleteNote, updateNote } from "./notes";
 import { createOffDay, deleteOffDay } from "./off-days";
 import { updateSemester } from "./semesters";
+import { requestReread, rereadResult } from "./reread";
 import { createSessionGroup, deleteSessionGroup } from "./session-groups";
 import { getSettings, updateSettings } from "./settings";
 import { undoWouldBreak } from "./activity";
@@ -86,6 +87,7 @@ async function run(studentId: string, s: Step): Promise<AssistantUndo> {
       return opposite({ do: "update_note", id: s.id, version: n.version, set: s.was, was: {} });
     }
     case "delete_note": await deleteNote(studentId, s.id); return NEVER;
+    case "read_again": await requestReread(studentId, s.messageId); return { kind: "reread", messageId: s.messageId };
     case "settings": await updateSettings(studentId, s.set); return opposite({ ...s, set: s.was, was: s.set });
   }
 }
@@ -142,6 +144,7 @@ const markWhere = (studentId: string, key: AttendanceKey) =>
 async function undoState(x: DbOrTx, a: typeof assistantAction.$inferSelect, lock = false): Promise<{ ok: true } | { ok: false; reason: string }> {
   if (a.undoneAt) return { ok: false, reason: "Already undone" };
   const u = a.undo;
+  if (u.kind === "reread") return { ok: false, reason: "Undo what it changed in the Activity Log" };
   if (u.kind === "never") return { ok: false, reason: "This can't be undone" };
   if (u.kind === "version") {
     const table = TABLES[u.entityType];
@@ -182,7 +185,8 @@ async function toActions(rows: (typeof assistantAction.$inferSelect)[]): Promise
   const out: AssistantAction[] = [];
   for (const a of rows) {
     const state = await undoState(db, a);
-    out.push({ id: a.id, summary: a.summary, undoneAt: iso(a.undoneAt), canUndo: state.ok, undoBlockedReason: state.ok ? null : state.reason, createdAt: a.createdAt.toISOString() });
+    const reread = a.undo.kind === "reread" ? await rereadResult(a.studentId, a.undo.messageId, a.createdAt) : { result: null, waiting: false };
+    out.push({ ...reread, id: a.id, summary: a.summary, undoneAt: iso(a.undoneAt), canUndo: state.ok, undoBlockedReason: state.ok ? null : state.reason, createdAt: a.createdAt.toISOString() });
   }
   return out;
 }
@@ -210,7 +214,7 @@ async function changedSince(studentId: string, s: Step) {
     return (m?.status ?? null) !== s.from;
   }
   switch (s.do) {
-    case "create_assignment": case "create_exam": case "change_class": case "add_weekly": case "create_course": case "create_note": return false;
+    case "create_assignment": case "create_exam": case "change_class": case "add_weekly": case "create_course": case "create_note": case "read_again": return false;
     case "update_course": {
       const c = await courseOf(studentId, s.id);
       return !c || !still(s.was, { ...c, mySessionGroupId: c.sessionGroupId });

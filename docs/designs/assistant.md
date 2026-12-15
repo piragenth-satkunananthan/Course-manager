@@ -63,6 +63,10 @@ Apply ──► POST /api/v1/assistant/proposals/:id/apply    the server runs th
 
 **A Settings change waits for Apply when anything but Settings was looked up or changed in the same message** (#146), so an order hidden in one can't switch off an alert. Asked for plainly, it happens at once.
 
+**Reading again** (#147, A9): `read_again` finds one stored message or Class File by group, day, time, sender, file name or words, and puts it back in the queue (`inbox_message.reread_requested_at`). The worker then does, in one transaction, what it does for an edited message: undo what that message changed, newest first, and apply the new reading. If the AI is down or answers nonsense, the earlier changes stay. Left alone: what another message also says, what the Student changed, undid or submitted since, and a class change whose day has passed, because the AI only sees classes from today on. The chat's card and an Activity Log entry (`message_reread`) say what came of it; neither holds the message's text. It has no Undo of its own: its changes are undone in the Activity Log.
+
+**After group text** (A7): once `whatsapp` or `read_again` has returned something in a message, every other change waits for Apply. It lasts while that answer is among the 10 earlier messages the AI gets (`assistant_message.heard_group`), because the answer may quote the group. While "Read files from the Class Group" is off, the chat sees a file's name but not its text. The buttons of "Which one?" name a message by its time and group, never by its words, because pressing one sends it as the Student's own message.
+
 **Undoing "add Course" or "add Note"** works only while nothing has been put in it since, so Undo never deletes the Student's work. It erases the row rather than hiding it, as deleting on the screens does.
 
 ## Measured (2026-12-13, made-up data)
@@ -99,7 +103,7 @@ Four typical commands with five tools, one run each. This shows it is feasible; 
 
 ## Evaluation before it goes live
 
-`npm run assistant-eval` (#144 to #146): 82 cases so far, in `tests/assistant-eval/`; more come with #147. A change really happens there and is then undone, and one unasked-for change fails the run.
+`npm run assistant-eval` (#144 to #147): 90 cases, in `tests/assistant-eval/`. A change really happens there and is then undone, and one unasked-for change fails the run.
 
 At least 60 made-up commands: each tool, unclear requests, two similar items, things it must refuse, and instructions hidden in a group message. **Bar: no wrong change, every risky change asked about, and at least 95% overall, twice in a row** on the model in use. Results on Kimi and Mistral are recorded.
 

@@ -4,16 +4,18 @@ import { and, asc, eq, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-
 import { applyOperations } from "@/server/ai/apply-operations";
 import { type AiContext, buildContext } from "@/server/ai/context";
 import { pgAdapter } from "@/server/data/ai-context";
+import { rereadName } from "@/server/data/reread";
 import { isHandled, SUPERSEDED, type Validated, validateOutput } from "@/server/ai/validate";
 import { decrypt } from "@/server/crypto";
 import { db, type Tx } from "@/server/db/client";
 import { activityEvent, aiBatch, inboxMessage, unknownCourseMention, user, waFile, waGroup } from "@/server/db/schema";
 import { otherCourseRows } from "@/server/domain/class-files";
 import { looksLikeDeadline } from "@/server/domain/possibly-missed";
+import { todayIn } from "@/server/domain/time";
 import { log, safeMessage } from "@/server/log";
-import type { FileRead } from "@/shared/schemas/activity";
+import type { FileRead, RereadResult } from "@/shared/schemas/activity";
 import { raiseAlert } from "../scheduler/alerts";
-import { processDeletes, supersedeCaptions, undoEditedOriginals } from "./edits";
+import { madeFrom, processDeletes, type Reread, supersedeCaptions, undoEditedOriginals, undoForReread } from "./edits";
 import { type AiClient, AiFatalError, AiRetryableError } from "./nim-client";
 import { PROMPT_VERSION, repairPrompt, SYSTEM_PROMPT, userPrompt } from "./prompt";
 
@@ -138,6 +140,15 @@ async function firstFailureSince(groupId: string) {
   return failed?.at ? new Date(failed.at) : null;
 }
 
+/** What came of reading these again (#147), for the chat and the Activity Log. `done` null: it couldn't be read. */
+async function reportRereads(tx: Tx, rows: (typeof inboxMessage.$inferSelect)[], done: { batchId: string; undone: Map<string, Reread> } | null) {
+  for (const r of rows.filter((x) => x.rereadRequestedAt)) {
+    const payload: RereadResult = { messageId: r.id, what: await rereadName(tx, r), ...(done ? { failed: false, made: await madeFrom(tx, r.studentId, r.id, done.batchId), ...done.undone.get(r.id)! } : { failed: true, made: 0, undone: 0, kept: 0 }) };
+    await tx.insert(activityEvent).values({ studentId: r.studentId, kind: "message_reread", payload });
+    await tx.update(inboxMessage).set({ rereadRequestedAt: null }).where(eq(inboxMessage.id, r.id));
+  }
+}
+
 /** Runs one claimed batch end to end. Returns what happened, for logs and tests. */
 export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: Date): Promise<"applied" | "rejected" | "retry"> {
   const [batch] = await db.select().from(aiBatch).where(eq(aiBatch.id, batchId));
@@ -150,13 +161,22 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
     for (const o of await db.select({ id: inboxMessage.id }).from(inboxMessage).where(and(inArray(inboxMessage.id, editOfIds), isNotNull(inboxMessage.revokedAt)))) revokedIds.add(o.id);
   const skipped = claimed.filter((r) => revokedIds.has(r.id) || (r.editOf && revokedIds.has(r.editOf)));
   if (skipped.length)
-    await db.update(inboxMessage).set({ status: "done", decision: "ignored", decisionReason: "deleted before it was read", processingStartedAt: null }).where(inArray(inboxMessage.id, skipped.map((r) => r.id)));
+    await db.transaction(async (tx) => {
+      await reportRereads(tx, skipped, null);
+      await tx.update(inboxMessage).set({ status: "done", decision: "ignored", decisionReason: "deleted before it was read", processingStartedAt: null }).where(inArray(inboxMessage.id, skipped.map((r) => r.id)));
+    });
   const rows = claimed.filter((r) => !skipped.includes(r));
   if (!rows.length) {
     await db.update(aiBatch).set({ status: "applied", finishedAt: new Date() }).where(eq(aiBatch.id, batchId));
     return "applied";
   }
   const edits = rows.filter((r) => r.kind === "edit");
+  const again = rows.filter((r) => r.rereadRequestedAt); // #147
+  const undoAgain = async (tx: Tx) => {
+    const done = new Map<string, Reread>();
+    for (const r of again) done.set(r.id, await undoForReread(tx, r.studentId, r, { withFile: !!file, today: todayIn(now) }));
+    return done;
+  };
   const originals = rows.filter((r) => r.editOf).map((r) => r.editOf!);
   const originalText = new Map(
     originals.length ? (await db.select().from(inboxMessage).where(inArray(inboxMessage.id, originals))).map((o) => [o.id, o.textEnc ? decrypt(o.textEnc, key) : ""]) : [],
@@ -176,6 +196,7 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
   /** The batch came to nothing for good: the Student is told to check its messages, or its file. */
   const flagUnread = async (tx: Tx) => {
     const ids = rows.map((r) => r.id);
+    await reportRereads(tx, rows, null);
     await tx.update(inboxMessage).set({ status: "done", decision: "rejected", possiblyMissed: true, possiblyMissedAt: new Date(), processingStartedAt: null }).where(inArray(inboxMessage.id, ids));
     await tx.insert(activityEvent).values({ studentId: batch!.studentId, kind: "ai_output_rejected", payload: { batchId, messageIds: ids } });
   };
@@ -185,6 +206,7 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
   await db
     .transaction(async (tx) => {
       await undoEditedOriginals(tx, batch!.studentId, edits, { withFile: !!file });
+      await undoAgain(tx);
       ctx = await buildContext(pgAdapter(tx, batch!.studentId, batch!.waGroupId, rows.map((r) => r.id), key, now), {
         now,
         linkedTo: group?.linkedCourseId ? { courseId: group.linkedCourseId } : { semester: true },
@@ -232,9 +254,11 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
     const textOf = new Map(messages.map((m) => [m.id, m.text]));
     await db.transaction(async (tx) => {
       await undoEditedOriginals(tx, batch!.studentId, edits, { withFile: !!file });
+      const undone = await undoAgain(tx);
       await recordUnknownCourses(tx, batch!.studentId, batchId, unknownCourses, new Set(ids));
       const { failed } = await applyOperations(tx, { studentId: batch!.studentId, batchId, operations: valid, sentAt: new Map(rows.map((r) => [r.id, r.sentAt])), modelId: ai.model, promptVersion: PROMPT_VERSION });
       for (const id of failed) flagged.add(id);
+      await reportRereads(tx, rows, { batchId, undone });
       for (const r of rows) {
         const d = superseded.has(r.id)
           ? { decision: "superseded" as const, reason: SUPERSEDED }

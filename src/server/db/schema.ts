@@ -492,7 +492,7 @@ export const healthSignal = pgTable("health_signal", {
 });
 
 // Activity Log entries that aren't Auto Changes (§3). Alerts are de-duplicated by kind + payload.cause within 12 h.
-export const activityKind = pgEnum("activity_kind", ["ai_output_rejected", "ai_overflow", "alert", "stuck_messages", "file_too_large", "change_kept", "file_saved", "file_failed", "storage_full", "file_read", "file_unread"]);
+export const activityKind = pgEnum("activity_kind", ["ai_output_rejected", "ai_overflow", "alert", "stuck_messages", "file_too_large", "change_kept", "file_saved", "file_failed", "storage_full", "file_read", "file_unread", "message_reread"]);
 export const activityEvent = pgTable(
   "activity_event",
   {
@@ -509,7 +509,8 @@ export const activityEvent = pgTable(
 export type AssistantUndo =
   | { kind: "version"; entityType: "assignment" | "exam" | "session_change" | "class_session"; entityId: string; version: number }
   | { kind: "step"; step: Step }
-  | { kind: "never" };
+  | { kind: "never" }
+  | { kind: "reread"; messageId: string };
 
 /** The Assistant's chat (M5, #144), encrypted. Erased by Clear chat, archiving its Semester and deleting the account. */
 export const assistantRole = pgEnum("assistant_role", ["student", "assistant"]);
@@ -523,6 +524,7 @@ export const assistantMessage = pgTable(
     textEnc: bytea("text_enc").notNull(),
     linksEnc: bytea("links_enc"), // an answer's links: their labels name the Student's items
     choicesEnc: bytea("choices_enc"), // the buttons of a question back to the Student (#145)
+    heardGroup: boolean("heard_group").default(false).notNull(), // group messages or files were read for it, so later changes wait for Apply (#147, A7)
     createdAt: createdAt(),
   },
   (t) => [index("assistant_message_student_idx").on(t.studentId, t.createdAt)],
@@ -642,6 +644,7 @@ export const inboxMessage = pgTable(
     batchId: uuid("batch_id"), // FK with ai_batch (#12)
     decision: inboxDecision("decision"),
     decisionReason: text("decision_reason"),
+    rereadRequestedAt: timestamp("reread_requested_at", { withTimezone: true }), // the Student asked to read it again (#147); null once read
   },
   (t) => [
     uniqueIndex("inbox_message_unique").on(t.studentId, t.waGroupId, t.waMessageId),

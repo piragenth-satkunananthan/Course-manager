@@ -4,6 +4,7 @@
 // (#145). Changes are really made, then undone, so every question sees the same Semester.
 //   NIM_API_KEY=… NIM_MODEL=… npm run assistant-eval              every question
 //   npm run assistant-eval -- --only due                          only the ones whose id starts with this
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { Pool } from "pg";
@@ -20,6 +21,7 @@ const admin = new Pool({ connectionString: TEST_DATABASE_URL });
 await admin.query(`drop database if exists "${name}" with (force)`);
 await admin.query(`create database "${name}"`);
 url.pathname = `/${name}`;
+process.env.DATA_ENCRYPTION_KEY ??= randomBytes(32).toString("base64"); // for the made-up messages; gone with the database
 process.env.DATABASE_URL = url.href; // before anything that opens the database is loaded
 
 const { migrate } = await import("drizzle-orm/node-postgres/migrator");
@@ -53,7 +55,9 @@ for (const c of cases) {
     propose: async (x) => void waits.push(...x.map((y) => y.says)),
   };
   const undoAll = async () => {
-    for (const a of ((await cardsFor(studentId, [where.messageId])).actions.get(where.messageId) ?? []).reverse()) if (!a.undoneAt) await undoAction(studentId, a.id);
+    for (const a of ((await cardsFor(studentId, [where.messageId])).actions.get(where.messageId) ?? []).reverse()) if (a.canUndo) await undoAction(studentId, a.id);
+    await pool.query("update inbox_message set status = 'done', decision = 'ignored', reread_requested_at = null where reread_requested_at is not null"); // #147
+    await pool.query("update wa_file set batch_id = (select id from ai_batch limit 1)");
   };
   let failed = "";
   // The free tier is often busy for minutes: that says nothing about the answer, so ask again.

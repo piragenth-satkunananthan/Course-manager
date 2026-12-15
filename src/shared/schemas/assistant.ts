@@ -9,7 +9,10 @@ export const AssistantLink = z.object({ label: z.string(), href: z.string() });
 export type AssistantLink = z.infer<typeof AssistantLink>;
 
 /** One change the Assistant made (#145), as the server did it, with Undo while nothing has changed the item since. */
-export const AssistantAction = z.object({ id: Id, summary: z.string(), undoneAt: z.string().nullable(), canUndo: z.boolean(), undoBlockedReason: z.string().nullable(), createdAt: z.string() });
+export const AssistantAction = z.object({ id: Id, summary: z.string(), undoneAt: z.string().nullable(), canUndo: z.boolean(), undoBlockedReason: z.string().nullable(), createdAt: z.string(),
+  // Reading again (#147) takes a while and has no Undo of its own: what came of it, and whether it is still to come.
+  result: z.string().nullable(), waiting: z.boolean(),
+});
 export type AssistantAction = z.infer<typeof AssistantAction>;
 /** Changes waiting for Apply. `changes` says exactly what will happen. */
 export const AssistantProposal = z.object({ id: Id, status: z.enum(["open", "applied", "cancelled", "expired"]), changes: z.array(z.string()) });
