@@ -208,11 +208,10 @@ export async function loadTimetable(dbOrTx: DbOrTx, studentId: string, courses: 
   if (!courses.length) return { sessions: [] as LoadedSession[], changes: [] as SessionChange[] };
   const info = new Map(courses.map((c) => [c.id, c]));
   const ids = [...info.keys()];
-  const [sessions, changes, offDays] = await Promise.all([
-    dbOrTx.select().from(classSession).where(and(eq(classSession.studentId, studentId), isNull(classSession.deletedAt), inArray(classSession.courseId, ids))),
-    dbOrTx.select().from(sessionChange).where(and(eq(sessionChange.studentId, studentId), isNull(sessionChange.deletedAt), inArray(sessionChange.courseId, ids))),
-    offDaysBySemester(dbOrTx, studentId, [...new Set(courses.map((c) => c.semesterId))]),
-  ]);
+  // One after another: a transaction's single connection takes one query at a time.
+  const sessions = await dbOrTx.select().from(classSession).where(and(eq(classSession.studentId, studentId), isNull(classSession.deletedAt), inArray(classSession.courseId, ids)));
+  const changes = await dbOrTx.select().from(sessionChange).where(and(eq(sessionChange.studentId, studentId), isNull(sessionChange.deletedAt), inArray(sessionChange.courseId, ids)));
+  const offDays = await offDaysBySemester(dbOrTx, studentId, [...new Set(courses.map((c) => c.semesterId))]);
   // Rule 7 (#47): a class for a Session Group shows only when its Course has no pick, or the pick is that group.
   const mineOnly = sessions.filter((r) => !r.sessionGroupId || !info.get(r.courseId)!.groupId || r.sessionGroupId === info.get(r.courseId)!.groupId);
   return {

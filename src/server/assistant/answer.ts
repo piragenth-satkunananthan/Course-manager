@@ -18,6 +18,7 @@ const GROUP_TEXT = new Set(["whatsapp", "read_again"]);
 /** Tools that never return text someone else may have written. */
 const NO_TEXT = new Set(["settings", "where_to_do_it", "change_settings"]);
 export const MAX_CALLS = 6;
+const RETRY_AFTER_MS = 2_000;
 export const TIME_LIMIT_MS = 180_000; // Kimi and Mistral often need more than 90 s for two or three calls
 const MAX_LINKS = 5;
 const FROM_MEMORY = "[From the app, not the Student: you looked nothing up for this answer. If it says anything about the Student's data, or that something isn't there, look it up with a tool now and answer again. If not, give the same answer again.]";
@@ -112,6 +113,7 @@ export async function answer(ask: Ask, history: { role: "student" | "assistant";
   let acted = false;
   let limit = MAX_CALLS;
   let toldOnce = false;
+  let retried = false;
   const finish = async (said: string) => {
     if (waiting.length) await changes.propose(waiting);
     return { text: said, links: linksFor(said, found), choices: waiting.length || acted ? [] : choices.slice(0, 6), heardGroup: heardGroup() };
@@ -121,7 +123,14 @@ export async function answer(ask: Ask, history: { role: "student" | "assistant";
     doing("Thinking…");
     while (calls < limit) {
       calls++;
-      const reply = await ai(messages, { tools: SPECS, mayCall: calls < limit, signal });
+      const call = () => ai(messages, { tools: SPECS, mayCall: calls < limit, signal });
+      // NVIDIA fails a call now and then (a 503 halfway through an answer): one more try, after a pause.
+      const reply = await call().catch(async (e: Error) => {
+        if (retried || !/^NIM (429|5\d\d)/.test(e.message)) throw e;
+        retried = true;
+        await new Promise((r) => setTimeout(r, RETRY_AFTER_MS));
+        return call();
+      });
       if (!reply.calls.length || calls === limit) {
         // Told once: an empty answer, or a follow-up answered from earlier answers, which leave things out.
         const fromMemory = !used.length && history.length > 0;

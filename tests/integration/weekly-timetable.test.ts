@@ -103,7 +103,8 @@ describe("a weekly timetable from a Class File", () => {
     expect(await classes("lab")).toEqual([{ id: lab, weekday, startTime: "11:00", effectiveFrom: null, effectiveUntil: null }]);
     expect(r.missed).toBe(false);
     expect(r.changes.map((c) => c.risk)).toEqual(["timetable", "timetable"]);
-    expect(r.changes.map((c) => c.summary).sort()).toEqual([expect.stringMatching(/^CS2010 lecture \w{3} 08:00–10:00 ends /), expect.stringMatching(/^CS2010 lecture \w{3} 13:00–15:00, Hall B, from /)]);
+    // Not sorted: the weekday names, and so their order, change with today's date.
+    expect(r.changes.map((c) => c.summary)).toEqual(expect.arrayContaining([expect.stringMatching(/^CS2010 lecture \w{3} 08:00–10:00 ends /), expect.stringMatching(/^CS2010 lecture \w{3} 13:00–15:00, Hall B, from /)]));
   });
 
   it("counts from the file's own date, and for the whole Semester when that is its first day", async () => {

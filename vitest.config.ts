@@ -20,6 +20,7 @@ export default defineConfig({
           name: "integration",
           include: ["tests/integration/**/*.test.ts"],
           globalSetup: ["tests/integration/setup.ts"],
+          setupFiles: ["tests/integration/one-query-at-a-time.ts"],
           env: {
             DATABASE_URL: TEST_DATABASE_URL,
             APP_ORIGIN: "http://localhost:3100",

@@ -28,11 +28,10 @@ export function pgAdapter(db: Tx, studentId: string, groupId: string, batchIds: 
     async getCourses() {
       const ids = await courseIds();
       if (!ids.length) return [];
-      const [cs, nicks, groups] = await Promise.all([
-        db.select().from(course).where(and(eq(course.studentId, studentId), inArray(course.id, ids))),
-        db.select().from(courseNickname).where(and(eq(courseNickname.studentId, studentId), inArray(courseNickname.courseId, ids))),
-        db.select().from(sessionGroup).where(and(eq(sessionGroup.studentId, studentId), inArray(sessionGroup.courseId, ids))).orderBy(sessionGroup.name), // stable prompt input
-      ]);
+      // One after another: `db` is a transaction (see buildContext).
+      const cs = await db.select().from(course).where(and(eq(course.studentId, studentId), inArray(course.id, ids)));
+      const nicks = await db.select().from(courseNickname).where(and(eq(courseNickname.studentId, studentId), inArray(courseNickname.courseId, ids)));
+      const groups = await db.select().from(sessionGroup).where(and(eq(sessionGroup.studentId, studentId), inArray(sessionGroup.courseId, ids))).orderBy(sessionGroup.name); // stable prompt input
       return cs.map((c) => ({
         id: c.id,
         code: c.code,
@@ -66,13 +65,12 @@ export function pgAdapter(db: Tx, studentId: string, groupId: string, batchIds: 
       const ids = await courseIds();
       if (!ids.length) return { assignments: [], exams: [] };
       const recent = addDays(todayIn(now), -30);
-      const [as, es] = await Promise.all([
-        db
-          .select()
-          .from(assignment)
-          .where(and(eq(assignment.studentId, studentId), inArray(assignment.courseId, ids), isNull(assignment.deletedAt), or(ne(assignment.status, "submitted"), gte(assignment.submittedAt, localToInstant(recent, "00:00"))))),
-        db.select().from(exam).where(and(eq(exam.studentId, studentId), inArray(exam.courseId, ids), isNull(exam.deletedAt), or(isNull(exam.date), gte(exam.date, todayIn(now))))),
-      ]);
+      // One after another: `db` is a transaction (see buildContext).
+      const as = await db
+        .select()
+        .from(assignment)
+        .where(and(eq(assignment.studentId, studentId), inArray(assignment.courseId, ids), isNull(assignment.deletedAt), or(ne(assignment.status, "submitted"), gte(assignment.submittedAt, localToInstant(recent, "00:00")))));
+      const es = await db.select().from(exam).where(and(eq(exam.studentId, studentId), inArray(exam.courseId, ids), isNull(exam.deletedAt), or(isNull(exam.date), gte(exam.date, todayIn(now)))));
       return {
         assignments: as.map((a) => ({ id: a.id, courseId: a.courseId, title: a.title, dueDate: a.dueDate, dueTime: hhmm(a.dueTime), status: a.status })),
         exams: es.map((e) => ({ id: e.id, courseId: e.courseId, title: e.title, kindLabel: e.kindLabel, date: e.date, startTime: hhmm(e.startTime) })),

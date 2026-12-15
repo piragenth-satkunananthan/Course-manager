@@ -592,7 +592,7 @@ That one rule covers pairing, group link changes and account deletion. The web a
 - **One transaction per batch:** applying the operations, writing `auto_change` and `activity_event`, and marking the messages done all commit together (§2).
 - **NIM failures:**
   - **Timeouts, 429s and 5xx** put the messages back to `pending`, with `next_attempt_at` set at 1, 5, 15 and 60 minutes, then every hour. They never become dead. After 1 hour of failures, an alert is sent. A recovery clears the backlog oldest first.
-  - **401 or 403**, or a missing pinned model (not listed by `/models` at startup, or NIM answering 404 for it on a call), stops the AI loop and alerts at once (`ai_auth`); the loop restarts once the key or model is fixed. The messages stay `pending`, untouched.
+  - **401 or 403**, or a missing pinned model (not listed by `/models` at startup, or NIM answering 404, or 410 once retired, for it on a call), stops the AI loop and alerts at once (`ai_auth`); the loop restarts once the key or model is fixed. The messages stay `pending`, untouched.
 - **Validation failures:** when the model's output fails the schema, the same input is retried once, with the validation errors added to the prompt. If it fails again, the batch's messages are marked `decision = rejected` and `possibly_missed = true`, so the Student sees their text. An `activity_event` of kind `ai_output_rejected` is also written.
 
 **Scheduler details (a 60-second tick, idempotent)**

@@ -30,8 +30,8 @@ export function nimClient(model = process.env.NIM_MODEL ?? "", apiKey = process.
         throw new AiRetryableError(`NIM unreachable: ${(e as Error).message}`);
       }
       if (res.status === 401 || res.status === 403) throw new AiFatalError(`NIM refused the key (${res.status})`);
-      // The pinned model was retired or renamed: stop the AI loop and alert, rather than fail every batch (design §8).
-      if (res.status === 404) throw new AiFatalError("NIM doesn't offer the pinned model (404)");
+      // The pinned model was retired (410) or renamed (404): stop the AI loop and alert, rather than fail every batch (design §8).
+      if (res.status === 404 || res.status === 410) throw new AiFatalError(`NIM doesn't offer the pinned model (${res.status})`);
       if (res.status === 429 || res.status >= 500) throw new AiRetryableError(`NIM ${res.status}`);
       // Any other 4xx is a request NIM will never accept (a wrong model name, too long a context): retrying won't help.
       if (!res.ok) throw new Error(`NIM ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`);

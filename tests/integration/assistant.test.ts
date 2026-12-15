@@ -128,13 +128,21 @@ describe("answering", () => {
     [{ status: 429 }, "The AI is busy. Try again in a minute."],
     [{ status: 503 }, "The AI is busy. Try again in a minute."],
     [{ status: 401 }, "NVIDIA refused the API key. Check Settings → AI."],
+    [{ status: 410 }, "NVIDIA doesn't offer the chosen model. Check Settings → AI."], // retired (Mistral Large 4, Dec 2026)
     [{ content: "" }, "The AI didn't give an answer. Try again."],
     [{ content: "half an ans", finish: "length" }, "The AI didn't give an answer. Try again."],
   ] as [Reply, string][])("says plainly that the AI failed (%j), and stores nothing", async (reply, message) => {
-    script = [reply, ...(reply.content === "" ? [reply] : []), { content: "Fine now." }]; // an empty answer gets one more try
+    // An empty answer, and NVIDIA being busy, get one more try.
+    script = [reply, ...(reply.content === "" || (reply.status ?? 0) >= 429 ? [reply] : []), { content: "Fine now." }];
     expect((await say("hi")).at(-1)).toEqual({ type: "failed", message });
     expect(await history()).toEqual([]);
     expect((await say("hi")).at(-1)).toMatchObject({ type: "done" }); // not stuck as busy
+  });
+
+  it("tries a call once more when NVIDIA fails it mid-answer, so what was started gets finished", async () => {
+    script = [{ calls: [["courses", {}]] }, { status: 503 }, { content: "You have CS2010." }];
+    expect((await say("my courses?")).at(-1)).toMatchObject({ type: "done", messages: [{}, { text: "You have CS2010." }] });
+    expect(asked).toHaveLength(3);
   });
 
   it("logs no question, answer or title", async () => {

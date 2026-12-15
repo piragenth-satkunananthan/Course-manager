@@ -44,14 +44,13 @@ export type ContextAdapter = {
 };
 
 export async function buildContext(adapter: ContextAdapter, batch: { now: Date; linkedTo: AiContext["linkedTo"]; messages: Msg[] }): Promise<AiContext> {
-  const [semester, courses, occurrences, assessments, suppressions, recentMessages] = await Promise.all([
-    adapter.getSemester(),
-    adapter.getCourses(),
-    adapter.getOccurrences(),
-    adapter.getOpenAndRecentAssessments(),
-    adapter.getSuppressions(),
-    adapter.getRecentMessages(),
-  ]);
+  // One after another: the worker reads inside one transaction, whose single connection takes one query at a time.
+  const semester = await adapter.getSemester();
+  const courses = await adapter.getCourses();
+  const occurrences = await adapter.getOccurrences();
+  const assessments = await adapter.getOpenAndRecentAssessments();
+  const suppressions = await adapter.getSuppressions();
+  const recentMessages = await adapter.getRecentMessages();
   const local = instantToLocal(batch.now);
   const linked = batch.linkedTo;
   const practical = "courseId" in linked ? courses.find((c) => c.practicalOf === linked.courseId) : undefined;
