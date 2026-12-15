@@ -42,6 +42,7 @@ export async function startPoller(studentId: string, link: WhatsAppLink, ingest:
     if (t(s.groupsReloadRequestedAt) > handled.groups) {
       handled.groups = t(s.groupsReloadRequestedAt);
       await ingest.reloadGroups();
+      await link.refreshGroups(); // a group made since the last fetch shows up in Settings
     }
   };
   let running = false;

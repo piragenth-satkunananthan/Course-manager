@@ -9,7 +9,7 @@ import { resetData, seedStudent } from "./api";
 let studentId: string;
 let calls: string[];
 let timer: NodeJS.Timeout | undefined;
-const link = { unlink: async () => void calls.push("unlink"), startPairing: async (p: string) => void calls.push(`pair ${p}`) } as unknown as WhatsAppLink;
+const link = { unlink: async () => void calls.push("unlink"), startPairing: async (p: string) => void calls.push(`pair ${p}`), refreshGroups: async () => void calls.push("groups") } as unknown as WhatsAppLink;
 const ingest = { reloadGroups: async () => void calls.push("reload") } as unknown as Ingest;
 const until = async (cond: () => boolean) => {
   for (let i = 0; i < 50 && !cond(); i++) await new Promise((r) => setTimeout(r, 20));
@@ -24,13 +24,13 @@ beforeEach(async () => {
 afterEach(() => clearInterval(timer));
 
 describe("the request poller", () => {
-  it("acts on new pairing, group and unlink requests", async () => {
+  it("acts on new pairing, group and unlink requests; a group request also fetches the group list", async () => {
     timer = await startPoller(studentId, link, ingest, 20);
     await pool.query("update wa_session set pairing_phone = '94771234567', pairing_requested_at = now(), groups_reload_requested_at = now() where student_id = $1", [studentId]);
-    await until(() => calls.length >= 2);
+    await until(() => calls.length >= 3);
     await pool.query("update wa_session set unlink_requested_at = now() where student_id = $1", [studentId]);
     await until(() => calls.includes("unlink"));
-    expect(calls).toEqual(["pair 94771234567", "reload", "unlink"]);
+    expect(calls).toEqual(["pair 94771234567", "reload", "groups", "unlink"]);
   });
 
   it("logs WhatsApp out when the account (and so its session row) is deleted, once (#17)", async () => {
