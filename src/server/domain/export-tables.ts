@@ -9,5 +9,7 @@ export const NOT_EXPORTED = [
   "session", "account", "verification", "rate_limit", "wa_session", "wa_auth_key", "calendar_feed_token", "google_drive_link",
   // internal records; no message rows, so no classmate's text or name can be in the file (D1)
   "inbox_message", "wa_file", "auto_change_source", "ai_batch", "entity_version", "suppression", "email_log", "unknown_course_mention",
+  // the Assistant's chat (#144): a working record, encrypted, that the Student can clear; what it says comes from the tables above
+  "assistant_message",
 ] as const;
 export const NOT_PER_STUDENT = ["user", "health_signal"] as const;

@@ -1,3 +1,4 @@
+import { AssistantPanel } from "@/components/app/assistant-panel";
 import { Banners } from "@/components/app/banners";
 import { NavBottom, NavSidebar } from "@/components/app/nav";
 import { PrefsProvider } from "@/components/app/prefs";
@@ -11,11 +12,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <PrefsProvider prefs={{ timeFormat, dueTime }}>
       <NavSidebar />
-      <main className="mx-auto max-w-[1200px] px-4 pt-4 pb-24 md:ml-[72px] md:px-8 md:pt-8 md:pb-8 lg:ml-60">
+      <main className="mx-auto max-w-[1200px] px-4 pt-4 pb-40 md:ml-[72px] md:px-8 md:pt-8 md:pb-24 lg:ml-60">
         <Banners banners={banners} />
         {children}
       </main>
       <NavBottom />
+      <AssistantPanel />
     </PrefsProvider>
   );
 }

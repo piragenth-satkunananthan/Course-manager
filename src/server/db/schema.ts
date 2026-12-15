@@ -504,6 +504,22 @@ export const activityEvent = pgTable(
   (t) => [index("activity_event_student_idx").on(t.studentId, t.createdAt)],
 );
 
+/** The Assistant's chat (M5, #144), encrypted. Erased by Clear chat, archiving its Semester and deleting the account. */
+export const assistantRole = pgEnum("assistant_role", ["student", "assistant"]);
+export const assistantMessage = pgTable(
+  "assistant_message",
+  {
+    id: id(),
+    studentId: studentId(),
+    semesterId: uuid("semester_id").references(() => semester.id, { onDelete: "cascade" }), // the current one when it was sent; null: none was
+    role: assistantRole("role").notNull(),
+    textEnc: bytea("text_enc").notNull(),
+    linksEnc: bytea("links_enc"), // an answer's links: their labels name the Student's items
+    createdAt: createdAt(),
+  },
+  (t) => [index("assistant_message_student_idx").on(t.studentId, t.createdAt)],
+);
+
 // The WhatsApp Link and the inbox (§3, #11).
 export const waStatus = pgEnum("wa_status", ["unlinked", "pairing", "connected", "logged_out", "error"]);
 

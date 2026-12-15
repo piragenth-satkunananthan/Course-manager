@@ -1,0 +1,259 @@
+// The Assistant's look-up tools (M5, #144): a fixed list, each reading through the same data functions as the screens,
+// which limit every query to the signed-in Student. The AI passes a Course's name, never an id of another row it made up.
+import * as z from "zod";
+import { formatDate, plural, SESSION_KIND_LABEL, WEEKDAYS } from "@/lib/format";
+import { listAssignments, listExams } from "@/server/data/assessments";
+import { attendanceOverview } from "@/server/data/attendance";
+import { listCourses } from "@/server/data/courses";
+import { getNote, listNotes, notesHome } from "@/server/data/notes";
+import { listAllOffDays, offDaysIn } from "@/server/data/off-days";
+import { search } from "@/server/data/search";
+import { listSemesters } from "@/server/data/semesters";
+import { getSettings } from "@/server/data/settings";
+import { getOccurrences, listClassSessions } from "@/server/data/timetable";
+import { addDays, todayIn } from "@/server/domain/time";
+import { resultHref } from "@/server/domain/search";
+import { AppError } from "@/server/http/errors";
+import type { AssistantLink } from "@/shared/schemas/assistant";
+import { IsoDate } from "@/shared/schemas/common";
+import type { Course } from "@/shared/schemas/course";
+import { noteText } from "@/shared/schemas/note";
+import type { Semester } from "@/shared/schemas/semester";
+import type { ToolSpec } from "./nim-chat";
+
+/** What every look-up starts from: who asks, when, and the current Semester's Courses. */
+export type Ask = { studentId: string; now: Date; semester: Semester | null; courses: Course[] };
+/** `data` goes to the AI. `items` are links to single things, shown when the answer names them; `page` when it names none. */
+export type Found = { data: unknown; items?: AssistantLink[]; page: AssistantLink };
+type Tool = { description: string; doing: string; input: z.ZodType; run: (ask: Ask, input: never) => Promise<Found> };
+
+/** A request the tool can't do, in words for the AI, so it can correct itself or tell the Student. */
+export class ToolProblem extends Error {}
+
+const MAX_ROWS = 60;
+const NOTE_CHARS = 6_000;
+const tidy = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+const day = (d: string) => formatDate(d, { year: true }); // with its weekday: the AI must not work one out
+const rows = <T>(all: T[]) => ({ rows: all.slice(0, MAX_ROWS), ...(all.length > MAX_ROWS ? { notShown: all.length - MAX_ROWS } : {}) });
+
+/** The current Semester's Course that a code, name or nickname means. */
+export function findCourse(courses: Course[], said: string): Course {
+  const key = tidy(said);
+  const names = (c: Course) => [c.code, c.name, ...c.nicknames.map((n) => n.nickname)].map(tidy);
+  const exact = courses.filter((c) => names(c).includes(key));
+  const found = exact.length || !key ? exact : courses.filter((c) => names(c).some((n) => n.includes(key)));
+  if (found.length === 1) return found[0]!;
+  const list = (found.length ? found : courses).map((c) => `${c.code} ${c.name}`).join("; ") || "none";
+  throw new ToolProblem(found.length ? `"${said}" could be: ${list}. Ask which one.` : `No Course called "${said}" this Semester. The Courses are: ${list}. Use search for an older Semester.`);
+}
+
+const course = z.string().min(1).max(100).optional().describe("One Course's code, name or nickname. Leave out for all Courses.");
+const tool = <S extends z.ZodType>(t: { description: string; doing: string; input: S; run: (ask: Ask, input: z.output<S>) => Promise<Found> }): Tool => t as unknown as Tool;
+
+export const TOOLS: Record<string, Tool> = {
+  timetable: tool({
+    description: "The Student's classes on each date from `from` to `to` (at most 62 days), with moved, cancelled and extra ones, Holidays and Break Weeks. Use it for what is on a day or week, and for the next class of a Course.",
+    doing: "Looking at your timetable…",
+    input: z.strictObject({ from: IsoDate, to: IsoDate, course }),
+    run: async (ask, q) => {
+      if (q.to < q.from) throw new ToolProblem("`to` is before `from`.");
+      if (q.to > addDays(q.from, 61)) throw new ToolProblem("Ask for at most 62 days.");
+      const c = q.course ? findCourse(ask.courses, q.course) : null;
+      const found = (await getOccurrences(ask.studentId, q.from, q.to)).filter((o) => !c || o.courseId === c.id);
+      const off = await offDaysIn(ask.studentId, q.from, q.to);
+      const classes = found.map((o) => ({
+        day: day(o.date), start: o.startTime, end: o.endTime, course: o.courseCode, kind: SESSION_KIND_LABEL[o.kind], place: o.location, status: o.status,
+        ...(o.status === "rescheduled" && o.originalDate ? { movedFrom: `${day(o.originalDate)} ${o.originalStartTime}` } : {}),
+        ...(o.sessionGroupName ? { sessionGroup: o.sessionGroupName } : {}), ...(o.attendance ? { attendance: o.attendance } : {}),
+      }));
+      return {
+        data: { classes: rows(classes), daysOff: Object.entries(off).map(([d, o]) => ({ day: day(d), kind: o.kind === "holiday" ? "Holiday" : "Break Week", name: o.name })) },
+        page: { label: "Timetable", href: `/timetable?date=${q.from}` },
+      };
+    },
+  }),
+
+  deadlines: tool({
+    description: "Assignments and Exams of this Semester, soonest first, with everything the app has on them: dates, times, what an Assignment is about and where to submit it, an Exam's place and topics. `status` is for Assignments: open (not submitted, the default), submitted or all. Exams with no date yet are included when no dates are given.",
+    doing: "Looking at your Deadlines…",
+    input: z.strictObject({ course, kind: z.enum(["assignments", "exams", "both"]).default("both"), status: z.enum(["open", "submitted", "all"]).default("open"), from: IsoDate.optional(), to: IsoDate.optional() }),
+    run: async (ask, q) => {
+      const c = q.course ? findCourse(ask.courses, q.course) : null;
+      const mine = new Set((c ? [c] : ask.courses).map((x) => x.id));
+      const assignments = q.kind === "exams" ? [] : (await listAssignments(ask.studentId, { from: q.from, to: q.to })).filter((a) => mine.has(a.courseId) && (q.status === "all" || (a.status === "submitted") === (q.status === "submitted")));
+      const exams = q.kind === "assignments" ? [] : (await listExams(ask.studentId, {})).filter((e) => mine.has(e.courseId) && (e.date ? (!q.from || e.date >= q.from) && (!q.to || e.date <= q.to) : !q.from && !q.to));
+      return {
+        data: {
+          assignments: rows(assignments.map((a) => ({
+            title: a.title, course: a.courseCode, due: day(a.dueDate), time: a.dueTime ?? "not announced", status: a.status,
+            overdue: a.status !== "submitted" && Date.parse(a.dueAt) < +ask.now, submitWhere: a.submitWhere, details: a.description, groupWork: a.isGroupWork,
+          }))),
+          exams: rows(exams.map((e) => ({
+            title: e.title, course: e.courseCode, kind: e.kindLabel, date: e.date ? day(e.date) : "not announced", start: e.startTime ?? "not announced", place: e.location, topics: e.topics,
+            past: !!e.dueAt && Date.parse(e.dueAt) < +ask.now,
+          }))),
+        },
+        items: [
+          ...assignments.map((a) => ({ label: a.title, href: resultHref({ type: "assignment", id: a.id, courseId: a.courseId, archived: false, status: a.status }) })),
+          ...exams.map((e) => ({ label: e.title, href: resultHref({ type: "exam", id: e.id, courseId: e.courseId, archived: false }) })),
+        ],
+        page: q.kind === "exams" ? { label: "Exams", href: "/exams" } : { label: "Deadlines", href: "/assignments" },
+      };
+    },
+  }),
+
+  attendance: tool({
+    description: "Attendance per Course this Semester: the rate so far, the least allowed, how many more classes can be missed, and classes not marked yet.",
+    doing: "Looking at your Attendance…",
+    input: z.strictObject({ course }),
+    run: async (ask, q) => {
+      const c = q.course ? findCourse(ask.courses, q.course) : null;
+      const { courses, occurrences } = await attendanceOverview(ask.studentId, { courseId: c?.id, show: "unmarked" }, ask.now);
+      return {
+        data: {
+          courses: courses.filter((x) => !c || x.courseId === c.id).map((x) => ({
+            course: x.courseCode, present: x.present, absent: x.absent, notMarked: x.unmarked, ratePercent: x.ratePercent ?? "nothing marked yet", leastAllowedPercent: x.minPercent,
+            canStillMiss: x.canMiss === null ? "no classes" : x.canMiss < 0 ? `none: already ${plural(-x.canMiss, "class", "classes")} over the limit` : x.canMiss,
+            ...(x.needsGroupPick ? { warning: "Too high: the Student hasn't picked a Session Group for this Course" } : {}),
+          })),
+          notMarked: rows(occurrences.map((o) => ({ course: o.courseCode, kind: SESSION_KIND_LABEL[o.kind], day: day(o.date), start: o.startTime }))),
+        },
+        page: { label: "Attendance", href: c ? `/attendance?course=${c.id}` : "/attendance" },
+      };
+    },
+  }),
+
+  courses: tool({
+    description: "This Semester's Courses: name, lecturer, nicknames, Session Groups. With `course`, also its weekly classes (day, time, place).",
+    doing: "Looking at your Courses…",
+    input: z.strictObject({ course }),
+    run: async (ask, q) => {
+      const c = q.course ? findCourse(ask.courses, q.course) : null;
+      const group = (x: Course, id: string | null) => x.sessionGroups.find((g) => g.id === id)?.name ?? null;
+      const weekly = c ? await listClassSessions(ask.studentId, c.id) : [];
+      return {
+        data: {
+          courses: (c ? [c] : ask.courses).map((x) => ({
+            code: x.code, name: x.name, lecturer: x.lecturerName, nicknames: x.nicknames.map((n) => n.nickname), practicalOf: ask.courses.find((t) => t.id === x.practicalOfCourseId)?.code ?? null,
+            sessionGroups: x.sessionGroups.map((g) => g.name), mySessionGroup: group(x, x.mySessionGroupId), leastAttendancePercent: x.attendanceMinPercent,
+          })),
+          ...(c ? {
+            weeklyClasses: weekly.map((s) => ({
+              kind: SESSION_KIND_LABEL[s.kind], weekday: WEEKDAYS[s.weekday - 1], start: s.startTime, end: s.endTime, place: s.location, sessionGroup: group(c, s.sessionGroupId) ?? "everyone",
+              ...(s.repeatEveryWeeks === 2 ? { every2WeeksFromWeek: s.startsWeek } : {}), ...(s.effectiveFrom ? { from: day(s.effectiveFrom) } : {}), ...(s.effectiveUntil ? { until: day(s.effectiveUntil) } : {}),
+            })),
+          } : {}),
+        },
+        items: c ? [] : ask.courses.map((x) => ({ label: x.code, href: `/courses/${x.id}` })),
+        page: c ? { label: c.code, href: `/courses/${c.id}` } : { label: "Courses", href: "/courses" },
+      };
+    },
+  }),
+
+  semesters: tool({
+    description: "Every Semester with its dates, which one is current, and its Break Weeks and Holidays.",
+    doing: "Looking at your Semesters…",
+    input: z.strictObject({}),
+    run: async (ask) => {
+      const all = await listSemesters(ask.studentId);
+      const off = await listAllOffDays(ask.studentId);
+      return {
+        data: all.map((s) => ({
+          name: s.name, starts: day(s.startDate), ends: day(s.endDate), current: s.isCurrent, archived: !!s.archivedAt,
+          daysOff: off.filter((o) => o.semesterId === s.id).map((o) => ({ kind: o.kind === "holiday" ? "Holiday" : "Break Week", name: o.name, from: day(o.date), to: day(o.endDate) })),
+        })),
+        page: { label: "Semesters", href: "/settings#semesters" },
+      };
+    },
+  }),
+
+  notes: tool({
+    description: "The Student's Notes. With `noteId` (from this tool or search), the Note's text and file names; with `course`, that Course's Notes; with neither, the last few edited. To find a Note by its words, use search.",
+    doing: "Looking at your Notes…",
+    input: z.strictObject({ course, noteId: z.uuid().optional() }),
+    run: async (ask, q) => {
+      if (q.noteId) {
+        const n = await getNote(ask.studentId, q.noteId);
+        const text = noteText(n.body);
+        return {
+          data: { title: n.title, course: n.courseCode, text: text.slice(0, NOTE_CHARS), ...(text.length > NOTE_CHARS ? { cutOff: true } : {}), files: n.attachments.map((a) => a.fileName) },
+          page: { label: n.title, href: `/courses/${n.courseId}/notes/${n.id}` },
+        };
+      }
+      const c = q.course ? findCourse(ask.courses, q.course) : null;
+      const list = c ? (await listNotes(ask.studentId, c.id)).map((n) => ({ ...n, courseCode: c.code })) : (await notesHome(ask.studentId)).recent;
+      return {
+        data: rows(list.map((n) => ({ noteId: n.id, title: n.title, course: n.courseCode }))),
+        items: list.map((n) => ({ label: n.title, href: `/courses/${n.courseId}/notes/${n.id}` })),
+        page: c ? { label: `${c.code} Notes`, href: `/courses/${c.id}/notes` } : { label: "Notes", href: "/notes" },
+      };
+    },
+  }),
+
+  search: tool({
+    description: "Finds Courses, Assignments, Exams and Notes by words in their title (Notes: also their text), in every Semester, archived ones too. For a Note's whole text, use notes next.",
+    doing: "Searching…",
+    input: z.strictObject({ words: z.string().trim().min(2).max(100) }),
+    run: async (ask, { words }) => {
+      const r = await search(ask.studentId, words);
+      const older = (s: string | null) => s ?? "current";
+      // With the details: an AI that found the item here says "no place given" rather than look again.
+      const a = new Map(r.assignments.length ? (await listAssignments(ask.studentId, {})).map((x) => [x.id, x]) : []);
+      const e = new Map(r.exams.length ? (await listExams(ask.studentId, {})).map((x) => [x.id, x]) : []);
+      return {
+        data: {
+          courses: r.courses.map((c) => ({ code: c.code, name: c.name, semester: older(c.semesterName) })),
+          assignments: r.assignments.map((x) => ({ title: x.title, course: x.courseCode, due: day(x.dueDate), time: a.get(x.id)?.dueTime ?? "not announced", status: x.status, submitWhere: a.get(x.id)?.submitWhere, details: a.get(x.id)?.description, semester: older(x.semesterName) })),
+          exams: r.exams.map((x) => ({ title: x.title, course: x.courseCode, date: x.date ? day(x.date) : "not announced", start: e.get(x.id)?.startTime ?? "not announced", place: e.get(x.id)?.location, topics: e.get(x.id)?.topics, semester: older(x.semesterName) })),
+          notes: r.notes.map((n) => ({ noteId: n.id, title: n.title, course: n.courseCode, found: n.snippet, semester: older(n.semesterName) })),
+        },
+        items: [
+          ...r.assignments.map((a) => ({ label: a.title, href: a.href })), ...r.exams.map((e) => ({ label: e.title, href: e.href })),
+          ...r.notes.map((n) => ({ label: n.title, href: `/courses/${n.courseId}/notes/${n.id}` })), ...r.courses.map((c) => ({ label: c.code, href: `/courses/${c.id}` })),
+        ],
+        page: { label: `Search: ${words}`, href: `/search?q=${encodeURIComponent(words)}` },
+      };
+    },
+  }),
+
+  settings: tool({
+    description: "The app's current settings: email times and reminders, quiet hours, dashboard, defaults, and the Auto Changes and Class Files switches.",
+    doing: "Looking at your Settings…",
+    input: z.strictObject({}),
+    run: async (ask) => {
+      // Never the email address: it isn't needed for an answer, and everything here goes to NVIDIA.
+      const { autoChangesPaused, readClassFiles, notify, alertsOff, dashboard, defaults } = await getSettings(ask.studentId);
+      return { data: { autoChangesPaused, readClassFiles, notifications: notify, alertsOff, dashboard, defaults }, page: { label: "Settings", href: "/settings" } };
+    },
+  }),
+};
+
+export const TOOL_SPECS: ToolSpec[] = Object.entries(TOOLS).map(([name, t]) => ({ type: "function", function: { name, description: t.description, parameters: z.toJSONSchema(t.input, { io: "input" }) } }));
+
+/** Runs the tool the AI picked. Anything wrong with the request comes back as words for the AI. */
+export async function runTool(ask: Ask, name: string, args: string): Promise<Found | { problem: string }> {
+  const t = Object.hasOwn(TOOLS, name) ? TOOLS[name]! : null;
+  if (!t) return { problem: `There is no tool "${name}".` };
+  let raw: unknown;
+  try {
+    raw = JSON.parse(args);
+  } catch {
+    return { problem: "The arguments aren't valid JSON." };
+  }
+  const input = t.input.safeParse(raw);
+  if (!input.success) return { problem: z.prettifyError(input.error) };
+  try {
+    return await t.run(ask, input.data as never);
+  } catch (e) {
+    if (e instanceof ToolProblem || e instanceof AppError) return { problem: e.message };
+    throw e;
+  }
+}
+
+/** Today and the Courses, for the start of a message. */
+export async function startAsk(studentId: string, now: Date): Promise<Ask> {
+  const semester = (await listSemesters(studentId)).find((s) => s.isCurrent && !s.archivedAt) ?? null;
+  const courses = semester ? (await listCourses(studentId, { semesterId: semester.id })).filter((c) => !c.archivedAt) : [];
+  return { studentId, now, semester, courses };
+}
+export const today = (ask: Ask) => todayIn(ask.now);
