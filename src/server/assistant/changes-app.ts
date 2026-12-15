@@ -165,7 +165,7 @@ export const APP_CHANGE_TOOLS: Record<string, ChangeTool> = {
   }),
 
   add_note: tool({
-    description: "Adds a Note to a Course, with the text the Student gave.",
+    description: "Adds a Note to a Course, with the text the Student gave. `title` is only its name; what to write in it is `text`.",
     input: z.strictObject({ course, title, text: z.string().max(4000).optional() }),
     plan: async (ask, q) => {
       const c = findCourse(ask.courses, q.course);
@@ -193,7 +193,7 @@ export const APP_CHANGE_TOOLS: Record<string, ChangeTool> = {
   }),
 
   read_again: tool({
-    description: "Has the AI read one stored WhatsApp message or Class File again, when it was read wrongly: what it changed before is undone, then it is read as if new. It takes a minute or two, so say it is being read, not what came of it.",
+    description: "Has the AI read one stored WhatsApp message or Class File again, when it was read wrongly: what it changed before is undone, then it is read as if new. Call it as soon as they ask, also when several may fit: the app then shows them as buttons. It takes a minute or two, so say it is being read, not what came of it.",
     input: z.strictObject({ what: z.enum(["message", "file"]), ...storedQuery }),
     plan: async (ask, { what, ...q }) => {
       const { found, near } = await findStored(ask, q, (m) => m.isFile === (what === "file"));

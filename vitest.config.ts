@@ -28,6 +28,7 @@ export default defineConfig({
             ...AZURITE_ENV,
           },
           fileParallelism: false,
+          testTimeout: 15_000, // a busy CI machine is 3 to 4 times slower; a real hang still fails
         },
       },
     ],

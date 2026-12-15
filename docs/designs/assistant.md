@@ -30,7 +30,7 @@ Changing something takes several taps and knowing where it lives, and some thing
 
 ```text
 Chat panel ──► POST /api/v1/assistant/messages {text}
-  web app: loop, at most 6 AI calls and 90 s per message
+  web app: loop, at most 6 AI calls (7 after an empty answer) and 3 minutes per message
     ├─ AI (NIM, tool calling) picks a tool
     ├─ look-up tool  → run it, give the result back to the AI
     └─ change tool   → validate → safe?  run it through the same data functions as the screens
@@ -44,6 +44,7 @@ Apply ──► POST /api/v1/assistant/proposals/:id/apply    the server runs th
 - **Changes count as the Student's own**, sent now, so a later group message can still override them, as with a manual edit.
 - **When it's unsure it asks**, with the choices as buttons ("Which lab: Monday or Thursday?"). It never guesses between two items.
 - **A weekly class that moves ends and a new one starts**, so earlier weeks and their Attendance stay (#145). Its two changes are undone separately.
+- **One more try** (#148): an empty answer, or a follow-up answered without looking anything up, is sent back to the AI once. Earlier answers leave things out, so answering from them gave wrong answers.
 - **It says only what happened.** "Done" cards are made by the server from the actual result, never from the AI's words.
 - Chat works while Auto Changes are paused.
 
