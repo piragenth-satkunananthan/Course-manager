@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { auditLayout, ownStudent, seedAutoChange, seedCourse, signIn } from "./helpers";
 
 test("ask with the keyboard, follow the answer's link, come back to the chat, and clear it", async ({ page }, info) => {
+  test.setTimeout(60_000); // "busy" is shown only after 3 more tries, 17 s apart in all
   const min = info.project.name === "phone" ? 44 : 40;
   const me = ownStudent("ask");
   await signIn(page, me.password, me.email);
@@ -42,7 +43,7 @@ test("ask with the keyboard, follow the answer's link, come back to the chat, an
   await expect(panel.getByRole("log")).toContainText("Lab report 3 is due");
   await box.fill("busy");
   await panel.getByRole("button", { name: "Send" }).click();
-  await expect(panel.getByRole("alert")).toHaveText("The AI is busy. Try again in a minute.");
+  await expect(panel.getByRole("alert")).toHaveText("The AI is busy. Try again in a minute.", { timeout: 25_000 });
   await expect(box).toHaveValue("busy");
 
   await panel.getByRole("button", { name: "Clear chat" }).click();
