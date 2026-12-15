@@ -253,6 +253,13 @@
       "when": 1797258770272,
       "tag": "0035_assistant_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797260307290,
+      "tag": "0036_assistant_changes",
+      "breakpoints": true
     }
   ]
 }

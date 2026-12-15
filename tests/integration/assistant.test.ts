@@ -164,7 +164,7 @@ describe("limits", () => {
     const { nimChat } = await import("@/server/assistant/nim-chat");
     script = [{ content: "late", hold: new Promise((ok) => setTimeout(ok, 300)) }];
     const ai = nimChat({ apiKey: "k", model: "m", base: process.env.NIM_BASE_URL!, keySource: "server" });
-    await expect(answer(await startAsk(a.id, NOW), [], "hi", { ai, doing: () => {}, timeLimitMs: 50 })).rejects.toThrow("That took too long");
+    await expect(answer(await startAsk(a.id, NOW), [], "hi", { ai, doing: () => {}, changes: { run: async () => ({ done: [], problem: null }), propose: async () => {} }, timeLimitMs: 50 })).rejects.toThrow("That took too long");
   });
 });
 

@@ -7,7 +7,18 @@ export const AssistantSend = z.strictObject({ text: z.string().trim().min(1, "Ty
 
 export const AssistantLink = z.object({ label: z.string(), href: z.string() });
 export type AssistantLink = z.infer<typeof AssistantLink>;
-export const AssistantMessage = z.object({ id: Id, role: z.enum(["student", "assistant"]), text: z.string(), links: z.array(AssistantLink), createdAt: z.string() });
+
+/** One change the Assistant made (#145), as the server did it, with Undo while nothing has changed the item since. */
+export const AssistantAction = z.object({ id: Id, summary: z.string(), undoneAt: z.string().nullable(), canUndo: z.boolean(), undoBlockedReason: z.string().nullable(), createdAt: z.string() });
+export type AssistantAction = z.infer<typeof AssistantAction>;
+/** Changes waiting for Apply. `changes` says exactly what will happen. */
+export const AssistantProposal = z.object({ id: Id, status: z.enum(["open", "applied", "cancelled", "expired"]), changes: z.array(z.string()) });
+export type AssistantProposal = z.infer<typeof AssistantProposal>;
+
+export const AssistantMessage = z.object({
+  id: Id, role: z.enum(["student", "assistant"]), text: z.string(), links: z.array(AssistantLink), createdAt: z.string(),
+  choices: z.array(z.string()), actions: z.array(AssistantAction), proposal: AssistantProposal.nullable(),
+});
 export type AssistantMessage = z.infer<typeof AssistantMessage>;
 
 /** What the server sends while it answers: what it is doing, then the saved question and answer, or why there is none. */

@@ -1,6 +1,7 @@
 import { Activity as ActivityIcon, CircleAlert, FileCheck, FileWarning, Hourglass, Mail, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { AutoChangeItem, ClassFileActions, ClassFileItem } from "@/components/app/auto-change-item";
+import { ChatChange } from "@/components/app/chat-change";
 import { PossiblyMissedItem, UnknownCourseItem } from "@/components/app/check-these-items";
 import { EmptyState } from "@/components/app/empty-state";
 import { Segmented } from "@/components/app/segmented";
@@ -42,7 +43,7 @@ const EMPTY: Record<ActivityFilter, string> = {
 };
 
 // The Activity Log (design-system §7.7): Auto Changes (with Undo batch), Possibly Missed messages, Unknown Courses and
-// events, with filter chips (#22).
+// events, with filter chips (#22); and what the Student changed through the Assistant (#145).
 export default async function ActivityPage({ searchParams }: { searchParams: Promise<{ cursor?: string; filter?: string }> }) {
   const studentId = await requireStudentId();
   const q = ActivityQuery.safeParse(await searchParams);
@@ -63,6 +64,8 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
           {items.map((i) =>
             i.type === "auto_change" ? (
               <AutoChangeItem key={i.id} item={i} batchUndo />
+            ) : i.type === "chat_change" ? (
+              <ChatChange key={i.id} item={i} inLog />
             ) : i.type === "class_file" ? (
               <ClassFileItem key={i.id} item={i} />
             ) : i.type === "possibly_missed" ? (

@@ -3,13 +3,15 @@
 import { and, desc, eq } from "drizzle-orm";
 import { answer, NoAnswer } from "@/server/assistant/answer";
 import { type AskAi, nimChat } from "@/server/assistant/nim-chat";
+import type { Planned } from "@/server/assistant/changes";
 import { startAsk } from "@/server/assistant/tools";
 import { decrypt, encrypt, loadKey } from "@/server/crypto";
 import { db } from "@/server/db/client";
-import { assistantMessage, semester } from "@/server/db/schema";
+import { assistantAction, assistantMessage, assistantProposal, semester } from "@/server/db/schema";
 import { AppError } from "@/server/http/errors";
 import { log } from "@/server/log";
 import type { AssistantEvent, AssistantLink, AssistantMessage } from "@/shared/schemas/assistant";
+import { applyProposal, cancelProposal, cardsFor, runChanges, saveProposal } from "./assistant-changes";
 import { getNimConfig } from "./nim";
 
 const SHOWN = 100; // messages the panel opens with
@@ -21,37 +23,63 @@ const sent = new Map<string, number[]>();
 const busy = new Set<string>();
 
 type Row = typeof assistantMessage.$inferSelect;
-function toDto(r: Row, key: Buffer): AssistantMessage {
-  return { id: r.id, role: r.role, text: decrypt(r.textEnc, key), links: r.linksEnc ? (JSON.parse(decrypt(r.linksEnc, key)) as AssistantLink[]) : [], createdAt: r.createdAt.toISOString() };
+async function toDtos(studentId: string, rows: Row[]): Promise<AssistantMessage[]> {
+  const key = loadKey();
+  const { actions, proposals } = await cardsFor(studentId, rows.filter((r) => r.role === "assistant").map((r) => r.id));
+  const json = <T>(enc: Buffer | null) => (enc ? (JSON.parse(decrypt(enc, key)) as T[]) : []);
+  return rows.map((r) => ({
+    id: r.id, role: r.role, text: decrypt(r.textEnc, key), links: json<AssistantLink>(r.linksEnc), createdAt: r.createdAt.toISOString(),
+    choices: json<string>(r.choicesEnc), actions: actions.get(r.id) ?? [], proposal: proposals.get(r.id) ?? null,
+  }));
 }
 
 /** The latest messages, oldest first. */
 export async function listChat(studentId: string, limit = SHOWN): Promise<AssistantMessage[]> {
   const rows = await db.select().from(assistantMessage).where(eq(assistantMessage.studentId, studentId)).orderBy(desc(assistantMessage.createdAt)).limit(limit);
-  const key = loadKey();
-  return rows.reverse().map((r) => toDto(r, key));
+  return toDtos(studentId, rows.reverse());
+}
+
+/** Apply or Cancel on a proposal: the answer it belongs to, as it stands now, and what stopped it halfway. */
+export async function decideProposal(studentId: string, id: string, decision: "apply" | "cancel") {
+  const { messageId, problem } = decision === "apply" ? await applyProposal(studentId, id) : { messageId: await cancelProposal(studentId, id), problem: null };
+  const rows = await db.select().from(assistantMessage).where(and(eq(assistantMessage.studentId, studentId), eq(assistantMessage.id, messageId)));
+  return { message: (await toDtos(studentId, rows))[0] ?? null, problem };
 }
 
 export async function clearChat(studentId: string) {
   if (busy.has(studentId)) throw new AppError("RATE_LIMITED", "Wait for the answer first.");
-  await db.delete(assistantMessage).where(eq(assistantMessage.studentId, studentId));
+  // The changes themselves stay; their Undo here goes with the chat.
+  await db.transaction(async (tx) => {
+    for (const t of [assistantMessage, assistantProposal, assistantAction]) await tx.delete(t).where(eq(t.studentId, studentId));
+  });
   return null;
 }
 
 /** Stores the question and its answer together; not if the Semester was archived meanwhile, which erased the chat. */
-async function save(studentId: string, semesterId: string | null, question: { text: string; at: Date }, reply: { text: string; links: AssistantLink[] }) {
+async function save(studentId: string, semesterId: string | null, question: { text: string; at: Date }, reply: { id: string; text: string; links: AssistantLink[]; choices: string[] }) {
   const key = loadKey();
-  return db.transaction(async (tx) => {
-    const base = { studentId, semesterId };
+  const saved = await db.transaction(async (tx): Promise<Row[]> => {
+    const base = { studentId, semesterId, linksEnc: null, choicesEnc: null };
     const rows = [
-      { ...base, role: "student" as const, textEnc: encrypt(question.text, key), createdAt: question.at },
-      { ...base, role: "assistant" as const, textEnc: encrypt(reply.text, key), linksEnc: encrypt(JSON.stringify(reply.links), key), createdAt: new Date(Math.max(Date.now(), +question.at + 1)) },
+      { ...base, id: crypto.randomUUID(), role: "student" as const, textEnc: encrypt(question.text, key), createdAt: question.at },
+      { ...base, id: reply.id, role: "assistant" as const, textEnc: encrypt(reply.text, key), linksEnc: encrypt(JSON.stringify(reply.links), key), choicesEnc: encrypt(JSON.stringify(reply.choices), key), createdAt: new Date(Math.max(Date.now(), +question.at + 1)) },
     ];
     const [s] = semesterId ? await tx.select({ archivedAt: semester.archivedAt }).from(semester).where(and(eq(semester.studentId, studentId), eq(semester.id, semesterId))).for("share") : [{ archivedAt: null }];
-    if (!s || s.archivedAt) return rows.map((r) => toDto({ linksEnc: null, ...r, id: crypto.randomUUID() }, key));
-    return (await tx.insert(assistantMessage).values(rows).returning()).map((r) => toDto(r, key));
+    if (!s || s.archivedAt) return rows;
+    return tx.insert(assistantMessage).values(rows).returning();
   });
+  return toDtos(studentId, saved);
 }
+
+/** An earlier message as the AI gets it: with what became of its changes, which its own words can't know. */
+const withCards = (m: AssistantMessage) => ({
+  role: m.role,
+  text: [
+    m.text,
+    ...m.actions.map((a) => `[${a.undoneAt ? "The Student undid" : "Done"}: ${a.summary}]`),
+    ...(m.proposal && m.proposal.status !== "applied" ? [`[Not done, ${{ open: "still waiting for Apply", cancelled: "the Student cancelled it", expired: "it expired" }[m.proposal.status]}: ${m.proposal.changes.join("; ")}]`] : []),
+  ].join("\n"),
+});
 
 /**
  * Takes one message and streams what happens (AssistantEvent, as server-sent events). The limits throw before anything
@@ -73,8 +101,10 @@ export async function sendMessage(studentId: string, text: string, { ai, now = n
       const work = async () => {
         const ask = await startAsk(studentId, now);
         const history = await listChat(studentId, REMEMBERED);
-        const reply = await answer(ask, history, text, { ai: ai ?? nimChat(await getNimConfig(studentId)), doing: (t) => send({ type: "doing", text: t }) });
-        send({ type: "done", messages: await save(studentId, ask.semester?.id ?? null, { text, at: now }, reply) });
+        const where = { studentId, semesterId: ask.semester?.id ?? null, messageId: crypto.randomUUID() };
+        const changes = { run: (c: Planned[]) => runChanges(where, c), propose: (c: Planned[]) => saveProposal(where, c) };
+        const reply = await answer(ask, history.map(withCards), text, { ai: ai ?? nimChat(await getNimConfig(studentId)), doing: (t) => send({ type: "doing", text: t }), changes });
+        send({ type: "done", messages: await save(studentId, where.semesterId, { text, at: now }, { id: where.messageId, ...reply }) });
       };
       void work()
         .catch((e) => {

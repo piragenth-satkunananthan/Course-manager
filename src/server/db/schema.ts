@@ -1,4 +1,5 @@
 // Every table lives here (design file 17). #5 adds Better Auth's tables; later tickets add the domain tables.
+import type { Step } from "@/server/assistant/changes";
 import { sql } from "drizzle-orm";
 import { COURSE_COLOURS } from "@/shared/schemas/course";
 import { OFF_DAY_KINDS } from "@/shared/schemas/semester";
@@ -504,6 +505,11 @@ export const activityEvent = pgTable(
   (t) => [index("activity_event_student_idx").on(t.studentId, t.createdAt)],
 );
 
+/** How to take back one change made by chat (#145): a version of an item, or the opposite step where items have no history. */
+export type AssistantUndo =
+  | { kind: "version"; entityType: "assignment" | "exam" | "session_change" | "class_session"; entityId: string; version: number }
+  | { kind: "step"; step: Step };
+
 /** The Assistant's chat (M5, #144), encrypted. Erased by Clear chat, archiving its Semester and deleting the account. */
 export const assistantRole = pgEnum("assistant_role", ["student", "assistant"]);
 export const assistantMessage = pgTable(
@@ -515,9 +521,45 @@ export const assistantMessage = pgTable(
     role: assistantRole("role").notNull(),
     textEnc: bytea("text_enc").notNull(),
     linksEnc: bytea("links_enc"), // an answer's links: their labels name the Student's items
+    choicesEnc: bytea("choices_enc"), // the buttons of a question back to the Student (#145)
     createdAt: createdAt(),
   },
   (t) => [index("assistant_message_student_idx").on(t.studentId, t.createdAt)],
+);
+
+/**
+ * Changes the Assistant wants to make that need the Student's Apply (#145). Open for 15 minutes; `expired` also means an
+ * item changed meanwhile. message_id has no foreign key: the answer is stored after its changes, and all are erased together.
+ */
+export const assistantProposalStatus = pgEnum("assistant_proposal_status", ["open", "applied", "cancelled", "expired"]);
+export const assistantProposal = pgTable(
+  "assistant_proposal",
+  {
+    id: id(),
+    studentId: studentId(),
+    semesterId: uuid("semester_id").references(() => semester.id, { onDelete: "cascade" }),
+    messageId: uuid("message_id").notNull(),
+    changesEnc: bytea("changes_enc").notNull(), // the exact steps, and what each says
+    status: assistantProposalStatus("status").default("open").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("assistant_proposal_message_idx").on(t.studentId, t.messageId)],
+);
+
+/** One change the Assistant made (#145), with what Undo needs. Also an entry in the Activity Log: "You, in chat". */
+export const assistantAction = pgTable(
+  "assistant_action",
+  {
+    id: id(),
+    studentId: studentId(),
+    semesterId: uuid("semester_id").references(() => semester.id, { onDelete: "cascade" }),
+    messageId: uuid("message_id").notNull(),
+    summary: text("summary").notNull(),
+    undo: jsonb("undo").$type<AssistantUndo>().notNull(),
+    undoneAt: timestamp("undone_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("assistant_action_message_idx").on(t.studentId, t.messageId), index("assistant_action_created_idx").on(t.studentId, t.createdAt)],
 );
 
 // The WhatsApp Link and the inbox (§3, #11).

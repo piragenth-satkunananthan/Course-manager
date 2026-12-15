@@ -228,7 +228,7 @@ export const TOOLS: Record<string, Tool> = {
   }),
 };
 
-export const TOOL_SPECS: ToolSpec[] = Object.entries(TOOLS).map(([name, t]) => ({ type: "function", function: { name, description: t.description, parameters: z.toJSONSchema(t.input, { io: "input" }) } }));
+export const specsOf = (tools: Record<string, { description: string; input: z.ZodType }>): ToolSpec[] => Object.entries(tools).map(([name, t]) => ({ type: "function", function: { name, description: t.description, parameters: z.toJSONSchema(t.input, { io: "input" }) } }));
 
 /** Runs the tool the AI picked. Anything wrong with the request comes back as words for the AI. */
 export async function runTool(ask: Ask, name: string, args: string): Promise<Found | { problem: string }> {
