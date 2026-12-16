@@ -98,6 +98,15 @@ describe("the AI loop (#15)", () => {
     expect((await pool.query("select status, possibly_missed from inbox_message")).rows).toEqual([{ status: "pending", possibly_missed: false }]);
   });
 
+  it("a retired model (410 mid-run) stops the loop and alerts too, rather than failing every batch", async () => {
+    chatStatus = 410;
+    await queued();
+    start();
+    await until(async () => (await alerts()).includes("ai_auth"));
+    expect((await signal()).detail).toBe("NIM doesn't offer the pinned model (410)");
+    expect((await pool.query("select status, possibly_missed from inbox_message")).rows).toEqual([{ status: "pending", possibly_missed: false }]);
+  });
+
   it("NIM unreachable at startup is recorded and retried, without an alert", async () => {
     const dead = "http://127.0.0.1:9";
     loop = startAiLoop({ key: loadKey(randomBytes(32).toString("base64")), client: () => nimClient(MODEL, "k", dead), check: () => checkModel(MODEL, "k", dead), tickMs: 30, recheckMs: 10_000 });

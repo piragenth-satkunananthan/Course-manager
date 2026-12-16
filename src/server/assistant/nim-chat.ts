@@ -46,7 +46,8 @@ export const nimChat =
       throw new Error(`NIM unreachable: ${signal.aborted ? "timeout" : "no connection"}`);
     }
     if (res.status === 401 || res.status === 403) throw new Error(`NIM refused the key (${res.status})`);
-    if (res.status === 404) throw new Error("NIM doesn't offer the pinned model (404)");
+    // 410: retired, as Mistral Large 4 was on 15 Dec 2026.
+    if (res.status === 404 || res.status === 410) throw new Error(`NIM doesn't offer the pinned model (${res.status})`);
     if (!res.ok) throw new Error(`NIM ${res.status}`);
     const reply = Reply.safeParse(body);
     if (!reply.success) throw new Error("NIM sent an unexpected reply");

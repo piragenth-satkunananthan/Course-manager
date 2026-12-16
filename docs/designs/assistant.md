@@ -42,7 +42,7 @@ Apply ──► POST /api/v1/assistant/proposals/:id/apply    the server runs th
 - **The AI never touches the database.** It can only call a fixed list of tools. Each tool checks its input with the same schemas as the screens, and every query is limited to the signed-in Student.
 - **The server decides what is risky, not the AI**, and only a press of Apply by the Student runs a proposal. Typing "yes" doesn't. A proposal expires after 15 minutes, or when any item in it has changed.
 - **Changes count as the Student's own**, sent now, so a later group message can still override them, as with a manual edit.
-- **When it's unsure it asks**, with the choices as buttons ("Which lab: Monday or Thursday?"). It never guesses between two items.
+- **When it's unsure it asks**, with the choices as buttons ("Which lab: Monday or Thursday?"). It never guesses between two items. One reply that asks to read several messages or files again reads none: the app shows them as buttons, because the Student asked for one.
 - **A weekly class that moves ends and a new one starts**, so earlier weeks and their Attendance stay (#145). Its two changes are undone separately.
 - **One more try** (#148): an empty answer, or a follow-up answered without looking anything up, is sent back to the AI once. Earlier answers leave things out, so answering from them gave wrong answers.
 - **It says only what happened.** "Done" cards are made by the server from the actual result, never from the AI's words.
@@ -98,7 +98,7 @@ Four typical commands with five tools, one run each. This shows it is feasible; 
 ## Limits and failures
 
 - 10 messages a minute and 1,000 characters each. One message at a time.
-- The free AI tier is shared with group reading. When it is busy the chat says "The AI is busy. Try again in a minute", and nothing is half done: changes already made are listed with Undo.
+- The free AI tier is shared with group reading. A call it refuses (busy, or a 5xx) is tried up to 3 more times, after 2, 5 and 10 seconds; it refuses in bursts. When it is still busy the chat says "The AI is busy. Try again in a minute", and nothing is half done: changes already made are listed with Undo.
 - Nothing typed or answered is logged; only ids, tool names and timings.
 - Settings look-ups leave out the email address: the AI doesn't need it.
 

@@ -144,6 +144,23 @@ describe("reading a message again", () => {
     expect(heard().notDone).toMatch(/no such file/);
   });
 
+  it("reads none again when one reply asks for several: the Student asked for one, so they choose", async () => {
+    await stored("Tutorial sheet 2 is up", { status: "done", minutesAgo: 200 });
+    await stored("Tutorial sheet 1 answers", { status: "done", minutesAgo: 90 });
+    // What Nemotron did: found both, then asked to read each again in the same reply.
+    const both: AskAi = async (m) => {
+      told = m;
+      if (m.some((x) => x.role === "tool")) return { content: "Which one?", calls: [] };
+      return { content: "", calls: ["sheet 2", "sheet 1"].map((words, i) => ({ id: `c${i}`, type: "function" as const, function: { name: "read_again", arguments: JSON.stringify({ what: "message", words }) } })) };
+    };
+    const raw = await new Response(await sendMessage(me.id, "read the tutorial sheet message again", { ai: both })).text();
+    const m = JSON.parse(raw.trim().split("\n\n").at(-1)!.slice(6)).messages[1] as AssistantMessage;
+    expect(m.actions).toEqual([]);
+    expect(m.choices).toEqual([expect.stringMatching(/^Read again the message of .* in CS2010 official$/), expect.stringMatching(/^Read again the message of .* in CS2010 official$/)]);
+    expect(heard().notDone).toMatch(/one at a time/);
+    expect((await pool.query("select count(*)::int as n from inbox_message where reread_requested_at is not null")).rows[0].n).toBe(0);
+  });
+
   it("not while it waits, when it was deleted, or when its group isn't linked", async () => {
     const id = await stored("Quiz moved");
     await say(["read_again", { what: "message", words: "quiz" }]);
