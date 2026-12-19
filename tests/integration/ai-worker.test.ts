@@ -221,7 +221,8 @@ describe("failures and crashes", () => {
     const [row] = (await pool.query("select status, attempts, next_attempt_at from inbox_message")).rows;
     expect(row).toMatchObject({ status: "pending", attempts: 1 });
     expect(+row.next_attempt_at).toBe(+restart + 60_000);
-    expect((await pool.query("select status, error from ai_batch where id = $1", [batchId])).rows).toEqual([{ status: "failed", error: "worker restarted" }]);
+    // Not a failure of the AI: Settings must not show it as the last error (ai-status reads failed batches).
+    expect((await pool.query("select status, error from ai_batch where id = $1", [batchId])).rows).toEqual([{ status: "running", error: null }]);
     // A batch that keeps crashing the worker waits longer each time: 1, then 5 minutes.
     await claimBatch(studentId, groupId, new Date(+restart + 60_000));
     await resetAfterRestart(new Date(+restart + 2 * 60_000));

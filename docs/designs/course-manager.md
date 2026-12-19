@@ -587,7 +587,7 @@ That one rule covers pairing, group link changes and account deletion. The web a
   - A batch is picked for a group when its newest pending message is 2 minutes old, or its oldest pending message is 5 minutes old.
   - At most 10 messages per batch (U48), taken only from messages whose `next_attempt_at` has passed.
   - Rows are claimed with `FOR UPDATE SKIP LOCKED` and set to `processing` with `processing_started_at`.
-  - Every loop, `processing` rows older than 25 minutes go back to `pending` (longer than a batch's two 10-minute NIM calls, U56). At startup, with the lock held, all of them do, as a failed try with the usual backoff (1, 5, 15, 60 minutes), and their batches are marked failed ("worker restarted"): a deploy stops the worker mid-batch, and no other worker can be processing.
+  - Every loop, `processing` rows older than 25 minutes go back to `pending` (longer than a batch's two 10-minute NIM calls, U56). At startup, with the lock held, all of them do, as a failed try with the usual backoff (1, 5, 15, 60 minutes); their batch rows stay `running`, so Settings shows no AI error for a restart: a deploy stops the worker mid-batch, and no other worker can be processing.
   - While `auto_changes_paused` is set, no batch is picked.
 - **One transaction per batch:** applying the operations, writing `auto_change` and `activity_event`, and marking the messages done all commit together (§2).
 - **NIM failures:**

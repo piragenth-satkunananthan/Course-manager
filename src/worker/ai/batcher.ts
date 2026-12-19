@@ -39,7 +39,8 @@ export async function resetStale(now: Date) {
 }
 
 /** At startup, with the lock held, no other worker is mid-batch: what a restart cut off goes back now, not after STALE_MS, as
- * a failed try with its backoff, so a batch that crashes the worker can't run again on every restart (U56). */
+ * a failed try with its backoff, so a batch that crashes the worker can't run again on every restart (U56). The batch row stays
+ * 'running', as after resetStale: marked failed, it would show as the AI's last error and start a run of failures. */
 export async function resetAfterRestart(now: Date) {
   const after = (attempts: typeof inboxMessage.attempts | typeof waFile.attempts) =>
     sql`${now.toISOString()}::timestamptz + make_interval(mins => (array[${sql.raw(BACKOFF_MIN.join(","))}])[least(${attempts}, ${BACKOFF_MIN.length - 1}) + 1])`;
@@ -49,7 +50,6 @@ export async function resetAfterRestart(now: Date) {
     .update(inboxMessage)
     .set({ status: "pending", processingStartedAt: null, attempts: sql`${inboxMessage.attempts} + 1`, nextAttemptAt: after(inboxMessage.attempts) })
     .where(eq(inboxMessage.status, "processing"));
-  await db.update(aiBatch).set({ status: "failed", finishedAt: now, error: "worker restarted" }).where(eq(aiBatch.status, "running"));
 }
 
 /** Groups ready for a batch: quiet for 2 minutes, or their oldest pending message is 5 minutes old. */
