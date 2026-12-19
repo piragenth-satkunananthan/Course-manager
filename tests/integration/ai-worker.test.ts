@@ -211,6 +211,14 @@ describe("failures and crashes", () => {
     await resetStale(new Date(+t + 26 * 60_000));
     expect(await inbox()).toMatchObject([{ status: "pending" }]);
   });
+
+  it("takes a batch a restart cut off back at once when the worker starts", async () => {
+    await say("x");
+    const t = later();
+    expect(await claimBatch(studentId, groupId, t)).toBeTruthy();
+    await resetStale(new Date(+t + 60_000), 0);
+    expect(await inbox()).toMatchObject([{ status: "pending" }]);
+  });
 });
 
 describe("Possibly Missed and Unknown Courses (#14)", () => {

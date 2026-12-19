@@ -2,11 +2,16 @@
 // 401/403 and a missing model (404) are fatal (the AI loop stops and alerts); 429, 5xx and timeouts are retryable.
 // The model thinks before it answers; both count here. Thinking off scored 72% on the eval (2026-11-28), so it stays on
 // and gets room: a real batch used 5,877 tokens and was cut off at 4,096.
+import { Agent, fetch } from "undici";
+
 export const MAX_TOKENS = 12_000;
 /** Long enough for a full MAX_TOKENS answer at 20 tokens/s (NIM wrote 23–33 in December 2026): a long answer must not time out every retry (U40, U48, U56). */
 export const NIM_TIMEOUT_MS = 600_000;
 /** A batch still processing after this is taken as crashed and goes back to pending: longer than its two calls (a try and its repair). */
 export const STALE_MS = 25 * 60_000;
+// Node's fetch gives up when headers take over 300 s, and NIM sends them only once the whole answer is written. undici's own
+// fetch, so its Agent always matches (Node 22 bundles an older undici).
+const longCalls = new Agent({ headersTimeout: NIM_TIMEOUT_MS, bodyTimeout: NIM_TIMEOUT_MS });
 
 export class AiFatalError extends Error {}
 export class AiRetryableError extends Error {}
@@ -20,13 +25,14 @@ export function nimClient(model = process.env.NIM_MODEL ?? "", apiKey = process.
   return {
     model,
     async complete(messages) {
-      let res: Response;
+      let res: Awaited<ReturnType<typeof fetch>>;
       try {
         res = await fetch(`${base}/chat/completions`, {
           method: "POST",
           headers,
           body: JSON.stringify({ model, messages, temperature: 0, max_tokens: MAX_TOKENS, response_format: { type: "json_object" } }),
           signal: AbortSignal.timeout(NIM_TIMEOUT_MS),
+          dispatcher: longCalls,
         });
       } catch (e) {
         throw new AiRetryableError(`NIM unreachable: ${(e as Error).message}`);

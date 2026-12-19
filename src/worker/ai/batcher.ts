@@ -28,14 +28,15 @@ const PREVIEW = new Error("preview only: rolled back");
 // Deletes (revoke rows) never go to the AI: processDeletes handles them.
 const BATCHABLE = inArray(inboxMessage.kind, ["text", "edit"]);
 
-/** Rows stuck in processing (a crash before commit) go back to pending; the rerun creates nothing twice. */
-export async function resetStale(now: Date) {
-  const stale = db.select({ id: aiBatch.id }).from(aiBatch).where(and(eq(aiBatch.status, "running"), lte(aiBatch.startedAt, new Date(+now - STALE_MS))));
+/** Rows stuck in processing (a crash before commit) go back to pending; the rerun creates nothing twice. At startup, with the
+ * lock held, `olderThanMs` is 0: no other worker can be mid-batch, so a batch a restart cut off goes back at once (U56). */
+export async function resetStale(now: Date, olderThanMs = STALE_MS) {
+  const stale = db.select({ id: aiBatch.id }).from(aiBatch).where(and(eq(aiBatch.status, "running"), lte(aiBatch.startedAt, new Date(+now - olderThanMs))));
   await db.update(waFile).set({ batchId: null }).where(inArray(waFile.batchId, stale));
   await db
     .update(inboxMessage)
     .set({ status: "pending", processingStartedAt: null })
-    .where(and(eq(inboxMessage.status, "processing"), lte(inboxMessage.processingStartedAt, new Date(+now - STALE_MS))));
+    .where(and(eq(inboxMessage.status, "processing"), lte(inboxMessage.processingStartedAt, new Date(+now - olderThanMs))));
 }
 
 /** Groups ready for a batch: quiet for 2 minutes, or their oldest pending message is 5 minutes old. */
