@@ -201,14 +201,14 @@ describe("failures and crashes", () => {
     expect(ai.calls).toBe(1);
   });
 
-  it("reclaims a batch stuck in processing after 10 minutes, and two claims never share rows", async () => {
+  it("reclaims a batch stuck in processing after 25 minutes, and two claims never share rows", async () => {
     await say("x");
     const t = later();
     const [first, second] = await Promise.all([claimBatch(studentId, groupId, t), claimBatch(studentId, groupId, t)]);
     expect([first, second].filter(Boolean)).toHaveLength(1);
-    await resetStale(new Date(+t + 5 * 60_000));
+    await resetStale(new Date(+t + 21 * 60_000)); // still inside its two 10-minute NIM calls
     expect(await inbox()).toMatchObject([{ status: "processing" }]);
-    await resetStale(new Date(+t + 11 * 60_000));
+    await resetStale(new Date(+t + 26 * 60_000));
     expect(await inbox()).toMatchObject([{ status: "pending" }]);
   });
 });

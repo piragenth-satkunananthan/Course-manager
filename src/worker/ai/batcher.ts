@@ -16,12 +16,11 @@ import { log, safeMessage } from "@/server/log";
 import type { FileRead, RereadResult } from "@/shared/schemas/activity";
 import { raiseAlert } from "../scheduler/alerts";
 import { madeFrom, processDeletes, type Reread, supersedeCaptions, undoEditedOriginals, undoForReread } from "./edits";
-import { type AiClient, AiFatalError, AiRetryableError } from "./nim-client";
+import { type AiClient, AiFatalError, AiRetryableError, STALE_MS } from "./nim-client";
 import { PROMPT_VERSION, repairPrompt, SYSTEM_PROMPT, userPrompt } from "./prompt";
 
 const QUIET_MS = 2 * 60_000;
 const OLDEST_MS = 5 * 60_000;
-const STALE_MS = 10 * 60_000;
 const MAX_BATCH = 10; // a smaller batch keeps the model's thinking, and its answer, well inside MAX_TOKENS (U48)
 const BACKOFF_MIN = [1, 5, 15, 60]; // then hourly
 const OUTAGE_ALERT_MS = 60 * 60_000;

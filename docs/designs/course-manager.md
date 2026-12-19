@@ -242,7 +242,7 @@ ONE transaction per batch:
    apply each valid operation ─▶ entity row (version + 1) + entity_version + auto_change + auto_change_source
    mark every message in the batch done, recording its decision; set possibly_missed where it applies
 COMMIT
-   │   a crash before COMMIT: the rows are still processing; after 10 min they go back to pending
+   │   a crash before COMMIT: the rows are still processing; after 25 min they go back to pending
    ▼
 scheduler tick (every 60 s) ─▶ Final Reminder emails due now; the Daily Digest between 07:00 and 09:00
 ```
@@ -587,7 +587,7 @@ That one rule covers pairing, group link changes and account deletion. The web a
   - A batch is picked for a group when its newest pending message is 2 minutes old, or its oldest pending message is 5 minutes old.
   - At most 10 messages per batch (U48), taken only from messages whose `next_attempt_at` has passed.
   - Rows are claimed with `FOR UPDATE SKIP LOCKED` and set to `processing` with `processing_started_at`.
-  - Every loop, and at startup, `processing` rows older than 10 minutes go back to `pending`.
+  - Every loop, and at startup, `processing` rows older than 25 minutes go back to `pending` (longer than a batch's two 10-minute NIM calls, U56).
   - While `auto_changes_paused` is set, no batch is picked.
 - **One transaction per batch:** applying the operations, writing `auto_change` and `activity_event`, and marking the messages done all commit together (§2).
 - **NIM failures:**
@@ -740,7 +740,7 @@ Every change is logged and can be undone, singly or by batch. Risky ones are hig
   - startup checks gate only their own loop.
 - **Idempotency:**
   - Inbox inserts skip duplicates; only a row for a message that couldn't be decrypted is replaced, by its readable copy (#158).
-  - A batch commits all of its operations and its message status updates in one transaction. A crash **before** commit leaves the rows `processing`, and they go back to `pending` after 10 minutes. A crash **after** commit leaves nothing to redo. The rerun calls NIM again and may get a different answer, which is acceptable because nothing from the failed attempt was kept.
+  - A batch commits all of its operations and its message status updates in one transaction. A crash **before** commit leaves the rows `processing`, and they go back to `pending` after 25 minutes. A crash **after** commit leaves nothing to redo. The rerun calls NIM again and may get a different answer, which is acceptable because nothing from the failed attempt was kept.
   - Digests are unique per day.
   - Reminders are unique per Deadline, and each has an `email_log` row written before sending.
 - **Health signals** (in `health_signal`):
@@ -974,6 +974,7 @@ The author decided each of these after the five-stage review. Each one has been 
 | U53 | (2026-12-13, product owner, M5) The Assistant is a chat that controls the whole app and answers from app data. Small changes apply at once with Undo; risky ones wait for Apply. Chat history is kept encrypted until the Semester is archived. See `docs/designs/assistant.md`. |
 | U54 | (2026-12-14, product owner, #158) An edit that can't be read is listed under Possibly Missed instead of being dropped. Baileys keeps a small secret per message to read its edits: it is stored encrypted, for linked groups only, until a Semester is archived or WhatsApp is unlinked. Added by the agent, because the new Baileys version reports a refused connection, where the old one hung: an HTTP 401 or 403 while connecting is not a logout, so the worker tries again and keeps the link. |
 | U55 | (2026-12-14, product owner, #156) An edit counts only from the message's sender; a delete from the sender, a current group admin, or the Student. Anything else changes nothing: the edit is listed under Possibly Missed, and a refused delete of a message that had changed something is noted as "change kept". If the admins can't be looked up, the delete is refused. Messages stored before this have no sender to compare and are handled as before. |
+| U56 | (2026-12-19, product owner) A NIM call may take up to 600 s, not 240 s, and a batch is taken as crashed after 25 minutes, not 10. NIM now writes 23–33 tokens/s, not 63, and a real exam timetable posted in a Class Group timed out at 240 s on every retry. 600 s covers a full 12,000-token answer at 20 tokens/s; while one long file is read, other groups' messages wait (up to 20 minutes for a try and its repair). |
 
 ## Risks and Mitigations
 
@@ -1754,7 +1755,7 @@ Every file M0 and M1 create or change is listed below with what it holds and why
 *   **Type / Scope**: The AI processor.
 *   **Proposed Changes**:
     - **`batcher.ts`:**
-      - Every 60 seconds, first resets `processing` rows older than 10 minutes back to `pending`.
+      - Every 60 seconds, first resets `processing` rows older than 25 minutes back to `pending`.
       - Then, unless `auto_changes_paused` is set, picks batches using the §8 rule. Rows are claimed with `FOR UPDATE SKIP LOCKED` and set to `processing`, with `processing_started_at`.
       - Runs the batch: context, NIM, validation, then one apply transaction.
       - On an NIM failure, sets the rows back to `pending` with `next_attempt_at` at 1, 5, 15 and 60 minutes, then hourly.
@@ -1764,7 +1765,7 @@ Every file M0 and M1 create or change is listed below with what it holds and why
       - The context it builds is described in §9.
     - **`prompt.ts`:** the §9 prompt rules and `PROMPT_VERSION`.
     - **`nim-client.ts`:**
-      - The OpenAI SDK pointed at `NIM_BASE_URL`, with `temperature: 0`, a 240-second timeout and 12,000 output tokens, thinking on (U40, U48), and guided JSON if M0 shows it is supported.
+      - The OpenAI SDK pointed at `NIM_BASE_URL`, with `temperature: 0`, a 600-second timeout and 12,000 output tokens, thinking on (U40, U48, U56), and guided JSON if M0 shows it is supported.
       - Records tokens in `ai_batch`.
       - 401 and 403 raise a fatal error that stops the AI loop; 429, 5xx and timeouts are retried.
     - **`validate.ts`:** schema, then rule 1, then rule 2 from §9. Returns `{valid[], dropped[{op, reason, messageIds}], overflow[]}`.
@@ -1828,7 +1829,7 @@ Every file M0 and M1 create or change is listed below with what it holds and why
     - **`setup.ts`:** the global setup from file 13. It migrates a fresh database for each run.
     - **scoping:** seeds two Students and checks that every data function returns NOT_FOUND across them.
     - **write-entity:** version conflicts (with `current` in the error); field precedence, including an edit's own time winning over the original; no-change writes; status history rows; reminder upserts.
-    - **apply-ops:** a batch commits everything or nothing; a crash before commit is reclaimed after 10 minutes and re-run without duplicates.
+    - **apply-ops:** a batch commits everything or nothing; a crash before commit is reclaimed after 25 minutes and re-run without duplicates.
     - **inbox:** the same message ingested twice; an edit row and a revoke row next to their original.
     - **undo:** Undo by the Student, blocked Undo, batch Undo, and a system Undo that restores `field_set_at` without a suppression.
     - **calendar (M1b):** `getMonth` puts an Occurrence, a rescheduled Occurrence (on its new date), an Assignment due at 23:59, and an Exam on the right local days. It includes the padding days and leaves TBA Exams out.
