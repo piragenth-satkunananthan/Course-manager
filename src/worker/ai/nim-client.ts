@@ -47,7 +47,13 @@ export function nimClient(model = process.env.NIM_MODEL ?? "", apiKey = process.
         const detail = `NIM ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`;
         throw /DEGRADED/.test(detail) ? new AiRetryableError(detail) : new Error(detail);
       }
-      const j = (await res.json()) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
+      let j: { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
+      try {
+        j = (await res.json()) as typeof j;
+      } catch (e) {
+        // The body broke off mid-read (reset, timeout) or a 200 wasn't JSON (a gateway page): try again later, don't lose the messages.
+        throw new AiRetryableError(`${e instanceof SyntaxError ? "NIM answer unreadable" : "NIM unreachable"}: ${(e as Error).message}`);
+      }
       return { content: j.choices?.[0]?.message?.content ?? "", inputTokens: j.usage?.prompt_tokens ?? 0, outputTokens: j.usage?.completion_tokens ?? 0 };
     },
   };
