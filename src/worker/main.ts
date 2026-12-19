@@ -5,7 +5,7 @@ import { loadKey } from "@/server/crypto";
 import { db } from "@/server/db/client";
 import { recordHealth } from "@/server/data/health";
 import { user, waSession } from "@/server/db/schema";
-import { resetStale } from "./ai/batcher";
+import { resetAfterRestart } from "./ai/batcher";
 import { startAiLoop } from "./ai/loop";
 import { getWorkerNimConfig } from "@/server/data/nim";
 import { checkModel, nimClient } from "./ai/nim-client";
@@ -36,8 +36,8 @@ const lockLost = (reason: string) => {
 lock.on("error", (e) => lockLost(e.message));
 lock.on("end", () => lockLost("connection closed"));
 log("info", "worker started");
-// A deploy stops the worker mid-batch; with the lock held nothing else is processing, so those rows go back now, not after 25 minutes.
-await resetStale(new Date(), 0);
+// A deploy stops the worker mid-batch; with the lock held nothing else is processing, so those rows go back now (U56).
+await resetAfterRestart(new Date());
 
 let whatsapp: WhatsAppLink | null = null;
 const stop = async () => {

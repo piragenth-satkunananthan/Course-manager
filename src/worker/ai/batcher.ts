@@ -28,15 +28,28 @@ const PREVIEW = new Error("preview only: rolled back");
 // Deletes (revoke rows) never go to the AI: processDeletes handles them.
 const BATCHABLE = inArray(inboxMessage.kind, ["text", "edit"]);
 
-/** Rows stuck in processing (a crash before commit) go back to pending; the rerun creates nothing twice. At startup, with the
- * lock held, `olderThanMs` is 0: no other worker can be mid-batch, so a batch a restart cut off goes back at once (U56). */
-export async function resetStale(now: Date, olderThanMs = STALE_MS) {
-  const stale = db.select({ id: aiBatch.id }).from(aiBatch).where(and(eq(aiBatch.status, "running"), lte(aiBatch.startedAt, new Date(+now - olderThanMs))));
+/** Rows stuck in processing (a crash before commit) go back to pending; the rerun creates nothing twice. */
+export async function resetStale(now: Date) {
+  const stale = db.select({ id: aiBatch.id }).from(aiBatch).where(and(eq(aiBatch.status, "running"), lte(aiBatch.startedAt, new Date(+now - STALE_MS))));
   await db.update(waFile).set({ batchId: null }).where(inArray(waFile.batchId, stale));
   await db
     .update(inboxMessage)
     .set({ status: "pending", processingStartedAt: null })
-    .where(and(eq(inboxMessage.status, "processing"), lte(inboxMessage.processingStartedAt, new Date(+now - olderThanMs))));
+    .where(and(eq(inboxMessage.status, "processing"), lte(inboxMessage.processingStartedAt, new Date(+now - STALE_MS))));
+}
+
+/** At startup, with the lock held, no other worker is mid-batch: what a restart cut off goes back now, not after STALE_MS, as
+ * a failed try with its backoff, so a batch that crashes the worker can't run again on every restart (U56). */
+export async function resetAfterRestart(now: Date) {
+  const after = (attempts: typeof inboxMessage.attempts | typeof waFile.attempts) =>
+    sql`${now.toISOString()}::timestamptz + make_interval(mins => (array[${sql.raw(BACKOFF_MIN.join(","))}])[least(${attempts}, ${BACKOFF_MIN.length - 1}) + 1])`;
+  const cut = db.select({ id: aiBatch.id }).from(aiBatch).where(eq(aiBatch.status, "running"));
+  await db.update(waFile).set({ batchId: null, attempts: sql`${waFile.attempts} + 1`, nextAttemptAt: after(waFile.attempts) }).where(inArray(waFile.batchId, cut));
+  await db
+    .update(inboxMessage)
+    .set({ status: "pending", processingStartedAt: null, attempts: sql`${inboxMessage.attempts} + 1`, nextAttemptAt: after(inboxMessage.attempts) })
+    .where(eq(inboxMessage.status, "processing"));
+  await db.update(aiBatch).set({ status: "failed", finishedAt: now, error: "worker restarted" }).where(eq(aiBatch.status, "running"));
 }
 
 /** Groups ready for a batch: quiet for 2 minutes, or their oldest pending message is 5 minutes old. */

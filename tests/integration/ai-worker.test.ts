@@ -17,7 +17,7 @@ import type { AiContext } from "@/server/ai/context";
 import { loadKey } from "@/server/crypto";
 import { pool } from "@/server/db/client";
 import { addDays, todayIn, weekdayOf } from "@/server/domain/time";
-import { aiTick, claimBatch, resetStale } from "../../src/worker/ai/batcher";
+import { aiTick, claimBatch, resetAfterRestart, resetStale } from "../../src/worker/ai/batcher";
 import { loadCheckThese } from "../../src/worker/scheduler/jobs";
 import { type AiClient, AiFatalError, AiRetryableError } from "../../src/worker/ai/nim-client";
 import { Ingest } from "../../src/worker/whatsapp/ingest";
@@ -212,12 +212,22 @@ describe("failures and crashes", () => {
     expect(await inbox()).toMatchObject([{ status: "pending" }]);
   });
 
-  it("takes a batch a restart cut off back at once when the worker starts", async () => {
+  it("takes a batch a restart cut off back at once, as a failed try with its backoff", async () => {
     await say("x");
     const t = later();
-    expect(await claimBatch(studentId, groupId, t)).toBeTruthy();
-    await resetStale(new Date(+t + 60_000), 0);
-    expect(await inbox()).toMatchObject([{ status: "pending" }]);
+    const batchId = await claimBatch(studentId, groupId, t);
+    const restart = new Date(+t + 60_000);
+    await resetAfterRestart(restart);
+    const [row] = (await pool.query("select status, attempts, next_attempt_at from inbox_message")).rows;
+    expect(row).toMatchObject({ status: "pending", attempts: 1 });
+    expect(+row.next_attempt_at).toBe(+restart + 60_000);
+    expect((await pool.query("select status, error from ai_batch where id = $1", [batchId])).rows).toEqual([{ status: "failed", error: "worker restarted" }]);
+    // A batch that keeps crashing the worker waits longer each time: 1, then 5 minutes.
+    await claimBatch(studentId, groupId, new Date(+restart + 60_000));
+    await resetAfterRestart(new Date(+restart + 2 * 60_000));
+    const [again] = (await pool.query("select attempts, next_attempt_at from inbox_message")).rows;
+    expect(again.attempts).toBe(2);
+    expect(+again.next_attempt_at).toBe(+restart + 2 * 60_000 + 5 * 60_000);
   });
 });
 
