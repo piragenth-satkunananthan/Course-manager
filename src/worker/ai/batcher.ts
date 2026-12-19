@@ -162,9 +162,9 @@ async function reportRereads(tx: Tx, rows: (typeof inboxMessage.$inferSelect)[],
   }
 }
 
-/** Runs one claimed batch end to end. Returns what happened, for logs and tests. */
-export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: Date): Promise<"applied" | "rejected" | "retry"> {
-  const startedMs = Date.now(); // `now` is the tick's start: a backoff counts from the failure, after a call of up to 10 minutes (U56)
+/** Runs one claimed batch end to end. Returns what happened, for logs and tests. `startedMs`: the real time `now` was taken,
+ * so a backoff counts from the failure, after this and earlier batches of the tick took up to 10 minutes a call (U56). */
+export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: Date, startedMs = Date.now()): Promise<"applied" | "rejected" | "retry"> {
   const [batch] = await db.select().from(aiBatch).where(eq(aiBatch.id, batchId));
   const [file] = await db.select().from(waFile).where(eq(waFile.batchId, batchId)); // a Class File's batch holds only its own message
   const claimed = await db.select().from(inboxMessage).where(eq(inboxMessage.batchId, batchId)).orderBy(asc(inboxMessage.sentAt));
@@ -323,12 +323,13 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
 
 /** One AI tick (every 60 s): reset stale rows, handle deletes, then run every ready group. */
 export async function aiTick(ai: AiClient, key: Buffer, now = new Date()) {
+  const startedMs = Date.now();
   await resetStale(now);
   await processDeletes();
   // Files first, so one that is ready takes its caption along.
-  for (let batchId = await claimFile(now); batchId; batchId = await claimFile(now)) await runBatch(batchId, ai, key, now);
+  for (let batchId = await claimFile(now); batchId; batchId = await claimFile(now)) await runBatch(batchId, ai, key, now, startedMs);
   for (const g of await readyGroups(now)) {
     const batchId = await claimBatch(g.studentId, g.groupId, now);
-    if (batchId) await runBatch(batchId, ai, key, now);
+    if (batchId) await runBatch(batchId, ai, key, now, startedMs);
   }
 }

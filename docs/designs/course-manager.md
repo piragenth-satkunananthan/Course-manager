@@ -1765,7 +1765,7 @@ Every file M0 and M1 create or change is listed below with what it holds and why
       - The context it builds is described in §9.
     - **`prompt.ts`:** the §9 prompt rules and `PROMPT_VERSION`.
     - **`nim-client.ts`:**
-      - The OpenAI SDK pointed at `NIM_BASE_URL`, with `temperature: 0`, a 600-second timeout and 12,000 output tokens, thinking on (U40, U48, U56), and guided JSON if M0 shows it is supported.
+      - undici's fetch (an Agent whose header and body limits match the timeout) against `NIM_BASE_URL`'s OpenAI-compatible chat API, with `temperature: 0`, a 600-second timeout and 12,000 output tokens, thinking on (U40, U48, U56), and guided JSON if M0 shows it is supported.
       - Records tokens in `ai_batch`.
       - 401 and 403 raise a fatal error that stops the AI loop; 429, 5xx and timeouts are retried.
     - **`validate.ts`:** schema, then rule 1, then rule 2 from §9. Returns `{valid[], dropped[{op, reason, messageIds}], overflow[]}`.

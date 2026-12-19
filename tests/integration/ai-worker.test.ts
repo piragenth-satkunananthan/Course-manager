@@ -334,6 +334,26 @@ describe("pause, outages and limits (#15)", () => {
     expect(Math.round((+m.next_attempt_at - +t) / 60_000)).toBe(11);
   });
 
+  it("counts the backoff from each failure when one tick runs several slow batches", async () => {
+    const OTHER = "120363000000000002@g.us";
+    await pool.query("insert into wa_group (student_id, wa_jid, subject, linked_course_id) values ($1, $2, 'CS2010 lab group', $3)", [studentId, OTHER, courseId]);
+    await ingest.reloadGroups();
+    await say("Lab due Friday");
+    await ingest.handle("messages.upsert", { type: "notify", messages: [{ key: { remoteJid: OTHER, id: "O1", fromMe: false, participant: "9477@s.whatsapp.net" }, messageTimestamp: Math.floor(Date.now() / 1000), pushName: "Kasun", message: { conversation: "Quiz on Monday" } }] });
+    const t = later();
+    const real = Date.now;
+    let spent = 0;
+    // Each call takes 10 minutes, then times out: the second group's call fails 20 minutes into the tick.
+    const slow: AiClient = { model: "fake", complete: async () => { spent += 10 * 60_000; const at = real() + spent; Date.now = () => at; throw new AiRetryableError("NIM unreachable: timeout"); } };
+    try {
+      await aiTick(slow, key, t);
+    } finally {
+      Date.now = real;
+    }
+    const waits = (await pool.query("select next_attempt_at from inbox_message")).rows.map((m) => Math.round((+m.next_attempt_at - +t) / 60_000)).sort((x, y) => x - y);
+    expect(waits).toEqual([11, 21]);
+  });
+
   it("backs off 1, 5, 15 and 60 minutes, then hourly; never marks a message dead; alerts once after an hour of failures", async () => {
     await say("Lab due Friday");
     let t = later();
