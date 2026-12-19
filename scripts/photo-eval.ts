@@ -1,10 +1,13 @@
 // The class photo test (#139, docs/class-photo-test.md): can an image-reading model on the NVIDIA account read a timetable
-// photo or scan? Each image in $AI_EVAL_DIR/photos whose name starts with a key in its answers.json (written by hand
-// before any model ran) goes to every model, twice. The images and answers stay on the laptop: this repository is public.
+// photo or scan? Each image in $AI_EVAL_DIR/photos whose name starts with a key in its answers.json (written by hand, or
+// by scripts/photo-fixtures.ts, before any model ran) goes to every model, twice. The images and answers stay on the
+// laptop: this repository is public.
 //   node --env-file=.env --import tsx scripts/photo-eval.ts                   every model below
 //   node --env-file=.env --import tsx scripts/photo-eval.ts --models a,b      only these
+//   node --env-file=.env --import tsx scripts/photo-eval.ts --images a,b      only images whose names start with these
+//   node --env-file=.env --import tsx scripts/photo-eval.ts --probe           one tiny image per model: does NVIDIA take images yet?
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { Agent, fetch } from "undici";
@@ -23,73 +26,110 @@ const RUNS = 2;
 const TIMEOUT_MS = 600_000;
 // NIM sends headers only once the whole answer is written, after Node's own 300 s limit (as in nim-client.ts).
 const longCalls = new Agent({ headersTimeout: TIMEOUT_MS, bodyTimeout: TIMEOUT_MS });
-const PROMPT = `This image is a weekly class timetable. List every weekly class session in it as JSON, and nothing else:
-{"sessions":[{"code":"ABC1234","weekday":1,"start":"09:00","end":"11:00","location":"Room 1"}]}
-- code: the course code as printed, without spaces.
+// One prompt for every image: the app won't know in advance whether a picture holds weekly classes or dated items.
+const PROMPT = `This image may show weekly classes, dated items (exams, tests, deadlines, moved classes), or both. List them as JSON, and nothing else:
+{"sessions":[{"code":"ABC1234","weekday":1,"start":"09:00","end":"11:00","location":"Room 1"}],
+"dated":[{"code":"ABC1234","title":"Subject name","date":"2027-01-12","start":"09:00","end":"12:00","location":"Hall A"}]}
+sessions: classes that repeat every week.
 - weekday: 1 = Monday ... 7 = Sunday.
-- start, end: 24-hour HH:MM. Afternoon times like 1.30 mean 13:30.
 - Merge consecutive 1-hour slots of the same course on the same day into one session.
-- location: the room as printed, or "" if none is shown.
-List only sessions printed in the image; never guess one.`;
+dated: anything on one date.
+- date: YYYY-MM-DD. Dates written d/m/y are day first: 05/02/2027 is 5 February 2027. If the year is not printed with the date, use the year printed elsewhere in the image, else 2027.
+- title: the subject or item as printed.
+- A single time, like a deadline, is the start; end is "".
+Both:
+- code: the course code as printed, without spaces, or "" if none is printed.
+- start, end: 24-hour HH:MM, or "" when not printed. Afternoon times like 1.30 mean 13:30.
+- location: the room or hall as printed, or "" if none is shown.
+List only what is printed in the image; never guess. Use [] for an empty list.`;
 
 type Session = { code: string; weekday: number; start: string; end: string; location: string };
-type Score = { exact: number; wrong: number; missing: number; invented: number; locations: number };
+type Dated = { code: string; title: string; date: string; start: string; end: string; location: string };
+type Found = { sessions: Session[]; dated: Dated[] };
+type Tally = { exact: number; wrong: number; missing: number; invented: number; locations: number };
+type Score = { exact: number; wrongTime: number; wrongDate: number; missing: number; invented: number; locations: number };
 
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+const code = (c: unknown) => String(c ?? "").replace(/\s+/g, "").toUpperCase();
+const time = (t: unknown) => String(t ?? "").trim().replace(".", ":").replace(/^(\d):/, "0$1:");
 function normalise(s: Record<string, unknown>): Session {
   const day = String(s.weekday ?? "").toLowerCase();
-  const time = (t: unknown) => String(t ?? "").replace(".", ":").replace(/^(\d):/, "0$1:");
   return {
-    code: String(s.code ?? "").replace(/\s+/g, "").toUpperCase(),
+    code: code(s.code),
     weekday: /^\d$/.test(day) ? Number(day) : DAYS.indexOf(day.slice(0, 3)) + 1,
     start: time(s.start),
     end: time(s.end),
     location: String(s.location ?? ""),
   };
 }
+const normaliseDated = (d: Record<string, unknown>): Dated => ({
+  code: code(d.code),
+  title: String(d.title ?? ""),
+  date: String(d.date ?? "").trim(),
+  start: time(d.start),
+  end: time(d.end),
+  location: String(d.location ?? ""),
+});
 
-function score(expected: Session[], got: Session[]): Score {
+const loose = (s: string) => s.replace(/[^a-z0-9]/gi, "").toLowerCase();
+// same: the answer names the expected item; exact: and gets its day or date and times right.
+function tally<T extends { location: string }>(expected: T[], got: T[], same: (g: T, e: T) => boolean, exact: (g: T, e: T) => boolean): Tally {
   const left = [...got];
-  const take = (f: (g: Session) => boolean) => {
+  const take = (f: (g: T) => boolean) => {
     const i = left.findIndex(f);
     return i < 0 ? undefined : left.splice(i, 1)[0];
   };
-  const r: Score = { exact: 0, wrong: 0, missing: 0, invented: 0, locations: 0 };
-  const loose = (s: string) => s.replace(/\W+/g, "").toLowerCase();
+  const r: Tally = { exact: 0, wrong: 0, missing: 0, invented: 0, locations: 0 };
   const unmatched = expected.filter((e) => {
-    const g = take((g) => g.code === e.code && g.weekday === e.weekday && g.start === e.start && g.end === e.end);
+    const g = take((g) => same(g, e) && exact(g, e));
     if (!g) return true;
     r.exact++;
     if (loose(g.location) === loose(e.location)) r.locations++;
     return false;
   });
-  for (const e of unmatched) if (take((g) => g.code === e.code && g.weekday === e.weekday)) r.wrong++; else r.missing++;
-  // Left over: an unmerged slot of a real session counts as wrong, anything else as invented.
-  for (const g of left) if (expected.some((e) => e.code === g.code && e.weekday === g.weekday)) r.wrong++; else r.invented++;
+  for (const e of unmatched) if (take((g) => same(g, e))) r.wrong++; else r.missing++;
+  // Left over: an unmerged slot or a second date of a real item counts as wrong, anything else as invented.
+  for (const g of left) if (expected.some((e) => same(g, e))) r.wrong++; else r.invented++;
   return r;
 }
+const sameSession = (g: Session, e: Session) => g.code === e.code && g.weekday === e.weekday;
+const exactSession = (g: Session, e: Session) => g.start === e.start && g.end === e.end;
+// A dated item printed without a code (a notice naming only the subject) is known by its title's letters and digits.
+const sameDated = (g: Dated, e: Dated) => (e.code ? g.code === e.code : loose(e.title) !== "" && loose(g.title).includes(loose(e.title)));
+const exactDated = (g: Dated, e: Dated) => g.date === e.date && g.start === e.start && g.end === e.end;
+function score(expected: Found, got: Found): Score {
+  const s = tally(expected.sessions, got.sessions, sameSession, exactSession);
+  const d = tally(expected.dated, got.dated, sameDated, exactDated);
+  return { exact: s.exact + d.exact, wrongTime: s.wrong, wrongDate: d.wrong, missing: s.missing + d.missing, invented: s.invented + d.invented, locations: s.locations + d.locations };
+}
+// The longest key wins, so exam-list-dmy.png is not scored against exam-list.
+const keyOf = (image: string, keys: string[]) => keys.filter((k) => image.startsWith(k)).sort((a, b) => b.length - a.length)[0];
 
 {
   const s = (code: string, weekday: number, start: string, end: string): Session => ({ code, weekday, start, end, location: "" });
-  assert.deepEqual(score([s("A1", 1, "09:00", "11:00"), s("B2", 2, "13:30", "14:30"), s("C3", 3, "10:00", "11:00")], [s("A1", 1, "09:00", "10:00"), s("A1", 1, "10:00", "11:00"), s("B2", 2, "13:30", "14:30"), s("D4", 4, "09:00", "10:00")]), { exact: 1, wrong: 2, missing: 1, invented: 1, locations: 1 });
+  assert.deepEqual(tally([s("A1", 1, "09:00", "11:00"), s("B2", 2, "13:30", "14:30"), s("C3", 3, "10:00", "11:00")], [s("A1", 1, "09:00", "10:00"), s("A1", 1, "10:00", "11:00"), s("B2", 2, "13:30", "14:30"), s("D4", 4, "09:00", "10:00")], sameSession, exactSession), { exact: 1, wrong: 2, missing: 1, invented: 1, locations: 1 });
   assert.deepEqual(normalise({ code: "AB 12", weekday: "Tuesday", start: "9.00", end: "13:30" }), s("AB12", 2, "09:00", "13:30"));
+  const d = (code: string, title: string, date: string, start: string, end = ""): Dated => ({ code, title, date, start, end, location: "" });
+  const expected = [d("X1", "", "2027-02-03", "09:00", "12:00"), d("", "Data Structures", "2027-02-11", "10:00", "11:00"), d("Y2", "", "2027-02-05", "14:00"), d("Z3", "", "2027-02-08", "09:00")];
+  const got = [d("X1", "Anything", "2027-02-03", "09:00", "12:00"), d("", "CA test - data structures", "2027-02-11", "10:00", "11:00"), d("Y2", "", "2027-05-02", "14:00"), d("W4", "", "2027-02-09", "09:00")];
+  assert.deepEqual(score({ sessions: [], dated: expected }, { sessions: [], dated: got }), { exact: 2, wrongTime: 0, wrongDate: 1, missing: 1, invented: 1, locations: 2 });
+  assert.equal(keyOf("exam-list-dmy.png", ["exam-list", "exam-list-dmy", "timetable"]), "exam-list-dmy");
+  assert.equal(keyOf("exam-list.png", ["exam-list-dmy", "exam-list"]), "exam-list");
 }
 
-function parseSessions(content: string): Session[] {
+function parseAnswer(content: string): Found {
   const answer = content.split("</think>").at(-1) ?? "";
-  const json = answer.slice(answer.indexOf("{"), answer.lastIndexOf("}") + 1);
-  const sessions = (JSON.parse(json) as { sessions?: Record<string, unknown>[] }).sessions;
-  if (!Array.isArray(sessions)) throw new Error("no sessions array");
-  return sessions.map(normalise);
+  const json = JSON.parse(answer.slice(answer.indexOf("{"), answer.lastIndexOf("}") + 1)) as { sessions?: unknown; dated?: unknown };
+  if (!Array.isArray(json.sessions) && !Array.isArray(json.dated)) throw new Error("no sessions or dated array");
+  const list = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []);
+  return { sessions: list(json.sessions).map(normalise), dated: list(json.dated).map(normaliseDated) };
 }
 
 type Call = { content?: string; seconds: number; retries: string[]; score?: Score; error?: string; refused?: boolean; outputTokens?: number };
-async function ask(model: string, image: string): Promise<Call> {
-  const mime = extname(image) === ".png" ? "image/png" : "image/jpeg";
-  const url = `data:${mime};base64,${readFileSync(image).toString("base64")}`;
+async function ask(model: string, url: string, prompt = PROMPT, tries = 5): Promise<Call> {
   const body = JSON.stringify({
     model,
-    messages: [{ role: "user", content: [{ type: "text", text: PROMPT }, { type: "image_url", image_url: { url } }] }],
+    messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url } }] }],
     temperature: 0,
     max_tokens: 12_000,
   });
@@ -112,28 +152,46 @@ async function ask(model: string, image: string): Promise<Call> {
     } catch (e) {
       text = (e as Error).message;
     }
-    if (status === 200) {
-      const j = JSON.parse(text) as { choices?: { message?: { content?: string } }[]; usage?: { completion_tokens?: number } };
-      return { seconds: seconds(), retries, content: j.choices?.[0]?.message?.content ?? "", outputTokens: j.usage?.completion_tokens };
-    }
+    if (status === 200)
+      try {
+        const j = JSON.parse(text) as { choices?: { message?: { content?: string } }[]; usage?: { completion_tokens?: number } };
+        return { seconds: seconds(), retries, content: j.choices?.[0]?.message?.content ?? "", outputTokens: j.usage?.completion_tokens };
+      } catch {
+        status = 0; // a 200 that breaks off or isn't JSON: tried again like a network error
+      }
     const detail = `${status || "network"}: ${text.replace(/\s+/g, " ").slice(0, 200)}`;
     const retryable = status === 0 || status === 429 || status >= 500 || /DEGRADED/.test(text);
-    if (!retryable || attempt === 5) return { seconds: seconds(), retries, error: detail, refused: !retryable };
+    if (!retryable || attempt === tries) return { seconds: seconds(), retries, error: detail, refused: !retryable };
     retries.push(`${status || "network"} after ${seconds()} s`);
     await new Promise((r) => setTimeout(r, attempt * 20_000));
   }
 }
 
-const { values } = parseArgs({ options: { models: { type: "string" } } });
+const { values } = parseArgs({ options: { models: { type: "string" }, images: { type: "string" }, probe: { type: "boolean" } } });
 if (!process.env.NIM_API_KEY) throw new Error("NIM_API_KEY isn't set: run with node --env-file=.env");
+const models = values.models?.split(",") ?? MODELS;
+if (values.probe) {
+  // A 32 × 32 white PNG: enough for NVIDIA's image screening to answer 200, or 503 while it is down. One try each.
+  const tiny = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKUlEQVRIx+3NMQEAAAjDMMC/52ECvlRA00nqs3m9AwAAAAAAAAAAgMMWx/EDPQBdergAAAAASUVORK5CYII=";
+  await Promise.all(models.map(async (m) => { const r = await ask(m, tiny, "What colour is this image? One word.", 1); console.log(`${m}: ${r.error ?? "200"} (${r.seconds} s)`); }));
+  process.exit(0);
+}
 const dir = join(process.env.AI_EVAL_DIR ?? "/tmp/claude-1000/s/954077424187/scratchpad", "photos");
-const answers = JSON.parse(readFileSync(join(dir, "answers.json"), "utf8")) as Record<string, { sessions: Record<string, unknown>[] }>;
+const answers = JSON.parse(readFileSync(join(dir, "answers.json"), "utf8")) as Record<string, { sessions?: Record<string, unknown>[]; dated?: Record<string, unknown>[] }>;
+const keys = Object.keys(answers);
+const only = values.images?.split(",");
 const images = readdirSync(dir)
-  .filter((f) => /\.(png|jpe?g)$/i.test(f) && Object.keys(answers).some((k) => f.startsWith(k)))
+  .filter((f) => /\.(png|jpe?g)$/i.test(f) && keyOf(f, keys) && (!only || only.some((p) => f.startsWith(p))))
   .sort();
 if (!images.length) throw new Error(`no images in ${dir} named after a key of answers.json`);
-const models = values.models?.split(",") ?? MODELS;
+const expected = (image: string): Found => {
+  const a = answers[keyOf(image, keys) ?? ""];
+  return { sessions: (a?.sessions ?? []).map(normalise), dated: (a?.dated ?? []).map(normaliseDated) };
+};
+const total = (image: string) => { const e = expected(image); return e.sessions.length + e.dated.length; };
 console.log(`${images.length} images × ${models.length} models × ${RUNS} runs`);
+// The raw results stay beside the images (they hold what the timetable says), one line per call as it ends, so a stopped run keeps them.
+const log = join(dir, `results-${new Date().toISOString().replace(/[:.]/g, "-")}.jsonl`);
 
 // Models side by side (each has its own limits); one model's calls one at a time, so its seconds are its own.
 const results = await Promise.all(
@@ -141,36 +199,42 @@ const results = await Promise.all(
     const calls: (Call & { image: string; run: number })[] = [];
     for (let run = 1; run <= RUNS; run++)
       for (const image of images) {
-        const key = Object.keys(answers).find((k) => image.startsWith(k)) ?? "";
-        const r = await ask(model, join(dir, image));
+        const file = join(dir, image);
+        const r = await ask(model, `data:${extname(image) === ".png" ? "image/png" : "image/jpeg"};base64,${readFileSync(file).toString("base64")}`);
         const call = { image, run, content: r.content, seconds: r.seconds, retries: r.retries, error: r.error, refused: r.refused, outputTokens: r.outputTokens } as Call & { image: string; run: number };
         if (r.content !== undefined)
           try {
-            call.score = score(answers[key]?.sessions.map(normalise) ?? [], parseSessions(r.content));
+            call.score = score(expected(image), parseAnswer(r.content));
           } catch (e) {
             call.error = `unreadable answer: ${(e as Error).message}`;
           }
         calls.push(call);
+        appendFileSync(log, `${JSON.stringify({ model, ...call })}\n`);
         console.log(`  ${model} run ${run} ${image}: ${call.score ? JSON.stringify(call.score) : call.error} (${call.seconds} s${call.retries.length ? `, retried ${call.retries.join("; ")}` : ""})`);
-        if (call.refused) return { model, calls }; // a refused request will be refused again
+        if (call.refused) return { model, calls }; // the same request would be refused again
       }
     return { model, calls };
   }),
 );
 
-const total = (k: string) => answers[Object.keys(answers).find((a) => k.startsWith(a)) ?? ""]?.sessions.length ?? 0;
-console.log("\n| Model | Image | Run | Exact | Wrong time | Missing | Invented | Location right | Seconds | Retries / errors |");
-console.log("|---|---|---|---|---|---|---|---|---|---|");
-for (const { model, calls } of results)
+console.log("\n| Model | Image | Run | Exact | Wrong time | Wrong date | Missing | Invented | Location right | Seconds | Retries / errors |");
+console.log("|---|---|---|---|---|---|---|---|---|---|---|");
+for (const { model, calls } of results) {
   for (const c of calls) {
     const s = c.score;
-    const cells = s ? [`${s.exact}/${total(c.image)}`, s.wrong, s.missing, s.invented, `${s.locations}/${s.exact}`] : ["-", "-", "-", "-", "-"];
+    const cells = s ? [`${s.exact}/${total(c.image)}`, s.wrongTime, s.wrongDate, s.missing, s.invented, `${s.locations}/${s.exact}`] : ["-", "-", "-", "-", "-", "-"];
     console.log(`| ${model} | ${c.image} | ${c.run} | ${cells.join(" | ")} | ${c.seconds} | ${[...c.retries, ...(c.error ? [c.error] : [])].join("; ") || "-"} |`);
   }
+  // The total counts every call made, so an unanswered image shows as items not exact.
+  const sum = (f: (s: Score) => number) => calls.reduce((n, c) => n + (c.score ? f(c.score) : 0), 0);
+  const seconds = Math.round(calls.reduce((n, c) => n + c.seconds, 0) / Math.max(calls.length, 1));
+  const errors = calls.filter((c) => c.error).length;
+  console.log(`| ${model} | **total** | - | ${sum((s) => s.exact)}/${calls.reduce((n, c) => n + total(c.image), 0)} | ${sum((s) => s.wrongTime)} | ${sum((s) => s.wrongDate)} | ${sum((s) => s.missing)} | ${sum((s) => s.invented)} | ${sum((s) => s.locations)}/${sum((s) => s.exact)} | ${seconds} average | ${errors} of ${calls.length} calls failed |`);
+}
 console.log("\n| Model | Verdict |\n|---|---|");
 for (const { model, calls } of results) {
-  const pass = calls.length === RUNS * images.length && calls.every((c) => c.score && c.score.exact === total(c.image) && c.score.wrong === 0 && c.score.invented === 0);
-  console.log(`| ${model} | ${pass ? "PASS" : calls.some((c) => c.refused) ? "FAIL (refused)" : "FAIL"} |`);
+  const pass = calls.length === RUNS * images.length && calls.every((c) => c.score && c.score.exact === total(c.image) && c.score.wrongTime + c.score.wrongDate === 0 && c.score.invented === 0);
+  // Says why a request was refused (404 not on this account, 400 too large, ...), never guesses "doesn't take images".
+  const refused = calls.find((c) => c.refused);
+  console.log(`| ${model} | ${pass ? "PASS" : refused ? `not measured: refused ${refused.error?.slice(0, 120)}` : "FAIL"} |`);
 }
-// The raw results stay beside the images: they hold what the timetable says.
-writeFileSync(join(dir, `results-${new Date().toISOString().replace(/[:.]/g, "-")}.json`), JSON.stringify(results, null, 2));
