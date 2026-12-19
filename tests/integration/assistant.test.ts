@@ -129,13 +129,14 @@ describe("answering", () => {
   it.each([
     [{ status: 429 }, "The AI is busy. Try again in a minute."],
     [{ status: 503 }, "The AI is busy. Try again in a minute."],
+    [{ status: 400, content: "Function id 'f1': DEGRADED function cannot be invoked" }, "The AI is busy. Try again in a minute."], // a model down for a while
     [{ status: 401 }, "NVIDIA refused the API key. Check Settings → AI."],
     [{ status: 410 }, "NVIDIA doesn't offer the chosen model. Check Settings → AI."], // retired (Mistral Large 4, Dec 2026)
     [{ content: "" }, "The AI didn't give an answer. Try again."],
     [{ content: "half an ans", finish: "length" }, "The AI didn't give an answer. Try again."],
   ] as [Reply, string][])("says plainly that the AI failed (%j), and stores nothing", async (reply, message) => {
     // An empty answer gets one more try; NVIDIA being busy, three.
-    script = [reply, ...(reply.content === "" ? [reply] : (reply.status ?? 0) >= 429 ? [reply, reply, reply] : []), { content: "Fine now." }];
+    script = [reply, ...(reply.content === "" ? [reply] : (reply.status ?? 0) >= 429 || reply.content?.includes("DEGRADED") ? [reply, reply, reply] : []), { content: "Fine now." }];
     expect((await say("hi")).at(-1)).toEqual({ type: "failed", message });
     expect(await history()).toEqual([]);
     expect((await say("hi")).at(-1)).toMatchObject({ type: "done" }); // not stuck as busy

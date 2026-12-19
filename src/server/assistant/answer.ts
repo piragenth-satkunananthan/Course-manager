@@ -131,9 +131,9 @@ export async function answer(ask: Ask, history: { role: "student" | "assistant";
     while (calls < limit) {
       calls++;
       const call = () => ai(messages, { tools: SPECS, mayCall: calls < limit, signal });
-      // NVIDIA fails calls now and then (429 or 503 halfway through an answer): try again, after a pause.
+      // NVIDIA fails calls now and then (429 or 503 halfway through an answer, 400 DEGRADED while a model is down): try again, after a pause.
       const retry = async (e: Error): Promise<Awaited<ReturnType<typeof call>>> => {
-        if (retries >= RETRY_AFTER_MS.length || !/^NIM (429|5\d\d)/.test(e.message)) throw e;
+        if (retries >= RETRY_AFTER_MS.length || !/^NIM (429|5\d\d|400 DEGRADED)/.test(e.message)) throw e;
         await new Promise((r) => setTimeout(r, RETRY_AFTER_MS[retries++]));
         return call().catch(retry);
       };
@@ -182,7 +182,7 @@ export async function answer(ask: Ask, history: { role: "student" | "assistant";
     report(why);
     if (acted || waiting.length) return finish("The AI stopped before it finished. What it did is below; check it, and ask again for the rest.");
     if (signal.aborted) throw new NoAnswer("That took too long. Try again, or ask for less at once.");
-    if (/NIM (429|5\d\d)/.test(why)) throw new NoAnswer("The AI is busy. Try again in a minute.");
+    if (/NIM (429|5\d\d|400 DEGRADED)/.test(why)) throw new NoAnswer("The AI is busy. Try again in a minute.");
     if (/refused the key|pinned model|must be set/.test(why)) throw new NoAnswer(`${plainAiError(why)}. Check Settings → AI.`);
     throw new NoAnswer("The AI didn't give an answer. Try again.");
   }

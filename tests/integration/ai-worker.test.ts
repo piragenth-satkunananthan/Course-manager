@@ -386,6 +386,31 @@ describe("pause, outages and limits (#15)", () => {
     expect(await alerts()).toEqual([]);
   });
 
+  it("counts no failure of a message that stopped waiting: one deleted after a failure doesn't make a failure days later alert", async () => {
+    await say("Lab due Friday");
+    await aiTick(down, key, later());
+    await ingest.handle("messages.delete", { keys: [{ remoteJid: GROUP, id: `M${seq}`, fromMe: false }] });
+    await aiTick(down, key, later(10)); // handles the delete: nothing of the group is left waiting
+    expect((await pool.query("select id from inbox_message where status = 'pending'")).rows).toEqual([]);
+    const days = later(3 * 24 * 60);
+    await say("Quiz on Monday", days);
+    await pool.query("update inbox_message set received_at = $1 where status = 'pending'", [days]);
+    await aiTick(down, key, new Date(+days + 3 * 60_000));
+    expect((await inbox()).at(-1)).toMatchObject({ status: "pending", attempts: 1 }); // it failed
+    expect(await alerts()).toEqual([]);
+  });
+
+  it("counts the hour from the group's oldest waiting message, even when a newer message's batch fails", async () => {
+    await say("Lab due Friday");
+    const t = later();
+    await aiTick(down, key, t);
+    await pool.query("update inbox_message set next_attempt_at = $1", [new Date(+t + 5 * 60 * 60_000)]); // still waiting, not due
+    await say("Quiz on Monday", new Date(+t + 30 * 60_000));
+    await pool.query("update inbox_message set received_at = $1 where attempts = 0", [new Date(+t + 30 * 60_000)]);
+    await aiTick(down, key, new Date(+t + 61 * 60_000));
+    expect(await alerts()).toEqual(["ai_outage"]);
+  });
+
   it("alerts when a batch asks for more than 10 changes", async () => {
     await say("a long list");
     await aiTick(fakeAi((ctx) => ops(ctx, Array.from({ length: 11 }, (_, i) => create(ctx, { title: `Lab ${10 + i}` })))), key, later());

@@ -766,7 +766,7 @@ Every change is logged and can be undone, singly or by batch. Risky ones are hig
   - WhatsApp logged out;
   - `connectionReplaced`;
   - WhatsApp reading couldn't start, for example the encryption key is missing (`whatsapp_not_started`), and a multi-device mismatch (`whatsapp_mismatch`);
-  - NIM failing with 401 or 403, or missing the pinned model (`ai_auth`), or failing for more than 1 hour (`ai_outage`, counted from the group's first failed call since its last answered one);
+  - NIM failing with 401 or 403, or missing the pinned model (`ai_auth`), or failing for more than 1 hour (`ai_outage`, counted from the group's first failed call since its last answered one and since its oldest waiting message arrived);
   - AI output overflow;
   - a Final Reminder that couldn't be sent before its due instant;
   - Google Drive disconnected (`drive_disconnected`, #126): the scheduler checks each connection every 6 hours by getting an access token; `invalid_grant` marks it disconnected and alerts once. Google being unreachable isn't a disconnection.

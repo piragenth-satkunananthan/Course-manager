@@ -41,14 +41,15 @@ export const nimChat =
         body: JSON.stringify({ model, messages, tools, tool_choice: mayCall ? "auto" : "none", temperature: 0, max_tokens: MAX_TOKENS }),
         signal,
       });
-      body = res.ok ? await res.json() : null;
+      body = res.ok ? await res.json() : await res.text().catch(() => "");
     } catch {
       throw new Error(`NIM unreachable: ${signal.aborted ? "timeout" : "no connection"}`);
     }
     if (res.status === 401 || res.status === 403) throw new Error(`NIM refused the key (${res.status})`);
     // 410: retired, as Mistral Large 4 was on 15 Dec 2026.
     if (res.status === 404 || res.status === 410) throw new Error(`NIM doesn't offer the pinned model (${res.status})`);
-    if (!res.ok) throw new Error(`NIM ${res.status}`);
+    // NIM's 400 for a model that is down for a while ("DEGRADED function cannot be invoked"): busy, as the worker reads it.
+    if (!res.ok) throw new Error(`NIM ${res.status}${/DEGRADED/.test(String(body)) ? " DEGRADED" : ""}`);
     const reply = Reply.safeParse(body);
     if (!reply.success) throw new Error("NIM sent an unexpected reply");
     const { message, finish_reason } = reply.data.choices[0]!;
