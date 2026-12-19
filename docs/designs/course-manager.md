@@ -242,7 +242,7 @@ ONE transaction per batch:
    apply each valid operation ─▶ entity row (version + 1) + entity_version + auto_change + auto_change_source
    mark every message in the batch done, recording its decision; set possibly_missed where it applies
 COMMIT
-   │   a crash before COMMIT: the rows are still processing; after 25 min they go back to pending
+   │   a crash before COMMIT: the rows go back to pending when the worker restarts (a failed try, with its backoff)
    ▼
 scheduler tick (every 60 s) ─▶ Final Reminder emails due now; the Daily Digest between 07:00 and 09:00
 ```
@@ -587,7 +587,7 @@ That one rule covers pairing, group link changes and account deletion. The web a
   - A batch is picked for a group when its newest pending message is 2 minutes old, or its oldest pending message is 5 minutes old.
   - At most 10 messages per batch (U48), taken only from messages whose `next_attempt_at` has passed.
   - Rows are claimed with `FOR UPDATE SKIP LOCKED` and set to `processing` with `processing_started_at`.
-  - Every loop, `processing` rows older than 25 minutes go back to `pending` (longer than a batch's two 10-minute NIM calls, U56). At startup, with the lock held, all of them do, as a failed try with the usual backoff (1, 5, 15, 60 minutes); their batch rows stay `running`, so Settings shows no AI error for a restart: a deploy stops the worker mid-batch, and no other worker can be processing.
+  - A failed try's backoff counts from when the call failed, not from when the batch started. Every loop, `processing` rows older than 25 minutes go back to `pending` (longer than a batch's two 10-minute NIM calls, U56). At startup, with the lock held, all of them do, as a failed try with the usual backoff (1, 5, 15, 60 minutes); their batch rows stay `running`, so Settings shows no AI error for a restart: a deploy stops the worker mid-batch, and no other worker can be processing.
   - While `auto_changes_paused` is set, no batch is picked.
 - **One transaction per batch:** applying the operations, writing `auto_change` and `activity_event`, and marking the messages done all commit together (§2).
 - **NIM failures:**
@@ -740,7 +740,7 @@ Every change is logged and can be undone, singly or by batch. Risky ones are hig
   - startup checks gate only their own loop.
 - **Idempotency:**
   - Inbox inserts skip duplicates; only a row for a message that couldn't be decrypted is replaced, by its readable copy (#158).
-  - A batch commits all of its operations and its message status updates in one transaction. A crash **before** commit leaves the rows `processing`, and they go back to `pending` after 25 minutes. A crash **after** commit leaves nothing to redo. The rerun calls NIM again and may get a different answer, which is acceptable because nothing from the failed attempt was kept.
+  - A batch commits all of its operations and its message status updates in one transaction. A crash **before** commit leaves the rows `processing`; they go back to `pending` when the worker restarts, counted as a failed try with its backoff (U56), or after 25 minutes if they got stuck inside a running worker. A crash **after** commit leaves nothing to redo. The rerun calls NIM again and may get a different answer, which is acceptable because nothing from the failed attempt was kept.
   - Digests are unique per day.
   - Reminders are unique per Deadline, and each has an `email_log` row written before sending.
 - **Health signals** (in `health_signal`):

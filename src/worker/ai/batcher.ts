@@ -164,6 +164,7 @@ async function reportRereads(tx: Tx, rows: (typeof inboxMessage.$inferSelect)[],
 
 /** Runs one claimed batch end to end. Returns what happened, for logs and tests. */
 export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: Date): Promise<"applied" | "rejected" | "retry"> {
+  const startedMs = Date.now(); // `now` is the tick's start: a backoff counts from the failure, after a call of up to 10 minutes (U56)
   const [batch] = await db.select().from(aiBatch).where(eq(aiBatch.id, batchId));
   const [file] = await db.select().from(waFile).where(eq(waFile.batchId, batchId)); // a Class File's batch holds only its own message
   const claimed = await db.select().from(inboxMessage).where(eq(inboxMessage.batchId, batchId)).orderBy(asc(inboxMessage.sentAt));
@@ -306,7 +307,7 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
     // An AI outage never marks messages dead: back to pending, retried later (design §8). A fatal error also stops the loop.
     const attempts = (file ?? rows[0])?.attempts ?? 0;
     const waitMin = e instanceof AiFatalError ? 0 : (BACKOFF_MIN[attempts] ?? 60);
-    const retry = { attempts: e instanceof AiFatalError ? attempts : attempts + 1, nextAttemptAt: new Date(+now + waitMin * 60_000) };
+    const retry = { attempts: e instanceof AiFatalError ? attempts : attempts + 1, nextAttemptAt: new Date(+now + (Date.now() - startedMs) + waitMin * 60_000) };
     if (file) await db.update(waFile).set({ batchId: null, ...retry }).where(eq(waFile.id, file.id));
     // A file's message with no caption left to read isn't waiting for anything itself.
     await db.update(inboxMessage).set({ status: file && !messages[0]!.text ? "done" : "pending", processingStartedAt: null, ...retry }).where(inArray(inboxMessage.id, ids));

@@ -319,6 +319,21 @@ describe("pause, outages and limits (#15)", () => {
     expect(await inbox()).toMatchObject([{ status: "done", decision: "applied" }]);
   });
 
+  it("counts the backoff from when a slow call failed, not from when the batch started", async () => {
+    await say("Lab due Friday");
+    const t = later();
+    const real = Date.now;
+    // The call takes 10 minutes (the NIM limit), then times out.
+    const slow: AiClient = { model: "fake", complete: async () => { const at = real(); Date.now = () => at + 10 * 60_000; throw new AiRetryableError("NIM unreachable: timeout"); } };
+    try {
+      await aiTick(slow, key, t);
+    } finally {
+      Date.now = real;
+    }
+    const [m] = (await pool.query("select next_attempt_at from inbox_message")).rows;
+    expect(Math.round((+m.next_attempt_at - +t) / 60_000)).toBe(11);
+  });
+
   it("backs off 1, 5, 15 and 60 minutes, then hourly; never marks a message dead; alerts once after an hour of failures", async () => {
     await say("Lab due Friday");
     let t = later();
