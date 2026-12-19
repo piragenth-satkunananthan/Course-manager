@@ -7,6 +7,9 @@ if ! command -v docker >/dev/null; then
   sudo cloud-init status --wait >/dev/null 2>&1 || true # first-boot apt runs hold the lock until then
   # Ubuntu's own Docker, not pinned: the VM lives for one test afternoon. The image's contents are pinned.
   sudo apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q docker.io docker-buildx
+  # So rec needs no sudo: sudo logs the whole docker exec line, meeting passcode included, to the auth journal.
+  # Takes effect from the next login, so this run still uses sudo below.
+  sudo usermod -aG docker "$USER"
 fi
 d=(docker); [[ -w /var/run/docker.sock ]] || d=(sudo docker)
 "${d[@]}" build "$@" -t cm-zoom-recorder .

@@ -2,7 +2,7 @@
 # #125: every 2 s, list Zoom's windows, read the screen with OCR and name the state; on every change save a
 # screenshot and a states.log line. Presses the two screens settings may not skip (#74): the video preview's Join
 # (Return on the window found by its name, as in the spike) and "Join with Computer Audio" (found by its text).
-#   docker exec -u abc zoomrec watch-state.sh [cycles]      (no cycles: until Ctrl-C)
+#   docker exec -u abc zoomrec watch-state.sh [cycles]      (no cycles: until pkill -f watch-state.sh)
 # The texts below are from the #74 spike where marked; the rest are assumptions the test confirms or corrects.
 set -uo pipefail
 cycles=${1:-0}
