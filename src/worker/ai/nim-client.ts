@@ -42,7 +42,11 @@ export function nimClient(model = process.env.NIM_MODEL ?? "", apiKey = process.
       if (res.status === 404 || res.status === 410) throw new AiFatalError(`NIM doesn't offer the pinned model (${res.status})`);
       if (res.status === 429 || res.status >= 500) throw new AiRetryableError(`NIM ${res.status}`);
       // Any other 4xx is a request NIM will never accept (a wrong model name, too long a context): retrying won't help.
-      if (!res.ok) throw new Error(`NIM ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`);
+      // Except NIM's 400 for a model that is down for a while ("DEGRADED function cannot be invoked", 2026-12-19).
+      if (!res.ok) {
+        const detail = `NIM ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`;
+        throw /DEGRADED/.test(detail) ? new AiRetryableError(detail) : new Error(detail);
+      }
       const j = (await res.json()) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
       return { content: j.choices?.[0]?.message?.content ?? "", inputTokens: j.usage?.prompt_tokens ?? 0, outputTokens: j.usage?.completion_tokens ?? 0 };
     },
