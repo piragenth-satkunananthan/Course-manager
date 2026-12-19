@@ -400,6 +400,17 @@ describe("pause, outages and limits (#15)", () => {
     expect(await alerts()).toEqual([]);
   });
 
+  it("counts the hour from the group's oldest waiting message, even when a newer message's batch fails", async () => {
+    await say("Lab due Friday");
+    const t = later();
+    await aiTick(down, key, t);
+    await pool.query("update inbox_message set next_attempt_at = $1", [new Date(+t + 5 * 60 * 60_000)]); // still waiting, not due
+    await say("Quiz on Monday", new Date(+t + 30 * 60_000));
+    await pool.query("update inbox_message set received_at = $1 where attempts = 0", [new Date(+t + 30 * 60_000)]);
+    await aiTick(down, key, new Date(+t + 61 * 60_000));
+    expect(await alerts()).toEqual(["ai_outage"]);
+  });
+
   it("alerts when a batch asks for more than 10 changes", async () => {
     await say("a long list");
     await aiTick(fakeAi((ctx) => ops(ctx, Array.from({ length: 11 }, (_, i) => create(ctx, { title: `Lab ${10 + i}` })))), key, later());

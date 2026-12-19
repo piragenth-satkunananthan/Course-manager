@@ -316,8 +316,9 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
     if (e instanceof AiFatalError) throw e;
     log.warn("ai call failed; will retry", { batchId, attempts: attempts + 1, error: (e as Error).message });
     // Failing for over an hour (design §8): since this group's first failed batch after its last one that got an answer,
-    // while the oldest of these messages was waiting.
-    const failingSince = await firstFailureSince(batch!.waGroupId, new Date(Math.min(...rows.map((r) => +r.receivedAt))));
+    // while the group's oldest message still waiting was (a file alone's message is done, so its own rows count too).
+    const [oldest] = await db.select({ at: sql<string | null>`min(${inboxMessage.receivedAt})` }).from(inboxMessage).where(and(eq(inboxMessage.waGroupId, batch!.waGroupId), inArray(inboxMessage.status, ["pending", "processing"])));
+    const failingSince = await firstFailureSince(batch!.waGroupId, new Date(Math.min(...rows.map((r) => +r.receivedAt), ...(oldest?.at ? [+new Date(oldest.at)] : []))));
     if (failingSince && +now - +failingSince > OUTAGE_ALERT_MS) await raiseAlert(batch!.studentId, "ai_outage", { attempts: attempts + 1 }, now);
     return "retry";
   }
