@@ -1,0 +1,36 @@
+# Online classes are recorded on a second VM that runs only around classes
+
+**Status:** Proposed (awaiting the product owner). Spec #124 (D1–D4, D13, approved 2026-12-04), ticket #127.
+
+Recording a Zoom class needs the official Zoom Linux app, a virtual screen and ffmpeg running for the whole class. The spike in #74 measured Zoom alone at 600–850 MB and the 2 vCPUs at 95–100%, so it can't share the main B1s VM (1 GB, ADR-0001). So a second VM, the recorder, does the recording, and it runs only around class times.
+
+## Decision
+
+- **One pre-built recorder VM, deallocated when idle** (D1). The worker's scheduler starts it **10 minutes before a class** on a Course with recording on, and deallocates it when **no class starts in the next 60 minutes**. It is not created per class and not left running.
+- **Size Standard_B2s (2 vCPU, 4 GB)** (D2), the size the spike recorded on, **pending #125's measurement** on a real class, which confirms it or picks another.
+- **Started and stopped through a managed identity on the main VM** (D3). A custom role, assigned on the recorder VM only, can **only read, start and deallocate that one VM** (`Microsoft.Compute/virtualMachines/read`, `…/instanceView/read`, `…/start/action`, `…/deallocate/action`). The worker gets its Azure token from the main VM's identity, so **no Azure keys are stored anywhere**.
+- **The recorder polls the app; the app never calls the recorder** (D4). It calls `GET /api/recorder/next` and `POST /api/recorder/:id/status` over HTTPS with **its own token**, and the app stores **only the token's SHA-256** (`recorder_token`). It is given **one class's link at a time, once, within 15 minutes of the class's start**, and a **short-lived Google Drive access token** for that upload. The recorder VM has **no inbound ports**, and the **Drive refresh token never leaves the main VM**.
+- **Zoom's rules are an accepted risk** (D13). This is the Student attending unattended, with the class's consent (the per-Course switch, D6), through the **official Zoom app**, under a name that says it is a recorder (D7). The recorder **never does anything to get past Zoom's reCAPTCHA or other checks**. If Zoom changes its checks so the app can't join, **recordings fail with an email and nothing else breaks**.
+- **Creating the recorder VM, the managed identity and the custom role are named production steps**, done only after this ADR is approved.
+
+## Considered options
+
+- **Record on the main VM:** rejected. Zoom alone needs most of its 1 GB, next to the app, the worker and the database.
+- **A new VM created for each class and deleted after:** rejected. Slower to start and more to go wrong on every class.
+- **A recorder VM that is always on:** rejected. About $30/month for a machine that is idle most of the day.
+- **Zoom's web client in a headless browser:** rejected. Zoom refused the join (error 9516) after its invisible reCAPTCHA, in every run of the spike, and we won't get past it.
+- **An official Zoom Meeting SDK bot:** rejected. For meetings hosted by others it needs a token from a Zoom user who is already in the meeting, and Zoom Marketplace approval, so it can't record while the Student is away.
+- **Azure keys (a service principal secret) in `.env`:** rejected. The managed identity needs no stored secret, and the role can't touch anything but the recorder.
+- **The app pushing work to the recorder, or the recorder holding the Drive refresh token:** rejected. The first needs an open inbound port; the second would put lasting access to the Student's Drive on a second machine.
+
+## Cost
+
+The recorder VM is about $0.05/hour while running, plus its disk (about $2–3/month): roughly **$4–6/month** for 2–3 online class hours a day, from the Azure credit. The main VM's memory is unchanged.
+
+## Consequences
+
+- A second machine to keep up: its image (webtop, Zoom, ffmpeg and the agent, versions pinned) is built in CI and pushed to GHCR, and the VM pulls it on start.
+- The worker must never leave the VM running by mistake; that is the cost risk, handled in #129.
+- If the recorder token leaked, someone could fetch a class's link within 15 minutes of its start and a short-lived Drive token that sees only files the app made (drive.file, D5). Replacing the token in `recorder_token` cuts them off.
+- If the managed identity were misused, it could only start or deallocate the recorder VM.
+- Zoom may change its rules or checks at any time; recording then stops working until a new route is found, and the rest of Course-manager is unaffected.
