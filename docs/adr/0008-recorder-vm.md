@@ -6,10 +6,10 @@ Recording a Zoom class needs the official Zoom Linux app, a virtual screen and f
 
 ## Decision
 
-- **One pre-built recorder VM, deallocated when idle** (D1). The worker's scheduler starts it **10 minutes before a class** on a Course with recording on, and deallocates it when **no class starts in the next 60 minutes**. It is not created per class and not left running.
+- **One pre-built recorder VM, deallocated when idle** (D1). The worker's scheduler starts it **10 minutes before a class** on a Course with recording on, and deallocates it **after the day's last class**: only when no online class is starting, waiting, recording or uploading, and none starts in the next 60 minutes. A class has a hard stop at its end time + 30 minutes (D8), so the VM can't be kept on forever. It is not created per class and not left running.
 - **Size Standard_B2s (2 vCPU, 4 GB)** (D2), the size the spike recorded on, **pending #125's measurement** on a real class, which confirms it or picks another.
 - **Started and stopped through a managed identity on the main VM** (D3). A custom role, assigned on the recorder VM only, can **only read, start and deallocate that one VM** (`Microsoft.Compute/virtualMachines/read`, `…/instanceView/read`, `…/start/action`, `…/deallocate/action`). The worker gets its Azure token from the main VM's identity, so **no Azure keys are stored anywhere**.
-- **The recorder polls the app; the app never calls the recorder** (D4). It calls `GET /api/recorder/next` and `POST /api/recorder/:id/status` over HTTPS with **its own token**, and the app stores **only the token's SHA-256** (`recorder_token`). It is given **one class's link at a time, once, within 15 minutes of the class's start**, and a **short-lived Google Drive access token** for that upload. The recorder VM has **no inbound ports**, and the **Drive refresh token never leaves the main VM**.
+- **The recorder polls the app; the app never calls the recorder** (D4). It calls `GET /api/recorder/next` and `POST /api/recorder/:id/status` over HTTPS with **its own token**, and the app stores **only the token's SHA-256** (`recorder_token`). It is given **one class's link at a time, once, from 15 minutes before to 15 minutes after the class's start**; if the recorder fails after taking it, that class is marked failed with an email (#129), never handed out again, and a **short-lived Google Drive access token** for that upload. The recorder VM has **no inbound ports**, and the **Drive refresh token never leaves the main VM**.
 - **Zoom's rules are an accepted risk** (D13). This is the Student attending unattended, with the class's consent (the per-Course switch, D6), through the **official Zoom app**, under a name that says it is a recorder (D7). The recorder **never does anything to get past Zoom's reCAPTCHA or other checks**. If Zoom changes its checks so the app can't join, **recordings fail with an email and nothing else breaks**.
 - **Creating the recorder VM, the managed identity and the custom role are named production steps**, done only after this ADR is approved.
 
@@ -29,7 +29,7 @@ The recorder VM is about $0.05/hour while running, plus its disk (about $2–3/m
 
 ## Consequences
 
-- A second machine to keep up: its image (webtop, Zoom, ffmpeg and the agent, versions pinned) is built in CI and pushed to GHCR, and the VM pulls it on start.
+- A second machine to keep up: its image (webtop, Zoom, ffmpeg and the agent, versions pinned) is built in CI and pushed to GHCR, and the VM pulls it on start. The images are public (the repository is public), so the recorder holds no pull credential; the only secret on it is the recorder token, in a root-only file on its disk.
 - The worker must never leave the VM running by mistake; that is the cost risk, handled in #129.
 - If the recorder token leaked, someone could fetch a class's link within 15 minutes of its start and a short-lived Drive token that sees only files the app made (drive.file, D5). Replacing the token in `recorder_token` cuts them off.
 - If the managed identity were misused, it could only start or deallocate the recorder VM.
