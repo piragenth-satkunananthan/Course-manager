@@ -32,7 +32,7 @@ One department timetable with 12 weekly sessions, in two forms: a clean scan (PN
 
 ## Results
 
-Run of 2026-12-19, about 21:58 to 22:30 (Colombo):
+Run of 2026-12-19, about 21:58 to 22:42 (Colombo):
 
 | Model | Exact | Wrong time | Missing | Invented | Seconds per call | Limits seen | Verdict |
 |---|---|---|---|---|---|---|---|
@@ -42,7 +42,7 @@ Run of 2026-12-19, about 21:58 to 22:30 (Colombo):
 | google/gemma-3-12b-it, gemma-3-4b-it, cosmos-reason2-8b | - | - | - | - | - | 404 | not available |
 | moonshotai/kimi-k3.1-pro | - | - | - | - | about 303, then 504 | 504 on 5 of 5 tries | not measured |
 
-No 429 (rate limit) was seen. NVIDIA's image screening was down for the whole run: a 1-pixel test image got the same 503 for over 30 minutes, while text calls to the same models answered at once. So no model has read the timetable yet; the test is to run again once image calls are accepted.
+No 429 (rate limit) was seen. NVIDIA's image screening was down for the whole run: a 1-pixel test image got the same 503 every 2 minutes from 22:12 to 22:41, while text calls to the same models answered at once. So no model has read the timetable yet; the test is to run again once image calls are accepted.
 
 ## What is left
 
