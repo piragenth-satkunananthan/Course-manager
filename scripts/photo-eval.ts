@@ -33,7 +33,7 @@ const PROMPT = `This image may show weekly classes, dated items (exams, tests, d
 sessions: classes that repeat every week.
 - weekday: 1 = Monday ... 7 = Sunday.
 - Merge consecutive 1-hour slots of the same course on the same day into one session.
-dated: anything on one date.
+dated: exams, tests, deadlines and moved or extra classes, each on one date. Not the date a timetable starts or was issued.
 - date: YYYY-MM-DD. Dates written d/m/y are day first: 05/02/2027 is 5 February 2027. If the year is not printed with the date, use the year printed elsewhere in the image, else 2027.
 - title: the subject or item as printed.
 - A single time, like a deadline, is the start; end is "".
@@ -95,7 +95,8 @@ function tally<T extends { location: string }>(expected: T[], got: T[], same: (g
 const sameSession = (g: Session, e: Session) => g.code === e.code && g.weekday === e.weekday;
 const exactSession = (g: Session, e: Session) => g.start === e.start && g.end === e.end;
 // A dated item printed without a code (a notice naming only the subject) is known by its title's letters and digits.
-const sameDated = (g: Dated, e: Dated) => (e.code ? g.code === e.code : loose(e.title) !== "" && loose(g.title).includes(loose(e.title)));
+// A code the model adds to such an item is made up, so it doesn't match.
+const sameDated = (g: Dated, e: Dated) => (e.code ? g.code === e.code : g.code === "" && loose(e.title) !== "" && loose(g.title).includes(loose(e.title)));
 const exactDated = (g: Dated, e: Dated) => g.date === e.date && g.start === e.start && g.end === e.end;
 function score(expected: Found, got: Found): Score {
   const s = tally(expected.sessions, got.sessions, sameSession, exactSession);
@@ -111,9 +112,10 @@ const keyOf = (image: string, keys: string[]) => keys.filter((k) => image.starts
   assert.deepEqual(normalise({ code: "AB 12", weekday: "Tuesday", start: "9.00", end: "13:30" }), s("AB12", 2, "09:00", "13:30"));
   const d = (code: string, title: string, date: string, start: string, end = ""): Dated => ({ code, title, date, start, end, location: "" });
   const expected = [d("X1", "", "2027-02-03", "09:00", "12:00"), d("", "Data Structures", "2027-02-11", "10:00", "11:00"), d("Y2", "", "2027-02-05", "14:00"), d("Z3", "", "2027-02-08", "09:00")];
-  const got = [d("X1", "Anything", "2027-02-03", "09:00", "12:00"), d("", "CA test - data structures", "2027-02-11", "10:00", "11:00"), d("Y2", "", "2027-05-02", "14:00"), d("W4", "", "2027-02-09", "09:00")];
-  assert.deepEqual(score({ sessions: [], dated: expected }, { sessions: [], dated: got }), { exact: 2, wrongTime: 0, wrongDate: 1, missing: 1, invented: 1, locations: 2 });
+  const got = [d("X1", "Anything", "2027-02-03", "09:00", "12:00"), d("", "CA test - data structures", "2027-02-11", "10:00", "11:00"), d("Y2", "", "2027-05-02", "14:00"), d("W4", "", "2027-02-09", "09:00"), d("", "Something else", "2027-02-11", "10:00", "11:00"), d("Q9", "Data Structures", "2027-02-11", "10:00", "11:00")];
+  assert.deepEqual(score({ sessions: [], dated: expected }, { sessions: [], dated: got }), { exact: 2, wrongTime: 0, wrongDate: 1, missing: 1, invented: 3, locations: 2 });
   assert.equal(keyOf("exam-list-dmy.png", ["exam-list", "exam-list-dmy", "timetable"]), "exam-list-dmy");
+  assert.equal(keyOf("exam-list-dmy.png", ["exam-list-dmy", "exam-list"]), "exam-list-dmy");
   assert.equal(keyOf("exam-list.png", ["exam-list-dmy", "exam-list"]), "exam-list");
 }
 
@@ -176,7 +178,8 @@ if (values.probe) {
   await Promise.all(models.map(async (m) => { const r = await ask(m, tiny, "What colour is this image? One word.", 1); console.log(`${m}: ${r.error ?? "200"} (${r.seconds} s)`); }));
   process.exit(0);
 }
-const dir = join(process.env.AI_EVAL_DIR ?? "/tmp/claude-1000/s/954077424187/scratchpad", "photos");
+if (!process.env.AI_EVAL_DIR) throw new Error("AI_EVAL_DIR isn't set: the folder with photos/ and answers.json, outside the repository");
+const dir = join(process.env.AI_EVAL_DIR, "photos");
 const answers = JSON.parse(readFileSync(join(dir, "answers.json"), "utf8")) as Record<string, { sessions?: Record<string, unknown>[]; dated?: Record<string, unknown>[] }>;
 const keys = Object.keys(answers);
 const only = values.images?.split(",");

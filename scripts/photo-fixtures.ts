@@ -14,7 +14,8 @@ type Item = Dated & { say?: string }; // say: the notice's wording, with {title}
 type Answers = { note: string; sessions?: Session[]; dated?: Dated[] };
 
 const NOTE = "Made up by scripts/photo-fixtures.ts";
-const dir = join(process.env.AI_EVAL_DIR ?? "/tmp/claude-1000/s/954077424187/scratchpad", "photos");
+if (!process.env.AI_EVAL_DIR) throw new Error("AI_EVAL_DIR isn't set: the folder with photos/ and answers.json, outside the repository");
+const dir = join(process.env.AI_EVAL_DIR, "photos");
 const SUBJECTS: Record<string, string> = {
   KLM2041: "Applied Statistics",
   PQR2013: "Database Systems",
