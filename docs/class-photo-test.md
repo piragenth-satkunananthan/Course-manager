@@ -45,7 +45,7 @@ Real photos are optional (product owner, 2026-12-19); any real ones sent later a
 | google/gemma-3-12b-it | 404 "Function not found for account": listed, but not callable by this key even for text |
 | google/gemma-3-4b-it | 404, as above |
 | nvidia/cosmos-reason2-8b | 404, as above |
-| moonshotai/kimi-k3.1-pro | no answer within 280 s even to a one-line text question; every image call ended in 504 Gateway Timeout after about 303 s |
+| moonshotai/kimi-k3.1-pro | no answer within 280 s even to a one-line text question; its first image call got 504 Gateway Timeout after about 303 s on all 5 tries, and the run was stopped there |
 
 ## Results
 
