@@ -1,7 +1,8 @@
 "use client";
-// One class on one day (design-system §6.2) and its sheet (§7.4): cancel, reschedule, or edit or remove a change.
+// One class on one day (design-system §6.2) and its sheet (§7.4): cancel, reschedule, or edit or remove a change; and its
+// Zoom link (#127) for this class or every class.
 import { usePrefs } from "./prefs";
-import { ArrowRightLeft, Ban, CircleCheck, CircleDot, CircleMinus, CirclePlus, CircleX, Plus } from "lucide-react";
+import { ArrowRightLeft, Ban, CircleCheck, CircleDot, CircleMinus, CirclePlus, CircleX, Plus, Video } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -12,8 +13,9 @@ import { Button } from "@/components/ui/button";
 import { apiFetch, type ApiError, toastApiError } from "@/lib/api-fetch";
 import { COLOUR_BG } from "@/lib/course-colours";
 import { formatDate, SESSION_KIND_LABEL } from "@/lib/format";
+import { OnlineLinkForm } from "@/shared/schemas/online-class";
 import { ExtraForm, type Occurrence, RescheduleForm, SESSION_KINDS, SessionChange } from "@/shared/schemas/timetable";
-import { applyServerError, CourseField, type CourseOption, ErrorSummary, SaveButton, SelectField, TextField, useAppForm } from "./form";
+import { applyServerError, CheckboxField, CourseField, type CourseOption, ErrorSummary, SaveButton, SelectField, TextField, useAppForm } from "./form";
 import { ResponsiveDialog } from "./responsive-dialog";
 import { KIND_ICON } from "./weekly-classes";
 import { useNow } from "@/hooks/use-now";
@@ -61,13 +63,41 @@ function RescheduleChangeForm({ o, onDone }: { o: Occurrence; onDone: () => void
   );
 }
 
+/** Sets (or, with link null, removes) the Zoom link of this class, or of every class of its weekly class (#127). */
+async function saveLink(o: Occurrence, link: string | null, every: boolean): Promise<{ ok: true } | { ok: false; error: ApiError }> {
+  const body = { courseId: o.courseId, classSessionId: o.classSessionId, date: o.date, startTime: o.startTime, endTime: o.endTime, every, link };
+  const res = await apiFetch("/online-classes", { method: "PUT", body });
+  return res.ok ? { ok: true } : res;
+}
+
+function LinkForm({ o, onDone }: { o: Occurrence; onDone: () => void }) {
+  const form = useAppForm(OnlineLinkForm, { link: o.onlineLink ?? "", every: o.onlineLinkEvery });
+  const { isSubmitting, errors, submitCount } = form.formState;
+  async function onSubmit(v: OnlineLinkForm) {
+    const res = await saveLink(o, v.link, v.every);
+    if (!res.ok) return applyServerError(form, res.error);
+    toast.success("Link saved");
+    onDone();
+  }
+  return (
+    <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4 pb-4">
+      <ErrorSummary errors={errors} submitCount={submitCount} labels={{ link: "Zoom link" }} />
+      <TextField control={form.control} name="link" label="Zoom link" type="url" required help="A meeting link, like https://zoom.us/j/1234567890" autoComplete="off" />
+      {o.classSessionId && <CheckboxField control={form.control} name="every" label={`Every ${title(o)}`} />}
+      <div className="flex justify-end">
+        <SaveButton pending={isSubmitting} className="max-md:w-full">Save link</SaveButton>
+      </div>
+    </form>
+  );
+}
+
 /** A class's sheet (design-system §7.4): its time and place, and the actions that fit its state. */
 export function OccurrenceSheet({ o, open, onOpenChange }: { o: Occurrence; open: boolean; onOpenChange: (open: boolean) => void }) {
   const clock = useNow();
   const markable = !!clock && canMark(o, clock); // #50: also from the week grid, whose blocks open this sheet
   const { t } = usePrefs();
   const router = useRouter();
-  const [mode, setMode] = useState<"view" | "reschedule">("view");
+  const [mode, setMode] = useState<"view" | "reschedule" | "link" | "remove-link">("view");
   const [pending, setPending] = useState(false);
   const close = () => (onOpenChange(false), setMode("view"));
   const refresh = () => (close(), router.refresh());
@@ -84,6 +114,7 @@ export function OccurrenceSheet({ o, open, onOpenChange }: { o: Occurrence; open
     refresh();
   }
   const cancel = () => run(() => saveChange(o, { kind: "cancel" }), `${title(o)} cancelled on ${formatDate(o.date)}`);
+  const removeLink = (every: boolean) => run(() => saveLink(o, null, every), every ? `Link removed from every ${title(o)}` : "Link removed from this class");
   const removeChange = (done: string) =>
     run(async () => {
       const res = await apiFetch(`/session-changes/${o.sessionChangeId}?expectedVersion=${o.sessionChangeVersion}`, { method: "DELETE" });
@@ -94,17 +125,51 @@ export function OccurrenceSheet({ o, open, onOpenChange }: { o: Occurrence; open
     <ResponsiveDialog
       open={open}
       onOpenChange={(v) => (v ? onOpenChange(true) : close())}
-      title={mode === "reschedule" ? `Reschedule ${title(o)}` : title(o)}
+      title={mode === "reschedule" ? `Reschedule ${title(o)}` : mode === "link" ? `${o.onlineLink ? "Change" : "Add"} Zoom link` : mode === "remove-link" ? "Remove Zoom link" : title(o)}
       description={`${formatDate(o.date)}, ${t(o.startTime)}–${t(o.endTime)}${o.location ? ` · ${o.location}` : ""}`}
     >
       {mode === "reschedule" ? (
         <RescheduleChangeForm o={o} onDone={refresh} />
+      ) : mode === "link" ? (
+        <LinkForm o={o} onDone={refresh} />
+      ) : mode === "remove-link" ? (
+        <div className="flex flex-col gap-2 pb-4 md:flex-row md:justify-end">
+          <Button variant="outline" disabled={pending} onClick={() => removeLink(false)}>This class only</Button>
+          <Button variant="outline" disabled={pending} onClick={() => removeLink(true)}>Every {title(o)}</Button>
+        </div>
       ) : (
         <>
         {/* #50: marking from the sheet too (the week grid's blocks are too small for buttons) */}
         {markable && (
           <div className="pb-4">
             <AttendanceButtons o={o} />
+          </div>
+        )}
+        {/* #127: "Online class: Zoom" with Add link / Change / Remove */}
+        {o.status !== "cancelled" && (
+          <div className="flex flex-col gap-2 pb-4 md:flex-row md:flex-wrap md:items-center">
+            <p className="flex min-h-11 flex-1 items-center gap-2 md:min-h-10">
+              <Video size={20} strokeWidth={1.75} aria-hidden="true" />
+              {o.onlineLink ? (
+                <span>
+                  Online class:{" "}
+                  <a href={o.onlineLink} target="_blank" rel="noopener noreferrer" className="underline">
+                    Zoom<span className="sr-only"> (opens the meeting)</span>
+                  </a>
+                  {o.onlineLinkEvery && <span className="text-muted-foreground"> · every week</span>}
+                </span>
+              ) : (
+                <span className="text-muted-foreground">No online class link</span>
+              )}
+            </p>
+            {o.onlineLink ? (
+              <>
+                <Button variant="outline" onClick={() => setMode("link")}>Change link</Button>
+                <Button variant="outline" disabled={pending} onClick={() => (o.onlineLinkEvery ? setMode("remove-link") : removeLink(false))}>Remove link</Button>
+              </>
+            ) : (
+              <Button variant="outline" onClick={() => setMode("link")}>Add link</Button>
+            )}
           </div>
         )}
         <div className="flex flex-col gap-2 pb-4 md:flex-row md:flex-wrap md:justify-end">
@@ -188,6 +253,9 @@ export function SessionItem({ o, now }: { o: Occurrence; now: boolean }) {
             )}
             {o.status === "extra" && (
               <Badge className="bg-primary-subtle text-primary"><CirclePlus aria-hidden="true" />Extra session</Badge>
+            )}
+            {o.onlineLink && o.status !== "cancelled" && (
+              <Badge className="bg-muted text-muted-foreground"><Video aria-hidden="true" />Online</Badge>
             )}
             {mark && (
               <Badge className={mark.className}><mark.Icon aria-hidden="true" />{mark.label}</Badge>
