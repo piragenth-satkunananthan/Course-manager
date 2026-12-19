@@ -13,6 +13,7 @@ import { resetData, seedStudent } from "./api";
 const MODEL = "nvidia/test-model";
 let models = [MODEL];
 let chatStatus = 200;
+let chatBody = "{}";
 let chats = 0;
 let lastModel = "";
 let server: Server;
@@ -28,7 +29,7 @@ beforeAll(async () => {
       chats++;
       lastModel = JSON.parse(body || "{}").model ?? "";
       const ids = [...body.matchAll(/\\"id\\":\\"([0-9a-f-]{36})\\"/g)].map((m) => m[1]);
-      if (chatStatus !== 200) return void res.writeHead(chatStatus).end("{}");
+      if (chatStatus !== 200) return void res.writeHead(chatStatus).end(chatBody);
       const content = JSON.stringify({ messages: ids.map((id) => ({ id, decision: "ignored", reason: "t" })), operations: [], unknownCourses: [] });
       res.end(JSON.stringify({ choices: [{ message: { content } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }));
     });
@@ -43,6 +44,7 @@ let studentId: string;
 beforeEach(async () => {
   models = [MODEL];
   chatStatus = 200;
+  chatBody = "{}";
   chats = 0;
   await resetData();
   await pool.query("truncate health_signal");
@@ -105,6 +107,17 @@ describe("the AI loop (#15)", () => {
     await until(async () => (await alerts()).includes("ai_auth"));
     expect((await signal()).detail).toBe("NIM doesn't offer the pinned model (410)");
     expect((await pool.query("select status, possibly_missed from inbox_message")).rows).toEqual([{ status: "pending", possibly_missed: false }]);
+  });
+
+  it("a model NIM says is degraded (400) is tried again later: the messages wait, nothing is lost or alerted", async () => {
+    chatStatus = 400;
+    chatBody = JSON.stringify({ status: 400, title: "Bad Request", detail: "Function id 'x': DEGRADED function cannot be invoked" });
+    await queued();
+    start();
+    await until(async () => (await pool.query("select attempts from inbox_message")).rows[0]?.attempts >= 1);
+    expect((await pool.query("select status, possibly_missed from inbox_message")).rows).toEqual([{ status: "pending", possibly_missed: false }]);
+    expect(await alerts()).toEqual([]);
+    expect((await pool.query("select error from ai_batch")).rows[0].error).toMatch(/^NIM 400: .*DEGRADED/);
   });
 
   it("NIM unreachable at startup is recorded and retried, without an alert", async () => {

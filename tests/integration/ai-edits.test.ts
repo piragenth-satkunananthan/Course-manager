@@ -101,7 +101,7 @@ describe("safety", () => {
 
   it("never sends the AI a message deleted while its batch was stuck", async () => {
     await post("M1", "Lab 12 due 12th Dec", t0 + 10);
-    await pool.query("update inbox_message set status = 'processing', processing_started_at = now() - interval '20 minutes'");
+    await pool.query("update inbox_message set status = 'processing', processing_started_at = now() - interval '30 minutes'");
     await remove("M1");
     await aiTick(ai(() => [{ op: "create_assignment", courseId, title: "Lab 12", dueDate: "2026-12-12" }]), key, later());
     await aiTick(ai(() => [{ op: "create_assignment", courseId, title: "Lab 12", dueDate: "2026-12-12" }]), key, later());

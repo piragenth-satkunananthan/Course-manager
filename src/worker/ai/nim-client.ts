@@ -1,10 +1,17 @@
-// The AI client (design file 64): NVIDIA NIM's OpenAI-compatible chat API over fetch, temperature 0, 240 s timeout.
+// The AI client (design file 64): NVIDIA NIM's OpenAI-compatible chat API over fetch, temperature 0, 600 s timeout.
 // 401/403 and a missing model (404) are fatal (the AI loop stops and alerts); 429, 5xx and timeouts are retryable.
 // The model thinks before it answers; both count here. Thinking off scored 72% on the eval (2026-11-28), so it stays on
 // and gets room: a real batch used 5,877 tokens and was cut off at 4,096.
+import { Agent, fetch } from "undici";
+
 export const MAX_TOKENS = 12_000;
-/** Long enough for a full MAX_TOKENS answer at 50 tokens/s (NIM writes about 63): a long answer must not time out every retry (U40, U48). */
-export const NIM_TIMEOUT_MS = 240_000;
+/** Long enough for a full MAX_TOKENS answer at 20 tokens/s (NIM wrote 23–33 in December 2026): a long answer must not time out every retry (U40, U48, U56). */
+export const NIM_TIMEOUT_MS = 600_000;
+/** A batch still processing after this is taken as crashed and goes back to pending: longer than its two calls (a try and its repair). */
+export const STALE_MS = 25 * 60_000;
+// Node's fetch gives up when headers take over 300 s, and NIM sends them only once the whole answer is written. undici's own
+// fetch, so its Agent always matches (Node 22 bundles an older undici).
+const longCalls = new Agent({ headersTimeout: NIM_TIMEOUT_MS, bodyTimeout: NIM_TIMEOUT_MS });
 
 export class AiFatalError extends Error {}
 export class AiRetryableError extends Error {}
@@ -18,13 +25,14 @@ export function nimClient(model = process.env.NIM_MODEL ?? "", apiKey = process.
   return {
     model,
     async complete(messages) {
-      let res: Response;
+      let res: Awaited<ReturnType<typeof fetch>>;
       try {
         res = await fetch(`${base}/chat/completions`, {
           method: "POST",
           headers,
           body: JSON.stringify({ model, messages, temperature: 0, max_tokens: MAX_TOKENS, response_format: { type: "json_object" } }),
           signal: AbortSignal.timeout(NIM_TIMEOUT_MS),
+          dispatcher: longCalls,
         });
       } catch (e) {
         throw new AiRetryableError(`NIM unreachable: ${(e as Error).message}`);
@@ -34,7 +42,11 @@ export function nimClient(model = process.env.NIM_MODEL ?? "", apiKey = process.
       if (res.status === 404 || res.status === 410) throw new AiFatalError(`NIM doesn't offer the pinned model (${res.status})`);
       if (res.status === 429 || res.status >= 500) throw new AiRetryableError(`NIM ${res.status}`);
       // Any other 4xx is a request NIM will never accept (a wrong model name, too long a context): retrying won't help.
-      if (!res.ok) throw new Error(`NIM ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`);
+      // Except NIM's 400 for a model that is down for a while ("DEGRADED function cannot be invoked", 2026-12-19).
+      if (!res.ok) {
+        const detail = `NIM ${res.status}: ${(await res.text().catch(() => "")).slice(0, 300)}`;
+        throw /DEGRADED/.test(detail) ? new AiRetryableError(detail) : new Error(detail);
+      }
       const j = (await res.json()) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
       return { content: j.choices?.[0]?.message?.content ?? "", inputTokens: j.usage?.prompt_tokens ?? 0, outputTokens: j.usage?.completion_tokens ?? 0 };
     },

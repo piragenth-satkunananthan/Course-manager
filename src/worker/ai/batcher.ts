@@ -16,12 +16,11 @@ import { log, safeMessage } from "@/server/log";
 import type { FileRead, RereadResult } from "@/shared/schemas/activity";
 import { raiseAlert } from "../scheduler/alerts";
 import { madeFrom, processDeletes, type Reread, supersedeCaptions, undoEditedOriginals, undoForReread } from "./edits";
-import { type AiClient, AiFatalError, AiRetryableError } from "./nim-client";
+import { type AiClient, AiFatalError, AiRetryableError, STALE_MS } from "./nim-client";
 import { PROMPT_VERSION, repairPrompt, SYSTEM_PROMPT, userPrompt } from "./prompt";
 
 const QUIET_MS = 2 * 60_000;
 const OLDEST_MS = 5 * 60_000;
-const STALE_MS = 10 * 60_000;
 const MAX_BATCH = 10; // a smaller batch keeps the model's thinking, and its answer, well inside MAX_TOKENS (U48)
 const BACKOFF_MIN = [1, 5, 15, 60]; // then hourly
 const OUTAGE_ALERT_MS = 60 * 60_000;
@@ -37,6 +36,20 @@ export async function resetStale(now: Date) {
     .update(inboxMessage)
     .set({ status: "pending", processingStartedAt: null })
     .where(and(eq(inboxMessage.status, "processing"), lte(inboxMessage.processingStartedAt, new Date(+now - STALE_MS))));
+}
+
+/** At startup, with the lock held, no other worker is mid-batch: what a restart cut off goes back now, not after STALE_MS, as
+ * a failed try with its backoff, so a batch that crashes the worker can't run again on every restart (U56). The batch row stays
+ * 'running', as after resetStale: marked failed, it would show as the AI's last error and start a run of failures. */
+export async function resetAfterRestart(now: Date) {
+  const after = (attempts: typeof inboxMessage.attempts | typeof waFile.attempts) =>
+    sql`${now.toISOString()}::timestamptz + make_interval(mins => (array[${sql.raw(BACKOFF_MIN.join(","))}])[least(${attempts}, ${BACKOFF_MIN.length - 1}) + 1])`;
+  const cut = db.select({ id: aiBatch.id }).from(aiBatch).where(eq(aiBatch.status, "running"));
+  await db.update(waFile).set({ batchId: null, attempts: sql`${waFile.attempts} + 1`, nextAttemptAt: after(waFile.attempts) }).where(inArray(waFile.batchId, cut));
+  await db
+    .update(inboxMessage)
+    .set({ status: "pending", processingStartedAt: null, attempts: sql`${inboxMessage.attempts} + 1`, nextAttemptAt: after(inboxMessage.attempts) })
+    .where(eq(inboxMessage.status, "processing"));
 }
 
 /** Groups ready for a batch: quiet for 2 minutes, or their oldest pending message is 5 minutes old. */
@@ -149,8 +162,9 @@ async function reportRereads(tx: Tx, rows: (typeof inboxMessage.$inferSelect)[],
   }
 }
 
-/** Runs one claimed batch end to end. Returns what happened, for logs and tests. */
-export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: Date): Promise<"applied" | "rejected" | "retry"> {
+/** Runs one claimed batch end to end. Returns what happened, for logs and tests. `startedMs`: the real time `now` was taken,
+ * so a backoff counts from the failure, after this and earlier batches of the tick took up to 10 minutes a call (U56). */
+export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: Date, startedMs = Date.now()): Promise<"applied" | "rejected" | "retry"> {
   const [batch] = await db.select().from(aiBatch).where(eq(aiBatch.id, batchId));
   const [file] = await db.select().from(waFile).where(eq(waFile.batchId, batchId)); // a Class File's batch holds only its own message
   const claimed = await db.select().from(inboxMessage).where(eq(inboxMessage.batchId, batchId)).orderBy(asc(inboxMessage.sentAt));
@@ -293,7 +307,7 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
     // An AI outage never marks messages dead: back to pending, retried later (design §8). A fatal error also stops the loop.
     const attempts = (file ?? rows[0])?.attempts ?? 0;
     const waitMin = e instanceof AiFatalError ? 0 : (BACKOFF_MIN[attempts] ?? 60);
-    const retry = { attempts: e instanceof AiFatalError ? attempts : attempts + 1, nextAttemptAt: new Date(+now + waitMin * 60_000) };
+    const retry = { attempts: e instanceof AiFatalError ? attempts : attempts + 1, nextAttemptAt: new Date(+now + (Date.now() - startedMs) + waitMin * 60_000) };
     if (file) await db.update(waFile).set({ batchId: null, ...retry }).where(eq(waFile.id, file.id));
     // A file's message with no caption left to read isn't waiting for anything itself.
     await db.update(inboxMessage).set({ status: file && !messages[0]!.text ? "done" : "pending", processingStartedAt: null, ...retry }).where(inArray(inboxMessage.id, ids));
@@ -309,12 +323,13 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
 
 /** One AI tick (every 60 s): reset stale rows, handle deletes, then run every ready group. */
 export async function aiTick(ai: AiClient, key: Buffer, now = new Date()) {
+  const startedMs = Date.now();
   await resetStale(now);
   await processDeletes();
   // Files first, so one that is ready takes its caption along.
-  for (let batchId = await claimFile(now); batchId; batchId = await claimFile(now)) await runBatch(batchId, ai, key, now);
+  for (let batchId = await claimFile(now); batchId; batchId = await claimFile(now)) await runBatch(batchId, ai, key, now, startedMs);
   for (const g of await readyGroups(now)) {
     const batchId = await claimBatch(g.studentId, g.groupId, now);
-    if (batchId) await runBatch(batchId, ai, key, now);
+    if (batchId) await runBatch(batchId, ai, key, now, startedMs);
   }
 }

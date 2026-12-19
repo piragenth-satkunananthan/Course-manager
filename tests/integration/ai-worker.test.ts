@@ -17,7 +17,7 @@ import type { AiContext } from "@/server/ai/context";
 import { loadKey } from "@/server/crypto";
 import { pool } from "@/server/db/client";
 import { addDays, todayIn, weekdayOf } from "@/server/domain/time";
-import { aiTick, claimBatch, resetStale } from "../../src/worker/ai/batcher";
+import { aiTick, claimBatch, resetAfterRestart, resetStale } from "../../src/worker/ai/batcher";
 import { loadCheckThese } from "../../src/worker/scheduler/jobs";
 import { type AiClient, AiFatalError, AiRetryableError } from "../../src/worker/ai/nim-client";
 import { Ingest } from "../../src/worker/whatsapp/ingest";
@@ -201,15 +201,34 @@ describe("failures and crashes", () => {
     expect(ai.calls).toBe(1);
   });
 
-  it("reclaims a batch stuck in processing after 10 minutes, and two claims never share rows", async () => {
+  it("reclaims a batch stuck in processing after 25 minutes, and two claims never share rows", async () => {
     await say("x");
     const t = later();
     const [first, second] = await Promise.all([claimBatch(studentId, groupId, t), claimBatch(studentId, groupId, t)]);
     expect([first, second].filter(Boolean)).toHaveLength(1);
-    await resetStale(new Date(+t + 5 * 60_000));
+    await resetStale(new Date(+t + 21 * 60_000)); // still inside its two 10-minute NIM calls
     expect(await inbox()).toMatchObject([{ status: "processing" }]);
-    await resetStale(new Date(+t + 11 * 60_000));
+    await resetStale(new Date(+t + 26 * 60_000));
     expect(await inbox()).toMatchObject([{ status: "pending" }]);
+  });
+
+  it("takes a batch a restart cut off back at once, as a failed try with its backoff", async () => {
+    await say("x");
+    const t = later();
+    const batchId = await claimBatch(studentId, groupId, t);
+    const restart = new Date(+t + 60_000);
+    await resetAfterRestart(restart);
+    const [row] = (await pool.query("select status, attempts, next_attempt_at from inbox_message")).rows;
+    expect(row).toMatchObject({ status: "pending", attempts: 1 });
+    expect(+row.next_attempt_at).toBe(+restart + 60_000);
+    // Not a failure of the AI: Settings must not show it as the last error (ai-status reads failed batches).
+    expect((await pool.query("select status, error from ai_batch where id = $1", [batchId])).rows).toEqual([{ status: "running", error: null }]);
+    // A batch that keeps crashing the worker waits longer each time: 1, then 5 minutes.
+    await claimBatch(studentId, groupId, new Date(+restart + 60_000));
+    await resetAfterRestart(new Date(+restart + 2 * 60_000));
+    const [again] = (await pool.query("select attempts, next_attempt_at from inbox_message")).rows;
+    expect(again.attempts).toBe(2);
+    expect(+again.next_attempt_at).toBe(+restart + 2 * 60_000 + 5 * 60_000);
   });
 });
 
@@ -298,6 +317,41 @@ describe("pause, outages and limits (#15)", () => {
     await pool.query("update \"user\" set auto_changes_paused = false");
     await aiTick(ai, key, later(11));
     expect(await inbox()).toMatchObject([{ status: "done", decision: "applied" }]);
+  });
+
+  it("counts the backoff from when a slow call failed, not from when the batch started", async () => {
+    await say("Lab due Friday");
+    const t = later();
+    const real = Date.now;
+    // The call takes 10 minutes (the NIM limit), then times out.
+    const slow: AiClient = { model: "fake", complete: async () => { const at = real(); Date.now = () => at + 10 * 60_000; throw new AiRetryableError("NIM unreachable: timeout"); } };
+    try {
+      await aiTick(slow, key, t);
+    } finally {
+      Date.now = real;
+    }
+    const [m] = (await pool.query("select next_attempt_at from inbox_message")).rows;
+    expect(Math.round((+m.next_attempt_at - +t) / 60_000)).toBe(11);
+  });
+
+  it("counts the backoff from each failure when one tick runs several slow batches", async () => {
+    const OTHER = "120363000000000002@g.us";
+    await pool.query("insert into wa_group (student_id, wa_jid, subject, linked_course_id) values ($1, $2, 'CS2010 lab group', $3)", [studentId, OTHER, courseId]);
+    await ingest.reloadGroups();
+    await say("Lab due Friday");
+    await ingest.handle("messages.upsert", { type: "notify", messages: [{ key: { remoteJid: OTHER, id: "O1", fromMe: false, participant: "9477@s.whatsapp.net" }, messageTimestamp: Math.floor(Date.now() / 1000), pushName: "Kasun", message: { conversation: "Quiz on Monday" } }] });
+    const t = later();
+    const real = Date.now;
+    let spent = 0;
+    // Each call takes 10 minutes, then times out: the second group's call fails 20 minutes into the tick.
+    const slow: AiClient = { model: "fake", complete: async () => { spent += 10 * 60_000; const at = real() + spent; Date.now = () => at; throw new AiRetryableError("NIM unreachable: timeout"); } };
+    try {
+      await aiTick(slow, key, t);
+    } finally {
+      Date.now = real;
+    }
+    const waits = (await pool.query("select next_attempt_at from inbox_message")).rows.map((m) => Math.round((+m.next_attempt_at - +t) / 60_000)).sort((x, y) => x - y);
+    expect(waits).toEqual([11, 21]);
   });
 
   it("backs off 1, 5, 15 and 60 minutes, then hourly; never marks a message dead; alerts once after an hour of failures", async () => {

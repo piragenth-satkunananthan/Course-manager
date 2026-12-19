@@ -20,7 +20,7 @@ import { pool } from "@/server/db/client";
 import { blobConfig, firstBytes, workerStorage } from "@/server/files/blob";
 import { saveNext } from "../../src/worker/files/saver";
 import type { AiContext } from "@/server/ai/context";
-import { aiTick, readyGroups } from "../../src/worker/ai/batcher";
+import { aiTick, readyGroups, resetAfterRestart } from "../../src/worker/ai/batcher";
 import { type AiClient, AiRetryableError } from "../../src/worker/ai/nim-client";
 import { Ingest } from "../../src/worker/whatsapp/ingest";
 import { makePdf } from "../fixtures/pdf";
@@ -464,7 +464,20 @@ describe("the AI's turn", () => {
     const crash: AiClient = { model: "m", complete: () => new Promise(() => undefined) };
     void aiTick(crash, key, minutes(1));
     await vi.waitFor(async () => expect((await pool.query("select batch_id from wa_file")).rows[0].batch_id).not.toBeNull());
-    await aiTick(ai(() => ({ operations: [exam("Final")] })), key, minutes(12));
+    await aiTick(ai(() => ({ operations: [exam("Final")] })), key, minutes(27));
+    expect(await examTitles()).toEqual(["Final"]);
+  });
+
+  it("takes a file a restart cut off back after its backoff, not on every restart", async () => {
+    await post("F1");
+    await save();
+    void aiTick({ model: "m", complete: () => new Promise(() => undefined) }, key, minutes(1));
+    await vi.waitFor(async () => expect((await pool.query("select batch_id from wa_file")).rows[0].batch_id).not.toBeNull());
+    await resetAfterRestart(minutes(2));
+    expect((await pool.query("select batch_id, attempts from wa_file")).rows).toEqual([{ batch_id: null, attempts: 1 }]);
+    await aiTick(ai(() => ({ operations: [exam("Final")] })), key, minutes(2.5));
+    expect(await examTitles()).toEqual([]);
+    await aiTick(ai(() => ({ operations: [exam("Final")] })), key, minutes(3));
     expect(await examTitles()).toEqual(["Final"]);
   });
 
@@ -484,7 +497,7 @@ describe("the AI's turn", () => {
     void aiTick({ model: "m", complete: () => new Promise(() => undefined) }, key, minutes(1));
     await vi.waitFor(async () => expect((await pool.query("select batch_id from wa_file")).rows[0].batch_id).not.toBeNull());
     await ingest.handle("messages.delete", { keys: [{ remoteJid: CLASS_GROUP, id: "F1", fromMe: false }] });
-    await aiTick(ai(() => ({})), key, minutes(12));
+    await aiTick(ai(() => ({})), key, minutes(27));
     expect(seen).toEqual([]);
     expect((await pool.query("select kind from inbox_message where status <> 'done'")).rows).toEqual([]);
   });
