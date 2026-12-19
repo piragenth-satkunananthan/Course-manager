@@ -1,6 +1,6 @@
 // The AI processor (design §8, file 64): picks batches per group, builds the context, calls the AI, validates, and
 // applies everything in one transaction. Message text is decrypted only in memory and never logged.
-import { and, asc, eq, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { applyOperations } from "@/server/ai/apply-operations";
 import { type AiContext, buildContext } from "@/server/ai/context";
 import { pgAdapter } from "@/server/data/ai-context";
@@ -143,13 +143,14 @@ async function recordUnknownCourses(tx: Tx, studentId: string, batchId: string, 
   }
 }
 
-/** When the group's current run of AI failures began: its first failed batch after the last applied or rejected one. */
-async function firstFailureSince(groupId: string) {
+/** When the group's current run of AI failures began: its first failed batch after the last applied or rejected one,
+ * and not before `waitingSince`, so failures of messages that stopped waiting (say, deleted) don't count. */
+async function firstFailureSince(groupId: string, waitingSince: Date) {
   const [answered] = await db.select({ at: sql<string | null>`max(${aiBatch.startedAt})` }).from(aiBatch).where(and(eq(aiBatch.waGroupId, groupId), inArray(aiBatch.status, ["applied", "rejected"])));
   const [failed] = await db
     .select({ at: sql<string | null>`min(${aiBatch.startedAt})` })
     .from(aiBatch)
-    .where(and(eq(aiBatch.waGroupId, groupId), eq(aiBatch.status, "failed"), answered?.at ? sql`${aiBatch.startedAt} > ${answered.at}` : undefined));
+    .where(and(eq(aiBatch.waGroupId, groupId), eq(aiBatch.status, "failed"), gte(aiBatch.startedAt, waitingSince), answered?.at ? sql`${aiBatch.startedAt} > ${answered.at}` : undefined));
   return failed?.at ? new Date(failed.at) : null;
 }
 
@@ -314,8 +315,9 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
     await db.update(aiBatch).set({ status: "failed", finishedAt: new Date(), error: (e as Error).message.slice(0, 300) }).where(eq(aiBatch.id, batchId));
     if (e instanceof AiFatalError) throw e;
     log.warn("ai call failed; will retry", { batchId, attempts: attempts + 1, error: (e as Error).message });
-    // Failing for over an hour (design §8): since this group's first failed batch after its last one that got an answer.
-    const failingSince = await firstFailureSince(batch!.waGroupId);
+    // Failing for over an hour (design §8): since this group's first failed batch after its last one that got an answer,
+    // while the oldest of these messages was waiting.
+    const failingSince = await firstFailureSince(batch!.waGroupId, new Date(Math.min(...rows.map((r) => +r.receivedAt))));
     if (failingSince && +now - +failingSince > OUTAGE_ALERT_MS) await raiseAlert(batch!.studentId, "ai_outage", { attempts: attempts + 1 }, now);
     return "retry";
   }

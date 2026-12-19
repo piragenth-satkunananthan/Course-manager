@@ -98,7 +98,7 @@ Four typical commands with five tools, one run each. This shows it is feasible; 
 ## Limits and failures
 
 - 10 messages a minute and 1,000 characters each. One message at a time.
-- The free AI tier is shared with group reading. A call it refuses (busy, or a 5xx) is tried up to 3 more times, after 2, 5 and 10 seconds; it refuses in bursts. When it is still busy the chat says "The AI is busy. Try again in a minute", and nothing is half done: changes already made are listed with Undo.
+- The free AI tier is shared with group reading. A call it refuses (busy, a 5xx, or a 400 DEGRADED while a model is down) is tried up to 3 more times, after 2, 5 and 10 seconds; it refuses in bursts. When it is still busy the chat says "The AI is busy. Try again in a minute", and nothing is half done: changes already made are listed with Undo.
 - Nothing typed or answered is logged; only ids, tool names and timings.
 - Settings look-ups leave out the email address: the AI doesn't need it.
 
