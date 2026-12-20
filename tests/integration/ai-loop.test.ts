@@ -114,7 +114,8 @@ describe("the AI loop (#15)", () => {
     chatBody = JSON.stringify({ status: 400, title: "Bad Request", detail: "Function id 'x': DEGRADED function cannot be invoked" });
     await queued();
     start();
-    await until(async () => (await pool.query("select attempts from inbox_message")).rows[0]?.attempts >= 1);
+    // The batch is marked failed just after the messages go back: wait for both.
+    await until(async () => (await pool.query("select attempts from inbox_message")).rows[0]?.attempts >= 1 && !!(await pool.query("select error from ai_batch")).rows[0]?.error);
     expect((await pool.query("select status, possibly_missed from inbox_message")).rows).toEqual([{ status: "pending", possibly_missed: false }]);
     expect(await alerts()).toEqual([]);
     expect((await pool.query("select error from ai_batch")).rows[0].error).toMatch(/^NIM 400: .*DEGRADED/);
@@ -124,7 +125,8 @@ describe("the AI loop (#15)", () => {
     chatBody = "<html>busy</html>";
     await queued();
     start();
-    await until(async () => (await pool.query("select attempts from inbox_message")).rows[0]?.attempts >= 1);
+    // The batch is marked failed just after the messages go back: wait for both.
+    await until(async () => (await pool.query("select attempts from inbox_message")).rows[0]?.attempts >= 1 && !!(await pool.query("select error from ai_batch")).rows[0]?.error);
     expect((await pool.query("select status, possibly_missed from inbox_message")).rows).toEqual([{ status: "pending", possibly_missed: false }]);
     expect(await alerts()).toEqual([]);
     expect((await pool.query("select error from ai_batch")).rows[0].error).toMatch(/^NIM answer unreadable: /);
