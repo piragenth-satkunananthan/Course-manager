@@ -1,5 +1,5 @@
 # Every push: lint, typecheck, audit, unit, integration and end-to-end tests. Pull requests: build the images too.
-# On main: build and push them (design file 80).
+# On main: build and push them (design file 80), the recorder's image included.
 name: CI
 on:
   push:
@@ -68,3 +68,28 @@ jobs:
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           cache-from: type=gha,scope=${{ matrix.target }}
           cache-to: ${{ github.event_name == 'push' && format('type=gha,mode=max,scope={0}', matrix.target) || '' }}
+
+  recorder-image:
+    # The recorder's image (#127, ADR-0008): webtop + Zoom + ffmpeg + the agent, versions pinned. Its build runs the
+    # agent's self-checks. Pushed on main; the recorder VM pulls it by commit SHA on start (recorder/recorder.service).
+    if: github.event_name == 'pull_request' || (github.ref == 'refs/heads/main' && github.event_name == 'push')
+    needs: check
+    runs-on: ubuntu-24.04
+    permissions: { contents: read, packages: write }
+    steps:
+      - uses: actions/checkout@v7
+      - run: command -v shellcheck || (sudo apt-get update -q && sudo apt-get install -y -q shellcheck)
+      - run: shellcheck -x recorder/*.sh recorder/svc-recorder recorder/50-zoom-settings
+      - uses: docker/setup-buildx-action@v4
+      - if: github.event_name == 'push'
+        uses: docker/login-action@v4
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      - uses: docker/build-push-action@v7
+        with:
+          context: recorder
+          push: ${{ github.event_name == 'push' }}
+          tags: ghcr.io/${{ github.repository_owner }}/course-manager-recorder:${{ github.sha }}
+          # The image is public with the repository (ADR-0008), so the recorder VM pulls it without a credential.
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=recorder
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max,scope=recorder' || '' }}
