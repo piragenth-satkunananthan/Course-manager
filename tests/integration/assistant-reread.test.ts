@@ -39,9 +39,10 @@ beforeEach(async () => {
 });
 
 let n = 0;
+// No text: a file posted without a caption, which Ingest stores as kind 'other' (src/worker/whatsapp/ingest.ts).
 const stored = async (text: string | null, o: { group?: string; minutesAgo?: number; sender?: string; status?: string } = {}) =>
-  (await pool.query("insert into inbox_message (student_id, wa_group_id, semester_id, wa_message_id, kind, sender_name, sent_at, received_at, text_enc, status) values ($1, $2, $3, $4, 'text', $5, $6, $6, $7, $8) returning id",
-    [me.id, o.group ?? courseGroup, semesterId, `M${n++}`, o.sender ?? "Kasun", new Date(Date.now() - (o.minutesAgo ?? 60) * 60_000), text === null ? null : encrypt(text, key), o.status ?? "pending"])).rows[0].id as string;
+  (await pool.query("insert into inbox_message (student_id, wa_group_id, semester_id, wa_message_id, kind, sender_name, sent_at, received_at, text_enc, status) values ($1, $2, $3, $4, $9, $5, $6, $6, $7, $8) returning id",
+    [me.id, o.group ?? courseGroup, semesterId, `M${n++}`, o.sender ?? "Kasun", new Date(Date.now() - (o.minutesAgo ?? 60) * 60_000), text === null ? null : encrypt(text, key), o.status ?? "pending", text === null ? "other" : "text"])).rows[0].id as string;
 const file = async (fileName: string, text: string, message: string) =>
   pool.query("insert into wa_file (student_id, inbox_message_id, file_name, size_bytes, sha256, status, read_status, text_enc) values ($1, $2, $3, 10, 'x', 'saved', 'read', $4)", [me.id, message, fileName, encrypt(text, key)]);
 
