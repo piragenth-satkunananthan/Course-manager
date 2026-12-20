@@ -20,5 +20,5 @@ for _ in $(seq 60); do
   "${d[@]}" exec -u abc zoomrec xdpyinfo >/dev/null 2>&1 && break
   sleep 2
 done
-"${d[@]}" exec -u abc zoomrec sh -c 'xdpyinfo | grep dimensions; join.sh --self-check'
+"${d[@]}" exec -u abc zoomrec sh -c 'xdpyinfo | grep dimensions; join.sh --self-check && share-area.sh --self-check'
 echo "zoomrec is running"

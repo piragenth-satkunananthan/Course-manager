@@ -21,11 +21,11 @@ RUN curl -fsSL --retry 5 -o /tmp/zoom_amd64.deb "$ZOOM_URL" \
     && apt-get update && apt-get install -y --no-install-recommends /tmp/zoom_amd64.deb \
     && rm -rf /tmp/zoom_amd64.deb /var/lib/apt/lists/*
 
-# Fixed 1280x720 desktop so the recording is D11's size whatever browser window watches it.
-ENV SELKIES_MANUAL_WIDTH=1280 SELKIES_MANUAL_HEIGHT=720 SELKIES_IS_MANUAL_RESOLUTION_MODE=true
+# Fixed 1920x1080 desktop (D11 as changed 2026-12-20), whatever browser window watches it.
+ENV SELKIES_MANUAL_WIDTH=1920 SELKIES_MANUAL_HEIGHT=1080 SELKIES_IS_MANUAL_RESOLUTION_MODE=true
 # Where Selkies puts the X cookie and the PulseAudio socket, so docker exec -u abc reaches both.
 ENV XAUTHORITY=/config/.XDG/Xauthority XDG_RUNTIME_DIR=/config/.XDG
 
 COPY zoomus.conf /defaults/zoomus.conf
 COPY 50-zoom-settings /custom-cont-init.d/50-zoom-settings
-COPY join.sh watch-state.sh measure.sh /usr/local/bin/
+COPY join.sh watch-state.sh measure.sh share-area.sh /usr/local/bin/
