@@ -4,12 +4,15 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { and, between, eq, gte, inArray, isNull, notInArray } from "drizzle-orm";
 import { encrypt, loadKey } from "@/server/crypto";
 import { db } from "@/server/db/client";
-import { classSession, course, onlineClass, recorderToken, semester, user } from "@/server/db/schema";
+import { activityEvent, classSession, course, onlineClass, recorderToken, semester, user } from "@/server/db/schema";
 import { HAND_OUT_MIN, recorderHas } from "@/server/domain/recorder";
 import { instantToLocal, localToInstant, todayIn } from "@/server/domain/time";
+import { DriveDisconnected } from "@/server/google/drive";
 import { AppError, notFound } from "@/server/http/errors";
-import type { OnlineLinkSet, RecorderStatus } from "@/shared/schemas/online-class";
+import type { OnlineLinkSet, RecorderStatus, RecorderUpload } from "@/shared/schemas/online-class";
+import { raiseAlert } from "@/worker/scheduler/alerts"; // the app finds a refused Drive connection here too, so it alerts once
 import type * as z from "zod";
+import { courseUploadSession } from "./google-drive";
 import { getOccurrences } from "./timetable";
 
 const OPEN = ["scheduled", "cancelled"] as const; // not given to the recorder yet: the Student can still change these
@@ -113,14 +116,45 @@ export async function takeNextClass(now: Date) {
   return null;
 }
 
-/** The recorder's report on a class it has; false once that class is done or failed, or was never given out. */
-export async function setRecorderStatus(id: string, { status, reason }: z.output<typeof RecorderStatus>) {
-  const [r] = await db
-    .update(onlineClass)
-    .set({ status, failureReason: reason ?? null })
-    .where(and(eq(onlineClass.id, id), inArray(onlineClass.status, BUSY)))
-    .returning({ id: onlineClass.id });
-  return !!r;
+/**
+ * The recorder's report on a class it has; false once that class is done or failed, or was never given out. done comes
+ * with its Drive file, which the class then shows as "Recording", and the Activity Log as "Recorded …".
+ */
+export async function setRecorderStatus(id: string, { status, reason, error, driveFileId }: z.output<typeof RecorderStatus>) {
+  const driveLink = driveFileId ? `https://drive.google.com/file/d/${driveFileId}/view` : null; // Drive's webViewLink for a file
+  return db.transaction(async (tx) => {
+    const [r] = await tx
+      .update(onlineClass)
+      .set({ status, failureReason: reason ?? error ?? null, ...(driveFileId && { driveFileId, driveLink }) })
+      .where(and(eq(onlineClass.id, id), inArray(onlineClass.status, BUSY)))
+      .returning();
+    if (!r) return false;
+    if (status === "done") {
+      const [c] = await tx.select({ code: course.code }).from(course).where(eq(course.id, r.courseId));
+      const [s] = r.classSessionId ? await tx.select({ kind: classSession.kind }).from(classSession).where(eq(classSession.id, r.classSessionId)) : [];
+      const payload = { onlineClassId: r.id, courseId: r.courseId, courseCode: c!.code, kind: s?.kind ?? null, date: r.date, startTime: hhmm(r.startTime), driveLink };
+      await tx.insert(activityEvent).values({ studentId: r.studentId, kind: "recording_done", payload });
+    }
+    return true;
+  });
+}
+
+/**
+ * Where the recorder uploads the class it has (#127): a resumable upload session in its Course's Drive folder, made with
+ * the Student's own Drive connection (#126), so the recorder never holds a Google token. null: not a class it has.
+ */
+export async function recordingUploadSession(id: string, f: RecorderUpload) {
+  const [r] = await db.select().from(onlineClass).where(and(eq(onlineClass.id, id), inArray(onlineClass.status, BUSY)));
+  if (!r) return null;
+  try {
+    const uploadUrl = await courseUploadSession(r.studentId, r.courseId, f.name, f.mimeType, f.sizeBytes);
+    await db.update(onlineClass).set({ sizeBytes: f.sizeBytes }).where(eq(onlineClass.id, id));
+    return { uploadUrl };
+  } catch (e) {
+    if (!(e instanceof DriveDisconnected)) throw e;
+    if ((e as DriveDisconnected & { newlyDisconnected?: boolean }).newlyDisconnected) await raiseAlert(r.studentId, "drive_disconnected", {}, new Date());
+    return { error: "drive_not_connected" as const };
+  }
 }
 
 /** Is this the recorder's token (D4)? Its SHA-256 compared in constant time with each stored one. */

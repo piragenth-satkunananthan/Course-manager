@@ -28,8 +28,22 @@ export type OnlineLinkSet = z.output<typeof OnlineLinkSet>;
 export const OnlineLinkForm = z.strictObject({ link: ZoomLink, every: z.boolean() });
 export type OnlineLinkForm = z.output<typeof OnlineLinkForm>;
 
-/** What the recorder reports for the class it was given (D4). done and failed are the last. */
-export const RecorderStatus = z.strictObject({
-  status: z.enum(["waiting_room", "recording", "uploading", "done", "failed", "skipped"]),
-  reason: z.string().trim().max(200).optional(), // why it failed or was skipped, in words the Student reads
+const Reason = z.string().trim().max(200).optional(); // why it failed or was skipped, in words the Student reads
+
+/** What the recorder reports for the class it was given (D4). done (with its Drive file) and failed are the last. */
+export const RecorderStatus = z
+  .strictObject({
+    status: z.enum(["waiting_room", "recording", "uploading", "done", "failed", "skipped"]),
+    reason: Reason,
+    error: Reason, // the same as reason: the name the recorder's contract uses for a failure
+    driveFileId: z.string().regex(/^[\w-]{1,200}$/).optional(), // Drive's id for the uploaded file; only with done
+  })
+  .refine((v) => (v.status === "done") === !!v.driveFileId, { path: ["driveFileId"], message: "done comes with its Drive file, and only done" });
+
+/** The recorder asks where to upload its recording (#127): a resumable upload session in the Course's Drive folder. */
+export const RecorderUpload = z.strictObject({
+  name: z.string().trim().min(1).max(200).regex(/^[^/\\]+$/),
+  sizeBytes: z.number().int().positive(),
+  mimeType: z.literal("video/mp4"),
 });
+export type RecorderUpload = z.output<typeof RecorderUpload>;

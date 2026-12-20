@@ -87,6 +87,18 @@ export async function ensureFolder(token: string, existingId: string | null, nam
 
 export type Uploaded = { id: string; webViewLink: string; size: number };
 
+/** A resumable upload session's URL (valid a week): whoever has it can PUT the file, with no token (#127, the recorder). */
+export async function startUpload(token: string, folderId: string, name: string, mimeType: string, size: number) {
+  const init = await api(token, "/upload/drive/v3/files?uploadType=resumable&fields=id,webViewLink,size", {
+    method: "POST",
+    headers: { "content-type": "application/json; charset=UTF-8", "x-upload-content-type": mimeType, "x-upload-content-length": String(size) },
+    body: JSON.stringify({ name, mimeType, parents: [folderId] }),
+  });
+  const session = init.headers.get("location");
+  if (!init.ok || !session) throw new Error(`Drive answered ${init.status} starting an upload`);
+  return session;
+}
+
 /**
  * Uploads a local file in 8 MiB chunks to one resumable session. After a failed chunk (network or 5xx) it asks Drive how
  * much arrived and carries on from there, up to `retries` times in a row; a 404 means the session expired.
@@ -95,13 +107,7 @@ export async function uploadFile(token: string, folderId: string, name: string, 
   const file = await open(path, "r");
   try {
     const size = (await file.stat()).size;
-    const init = await api(token, "/upload/drive/v3/files?uploadType=resumable&fields=id,webViewLink,size", {
-      method: "POST",
-      headers: { "content-type": "application/json; charset=UTF-8", "x-upload-content-type": mimeType, "x-upload-content-length": String(size) },
-      body: JSON.stringify({ name, mimeType, parents: [folderId] }),
-    });
-    const session = init.headers.get("location");
-    if (!init.ok || !session) throw new Error(`Drive answered ${init.status} starting an upload`);
+    const session = await startUpload(token, folderId, name, mimeType, size);
 
     const done = async (res: Response) => {
       const f = (await res.json()) as { id: string; webViewLink: string; size?: string };
