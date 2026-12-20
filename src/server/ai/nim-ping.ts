@@ -2,7 +2,8 @@
 // Errors use the same wording as the worker's NIM client, so plainAiError reads both.
 import type { NimConfig } from "./nim-config";
 
-export async function pingNim({ apiKey, model, base }: NimConfig, timeoutMs = Number(process.env.NIM_TEST_TIMEOUT_MS ?? 10_000)) {
+// 60 s: a model that works but is slow (Qwen 4 took 35 s to say "OK" on 2026-12-20) must not read as "Not working".
+export async function pingNim({ apiKey, model, base }: NimConfig, timeoutMs = Number(process.env.NIM_TEST_TIMEOUT_MS ?? 60_000)) {
   if (!model || !apiKey) throw new Error("NIM_MODEL and NIM_API_KEY must be set");
   const started = Date.now();
   let res: Response;

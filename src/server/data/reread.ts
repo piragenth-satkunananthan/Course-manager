@@ -32,7 +32,7 @@ export async function storedMessages(studentId: string, semesterId: string): Pro
     .leftJoin(original, eq(original.id, inboxMessage.editOf))
     .innerJoin(waGroup, eq(waGroup.id, inboxMessage.waGroupId))
     .leftJoin(waFile, and(eq(waFile.inboxMessageId, inboxMessage.id), isNull(waFile.courseId), eq(waFile.status, "saved"), isNotNull(waFile.textEnc)))
-    .where(and(eq(inboxMessage.studentId, studentId), eq(inboxMessage.semesterId, semesterId), or(eq(inboxMessage.kind, "text"), eq(inboxMessage.kind, "edit")), or(isNotNull(inboxMessage.textEnc), isNotNull(waFile.id)), isNull(inboxMessage.revokedAt), isNull(original.revokedAt)))
+    .where(and(eq(inboxMessage.studentId, studentId), eq(inboxMessage.semesterId, semesterId), or(eq(inboxMessage.kind, "text"), eq(inboxMessage.kind, "edit"), isNotNull(waFile.id)), or(isNotNull(inboxMessage.textEnc), isNotNull(waFile.id)), isNull(inboxMessage.revokedAt), isNull(original.revokedAt)))
     .orderBy(desc(inboxMessage.sentAt))
     .limit(NEWEST);
   const key = loadKey();
