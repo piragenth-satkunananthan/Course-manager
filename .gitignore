@@ -10,3 +10,4 @@ test-results/
 spikes/m0/data/
 .claude/settings.local.json
 *.tsbuildinfo
+spikes/zoom/out/
