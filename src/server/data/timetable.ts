@@ -262,20 +262,21 @@ export async function getOccurrences(studentId: string, from: string, to: string
 /** #127: each class's Zoom link: its own (a "cancelled" row: none this time), else its weekly class's. */
 async function onlineLinks(studentId: string, sessionIds: string[], from: string, to: string) {
   const own = await db
-    .select({ courseId: onlineClass.courseId, date: onlineClass.date, startTime: onlineClass.startTime, linkEnc: onlineClass.linkEnc, status: onlineClass.status })
+    .select({ courseId: onlineClass.courseId, date: onlineClass.date, startTime: onlineClass.startTime, linkEnc: onlineClass.linkEnc, status: onlineClass.status, driveLink: onlineClass.driveLink })
     .from(onlineClass)
     .where(and(eq(onlineClass.studentId, studentId), between(onlineClass.date, from, to)));
   const weekly = sessionIds.length
     ? await db.select({ id: classSession.id, linkEnc: classSession.onlineLinkEnc }).from(classSession).where(and(eq(classSession.studentId, studentId), inArray(classSession.id, sessionIds), isNotNull(classSession.onlineLinkEnc)))
     : [];
   const key = own.length || weekly.length ? loadKey() : null;
-  const byClass = new Map(own.map((r) => [`${r.courseId}|${r.date}|${hhmm(r.startTime)}`, r.status === "cancelled" ? null : decrypt(r.linkEnc, key!)]));
+  const byClass = new Map(own.map((r) => [`${r.courseId}|${r.date}|${hhmm(r.startTime)}`, r]));
   const byWeekly = new Map(weekly.map((r) => [r.id, decrypt(r.linkEnc!, key!)]));
   return (o: { courseId: string; date: string; startTime: string; classSessionId: string | null }) => {
     const k = `${o.courseId}|${o.date}|${o.startTime}`;
-    if (byClass.has(k)) return { onlineLink: byClass.get(k) ?? null, onlineLinkEvery: false };
+    const r = byClass.get(k);
+    if (r) return { onlineLink: r.status === "cancelled" ? null : decrypt(r.linkEnc, key!), onlineLinkEvery: false, recordingLink: r.status === "done" ? r.driveLink : null };
     const w = o.classSessionId ? byWeekly.get(o.classSessionId) : undefined;
-    return { onlineLink: w ?? null, onlineLinkEvery: !!w };
+    return { onlineLink: w ?? null, onlineLinkEvery: !!w, recordingLink: null };
   };
 }
 
