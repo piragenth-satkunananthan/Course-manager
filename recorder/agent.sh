@@ -19,6 +19,7 @@ REASON_FFMPEG="the recording couldn't start"
 REASON_PARTS="the recording couldn't be put together"
 
 desk() { s6-setuidgid abc "$@"; } # on the desktop, as its user
+can_sudo() { [[ -u /usr/bin/sudo ]] || desk sudo -n true 2>/dev/null; }
 
 titles() { desk wmctrl -lx 2>/dev/null | awk 'tolower($3) ~ /zoom/ {$1 = $2 = $3 = $4 = ""; sub(/^ +/, ""); print}' | paste -sd'|'; }
 
@@ -195,11 +196,14 @@ self_check() {
   done
   join_parts "$t" "$t/class.mp4" && [[ $(ffprobe -v error -show_entries stream=width -of csv=p=0 "$t/class.mp4" | head -1) == 640 ]] ||
     { echo "FAIL: join_parts"; return 1; }
+  can_sudo && { echo "FAIL: the desktop user can use sudo"; return 1; }
   echo "agent self-check ok"
 }
 
 if [[ ${1:-} == --self-check ]]; then self_check; exit; fi
 
+# Fail closed: the token is root-only, so the desktop user (Zoom) must not be able to become root.
+can_sudo && { log "the desktop user can use sudo: refusing to run (see 40-no-sudo)"; exit 1; }
 [[ $APP_URL == https://* && -r $TOKEN_FILE ]] || { log "RECORDER_APP_URL (https) and a readable RECORDER_TOKEN_FILE are needed"; exit 1; }
 until desk xdpyinfo >/dev/null 2>&1; do sleep 2; done
 mkdir -p "$REC_DIR"

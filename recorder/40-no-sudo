@@ -1,0 +1,9 @@
+#!/bin/bash
+# The webtop base image gives its desktop user, abc, passwordless sudo. Zoom runs as abc and meets content from
+# strangers, so abc must not reach root (which alone reads the recorder token). Done again on every start, after the
+# base image's own init: sudo loses its setuid bit (so no sudoers line can raise anyone) and abc's sudoers lines go.
+chmod u-s /usr/bin/sudo 2>/dev/null
+rm -f /etc/sudoers.d/*
+sed -i '/^abc[[:space:]]/d' /etc/sudoers 2>/dev/null
+gpasswd -d abc sudo >/dev/null 2>&1
+true

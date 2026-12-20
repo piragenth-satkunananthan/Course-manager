@@ -27,7 +27,9 @@ ENV SELKIES_MANUAL_WIDTH=1920 SELKIES_MANUAL_HEIGHT=1080 SELKIES_IS_MANUAL_RESOL
 ENV XAUTHORITY=/config/.XDG/Xauthority XDG_RUNTIME_DIR=/config/.XDG
 
 COPY zoomus.conf /defaults/zoomus.conf
+COPY 40-no-sudo /custom-cont-init.d/40-no-sudo
 COPY 50-zoom-settings /custom-cont-init.d/50-zoom-settings
 COPY svc-recorder /custom-services.d/svc-recorder
 COPY agent.sh lib.sh share-area.sh /opt/recorder/
-RUN /opt/recorder/agent.sh --self-check
+# The desktop user (Zoom) must not reach root, which holds the recorder token: see 40-no-sudo, run again on every start.
+RUN /custom-cont-init.d/40-no-sudo && /opt/recorder/agent.sh --self-check
