@@ -136,6 +136,21 @@ describe("links on a class", () => {
     expect(lines.join("\n")).not.toMatch(/zoom|12345678901|98765432109|55555555555/);
   });
 
+  it("refuses to change or remove the link of a class the recorder already has (409), and keeps its link", async () => {
+    await setLink("2026-11-12", LINK);
+    await setLink("2026-11-19", LINK, true);
+    clock("2026-11-12", "09:55");
+    await recorder(next.GET);
+    const refused = { status: 409, json: { error: { code: "CONFLICT", message: "The recorder already has this class, so its link can't be changed now." } } };
+    expect(await setLink("2026-11-12", OTHER)).toMatchObject(refused); // Change
+    expect(await setLink("2026-11-12", null)).toMatchObject(refused); // Remove
+    expect((await rows()).map((r) => [r.status, decrypt(r.link_enc, loadKey())])).toEqual([["starting", LINK]]);
+    clock("2026-11-19", "09:55");
+    await recorder(next.GET); // a weekly class: its row is made when it is given out
+    expect(await setLink("2026-11-19", null)).toMatchObject(refused);
+    expect(await setLink("2026-11-19", OTHER)).toMatchObject(refused);
+  });
+
   it("leaves links out of the export", async () => {
     await setLink("2026-11-12", LINK, true);
     await setLink("2026-11-19", OTHER);
@@ -185,6 +200,21 @@ describe("the recorder API", () => {
     expect((await recorder(next.GET)).status).toBe(204);
   });
 
+  it("gives out one class's link at a time: nothing while it has another class", async () => {
+    const tutorialId = (await a(classSessions.POST, "POST", `/courses/${courseId}/class-sessions`, { params: { id: courseId }, body: { kind: "tutorial", weekday: 4, startTime: "10:20", endTime: "11:00" } })).json.id;
+    await setLink("2026-11-12", LINK, true);
+    await setLink("2026-11-12", OTHER, true, { classSessionId: tutorialId, startTime: "10:20", endTime: "11:00" });
+    clock("2026-11-12", "09:55");
+    const { id } = (await recorder(next.GET)).json;
+    clock("2026-11-12", "10:10");
+    for (const s of ["waiting_room", "recording", "uploading"]) {
+      await recorder(status.POST, { id, body: { status: s } });
+      expect((await recorder(next.GET)).status).toBe(204);
+    }
+    await recorder(status.POST, { id, body: { status: "done" } });
+    expect((await recorder(next.GET)).json.link).toBe(OTHER);
+  });
+
   it("takes the recorder's status for the class it was given, until it is done or failed", async () => {
     await setLink("2026-11-12", LINK);
     clock("2026-11-12", "09:55");
@@ -212,7 +242,7 @@ describe("the recorder VM", () => {
     Object.assign(process.env, { AZURE_IMDS_URL: az.url, AZURE_MANAGEMENT_URL: az.url });
   });
   afterAll(() => az.close());
-  afterEach(() => void az.calls.splice(0));
+  afterEach(() => void (az.calls.splice(0), (az.state.power = "PowerState/deallocated")));
   const posts = () => az.calls.filter((c) => c.startsWith("POST"));
 
   it("is off, with no network call at all, unless RECORDER_VM_ID is set", async () => {
@@ -248,6 +278,21 @@ describe("the recorder VM", () => {
     expect(posts()).toEqual(["POST {vm}/start?api-version=2026-04-01", "POST {vm}/deallocate?api-version=2026-04-01"]);
     expect(az.state.power).toBe("PowerState/deallocated");
     expect(az.state.tokens).toBe(1); // the managed identity's token is kept until it expires
+  });
+
+  it.each([
+    ["its Course's recording is turned off", () => a(course.PATCH, "PATCH", `/courses/${courseId}`, { params: { id: courseId }, body: { recordOnline: false } })],
+    ["the class is cancelled", () => a(changes.POST, "POST", "/session-changes", { body: { kind: "cancel", classSessionId: lectureId, date: "2026-11-12" } })],
+  ])("isn't deallocated while a class is recorded, though %s", async (_, drop) => {
+    await setLink("2026-11-12", LINK, true);
+    const vm = azureVm(VM)!;
+    await runRecorderVm(colombo("2026-11-12", "09:50"), vm);
+    clock("2026-11-12", "09:55");
+    const { id } = (await recorder(next.GET)).json;
+    await recorder(status.POST, { id, body: { status: "recording" } });
+    await drop();
+    await runRecorderVm(colombo("2026-11-12", "10:30"), vm);
+    expect(posts()).toEqual(["POST {vm}/start?api-version=2026-04-01"]);
   });
 
   it("isn't started for a Course with recording off, or a class with no link", async () => {

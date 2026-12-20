@@ -1,13 +1,13 @@
 // Online classes (#127, spec #124): Zoom links on classes, and the recorder's work. A link is encrypted with the data key
 // and never logged. A class is matched to its online_class row by (Course, date, start time).
 import { createHash, timingSafeEqual } from "node:crypto";
-import { and, between, eq, gte, inArray, isNull } from "drizzle-orm";
+import { and, between, eq, gte, inArray, isNull, notInArray } from "drizzle-orm";
 import { encrypt, loadKey } from "@/server/crypto";
 import { db } from "@/server/db/client";
 import { classSession, course, onlineClass, recorderToken, semester, user } from "@/server/db/schema";
-import { HAND_OUT_MIN } from "@/server/domain/recorder";
+import { HAND_OUT_MIN, recorderHas } from "@/server/domain/recorder";
 import { instantToLocal, localToInstant, todayIn } from "@/server/domain/time";
-import { notFound } from "@/server/http/errors";
+import { AppError, notFound } from "@/server/http/errors";
 import type { OnlineLinkSet, RecorderStatus } from "@/shared/schemas/online-class";
 import type * as z from "zod";
 import { getOccurrences } from "./timetable";
@@ -38,15 +38,19 @@ export async function setOnlineLink(studentId: string, v: OnlineLinkSet) {
       await tx.delete(onlineClass).where(and(eq(onlineClass.classSessionId, v.classSessionId!), gte(onlineClass.date, todayIn()), inArray(onlineClass.status, OPEN)));
       return;
     }
-    const at = and(eq(onlineClass.courseId, v.courseId), eq(onlineClass.date, v.date), eq(onlineClass.startTime, v.startTime), inArray(onlineClass.status, OPEN));
+    const occ = and(eq(onlineClass.courseId, v.courseId), eq(onlineClass.date, v.date), eq(onlineClass.startTime, v.startTime));
     // Removing one class's link when its weekly class has one keeps a "cancelled" row: no online class this time.
     const enc = linkEnc ?? weekly;
-    if (!enc) return void (await tx.delete(onlineClass).where(at));
-    const set = { linkEnc: enc, endTime: v.endTime, status: linkEnc ? ("scheduled" as const) : ("cancelled" as const) };
-    await tx
-      .insert(onlineClass)
-      .values({ studentId, courseId: v.courseId, classSessionId: v.classSessionId, date: v.date, startTime: v.startTime, ...set })
-      .onConflictDoUpdate({ target: [onlineClass.courseId, onlineClass.date, onlineClass.startTime], set, setWhere: inArray(onlineClass.status, OPEN) });
+    const set = enc && { linkEnc: enc, endTime: v.endTime, status: linkEnc ? ("scheduled" as const) : ("cancelled" as const) };
+    if (!set) await tx.delete(onlineClass).where(and(occ, inArray(onlineClass.status, OPEN)));
+    else
+      await tx
+        .insert(onlineClass)
+        .values({ studentId, courseId: v.courseId, classSessionId: v.classSessionId, date: v.date, startTime: v.startTime, ...set })
+        .onConflictDoUpdate({ target: [onlineClass.courseId, onlineClass.date, onlineClass.startTime], set, setWhere: inArray(onlineClass.status, OPEN) });
+    // Checked after the write: a row the recorder took first was left as it is, so saying "saved" would be untrue.
+    const [taken] = await tx.select({ id: onlineClass.id }).from(onlineClass).where(and(occ, notInArray(onlineClass.status, [...OPEN])));
+    if (taken) throw new AppError("CONFLICT", "The recorder already has this class, so its link can't be changed now.");
   });
   return null;
 }
@@ -77,8 +81,18 @@ export async function recordableClasses(from: Date, to: Date) {
   return out;
 }
 
+/** The classes the recorder has, straight from online_class: a Course's recording turned off, an archive or a Session Change doesn't drop them. */
+export async function recorderClasses() {
+  const rows = await db
+    .select({ date: onlineClass.date, startTime: onlineClass.startTime, endTime: onlineClass.endTime, status: onlineClass.status })
+    .from(onlineClass)
+    .where(inArray(onlineClass.status, BUSY));
+  return rows.map((r) => ({ status: r.status, startsAt: localToInstant(r.date, r.startTime), endsAt: r.endTime ? localToInstant(r.date, r.endTime) : null }));
+}
+
 /** The recorder's next class (D4): one link at a time, each given out once, within 15 minutes of its start; the earliest first (D9). */
 export async function takeNextClass(now: Date) {
+  if ((await recorderClasses()).some((c) => recorderHas(c, now))) return null; // one recorder, so one class at a time (ADR-0008)
   const window = HAND_OUT_MIN * 60_000;
   const due = (await recordableClasses(new Date(+now - window), new Date(+now + window)))
     .filter((c) => c.status === "scheduled" && Math.abs(+c.startsAt - +now) <= window)

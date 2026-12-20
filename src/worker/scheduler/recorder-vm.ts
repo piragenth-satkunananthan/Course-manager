@@ -1,6 +1,6 @@
 // The recorder VM's start and deallocate (#127, spec #124 D1, D3): every minute, through the main VM's managed identity,
 // whose custom role can only read, start and deallocate that one VM. Off unless RECORDER_VM_ID (its Azure resource id) is set.
-import { recordableClasses } from "@/server/data/online-classes";
+import { recordableClasses, recorderClasses } from "@/server/data/online-classes";
 import { recorderAction } from "@/server/domain/recorder";
 import { log } from "@/server/log";
 
@@ -43,8 +43,9 @@ const MIN = 60_000;
 /** Starts the VM 10 minutes before a class to record, and deallocates it after the day's last class (recorderAction). */
 export async function runRecorderVm(now: Date, vm = azureVm()) {
   if (!vm) return;
-  // From 6 hours back, for a class still being recorded or uploaded (D8), to just over the hour ahead.
-  const classes = await recordableClasses(new Date(+now - 360 * MIN), new Date(+now + 61 * MIN));
+  // Classes to record from 6 hours back to just over the hour ahead, and every class the recorder has, whatever its Course,
+  // link or Session Change now says.
+  const classes = [...(await recordableClasses(new Date(+now - 360 * MIN), new Date(+now + 61 * MIN))), ...(await recorderClasses())];
   const action = recorderAction(now, classes, await vm.powerState());
   if (!action) return;
   log.info("recorder vm", { action });

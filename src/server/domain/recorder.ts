@@ -12,13 +12,16 @@ const BUSY = new Set(["starting", "waiting_room", "recording", "uploading"]);
 /** D8: the recorder leaves at the class's end + 30 minutes, or 3 hours after the start when no end is known. */
 const leaveBy = (c: RecorderClass) => (c.endsAt ? +c.endsAt + 30 * MIN : +c.startsAt + 180 * MIN);
 
+/** The recorder has this class: given out, and not past its leave time plus the upload (so a stuck row lets go). */
+export const recorderHas = (c: RecorderClass, now: Date) => BUSY.has(c.status) && +now < leaveBy(c) + UPLOAD_MIN * MIN;
+
 /**
  * What to do with the VM now: start it, deallocate it, or leave it as it is (null). Deallocated only after the day's last
  * class (ADR-0008): none starting, in the waiting room, recording or uploading, and none starting in the next hour.
  */
 export function recorderAction(now: Date, classes: RecorderClass[], powerState: string): "start" | "deallocate" | null {
   const t = +now;
-  const busy = classes.some((c) => BUSY.has(c.status) && t < leaveBy(c) + UPLOAD_MIN * MIN);
+  const busy = classes.some((c) => recorderHas(c, now));
   const waiting = classes.filter((c) => c.status === "scheduled");
   const due = waiting.some((c) => +c.startsAt - START_BEFORE_MIN * MIN <= t && t <= +c.startsAt + HAND_OUT_MIN * MIN);
   const soon = waiting.some((c) => +c.startsAt > t && +c.startsAt - t <= KEEP_ON_MIN * MIN);
