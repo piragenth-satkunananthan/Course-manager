@@ -19,6 +19,15 @@ export const ZoomLink = z
     }
   }, NOT_ZOOM);
 
+/**
+ * #128: the Zoom meeting links in a message's text, each once, as ZoomLink takes them (http:// read as https://, the
+ * punctuation after a link left off). The AI never copies a link: the app takes it from the message with this.
+ */
+export function zoomLinksIn(text: string) {
+  const found = (text.match(/\b(?:https?:\/\/)?[\w.-]*zoom\.us\/j\/[^\s<>"'()[\]]+/gi) ?? []).map((s) => ZoomLink.safeParse(s.replace(/^http:/i, "https:").replace(/[.,;:!?]+$/, "")));
+  return [...new Set(found.flatMap((r) => (r.success ? [r.data] : [])))];
+}
+
 /** Add, Change or Remove (link null) the link of one class, or of every class of its weekly Class Session. */
 export const OnlineLinkSet = z
   .strictObject({ courseId: Id, classSessionId: Id.nullable(), date: IsoDate, startTime: LocalTime, endTime: LocalTime, every: z.boolean().default(false), link: ZoomLink.nullable() })

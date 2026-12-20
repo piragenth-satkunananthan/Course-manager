@@ -270,3 +270,44 @@ describe("validateOutput: a weekly timetable from a file (#137)", () => {
     expect(r.ok && r.decisions.get("m1")).toEqual({ decision: "possibly_missed", reason: "CS 2020: not clear in the timetable" });
   });
 });
+
+describe("validateOutput: Zoom links (#128)", () => {
+  const LINK = "https://us06web.zoom.us/j/12345678901?pwd=AbC.dEf1";
+  // m1 is sent Fri 20 Nov, 09:30 in Colombo.
+  const today = { classSessionId: "s2", courseId: "c1", kind: "tutorial", date: "2026-11-20", start: "13:00", end: "15:00", location: null, status: "normal", originalDate: null, sessionChangeId: null } as const;
+  const over = { ...today, classSessionId: "s3", start: "07:00", end: "09:00" } as const;
+  const zctx = (text: string, more: AiContext["occurrences"] = []): AiContext => ({ ...ctx, occurrences: [...ctx.occurrences, ...more], messages: [{ ...ctx.messages[0]!, text }, ctx.messages[1]!] });
+  const link = (o: object = {}) => ({ op: "set_online_link", courseId: "c1", sourceMessageIds: ["m1"], ...o });
+  const valid = (r: ReturnType<typeof validateOutput>) => (r.ok ? r.valid : []);
+
+  it("takes one class by its date and start, or by its date when it is the Course's one class that day", () => {
+    const r = validateOutput(out([link({ date: "2026-11-23", start: "08:00" }), link({ date: "2026-11-28", kind: "lab" }), link({ date: "2026-12-08" })]), zctx(`Zoom: ${LINK}`));
+    expect(reasons(r)).toEqual([]);
+    expect(valid(r)).toEqual([link({ date: "2026-11-23", start: "08:00" }), link({ date: "2026-11-28", start: "09:00" }), link({ date: "2026-12-08", start: "13:00" })]);
+  });
+
+  it("puts a link with no time on the Course's next class within 24 hours, else drops it", () => {
+    expect(valid(validateOutput(out([link()]), zctx(LINK, [over, today])))).toEqual([link({ date: "2026-11-20", start: "13:00" })]);
+    expect(reasons(validateOutput(out([link()]), zctx(LINK, [over])))).toEqual(["no class in the next 24 hours"]);
+    expect(reasons(validateOutput(out([link({ kind: "lab" })]), zctx(LINK, [today])))).toEqual(["no class in the next 24 hours"]);
+  });
+
+  it("puts a link for all lectures on the Course's weekly lectures", () => {
+    const r = validateOutput(out([link({ every: true, kind: "lecture", date: "2026-11-23" }), link({ every: true, kind: "lab" })]), zctx(LINK));
+    expect(valid(r)).toEqual([link({ every: true, kind: "lecture" })]);
+    expect(reasons(r)).toEqual(["no such weekly class"]);
+  });
+
+  it("takes a link for an extra class added in the same batch", () => {
+    const extra = { op: "add_extra_session", courseId: "c1", kind: "lecture", date: "2026-11-26", start: "13:00", end: "15:00", sourceMessageIds: ["m1"] };
+    expect(valid(validateOutput(out([extra, link({ date: "2026-11-26", start: "13:00" })]), zctx(LINK)))).toHaveLength(2);
+  });
+
+  it("drops a link the message doesn't have, two links, a cancelled class, a class that isn't there and an unknown Course", () => {
+    const at = { date: "2026-11-23", start: "08:00" };
+    expect(reasons(validateOutput(out([link(at)]), zctx("Teams: https://teams.microsoft.com/l/meetup-join/12345678901")))).toEqual(["no Zoom link in the message"]);
+    expect(reasons(validateOutput(out([link(at)]), zctx(`${LINK} or https://zoom.us/j/98765432109`)))).toEqual(["two Zoom links in the message"]);
+    const r = validateOutput(out([link({ date: "2026-11-30", start: "08:00" }), link({ date: "2026-11-24", start: "08:00" }), link({ date: "2026-11-24" }), link({ courseId: "c9", ...at })]), zctx(LINK));
+    expect(reasons(r)).toEqual(["the class is cancelled", "not a class in the timetable", "not a class in the timetable", "unknown Course"]);
+  });
+});

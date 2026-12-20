@@ -1,6 +1,6 @@
 "use client";
 // One class on one day (design-system §6.2) and its sheet (§7.4): cancel, reschedule, or edit or remove a change; and its
-// Zoom link (#127) for this class or every class.
+// Zoom link (#127) for this class or every class, and the message it came from (#128).
 import { usePrefs } from "./prefs";
 import { ArrowRightLeft, Ban, CircleCheck, CircleDot, CircleMinus, CirclePlus, CircleX, Plus, Video } from "lucide-react";
 import Link from "next/link";
@@ -17,6 +17,7 @@ import { OnlineLinkForm } from "@/shared/schemas/online-class";
 import { ExtraForm, type Occurrence, RescheduleForm, SESSION_KINDS, SessionChange } from "@/shared/schemas/timetable";
 import { applyServerError, CheckboxField, CourseField, type CourseOption, ErrorSummary, SaveButton, SelectField, TextField, useAppForm } from "./form";
 import { ResponsiveDialog } from "./responsive-dialog";
+import { SourceMessage } from "./auto-change-item";
 import { KIND_ICON } from "./weekly-classes";
 import { useNow } from "@/hooks/use-now";
 import { canMark } from "@/server/domain/occurrences";
@@ -170,6 +171,12 @@ export function OccurrenceSheet({ o, open, onOpenChange }: { o: Occurrence; open
             ) : (
               <Button variant="outline" onClick={() => setMode("link")}>Add link</Button>
             )}
+          </div>
+        )}
+        {/* #128: the group message the AI took the link from */}
+        {o.status !== "cancelled" && o.onlineLink && o.onlineLinkFrom && (
+          <div className="-mt-4 pb-4">
+            <SourceMessage message={o.onlineLinkFrom} />
           </div>
         )}
         <div className="flex flex-col gap-2 pb-4 md:flex-row md:flex-wrap md:justify-end">

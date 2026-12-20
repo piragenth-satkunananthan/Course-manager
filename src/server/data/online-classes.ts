@@ -1,16 +1,19 @@
 // Online classes (#127, spec #124): Zoom links on classes, and the recorder's work. A link is encrypted with the data key
 // and never logged. A class is matched to its online_class row by (Course, date, start time).
 import { createHash, timingSafeEqual } from "node:crypto";
-import { and, between, eq, gte, inArray, isNull, notInArray } from "drizzle-orm";
-import { encrypt, loadKey } from "@/server/crypto";
-import { db } from "@/server/db/client";
-import { classSession, course, onlineClass, recorderToken, semester, user } from "@/server/db/schema";
+import { and, between, desc, eq, gte, inArray, isNull, notInArray } from "drizzle-orm";
+import { decrypt, encrypt, loadKey } from "@/server/crypto";
+import { db, type Tx } from "@/server/db/client";
+import { classSession, course, inboxMessage, onlineClass, onlineLinkChange, recorderToken, semester, user } from "@/server/db/schema";
+import { expandOccurrences } from "@/server/domain/occurrences";
 import { HAND_OUT_MIN, recorderHas } from "@/server/domain/recorder";
 import { instantToLocal, localToInstant, todayIn } from "@/server/domain/time";
-import { AppError, notFound } from "@/server/http/errors";
-import type { OnlineLinkSet, RecorderStatus } from "@/shared/schemas/online-class";
+import { AppError, invalid, notFound } from "@/server/http/errors";
+import { formatDate } from "@/lib/format";
+import type { Operation } from "@/shared/schemas/ai-ops";
+import { type OnlineLinkSet, type RecorderStatus, zoomLinksIn } from "@/shared/schemas/online-class";
 import type * as z from "zod";
-import { getOccurrences } from "./timetable";
+import { getOccurrences, loadTimetable } from "./timetable";
 
 const OPEN = ["scheduled", "cancelled"] as const; // not given to the recorder yet: the Student can still change these
 const BUSY = ["starting", "waiting_room", "recording", "uploading"] as const; // the recorder has it
@@ -33,7 +36,7 @@ export async function setOnlineLink(studentId: string, v: OnlineLinkSet) {
   const linkEnc = v.link ? encrypt(v.link, key) : null;
   await db.transaction(async (tx) => {
     if (v.every) {
-      await tx.update(classSession).set({ onlineLinkEnc: linkEnc }).where(eq(classSession.id, v.classSessionId!));
+      await tx.update(classSession).set({ onlineLinkEnc: linkEnc, onlineLinkMessageId: null }).where(eq(classSession.id, v.classSessionId!));
       // Every class means every class: its one-class links and "not this time"s from today on give way.
       await tx.delete(onlineClass).where(and(eq(onlineClass.classSessionId, v.classSessionId!), gte(onlineClass.date, todayIn()), inArray(onlineClass.status, OPEN)));
       return;
@@ -41,7 +44,7 @@ export async function setOnlineLink(studentId: string, v: OnlineLinkSet) {
     const occ = and(eq(onlineClass.courseId, v.courseId), eq(onlineClass.date, v.date), eq(onlineClass.startTime, v.startTime));
     // Removing one class's link when its weekly class has one keeps a "cancelled" row: no online class this time.
     const enc = linkEnc ?? weekly;
-    const set = enc && { linkEnc: enc, endTime: v.endTime, status: linkEnc ? ("scheduled" as const) : ("cancelled" as const) };
+    const set = enc && { linkEnc: enc, endTime: v.endTime, status: linkEnc ? ("scheduled" as const) : ("cancelled" as const), sourceMessageId: null }; // by hand: from no message (#128)
     if (!set) await tx.delete(onlineClass).where(and(occ, inArray(onlineClass.status, OPEN)));
     else
       await tx
@@ -133,4 +136,113 @@ export async function isRecorderToken(token: string) {
   }
   if (ok) await db.update(recorderToken).set({ lastUsedAt: new Date() }).where(eq(recorderToken.tokenHash, hash.toString("hex")));
   return ok;
+}
+
+// ---- Links the AI found (#128, D10) ----
+
+type LinkOp = Extract<Operation, { op: "set_online_link" }>;
+/** One class's or one weekly class's new link, for its Auto Change and the Undo. */
+export type LinkWrite = { entityId: string; summary: string; undo: Omit<typeof onlineLinkChange.$inferInsert, "autoChangeId"> };
+
+/**
+ * An AI Zoom link, inside the batch's transaction. The link is the one in the source message (validation found it, and the
+ * class): the AI never copies it. One class: its online_class row. Every class: each weekly class of the kind, and its
+ * one-class links from today on, so the new link is on every class. Among messages the most recently sent wins; a link
+ * set by hand gives way to any message. A class the recorder already has is refused, so the message is Possibly Missed.
+ */
+export async function applyAiLink(tx: Tx, studentId: string, op: LinkOp, setAt: string): Promise<LinkWrite[]> {
+  const key = loadKey();
+  const sources = await tx
+    .select({ id: inboxMessage.id, textEnc: inboxMessage.textEnc })
+    .from(inboxMessage)
+    .where(and(eq(inboxMessage.studentId, studentId), inArray(inboxMessage.id, op.sourceMessageIds)))
+    .orderBy(desc(inboxMessage.sentAt));
+  const from = sources.map((m) => ({ id: m.id, links: m.textEnc ? zoomLinksIn(decrypt(m.textEnc, key)) : [] })).find((m) => m.links.length === 1);
+  if (!from) throw invalid("link", "The message has no Zoom link");
+  const [link, messageId] = [from.links[0]!, from.id];
+  /** Was the current link set by a message sent at or after this one? */
+  const newer = async (id: string | null) => {
+    const [m] = id ? await tx.select({ at: inboxMessage.sentAt }).from(inboxMessage).where(eq(inboxMessage.id, id)) : [];
+    return !!m && m.at >= new Date(setAt);
+  };
+
+  const [c] = await tx
+    .select({ code: course.code, semesterId: course.semesterId, groupId: course.sessionGroupId, start: semester.startDate, end: semester.endDate })
+    .from(course)
+    .innerJoin(semester, eq(semester.id, course.semesterId))
+    .where(and(eq(course.studentId, studentId), eq(course.id, op.courseId)));
+  if (!c) throw notFound("Course");
+  const { sessions, changes } = await loadTimetable(tx, studentId, [{ id: op.courseId, semesterId: c.semesterId, start: c.start, end: c.end, groupId: c.groupId }]);
+  const weekly = await tx
+    .select({ id: classSession.id, enc: classSession.onlineLinkEnc, messageId: classSession.onlineLinkMessageId })
+    .from(classSession)
+    .where(and(eq(classSession.studentId, studentId), eq(classSession.courseId, op.courseId), isNull(classSession.deletedAt)));
+  const weeklyLink = (id: string | null) => {
+    const w = weekly.find((r) => r.id === id);
+    return w?.enc ? decrypt(w.enc, key) : null;
+  };
+  const out: LinkWrite[] = [];
+
+  async function oneClass(o: { classSessionId: string | null; kind: string; date: string; startTime: string; endTime: string }, weeklyHad: string | null) {
+    const [row] = await tx.select().from(onlineClass).where(and(eq(onlineClass.courseId, op.courseId), eq(onlineClass.date, o.date), eq(onlineClass.startTime, o.startTime)));
+    if (row && !(OPEN as readonly string[]).includes(row.status)) throw new AppError("CONFLICT", "The recorder already has this class");
+    const had = row ? (row.status === "cancelled" ? null : decrypt(row.linkEnc, key)) : weeklyHad;
+    if (had === link || (row && (await newer(row.sourceMessageId)))) return;
+    const set = { linkEnc: encrypt(link, key), status: "scheduled" as const, sourceMessageId: messageId, endTime: o.endTime };
+    const [r] = row
+      ? await tx.update(onlineClass).set(set).where(eq(onlineClass.id, row.id)).returning({ id: onlineClass.id })
+      : await tx.insert(onlineClass).values({ studentId, courseId: op.courseId, classSessionId: o.classSessionId, date: o.date, startTime: o.startTime, ...set }).returning({ id: onlineClass.id });
+    out.push({
+      entityId: r!.id, summary: `${c!.code} ${o.kind} ${formatDate(o.date)}: Zoom link ${had ? "changed" : "added"}`,
+      undo: { onlineClassId: r!.id, messageId, beforeEnc: row?.linkEnc ?? null, beforeStatus: row?.status ?? null, beforeMessageId: row?.sourceMessageId ?? null },
+    });
+  }
+
+  if (!op.every) {
+    const o = expandOccurrences(sessions, changes, { from: op.date!, to: op.date! }).find((x) => x.courseId === op.courseId && x.startTime === op.start && x.status !== "cancelled");
+    if (!o) throw invalid("date", "Not a class in the timetable");
+    await oneClass(o, weeklyLink(o.classSessionId));
+    return out;
+  }
+  const today = todayIn();
+  for (const s of sessions.filter((x) => x.courseId === op.courseId && (!op.kind || x.kind === op.kind) && (!x.effectiveUntil || x.effectiveUntil >= today))) {
+    const w = weekly.find((r) => r.id === s.id)!;
+    const had = weeklyLink(s.id);
+    if (had !== link) {
+      if (had && (await newer(w.messageId))) continue; // a later message gave every class another link
+      await tx.update(classSession).set({ onlineLinkEnc: encrypt(link, key), onlineLinkMessageId: messageId }).where(eq(classSession.id, s.id));
+      out.push({ entityId: s.id, summary: `${c.code} ${s.kind} every week: Zoom link ${had ? "changed" : "added"}`, undo: { classSessionId: s.id, messageId, beforeEnc: w.enc, beforeMessageId: w.messageId } });
+    }
+    const own = await tx.select().from(onlineClass).where(and(eq(onlineClass.classSessionId, s.id), gte(onlineClass.date, today), eq(onlineClass.status, "scheduled")));
+    for (const r of own) await oneClass({ classSessionId: s.id, kind: s.kind, date: r.date, startTime: r.startTime, endTime: r.endTime ?? s.endTime }, link);
+  }
+  return out;
+}
+
+/**
+ * The Undo rule for an AI link: unchanged since while the class's link still comes from the change's message, and the
+ * recorder doesn't have the class yet. `lock` holds the row until the Undo's write.
+ */
+export async function aiLinkUndoState(x: typeof db | Tx, c: { id: string; undoneAt: Date | null }, lock = false) {
+  if (c.undoneAt) return { ok: false as const, reason: "Already undone" };
+  const [u] = await x.select().from(onlineLinkChange).where(eq(onlineLinkChange.autoChangeId, c.id));
+  if (!u) return { ok: false as const, reason: "This change can't be undone" };
+  let now: { messageId: string | null; status?: string } | undefined;
+  if (u.onlineClassId) {
+    const q = x.select({ messageId: onlineClass.sourceMessageId, status: onlineClass.status }).from(onlineClass).where(eq(onlineClass.id, u.onlineClassId));
+    [now] = lock ? await q.for("update") : await q;
+  } else if (u.classSessionId) {
+    const q = x.select({ messageId: classSession.onlineLinkMessageId }).from(classSession).where(eq(classSession.id, u.classSessionId));
+    [now] = lock ? await q.for("update") : await q;
+  }
+  if (now?.status && !(OPEN as readonly string[]).includes(now.status)) return { ok: false as const, reason: "The recorder already has this class" };
+  if (now && now.messageId === u.messageId) return { ok: true as const, u };
+  return { ok: false as const, reason: now?.messageId ? "A later message changed this" : "You edited this after the change" };
+}
+
+/** Puts back the link an AI link replaced: none (one class: its row goes), the Student's, or an earlier message's. */
+export async function undoAiLink(tx: Tx, u: typeof onlineLinkChange.$inferSelect) {
+  if (u.onlineClassId && !u.beforeEnc) await tx.delete(onlineClass).where(eq(onlineClass.id, u.onlineClassId));
+  else if (u.onlineClassId) await tx.update(onlineClass).set({ linkEnc: u.beforeEnc!, status: u.beforeStatus!, sourceMessageId: u.beforeMessageId }).where(eq(onlineClass.id, u.onlineClassId));
+  else await tx.update(classSession).set({ onlineLinkEnc: u.beforeEnc, onlineLinkMessageId: u.beforeMessageId }).where(eq(classSession.id, u.classSessionId!));
 }

@@ -325,7 +325,8 @@ export const exam = pgTable(
   (t) => [index("exam_student_date_idx").on(t.studentId, t.date)],
 );
 
-export const entityType = pgEnum("entity_type", ["assignment", "exam", "session_change", "semester", "class_session"]);
+// online_link (#128): a Zoom link the AI put on a class (entity id: its online_class row) or every class (its class_session).
+export const entityType = pgEnum("entity_type", ["assignment", "exam", "session_change", "semester", "class_session", "online_link"]);
 export const versionOp = pgEnum("version_op", ["create", "update", "delete", "undo", "status"]);
 export const actor = pgEnum("actor", ["ai", "student", "system"]);
 
@@ -377,6 +378,7 @@ export const classSession = pgTable(
     source: itemSource("source").default("manual").notNull(),
     // #127: its Zoom link for every occurrence, encrypted with the data key. Not a versioned field, so no history row holds it.
     onlineLinkEnc: bytea("online_link_enc"),
+    onlineLinkMessageId: uuid("online_link_message_id").references((): AnyPgColumn => inboxMessage.id, { onDelete: "set null" }), // #128: the message it came from; null when set by hand
     ...versioned(),
   },
   (t) => [
@@ -477,6 +479,18 @@ export const onlineClass = pgTable(
   },
   (t) => [uniqueIndex("online_class_occurrence_unique").on(t.courseId, t.date, t.startTime), index("online_class_date_idx").on(t.date)],
 );
+
+// #128: what an Auto Change of a Zoom link replaced, for its Undo. Links stay out of entity_version; this keeps the earlier
+// one encrypted. Unchanged since while the class's link still comes from message_id.
+export const onlineLinkChange = pgTable("online_link_change", {
+  autoChangeId: uuid("auto_change_id").primaryKey().references((): AnyPgColumn => autoChange.id, { onDelete: "cascade" }),
+  onlineClassId: uuid("online_class_id").references(() => onlineClass.id, { onDelete: "set null" }), // one class, or (both null: the class is gone)
+  classSessionId: uuid("class_session_id").references(() => classSession.id, { onDelete: "set null" }), // every class
+  messageId: uuid("message_id").notNull(),
+  beforeEnc: bytea("before_enc"), // null: no link before (one class: no row)
+  beforeStatus: onlineClassStatus("before_status"),
+  beforeMessageId: uuid("before_message_id"),
+});
 
 // The recorder VM's token (#127, D4): only its SHA-256 (hex). Not a Student's: one recorder serves the app.
 export const recorderToken = pgTable("recorder_token", {

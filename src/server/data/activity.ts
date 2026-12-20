@@ -11,6 +11,7 @@ import { AppError, invalid, notFound } from "@/server/http/errors";
 import type { FileRead, ActivityFilter, ActivityItem, AutoChangeItem, BatchUndoResult, ResolveResult, UnknownCourseResolve } from "@/shared/schemas/activity";
 import { pgAdapter } from "./ai-context";
 import { listActions } from "./assistant-changes";
+import { aiLinkUndoState, undoAiLink } from "./online-classes";
 import { createCourse, getCourse } from "./courses";
 import { activeChangeFor } from "./timetable";
 import { iso } from "./util";
@@ -25,6 +26,10 @@ const TABLES = { assignment, exam, session_change: sessionChange, semester, clas
  * Undo batch, `undoneInRun` holds the changes that run has undone so far (U20, onlyUndoneInBatch).
  */
 async function undoState(x: typeof db | Tx, c: Change, opts: { lock?: boolean; undoneInRun?: ReadonlySet<string> } = {}) {
+  if (c.entityType === "online_link") {
+    const s = await aiLinkUndoState(x, c, opts.lock); // #128: not versioned
+    return s.ok ? { ok: true as const } : s;
+  }
   const table = TABLES[c.entityType as keyof typeof TABLES];
   const mine = table && and(eq(table.studentId, c.studentId), eq(table.id, c.entityId));
   const [row] = table ? await (opts.lock ? x.select({ version: table.version }).from(table).where(mine).for("update") : x.select({ version: table.version }).from(table).where(mine)) : [];
@@ -193,6 +198,13 @@ export async function undoWouldBreak(tx: Tx, c: Pick<Change, "entityType" | "op"
  * the system's (an edited or deleted message) doesn't. Returns why it was blocked, if it was.
  */
 export async function undoChange(tx: Tx, c: Change, actor: "student" | "system", undoneInRun?: ReadonlySet<string>): Promise<{ ok: true } | { ok: false; reason: string }> {
+  if (c.entityType === "online_link") {
+    const s = await aiLinkUndoState(tx, c, true);
+    if (!s.ok) return s;
+    await undoAiLink(tx, s.u);
+    await tx.update(autoChange).set({ undoneAt: new Date() }).where(and(eq(autoChange.studentId, c.studentId), eq(autoChange.id, c.id)));
+    return { ok: true };
+  }
   const state = await undoState(tx, c, { lock: true, undoneInRun });
   if (!state.ok) return state;
   const [v] = await tx.select().from(entityVersion).where(and(eq(entityVersion.studentId, c.studentId), eq(entityVersion.autoChangeId, c.id)));

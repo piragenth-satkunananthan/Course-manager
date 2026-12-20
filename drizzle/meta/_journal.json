@@ -274,6 +274,13 @@
       "when": 1797708144185,
       "tag": "0038_online_classes",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797747650504,
+      "tag": "0040_ai_online_links",
+      "breakpoints": true
     }
   ]
 }
