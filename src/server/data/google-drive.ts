@@ -5,7 +5,7 @@ import { and, eq, isNull, lt, or } from "drizzle-orm";
 import { decrypt, encrypt, loadKey } from "@/server/crypto";
 import { db } from "@/server/db/client";
 import { course, googleDriveLink } from "@/server/db/schema";
-import { accessToken, authUrl, DriveDisconnected, ensureFolder, exchangeCode, oauthClient, revoke, startUpload, uploadFile } from "@/server/google/drive";
+import { accessToken, authUrl, DriveDisconnected, ensureFolder, exchangeCode, fileInfo, oauthClient, revoke, startUpload, uploadFile } from "@/server/google/drive";
 import { AppError, notFound } from "@/server/http/errors";
 import { log } from "@/server/log";
 import type { DRIVE_RESULTS, DriveView } from "@/shared/schemas/google-drive";
@@ -137,6 +137,14 @@ export async function uploadToCourse(studentId: string, courseId: string, path: 
 export async function courseUploadSession(studentId: string, courseId: string, name: string, mimeType: string, size: number) {
   const token = await courseToken(studentId);
   return startUpload(token, await ensureCourseFolder(studentId, courseId, token), name, mimeType, size);
+}
+
+/** The link of a file this app put in the Course's Drive folder, else null: the recorder's `done` (#127). Throws like uploadToCourse. */
+export async function courseFileLink(studentId: string, courseId: string, fileId: string) {
+  const token = await courseToken(studentId);
+  const [c] = await db.select({ folder: course.driveFolderId }).from(course).where(and(eq(course.studentId, studentId), eq(course.id, courseId)));
+  const f = c?.folder ? await fileInfo(token, fileId) : null;
+  return f && !f.trashed && f.parents?.includes(c!.folder!) ? f.webViewLink : null;
 }
 
 async function courseToken(studentId: string) {

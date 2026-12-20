@@ -19,7 +19,7 @@ export async function startFakeGoogle() {
   const files = new Map<string, DriveFile>();
   const sessions = new Map<string, { meta: DriveFile; size: number; got: Buffer }>();
   const calls: string[] = [];
-  const state = { failNextChunk: false, tokenEndpointDown: false };
+  const state = { failNextChunk: false, tokenEndpointDown: false, uploadRefused: null as null | { status: number; reason: string } };
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url!, "http://x");
@@ -48,7 +48,7 @@ export async function startFakeGoogle() {
     const file = url.pathname.match(/^\/drive\/v3\/files\/(.+)$/);
     if (file && req.method === "GET") {
       const f = files.get(decodeURIComponent(file[1]!));
-      return f ? json(200, { id: f.id, trashed: f.trashed }) : json(404, { error: { code: 404 } });
+      return f ? json(200, { id: f.id, trashed: f.trashed, parents: f.parents, webViewLink: `https://drive.google.com/file/d/${f.id}/view?usp=drivesdk` }) : json(404, { error: { code: 404 } });
     }
     if (url.pathname === "/drive/v3/files" && req.method === "POST") {
       const meta = JSON.parse(raw.toString());
@@ -57,6 +57,8 @@ export async function startFakeGoogle() {
       return json(200, { id: f.id });
     }
     if (url.pathname === "/upload/drive/v3/files" && url.searchParams.get("uploadType") === "resumable") {
+      const r = state.uploadRefused;
+      if (r) return json(r.status, { error: { errors: [{ domain: "global", reason: r.reason }], code: r.status } });
       const meta = JSON.parse(raw.toString());
       const sid = `s${++n}`;
       sessions.set(sid, { meta: { id: `f${++n}`, name: meta.name, mimeType: meta.mimeType, parents: meta.parents, trashed: false }, size: Number(req.headers["x-upload-content-length"]), got: Buffer.alloc(0) });

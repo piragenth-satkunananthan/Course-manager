@@ -43,6 +43,7 @@ beforeEach(async () => {
   clock("2026-11-12", "08:00");
   g.calls.splice(0);
   g.revoked.clear();
+  g.state.uploadRefused = null;
   await resetData();
   await pool.query("delete from recorder_token");
   await pool.query("insert into recorder_token (token_hash) values ($1)", [createHash("sha256").update(TOKEN).digest("hex")]);
@@ -70,7 +71,7 @@ async function recorder(handler: RecorderHandler, { token = TOKEN as string | nu
 }
 const startUpload = (body: unknown = FILE, id = classId, token: string | null = TOKEN) => recorder(upload.POST, { id, body, token });
 const report = (body: unknown, id = classId) => recorder(status.POST, { id, body });
-const row = async () => (await pool.query("select status, drive_file_id, drive_link, size_bytes, failure_reason from online_class where id = $1", [classId])).rows[0];
+const row = async () => (await pool.query("select status, drive_file_id, drive_link, size_bytes, duration_seconds, failure_reason from online_class where id = $1", [classId])).rows[0];
 /** What the agent does with the session: PUT the file and read Drive's answer (no Authorization header). */
 const put = async (url: string, data: Buffer) => (await fetch(url, { method: "PUT", headers: { "content-range": `bytes 0-${data.length - 1}/${data.length}` }, body: new Uint8Array(data) })).json() as Promise<{ id: string }>;
 
@@ -120,26 +121,50 @@ describe("the upload hand-off", () => {
     await pool.query("delete from google_drive_link");
     expect(await startUpload()).toEqual({ status: 409, json: { error: "drive_not_connected" } });
   });
+
+  it.each([
+    [403, "storageQuotaExceeded", 409, { error: "drive_full" }],
+    [403, "insufficientFilePermissions", 409, { error: "drive_refused" }],
+    [404, "notFound", 409, { error: "drive_refused" }],
+    [403, "userRateLimitExceeded", 500, null], // Drive says try again later
+    [429, "rateLimitExceeded", 500, null],
+  ])("tells a Drive refusal (%i %s) from Google being busy", async (code, reason, status, json) => {
+    g.state.uploadRefused = { status: code, reason };
+    expect(await startUpload()).toEqual({ status, json });
+    expect((await pool.query("select disconnected_at from google_drive_link")).rows[0].disconnected_at).toBeNull();
+  });
 });
 
 describe("a finished recording", () => {
   it("is stored with its Drive file, shown on the class as Recording, and logged as Recorded", async () => {
     const file = await put((await startUpload()).json.uploadUrl, Buffer.from("video bytes"));
-    expect((await report({ status: "done", driveFileId: file.id })).status).toBe(204);
-    const link = `https://drive.google.com/file/d/${file.id}/view`;
-    expect(await row()).toMatchObject({ status: "done", drive_file_id: file.id, drive_link: link });
+    expect((await report({ status: "done", driveFileId: file.id, durationSeconds: 6720 })).status).toBe(204);
+    const link = `https://drive.google.com/file/d/${file.id}/view?usp=drivesdk`; // Drive's own webViewLink
+    expect(await row()).toMatchObject({ status: "done", drive_file_id: file.id, drive_link: link, duration_seconds: 6720 });
     const week = (await a(timetable.GET, "GET", "/timetable", { query: { week: "2026-11-09" } })).json as { date: string; recordingLink: string | null }[];
     expect(week.map((o) => [o.date, o.recordingLink])).toEqual([["2026-11-12", link]]);
     const next = (await a(timetable.GET, "GET", "/timetable", { query: { week: "2026-11-16" } })).json as { recordingLink: string | null }[];
     expect(next.map((o) => o.recordingLink)).toEqual([null]);
     const { items } = (await a(activity.GET, "GET", "/activity")).json;
-    expect(items).toMatchObject([{ type: "event", kind: "recording_done", payload: { courseId, courseCode: "CS2010", kind: "lecture", date: "2026-11-12", driveLink: link } }]);
+    expect(items).toMatchObject([{ type: "event", kind: "recording_done", payload: { courseId, courseCode: "CS2010", kind: "lecture", date: "2026-11-12", driveLink: link, durationSeconds: 6720 } }]);
     // Information, not something to act on.
     expect((await a(activity.GET, "GET", "/activity", { query: { filter: "attention" } })).json.items).toEqual([]);
     expect((await report({ status: "done", driveFileId: file.id })).status).toBe(409); // once
   });
 
-  it.each([[{ status: "done" }], [{ status: "done", driveFileId: "" }], [{ status: "done", driveFileId: "a/../b" }], [{ status: "recording", driveFileId: "f1" }]])("refuses %j (400)", async (body) => {
+  it("is only a file the app uploaded to the Course's folder (409 otherwise)", async () => {
+    await put((await startUpload()).json.uploadUrl, Buffer.from("video bytes"));
+    g.files.set("elsewhere", { id: "elsewhere", name: "x.mp4", mimeType: "video/mp4", parents: ["another-folder"], trashed: false });
+    for (const driveFileId of ["someone-elses", "elsewhere"]) expect(await report({ status: "done", driveFileId })).toEqual({ status: 409, json: { error: "drive_file_not_found" } });
+    expect(await row()).toMatchObject({ status: "starting", drive_file_id: null });
+    g.revoked.add("rt-recorder-test");
+    expect(await report({ status: "done", driveFileId: "elsewhere" })).toEqual({ status: 409, json: { error: "drive_not_connected" } });
+  });
+
+  it.each([
+    [{ status: "done" }], [{ status: "done", driveFileId: "" }], [{ status: "done", driveFileId: "a/../b" }], [{ status: "recording", driveFileId: "f1" }],
+    [{ status: "done", driveFileId: "f1", durationSeconds: 0 }], [{ status: "done", driveFileId: "f1", durationSeconds: 1.5 }], [{ status: "failed", durationSeconds: 60 }],
+  ])("refuses %j (400)", async (body) => {
     expect((await report(body)).status).toBe(400);
     expect((await row()).status).toBe("starting");
   });

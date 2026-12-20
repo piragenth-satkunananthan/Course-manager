@@ -4,7 +4,7 @@ import { db } from "@/server/db/client";
 import { readAiState, readSignals, recordHealth } from "@/server/data/health";
 import { evaluateHealth } from "@/server/domain/health";
 import { log } from "@/server/log";
-import { sendWaitingAlerts } from "./alerts";
+import { sendWaitingAlerts } from "@/server/data/alerts";
 import { runDigest, runDriveCheck, runFinalReminders } from "./jobs";
 import { runRecorderVm } from "./recorder-vm";
 

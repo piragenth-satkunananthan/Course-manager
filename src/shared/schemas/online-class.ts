@@ -37,8 +37,10 @@ export const RecorderStatus = z
     reason: Reason,
     error: Reason, // the same as reason: the name the recorder's contract uses for a failure
     driveFileId: z.string().regex(/^[\w-]{1,200}$/).optional(), // Drive's id for the uploaded file; only with done
+    durationSeconds: z.number().int().positive().max(86_400).optional(), // the recording's length, from ffmpeg; only with done
   })
-  .refine((v) => (v.status === "done") === !!v.driveFileId, { path: ["driveFileId"], message: "done comes with its Drive file, and only done" });
+  .refine((v) => (v.status === "done") === !!v.driveFileId, { path: ["driveFileId"], message: "done comes with its Drive file, and only done" })
+  .refine((v) => v.status === "done" || v.durationSeconds === undefined, { path: ["durationSeconds"], message: "only done has a length" });
 
 /** The recorder asks where to upload its recording (#127): a resumable upload session in the Course's Drive folder. */
 export const RecorderUpload = z.strictObject({

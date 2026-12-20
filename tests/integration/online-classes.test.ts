@@ -211,7 +211,7 @@ describe("the recorder API", () => {
       await recorder(status.POST, { id, body: { status: s } });
       expect((await recorder(next.GET)).status).toBe(204);
     }
-    await recorder(status.POST, { id, body: { status: "done", driveFileId: "f1" } });
+    await recorder(status.POST, { id, body: { status: "failed", error: "Zoom closed" } });
     expect((await recorder(next.GET)).json.link).toBe(OTHER);
   });
 
@@ -273,7 +273,7 @@ describe("the recorder VM", () => {
     await recorder(status.POST, { id, body: { status: "recording" } });
     await runRecorderVm(colombo("2026-11-12", "12:10"), vm); // no class in the next hour, but one is being recorded
     expect(posts()).toHaveLength(1);
-    await recorder(status.POST, { id, body: { status: "done", driveFileId: "f1" } });
+    await recorder(status.POST, { id, body: { status: "failed", error: "Zoom closed" } });
     await runRecorderVm(colombo("2026-11-12", "12:11"), vm);
     expect(posts()).toEqual(["POST {vm}/start?api-version=2026-04-01", "POST {vm}/deallocate?api-version=2026-04-01"]);
     expect(az.state.power).toBe("PowerState/deallocated");

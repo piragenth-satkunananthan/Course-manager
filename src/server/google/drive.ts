@@ -13,6 +13,13 @@ const apiBase = () => process.env.GOOGLE_API_BASE_URL || "https://www.googleapis
 /** Google refused the refresh token: revoked by the Student, or expired. Only connecting again fixes it. */
 export class DriveDisconnected extends Error {}
 
+/** Drive refused the request for good (a 4xx but 401 and its rate limits); `reason` is Drive's, e.g. storageQuotaExceeded. */
+export class DriveRefused extends Error {
+  constructor(readonly reason: string, status: number) {
+    super(`Drive answered ${status} ${reason}`.trim());
+  }
+}
+
 export type OAuthClient = { clientId: string; clientSecret: string; redirectUri: string };
 
 /** The OAuth client from the server's .env, or null while the setup step hasn't been done. */
@@ -63,6 +70,15 @@ export async function revoke(token: string) {
   throw new Error(`Google revoke answered ${res.status}`);
 }
 
+const TRY_LATER = new Set(["rateLimitExceeded", "userRateLimitExceeded"]); // 403s Drive says to retry with backoff
+
+/** Throws DriveRefused for an answer that won't change on a retry, else a plain Error (the caller may try again). */
+async function failed(res: Response, what: string): Promise<never> {
+  const reason = ((await res.json().catch(() => ({}))) as { error?: { errors?: { reason?: string }[] } }).error?.errors?.[0]?.reason ?? "";
+  if (res.status >= 400 && res.status < 500 && res.status !== 429 && !TRY_LATER.has(reason)) throw new DriveRefused(reason, res.status);
+  throw new Error(`Drive answered ${res.status} ${what}`);
+}
+
 async function api(token: string, path: string, init: RequestInit = {}) {
   const res = await fetch(`${apiBase()}${path}`, { ...init, headers: { authorization: `Bearer ${token}`, ...init.headers }, signal: AbortSignal.timeout(30_000) });
   if (res.status === 401) throw new DriveDisconnected("Drive refused the access token");
@@ -74,14 +90,14 @@ export async function ensureFolder(token: string, existingId: string | null, nam
   if (existingId) {
     const res = await api(token, `/drive/v3/files/${encodeURIComponent(existingId)}?fields=id,trashed`);
     if (res.ok && !((await res.json()) as { trashed?: boolean }).trashed) return existingId;
-    if (!res.ok && res.status !== 404) throw new Error(`Drive answered ${res.status} for a folder`);
+    if (!res.ok && res.status !== 404) await failed(res, "for a folder");
   }
   const res = await api(token, "/drive/v3/files?fields=id", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ name, mimeType: FOLDER, ...(parentId ? { parents: [parentId] } : {}) }),
   });
-  if (!res.ok) throw new Error(`Drive answered ${res.status} making a folder`);
+  if (!res.ok) await failed(res, "making a folder");
   return ((await res.json()) as { id: string }).id;
 }
 
@@ -94,9 +110,18 @@ export async function startUpload(token: string, folderId: string, name: string,
     headers: { "content-type": "application/json; charset=UTF-8", "x-upload-content-type": mimeType, "x-upload-content-length": String(size) },
     body: JSON.stringify({ name, mimeType, parents: [folderId] }),
   });
+  if (!init.ok) await failed(init, "starting an upload");
   const session = init.headers.get("location");
-  if (!init.ok || !session) throw new Error(`Drive answered ${init.status} starting an upload`);
+  if (!session) throw new Error("Drive gave no upload session");
   return session;
+}
+
+/** A file's folders and link, or null when this app can't see it (drive.file: only files the app made). */
+export async function fileInfo(token: string, id: string) {
+  const res = await api(token, `/drive/v3/files/${encodeURIComponent(id)}?fields=parents,webViewLink,trashed`);
+  if (res.status === 404) return null;
+  if (!res.ok) await failed(res, "for a file");
+  return (await res.json()) as { parents?: string[]; webViewLink: string; trashed?: boolean };
 }
 
 /**

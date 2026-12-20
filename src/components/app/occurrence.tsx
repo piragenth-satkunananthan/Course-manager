@@ -162,8 +162,10 @@ export function OccurrenceSheet({ o, open, onOpenChange }: { o: Occurrence; open
                 <span className="text-muted-foreground">No online class link</span>
               )}
             </p>
-            {o.recordingLink && <RecordingLink href={o.recordingLink} />}
-            {o.onlineLink ? (
+            {/* A recorded class's link is history now: the server would refuse a change */}
+            {o.recordingLink ? (
+              <RecordingLink href={o.recordingLink} />
+            ) : o.onlineLink ? (
               <>
                 <Button variant="outline" onClick={() => setMode("link")}>Change link</Button>
                 <Button variant="outline" disabled={pending} onClick={() => (o.onlineLinkEvery ? setMode("remove-link") : removeLink(false))}>Remove link</Button>
