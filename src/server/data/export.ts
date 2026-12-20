@@ -19,6 +19,7 @@ export async function exportData(studentId: string, now = new Date()) {
       for (const t of EXPORTED) tables[t] = (await tx.execute(sql`select * from ${sql.identifier(t)} where student_id = ${studentId} order by 1`)).rows;
       // #119: points at a message row, and those aren't exported (D1).
       for (const a of tables.attachment as Record<string, unknown>[]) delete a.inbox_message_id;
+      for (const c of tables.class_session as Record<string, unknown>[]) delete c.online_link_enc; // #127: a join link, like online_class
       // #126: which Google account recordings go to; never the token.
       const [drive] = await tx.select({ email: googleDriveLink.email }).from(googleDriveLink).where(eq(googleDriveLink.studentId, studentId));
       return { formatVersion: 1, exportedAt: now.toISOString(), timeZone: APP_TIME_ZONE, student: me, googleDrive: drive ?? null, classFiles: await listClassFiles(tx, studentId), tables };

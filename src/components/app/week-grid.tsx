@@ -3,7 +3,7 @@
 // strip on top of each day, class blocks in the Course colour, and a current-time line on today. It scrolls
 // vertically only. Each class and Deadline is a button that opens the same sheet as the day list.
 import { usePrefs } from "./prefs";
-import { Ban, ChevronDown, ChevronUp, CircleAlert, CircleCheck, CirclePlus } from "lucide-react";
+import { Ban, ChevronDown, ChevronUp, CircleAlert, CircleCheck, CirclePlus, Video } from "lucide-react";
 import { useState } from "react";
 import { useNow } from "@/hooks/use-now";
 import { COLOUR_BG } from "@/lib/course-colours";
@@ -27,7 +27,7 @@ function ClassBlock({ o, style, cutStart, cutEnd }: { o: Occurrence; style: Reac
   const { t } = usePrefs();
   const [open, setOpen] = useState(false);
   const cancelled = o.status === "cancelled";
-  const label = `${o.courseCode} ${SESSION_KIND_LABEL[o.kind]}, ${formatDate(o.date)}, ${t(o.startTime)} to ${t(o.endTime)}${o.location ? `, ${o.location}` : ""}${STATUS[o.status]}`;
+  const label = `${o.courseCode} ${SESSION_KIND_LABEL[o.kind]}, ${formatDate(o.date)}, ${t(o.startTime)} to ${t(o.endTime)}${o.location ? `, ${o.location}` : ""}${STATUS[o.status]}${o.onlineLink && !cancelled ? ", online" : ""}`;
   return (
     <>
       <button
@@ -43,6 +43,7 @@ function ClassBlock({ o, style, cutStart, cutEnd }: { o: Occurrence; style: Reac
           <span className={`flex items-center gap-1 font-semibold ${cancelled ? "line-through" : ""}`}>
             {cancelled && <Ban size={12} aria-hidden="true" />}
             {o.status === "extra" && <CirclePlus size={12} aria-hidden="true" />}
+            {o.onlineLink && !cancelled && <Video size={12} aria-hidden="true" />}
             <span className="truncate">{o.courseCode}</span>
           </span>
           <span className="block truncate text-muted-foreground tabular-nums">{t(o.startTime)}–{t(o.endTime)}{o.location ? ` · ${o.location}` : ""}</span>

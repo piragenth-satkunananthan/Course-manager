@@ -375,6 +375,8 @@ export const classSession = pgTable(
     effectiveFrom: date("effective_from", { mode: "string" }),
     effectiveUntil: date("effective_until", { mode: "string" }),
     source: itemSource("source").default("manual").notNull(),
+    // #127: its Zoom link for every occurrence, encrypted with the data key. Not a versioned field, so no history row holds it.
+    onlineLinkEnc: bytea("online_link_enc"),
     ...versioned(),
   },
   (t) => [
@@ -446,6 +448,41 @@ export const googleDriveLink = pgTable("google_drive_link", {
   connectedAt: timestamp("connected_at", { withTimezone: true }).defaultNow().notNull(),
   disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
   checkedAt: timestamp("checked_at", { withTimezone: true }), // the scheduler's last check that Google still accepts it
+});
+
+// Online classes (#127, spec #124): one Zoom class on one day, matched to its class by (Course, date, start time). A link
+// for one class is a row from the start; a class's every-week link gets its row when the recorder takes that day's class.
+// The link is encrypted with the data key and never logged.
+export const onlineClassStatus = pgEnum("online_class_status", ["scheduled", "starting", "waiting_room", "recording", "uploading", "done", "failed", "skipped", "cancelled"]);
+export const onlineClass = pgTable(
+  "online_class",
+  {
+    id: id(),
+    studentId: studentId(),
+    courseId: uuid("course_id").notNull().references(() => course.id, { onDelete: "cascade" }),
+    classSessionId: uuid("class_session_id").references(() => classSession.id, { onDelete: "set null" }),
+    date: date("date", { mode: "string" }).notNull(),
+    startTime: time("start_time").notNull(),
+    endTime: time("end_time"), // null: not announced; the recorder then stops 3 h after the start (D8)
+    linkEnc: bytea("link_enc").notNull(),
+    sourceMessageId: uuid("source_message_id").references((): AnyPgColumn => inboxMessage.id, { onDelete: "set null" }), // #128
+    status: onlineClassStatus("status").default("scheduled").notNull(), // cancelled: no online class this time
+    failureReason: text("failure_reason"),
+    driveFileId: text("drive_file_id"),
+    driveLink: text("drive_link"),
+    sizeBytes: bigint("size_bytes", { mode: "number" }),
+    durationSeconds: integer("duration_seconds"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("online_class_occurrence_unique").on(t.courseId, t.date, t.startTime), index("online_class_date_idx").on(t.date)],
+);
+
+// The recorder VM's token (#127, D4): only its SHA-256 (hex). Not a Student's: one recorder serves the app.
+export const recorderToken = pgTable("recorder_token", {
+  tokenHash: text("token_hash").primaryKey(),
+  createdAt: createdAt(),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
 });
 
 // Email and health (§3, #9).

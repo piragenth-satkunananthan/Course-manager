@@ -1,7 +1,8 @@
 // Class Sessions, Session Changes and the occurrences built from them (design files 40, 41, 45).
-import { and, asc, eq, inArray, isNull, max, or, sql } from "drizzle-orm";
+import { and, asc, between, eq, inArray, isNotNull, isNull, max, or, sql } from "drizzle-orm";
+import { decrypt, loadKey } from "@/server/crypto";
 import { db } from "@/server/db/client";
-import { attendance, classSession, course, semester, sessionChange, sessionGroup } from "@/server/db/schema";
+import { attendance, classSession, course, onlineClass, semester, sessionChange, sessionGroup } from "@/server/db/schema";
 import { expandOccurrences, isOccurrenceDate, type SessionInput } from "@/server/domain/occurrences";
 import { addDays } from "@/server/domain/time";
 import { AppError, invalid, notFound } from "@/server/http/errors";
@@ -249,11 +250,33 @@ export async function getOccurrences(studentId: string, from: string, to: string
       attendanceKeyString(r.classSessionId ? { classSessionId: r.classSessionId, date: r.occurrenceDate! } : { sessionChangeId: r.sessionChangeId! }), r.status,
     ]),
   );
+  const linkOf = await onlineLinks(studentId, sessionIds, from, to);
   return expandOccurrences(sessions, changes, { from, to }).map((o) => ({
     ...o, courseCode: info.get(o.courseId)!.code, colour: info.get(o.courseId)!.colour,
     sessionGroupName: (o.classSessionId && names.get(groupOf.get(o.classSessionId) ?? "")) ?? null,
     attendance: marks.get(attendanceKeyString(attendanceKey(o))) ?? null,
+    ...linkOf(o),
   }));
+}
+
+/** #127: each class's Zoom link: its own (a "cancelled" row: none this time), else its weekly class's. */
+async function onlineLinks(studentId: string, sessionIds: string[], from: string, to: string) {
+  const own = await db
+    .select({ courseId: onlineClass.courseId, date: onlineClass.date, startTime: onlineClass.startTime, linkEnc: onlineClass.linkEnc, status: onlineClass.status })
+    .from(onlineClass)
+    .where(and(eq(onlineClass.studentId, studentId), between(onlineClass.date, from, to)));
+  const weekly = sessionIds.length
+    ? await db.select({ id: classSession.id, linkEnc: classSession.onlineLinkEnc }).from(classSession).where(and(eq(classSession.studentId, studentId), inArray(classSession.id, sessionIds), isNotNull(classSession.onlineLinkEnc)))
+    : [];
+  const key = own.length || weekly.length ? loadKey() : null;
+  const byClass = new Map(own.map((r) => [`${r.courseId}|${r.date}|${hhmm(r.startTime)}`, r.status === "cancelled" ? null : decrypt(r.linkEnc, key!)]));
+  const byWeekly = new Map(weekly.map((r) => [r.id, decrypt(r.linkEnc!, key!)]));
+  return (o: { courseId: string; date: string; startTime: string; classSessionId: string | null }) => {
+    const k = `${o.courseId}|${o.date}|${o.startTime}`;
+    if (byClass.has(k)) return { onlineLink: byClass.get(k) ?? null, onlineLinkEvery: false };
+    const w = o.classSessionId ? byWeekly.get(o.classSessionId) : undefined;
+    return { onlineLink: w ?? null, onlineLinkEvery: !!w };
+  };
 }
 
 export const getWeek = (studentId: string, weekStart: string) => getOccurrences(studentId, weekStart, addDays(weekStart, 6));
