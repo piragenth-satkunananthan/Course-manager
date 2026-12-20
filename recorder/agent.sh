@@ -57,6 +57,8 @@ join_meeting() { # $1 link, $2 name. The link is never logged, and Zoom's launch
   url=$(zoom_url "$1" "$2") || return 1
   leave_meeting
   log "opening $(mask_url "$url")"
+  # shortcut: the link is on ZoomLauncher's command line (/proc/<pid>/cmdline), as ZoomLauncher takes it no other way;
+  # the VM runs only this and has no inbound ports. Upgrade if Zoom gets a way to pass it on stdin or in a file.
   desk nohup /opt/zoom/ZoomLauncher "$url" >/dev/null 2>&1 &
 }
 
@@ -205,6 +207,7 @@ mkdir -p "$REC_DIR"
 find "$REC_DIR" -mindepth 1 -maxdepth 1 -mtime +7 -exec rm -rf {} +
 log "recorder agent ready"
 while :; do
+  resend_done "$REC_DIR"
   out=$(api GET /api/recorder/next)
   case ${out##*$'\n'} in
     200) record_class "${out%$'\n'*}" ;;

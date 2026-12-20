@@ -4,6 +4,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -112,6 +113,30 @@ describe("zoom_url: the link Zoom opens (D7)", () => {
       "zoommtg://zoom.us/join?action=join&confno=987654321&uname=A",
     );
   });
+  it("takes every link the app takes: a #fragment, any case in the scheme and host, a port", async () => {
+    for (const link of [
+      "https://us06web.zoom.us/j/12345678901?pwd=AbC.dEf1#success",
+      "https://US06WEB.Zoom.us/j/12345678901?pwd=AbC.dEf1",
+      "HTTPS://us06web.zoom.us/j/12345678901?pwd=AbC.dEf1",
+      "https://us06web.zoom.us:443/j/12345678901?pwd=AbC.dEf1",
+    ])
+      expect(await fn("zoom_url", link, "A")).toBe(
+        "zoommtg://zoom.us/join?action=join&confno=12345678901&pwd=AbC.dEf1&uname=A",
+      );
+  });
+  it("encodes a name's UTF-8 bytes, whatever the locale", async () => {
+    for (const locale of ["C.UTF-8", "C"])
+      expect(
+        await lib(
+          { LC_ALL: locale },
+          "zoom_url",
+          "https://zoom.us/j/987654321",
+          "José ம (recorder)",
+        ),
+      ).toBe(
+        "zoommtg://zoom.us/join?action=join&confno=987654321&uname=Jos%C3%A9%20%E0%AE%AE%20%28recorder%29",
+      );
+  });
   it("refuses anything that isn't a Zoom meeting link, and passcodes with shell characters", async () => {
     for (const bad of [
       "https://zoom.us.evil.example/j/123456789",
@@ -208,6 +233,7 @@ describe("finish: upload to Drive, report, delete the local file", () => {
   let server: Server;
   let base: string;
   let statuses: unknown[];
+  let doneAnswers: number[]; // what the app answers done, in turn; then 204
   let uploadAsk: unknown;
   let uploadAnswers: [number, string][]; // what the app answers the upload request, in turn; then 200
   let auth: (string | undefined)[];
@@ -230,6 +256,7 @@ describe("finish: upload to Drive, report, delete the local file", () => {
     dir = mkdtempSync(join(tmpdir(), "rec-agent-"));
     writeFileSync(join(dir, "token"), "recorder-token-123\n");
     statuses = [];
+    doneAnswers = [];
     uploadAsk = null;
     uploadAnswers = [];
     auth = [];
@@ -256,8 +283,11 @@ describe("finish: upload to Drive, report, delete the local file", () => {
           .end(JSON.stringify({ uploadUrl: `${base}/drive/session-1` }));
       }
       if (req.method === "POST" && url === "/api/recorder/c1/status") {
-        statuses.push(JSON.parse(data.toString()));
-        return res.writeHead(204).end();
+        const s = JSON.parse(data.toString());
+        statuses.push(s);
+        return res
+          .writeHead((s.status === "done" && doneAnswers.shift()) || 204)
+          .end();
       }
       if (req.method === "PUT" && url === "/drive/session-1") {
         const range = String(req.headers["content-range"]);
@@ -396,6 +426,35 @@ describe("finish: upload to Drive, report, delete the local file", () => {
       { status: "failed", error: "Google Drive isn't connected" },
     ]);
     expect(drive.puts).toEqual([]);
+    expect(existsSync(f)).toBe(true);
+  });
+
+  it("keeps the Drive file id when the app doesn't take done, and sends it again later", async () => {
+    doneAnswers = [503, 503, 503, 503, 503];
+    mkdirSync(join(dir, "c1"));
+    const f = join(dir, "c1", "class.mp4");
+    writeFileSync(f, Buffer.alloc(1000));
+    await lib(env(), "finish", "c1", f, "x.mp4");
+    expect(existsSync(f)).toBe(true);
+    expect(readFileSync(`${f}.drive-file-id`, "utf8").trim()).toBe(
+      "drive-file-1",
+    );
+
+    statuses = [];
+    await lib(env(), "resend_done", dir);
+    expect(statuses).toEqual([{ status: "done", driveFileId: "drive-file-1" }]);
+    expect(existsSync(join(dir, "c1"))).toBe(false);
+  });
+
+  it("stops sending done again once the app says no, and keeps the recording for a look", async () => {
+    mkdirSync(join(dir, "c1"));
+    const f = join(dir, "c1", "class.mp4");
+    writeFileSync(f, Buffer.alloc(1000));
+    writeFileSync(`${f}.drive-file-id`, "drive-file-1\n");
+    doneAnswers = [409];
+    await lib(env(), "resend_done", dir);
+    await lib(env(), "resend_done", dir);
+    expect(statuses).toEqual([{ status: "done", driveFileId: "drive-file-1" }]);
     expect(existsSync(f)).toBe(true);
   });
 

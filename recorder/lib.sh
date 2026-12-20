@@ -89,8 +89,8 @@ gave_up_reason() { # $1: the last state seen before giving up (D8)
   esac
 }
 
-urlencode() {
-  local s=$1 out="" c i
+urlencode() { # byte by byte, so a non-ASCII name goes as its UTF-8 bytes (the image's locale would give code points)
+  local LC_ALL=C s=$1 out="" c i
   for ((i = 0; i < ${#s}; i++)); do
     c=${s:i:1}
     case $c in [a-zA-Z0-9.~_-]) out+=$c ;; *) out+=$(printf '%%%02X' "'$c") ;; esac
@@ -99,10 +99,13 @@ urlencode() {
 }
 
 # https://<sub>.zoom.us/j/<id>?pwd=<pwd> -> zoommtg://zoom.us/join?action=join&confno=<id>&pwd=<pwd>&uname=<name> (#125)
+# As lenient as the app's ZoomLink, which stores the link as typed: no #fragment, any case before the path, any port.
 zoom_url() {
-  local link=$1 name=$2 re='^https://([a-z0-9-]+\.)*zoom\.us/j/([0-9]{9,11})/?(\?(.*))?$'
+  local link=${1%%#*} name=$2 head re='^https://([a-z0-9-]+\.)*zoom\.us(:[0-9]+)?/j/([0-9]{9,11})/?(\?(.*))?$'
+  head=${link%%/j/*}
+  link=${head,,}${link:${#head}}
   [[ $link =~ $re ]] || { echo "not a Zoom meeting link" >&2; return 1; }
-  local id=${BASH_REMATCH[2]} query=${BASH_REMATCH[4]} pwd="" kv
+  local id=${BASH_REMATCH[3]} query=${BASH_REMATCH[5]} pwd="" kv
   for kv in ${query//&/ }; do [[ $kv == pwd=* ]] && pwd=${kv#pwd=}; done
   [[ $pwd =~ ^[A-Za-z0-9._%-]*$ ]] || { echo "unexpected characters in the passcode" >&2; return 1; }
   printf 'zoommtg://zoom.us/join?action=join&confno=%s%s&uname=%s' "$id" "${pwd:+&pwd=$pwd}" "$(urlencode "$name")"
@@ -144,6 +147,7 @@ report() {
     sleep $((RETRY_S * try))
   done
   log "status $status: $code"
+  REPORT_CODE=$code
   [[ $code == 2* ]]
 }
 
@@ -251,10 +255,27 @@ finish() {
   elif [[ $code != 200 || -z $url ]]; then
     log "upload address: $code"
   elif file_id=$(drive_put "$url" "$f") && [[ -n $file_id ]]; then
-    report "$id" "done" "$file_id"
-    rm -f "$f"
-    log "uploaded; local file deleted"
+    if report "$id" "done" "$file_id"; then
+      rm -f "$f"
+      log "uploaded; local file deleted"
+    else # the recording is in Drive: resend_done tells the app later
+      echo "$file_id" >"$f.drive-file-id"
+      log "uploaded as Drive file $file_id; done not taken yet, kept to send again"
+    fi
     return
   fi
   report "$id" failed "$REASON_UPLOAD"
+}
+
+# resend_done DIR: done again for each recording in DIR/<class id>/ that is in Drive but the app didn't take, until the app
+# takes it (then the recording goes) or says no, as once the class is no longer the recorder's (then it stays a week).
+resend_done() {
+  local f id
+  for f in "$1"/*/*.drive-file-id; do
+    [[ -e $f ]] || continue
+    id=$(basename "$(dirname "$f")")
+    report "$id" "done" "$(<"$f")"
+    if [[ $REPORT_CODE == 2* ]]; then rm -rf "$(dirname "$f")"
+    elif [[ $REPORT_CODE == 4* ]]; then log "class $id: the app refused done for Drive file $(<"$f")" && rm -f "$f"; fi
+  done
 }
