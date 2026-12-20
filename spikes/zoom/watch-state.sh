@@ -16,9 +16,11 @@ classify() { # $1: OCR text (lower case), $2: Zoom window titles
   elif [[ $t =~ (removed\ you|been\ removed|removed\ from\ (the|this)\ meeting) ]]; then echo removed_by_host # spike: "removed you from the meeting"
   elif [[ $t =~ (waiting\ room|let\ you\ in|let\ them\ know\ you) ]]; then echo waiting_room # spike: "We've let them know you're here"
   elif [[ $t =~ (waiting\ for\ the\ host|host\ to\ start|not\ started|hasn.t\ started) ]]; then echo host_not_started
-  elif [[ $t =~ join\ with\ computer\ audio ]]; then echo audio_prompt # spike: the second click
+  # #125 test: OCR read the button as "join with computer audi"; the dialog's title is reliable.
+  elif [[ $w == *"Choose one of the audio conference options"* || $t =~ join\ with\ computer ]]; then echo audio_prompt
   elif [[ $t =~ (turn\ off\ my\ video|video\ preview) ]]; then echo video_preview
-  elif [[ $w == *"Zoom Meeting"* && $t =~ (leave|participants|unmute|mute) ]]; then echo in_meeting
+  # #125 test: Zoom 7.2.5's meeting window is titled "Meeting", and its toolbar was below the 720 px screen.
+  elif [[ "|$w|" == *"|Meeting|"* || $w == *"Zoom Meeting"* ]]; then echo in_meeting
   elif [[ $t =~ (join\ a\ meeting|sign\ in) ]]; then echo zoom_home
   else echo unknown
   fi
@@ -41,7 +43,13 @@ if [[ ${1:-} == --self-check ]]; then # OCR and press_text on a drawn button, no
   convert -size 1280x720 xc:white -pointsize 28 -fill black -annotate +400+300 'Join with Computer Audio' "$img"
   tsv=$(tesseract "$img" - tsv 2>/dev/null)
   xdotool() { echo "xdotool $*"; }
-  press_text "join with computer audio" || { echo "FAIL: text not found"; exit 1; }
+  press_text "join with" || { echo "FAIL: text not found"; exit 1; }
+  # States from the #125 test's real OCR text and window titles.
+  [[ $(classify "join with computer audi test speaker" "Zoom Workplace|Meeting|Choose one of the audio conference options") == audio_prompt ]] || { echo "FAIL: audio_prompt"; exit 1; }
+  [[ $(classify "meeting signin course-manager (recorder)" "Zoom Workplace|Meeting") == in_meeting ]] || { echo "FAIL: in_meeting"; exit 1; }
+  [[ $(classify "host has joined. we've let them know you're here" "Zoom Workplace|Meeting") == waiting_room ]] || { echo "FAIL: waiting_room"; exit 1; }
+  [[ $(classify "join a meeting sign in" "Zoom Workplace") == zoom_home ]] || { echo "FAIL: zoom_home"; exit 1; }
+  echo "self-check ok"
   exit 0
 fi
 
@@ -61,7 +69,7 @@ while :; do
     last=$state
   fi
   case $state in
-    audio_prompt) press_text "join with computer audio" ;;
+    audio_prompt) press_text "join with" ;; # the button's last word OCRs as "audi"
     video_preview)
       win=$(xdotool search --onlyvisible --name "Zoom Meeting" 2>/dev/null | head -1)
       [[ -n $win ]] && xdotool windowactivate --sync "$win" key Return && echo "$(date -u +%T) pressed Join on the preview" ;;

@@ -88,55 +88,61 @@ The camera stays off either way, because the VM has no camera. The microphone is
 
 ## Results
 
-Fill in on the day. Screenshot names are those in `spikes/zoom/out/rec/shots/` and `states.log`.
+Run on 2026-12-20, 05:12–05:33 UTC, on the product owner's own meeting (a personal meeting room, which had its waiting room on). The recording ran 12.9 minutes, not an hour: the product owner chose a short run, so the hour-long questions below are worked out from the 13 minutes. Screenshot names are those in `spikes/zoom/out/rec/shots/` and `states.log` (not committed).
+
+The VM was made in indiasouthcentral with `NO_AUTOSHUTDOWN=1`. Azure's auto-shutdown (DevTestLab) isn't offered there. Standard_B2s was refused for capacity in centralindia, koreacentral, eastasia and uaenorth, the other regions the subscription allows. `vm.sh` now takes `ZOOM_TEST_LOCATION` and `NO_AUTOSHUTDOWN` for this.
 
 ### Settings and clicks (criterion 1)
 
 | Screen | Skipped by `zoomus.conf`? | If not: pressed by `watch-state.sh`? | Screenshot |
 |---|---|---|---|
-| Video preview | | | |
-| Join with Computer Audio | | | |
-| Mic muted and camera off on joining | | | |
+| Video preview | Yes: no preview appeared. Zoom's "Join a meeting" form (meeting number and name filled in) showed for 3 s and went on by itself; `watch-state.sh` named it `video_preview` because of its "Turn off my video" box. | Not needed | `051617Z-video_preview` |
+| Join with Computer Audio | **No.** The dialog ("Choose one of the audio conference options") appeared, with "Automatically join audio by computer" shown ticked. | **No.** OCR read the button as "join with computer audi", so the rule didn't match. Pressed by hand with an OCR-found click; rules now fixed (below). | `051732Z-zoom_home` |
+| Mic muted and camera off on joining | The VM has no microphone or camera, so both are off whatever the settings say. Zoom shows "Zoom cannot detect your microphone"; the mic and camera icons show warnings. | Not needed | `051623Z-waiting_room` |
 
 ### States (criterion 2)
 
 | State | Detected as | Text Zoom showed (if different) | Screenshot |
 |---|---|---|---|
-| Host hasn't started | | | |
-| Waiting room | | | |
-| In the meeting | | | |
-| Removed by the host | | | |
-| Meeting ended by the host | | | |
+| Host hasn't started | Not seen: the host was already in the meeting both times | | |
+| Waiting room | `waiting_room`, both times (correct) | "Host has joined. We've let them know you're here." | `051623Z`, `053212Z` |
+| In the meeting | **Missed**: `zoom_home` / `unknown` | Window titled "Meeting", not "Zoom Meeting"; the toolbar (Leave, Mute) was below the 720 px screen; "Sign in" in the title bar matched `zoom_home` | `052251Z-unknown` |
+| Removed by the host | `removed_by_host` (correct) | Window titled "Leave meeting" | `053110Z` |
+| Meeting ended by the host | Not seen: the host ended the meeting while the recorder was still in the waiting room, and Zoom went straight back to its home screen with no message | | `053301Z-zoom_home` |
+
+One false state: at 05:23 `watch-state.sh` showed `waiting_room` while in the meeting, because the host's **shared screen** had the words "waiting room" on it. OCR reads the whole screen, shared content included. #127 must read only Zoom's own parts of the screen, or rely on window titles.
+
+Fixed in `watch-state.sh` for #127: the audio prompt is matched by its window title or "join with computer", and pressed at "join with"; in the meeting is matched by a window titled "Meeting". `--self-check` now checks these against the test's real OCR text, and fails if the old meeting rule is put back.
 
 ### Recording (criteria 3 and 4)
 
 | Measure | Value |
 |---|---|
-| Length recorded | |
-| File size, MB per hour | |
-| Format (from `measure.sh`): codec, size, fps | |
-| CPU, whole VM: average / peak | |
-| CPU, container: average / peak | |
-| Memory: container peak / Zoom processes peak | |
-| Memory, whole VM: in use at peak (MemTotal − lowest MemAvailable) | |
-| CPU steal: average / peak | |
-| CPU credits remaining: before / after the hour (`vm.sh credits`) | |
-| CPU credits consumed during the hour | |
-| Frames: duplicated / dropped | |
-| Disk used after the hour | |
-| Playback: slides readable (start, middle, end) | |
-| Playback: speech clear (start, middle, end) | |
+| Length recorded | 771 s (12.9 min) |
+| File size, MB per hour | 63 (13.5 MB); the shared screen was a browser that changed little. Moving video will be larger. |
+| Format (from `measure.sh`): codec, size, fps | H.264 1280×720 15 fps; AAC 48 kHz |
+| CPU, whole VM: average / peak | 98% / 100% |
+| CPU, container: average / peak | 98% / 100% |
+| Memory: container peak / Zoom processes peak | 1293 MB / 899 MB |
+| Memory, whole VM: in use at peak (MemTotal − lowest MemAvailable) | 1556 MB of 3906 MB |
+| CPU steal: average / peak | 0% / 0% |
+| CPU credits remaining: before / after the hour (`vm.sh credits`) | Not read. The session restarted before the end, and the VM was deleted with its metrics. Before recording, Azure showed 0.51–0.52 credits consumed a minute. |
+| CPU credits consumed during the hour | Not read; from the formula, 1.2 × (98 − 20) ≈ 94 an hour |
+| Frames: duplicated / dropped | 0 / 0 of 11564 |
+| Disk used after the hour | 8.9 GB used, 20 GB free |
+| Playback: slides readable (start, middle, end) | Large text yes; small text (a list of moves) hard to read. Zoom's participant strip takes the top of the window, so the shared screen fills about ¾ of the 720 px. |
+| Playback: speech clear (start, middle, end) | Sound present all through at a normal level (mean −28 dB a minute), silent only after the recorder was removed. Not yet listened to. |
 
 ### Verdict
 
 | Question | Answer |
 |---|---|
-| Is Standard_B2s enough? (no lasting 100% CPU, no growing dropped-frame count, whole-VM memory in use under 3.5 GB) | |
-| Did credits run out during the hour? (credits remaining reached 0, steal rose) If so, the CPU and dropped-frame numbers after that point show a throttled VM. | |
-| Credits a class hour costs: 1.2 × (average whole-VM CPU % − 20), or the measured "consumed" | |
-| Does that fit the production VM's day? (credits banked while it idles, below) | |
-| If not, the size chosen and why | |
-| Changes needed in the spec (#124) | |
+| Is Standard_B2s enough? (no lasting 100% CPU, no growing dropped-frame count, whole-VM memory in use under 3.5 GB) | **Memory and frames: yes. CPU: no.** It sat at 98–100% for the whole recording, the lasting 100% this test rules out. The recording was still clean because credits had not run out. |
+| Did credits run out during the hour? (credits remaining reached 0, steal rose) If so, the CPU and dropped-frame numbers after that point show a throttled VM. | Not in 13 minutes (steal 0%). At 98%, a new VM's 60 credits last about 37 minutes. |
+| Credits a class hour costs: 1.2 × (average whole-VM CPU % − 20), or the measured "consumed" | About 94 |
+| Does that fit the production VM's day? (credits banked while it idles, below) | **Not as ADR-0008 plans it.** The recorder is started for the day and deallocated after the last class, and Microsoft says a B-series VM "might lose credits" when it is started, stopped or restarted. A recorder that starts the day with about 60 credits is held to 20% CPU after about 37 minutes of a class. |
+| If not, the size chosen and why | For the product owner: (a) a non-burstable 2-core size (e.g. D2as_v5, offered in indiasouthcentral), billed only while it runs; or (b) lower the load (fewer fps, the participant strip hidden) and test again on B2s. |
+| Changes needed in the spec (#124) | The size (above); hide Zoom's participant strip so slides use the whole frame; detect states from Zoom's window titles and its own UI, not the shared screen. |
 
 ### CPU credits
 

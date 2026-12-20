@@ -8,7 +8,7 @@
 #   vm.sh credits [minutes]  the VM's CPU credits per minute over the last [10] minutes (read only)
 #   vm.sh fetch              copy the recordings, CSVs, states.log and screenshots to spikes/zoom/out/
 #   vm.sh delete             delete the whole resource group, so nothing is left (only if it is tagged as above)
-# Settings (env): ZOOM_TEST_RG (cm-zoom-test), SHUTDOWN_UTC (hhmm, default 4 h from now).
+# Settings (env): ZOOM_TEST_RG (cm-zoom-test), ZOOM_TEST_LOCATION (the production VM's region), NO_AUTOSHUTDOWN=1, SHUTDOWN_UTC (hhmm, default 4 h from now).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 # Not RG: the production runbook has operators export RG=course-manager-rg.
@@ -33,7 +33,8 @@ case ${1:-} in
 create)
   # An existing group keeps its own resources and would get our tag, so only a new one is used.
   [[ $(az group exists -n "$RG") == false ]] || { echo "group $RG already exists: vm.sh delete it, or set ZOOM_TEST_RG" >&2; exit 1; }
-  loc=$(az vm show -g "$PROD_RG" -n "$PROD_VM" --query location -o tsv)
+  # ZOOM_TEST_LOCATION: auto-shutdown (DevTestLab) is not offered in indiasouthcentral, the production region; centralindia has it.
+  loc=${ZOOM_TEST_LOCATION:-$(az vm show -g "$PROD_RG" -n "$PROD_VM" --query location -o tsv)}
   me=$(myip)
   shutdown=${SHUTDOWN_UTC:-$(date -u -d '+4 hours' +%H%M)}
   mkdir -p "$out"
@@ -48,8 +49,11 @@ create)
     --admin-username "$ADMIN" --authentication-type ssh --ssh-key-values "$key.pub" \
     --public-ip-sku Standard --nsg-rule NONE -o none || { echo "VM create failed: deleting the group" >&2; drop; exit 1; }
   # Safety net only: auto-shutdown deallocates (stops the hourly cost) but keeps the group; delete still has to run.
-  az vm auto-shutdown -g "$RG" -n "$VM" --time "$shutdown" -o none ||
+  # NO_AUTOSHUTDOWN=1 where DevTestLab isn't offered (indiasouthcentral); the operator then times vm.sh delete themselves.
+  if [[ ${NO_AUTOSHUTDOWN:-} == 1 ]]; then shutdown=none; echo "no auto-shutdown: run vm.sh delete yourself" >&2
+  else az vm auto-shutdown -g "$RG" -n "$VM" --time "$shutdown" -o none ||
     { echo "auto-shutdown failed: deleting the group" >&2; drop; exit 1; }
+  fi
   # The only inbound rule: SSH from this computer. Zoom and the desktop need no inbound ports.
   az network nsg rule create -g "$RG" --nsg-name "${VM}NSG" -n ssh-from-operator --priority 1000 \
     --source-address-prefixes "$me/32" --destination-port-ranges 22 --protocol Tcp --access Allow -o none
