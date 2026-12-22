@@ -17,7 +17,7 @@ Recording a Zoom class needs the official Zoom Linux app, a virtual screen and f
 
 - **Record on the main VM:** rejected. Zoom alone needs most of its 1 GB, next to the app, the worker and the database.
 - **A new VM created for each class and deleted after:** rejected. Slower to start and more to go wrong on every class.
-- **A recorder VM that is always on:** rejected. About $30/month for a machine that is idle most of the day.
+- **A recorder VM that is always on:** rejected. About $66/month (D2as_v4) for a machine that is idle most of the day.
 - **Zoom's web client in a headless browser:** rejected. Zoom refused the join (error 9516) after its invisible reCAPTCHA, in every run of the spike, and we won't get past it.
 - **An official Zoom Meeting SDK bot:** rejected. For meetings hosted by others it needs a token from a Zoom user who is already in the meeting, and Zoom Marketplace approval, so it can't record while the Student is away.
 - **Azure keys (a service principal secret) in `.env`:** rejected. The managed identity needs no stored secret, and the role can't touch anything but the recorder.
@@ -29,7 +29,7 @@ The recorder VM is about $0.09/hour while running as a D2as_v4 ($0.18 as a D4as_
 
 ## Consequences
 
-- A second machine to keep up: its image (webtop, Zoom, ffmpeg and the agent, versions pinned) is built in CI and pushed to GHCR, and the VM pulls it on start. The images are public (the repository is public), so the recorder holds no pull credential; the only secret on it is the recorder token, in a root-only file on its disk.
+- A second machine to keep up: its image (webtop, Zoom, ffmpeg and the agent, versions pinned) is built in CI and pushed to GHCR, and the VM pulls it on start. The image's GHCR package is made public once, by hand (a new package is private even in a public repository), so the recorder holds no pull credential; the only secret on it is the recorder token, in a root-only file on its disk.
 - The worker must never leave the VM running by mistake; that is the cost risk, handled in #129.
 - If the recorder token leaked, someone could fetch a class's link within 15 minutes of its start, and upload session URLs for a class the recorder has, each able to write one new file into that Course's folder. They can't read, change or delete anything in the Drive, and `done` takes only a file the app made in the Course's folder. Replacing the token in `recorder_token` cuts them off; a session URL already given out stays valid up to a week, for its one file only.
 - If the managed identity were misused, it could only start or deallocate the recorder VM.
