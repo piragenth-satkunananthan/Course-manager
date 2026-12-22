@@ -451,6 +451,7 @@ export const googleDriveLink = pgTable("google_drive_link", {
   connectedAt: timestamp("connected_at", { withTimezone: true }).defaultNow().notNull(),
   disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
   checkedAt: timestamp("checked_at", { withTimezone: true }), // the scheduler's last check that Google still accepts it
+  almostFullAt: timestamp("almost_full_at", { withTimezone: true }), // #129: when under 1 GB was found free; null once there is more
 });
 
 // Online classes (#127, spec #124): one Zoom class on one day, matched to its class by (Course, date, start time). A link
@@ -476,6 +477,9 @@ export const onlineClass = pgTable(
     driveLink: text("drive_link"),
     sizeBytes: bigint("size_bytes", { mode: "number" }),
     durationSeconds: integer("duration_seconds"),
+    reportedAt: timestamp("reported_at", { withTimezone: true }), // #129: when the recorder took it or last reported on it
+    restartAt: timestamp("restart_at", { withTimezone: true }), // #129: when the VM's one restart for it began
+    restartedAt: timestamp("restarted_at", { withTimezone: true }), // #129: and when, deallocated, it was started again
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -493,6 +497,25 @@ export const onlineLinkChange = pgTable("online_link_change", {
   beforeStatus: onlineClassStatus("before_status"),
   beforeMessageId: uuid("before_message_id"),
   beforeSetAt: timestamp("before_set_at", { withTimezone: true }),
+});
+
+// #129: the classes the worker has seen asked to be recorded, until the recorder takes them: one whose time to be taken
+// passed is told, and one whose recording or link came too late isn't. No link here.
+export const recordingDue = pgTable(
+  "recording_due",
+  {
+    courseId: uuid("course_id").notNull().references(() => course.id, { onDelete: "cascade" }),
+    date: date("date", { mode: "string" }).notNull(),
+    startTime: time("start_time").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.courseId, t.date, t.startTime] })],
+);
+
+// #129: what the recorder VM is being asked to do ("start" or "deallocate") and hasn't done yet, and since when. No row: the
+// VM is as it should be.
+export const recorderVmTrying = pgTable("recorder_vm_trying", {
+  action: text("action").primaryKey(),
+  since: timestamp("since", { withTimezone: true }).notNull(),
 });
 
 // The recorder VM's token (#127, D4): only its SHA-256 (hex). Not a Student's: one recorder serves the app.
@@ -546,7 +569,7 @@ export const healthSignal = pgTable("health_signal", {
 });
 
 // Activity Log entries that aren't Auto Changes (§3). Alerts are de-duplicated by kind + payload.cause within 12 h.
-export const activityKind = pgEnum("activity_kind", ["ai_output_rejected", "ai_overflow", "alert", "stuck_messages", "file_too_large", "change_kept", "file_saved", "file_failed", "storage_full", "file_read", "file_unread", "message_reread", "recording_done"]);
+export const activityKind = pgEnum("activity_kind", ["ai_output_rejected", "ai_overflow", "alert", "stuck_messages", "file_too_large", "change_kept", "file_saved", "file_failed", "storage_full", "file_read", "file_unread", "message_reread", "recording_done", "recording_failed"]);
 export const activityEvent = pgTable(
   "activity_event",
   {

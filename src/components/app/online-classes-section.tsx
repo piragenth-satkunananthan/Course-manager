@@ -82,6 +82,12 @@ export function OnlineClassesSection({ drive, courses }: { drive: DriveView; cou
             <CircleCheck size={20} strokeWidth={1.75} aria-hidden="true" className="text-success" />
             Connected to {drive.email} · since {day(drive.connectedAt!)}
           </p>
+          {drive.almostFull && (
+            <p className="mt-2 flex gap-2 rounded-sm bg-warning-subtle p-3 text-sm text-warning">
+              <TriangleAlert size={20} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+              Google Drive is almost full: less than 1 GB is free, so the next recording may not fit. Delete files you don&apos;t need and empty the bin. This goes away within an hour of there being space.
+            </p>
+          )}
           <Button variant="outline" className="mt-4" onClick={() => setDialog({ kind: "disconnect" })}>Disconnect</Button>
         </>
       ) : (

@@ -8,8 +8,8 @@ set -euo pipefail
 
 area() {
   local img=$1 sw sh
-  read -r sw sh < <(magick identify -format '%w %h\n' "$img")
-  magick "$img" -alpha off -colorspace gray -threshold 4% -define connected-components:verbose=true \
+  read -r sw sh < <(magick identify -format '%w %h\n' "png:$img") # png: whatever the file's first bytes say
+  magick "png:$img" -alpha off -colorspace gray -threshold 4% -define connected-components:verbose=true \
     -define connected-components:area-threshold=400 -connected-components 8 null: |
     awk -v sw="$sw" -v sh="$sh" '
       $NF == "gray(255)" { split($2, g, /[x+]/)

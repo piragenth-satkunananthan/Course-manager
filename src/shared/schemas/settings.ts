@@ -18,7 +18,7 @@ export const NotifySettings = z.object({
 export type NotifySettings = z.infer<typeof NotifySettings>;
 
 // Email and alerts (U46, #82)
-export const ALERT_GROUP_IDS = ["whatsapp", "ai", "overflow"] as const;
+export const ALERT_GROUP_IDS = ["whatsapp", "ai", "overflow", "recording"] as const;
 export const EmailSetting = z.object({ address: z.string(), pending: z.string().nullable(), loginEmail: z.string() });
 export type EmailSetting = z.infer<typeof EmailSetting>;
 export const EmailUpdate = z.strictObject({ email: z.string({ error: "Enter an email address" }).trim().toLowerCase().pipe(z.email("Enter an email address like name@example.com")) });

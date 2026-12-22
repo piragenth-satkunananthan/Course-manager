@@ -10,6 +10,7 @@ export const ALERT_GROUPS = {
   whatsapp: ["whatsapp_logged_out", "whatsapp_replaced", "whatsapp_not_started", "whatsapp_mismatch"],
   ai: ["ai_auth", "ai_outage"],
   overflow: ["ai_overflow"],
+  recording: ["recording_failed", "drive_almost_full"],
 } as const satisfies Record<(typeof ALERT_GROUP_IDS)[number], readonly string[]>; // one entry per id the API accepts
 export type AlertGroup = keyof typeof ALERT_GROUPS;
 

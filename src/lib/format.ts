@@ -48,6 +48,9 @@ export function formatDuration(seconds: number) {
   return [Math.floor(m / 60) && `${Math.floor(m / 60)} h`, m % 60 && `${m % 60} min`].filter(Boolean).join(" ");
 }
 
+/** Why an online class wasn't recorded (#129), to follow words that already say it wasn't: "not recorded: overlapped" → "overlapped". */
+export const whyNotRecorded = (reason: string) => reason.replace(/^not recorded: /, "");
+
 /** "November 2026" for a YYYY-MM month (the month view's title). */
 export const formatMonth = (month: string) =>
   new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long", year: "numeric" }).format(new Date(`${month}-01T00:00:00Z`));

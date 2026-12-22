@@ -268,8 +268,10 @@ describe("the recorder VM", () => {
     expect(az.calls).toEqual(["GET {vm}/instanceView?api-version=2026-04-01"]);
     await runRecorderVm(colombo("2026-11-12", "09:50"), vm);
     expect(posts()).toEqual(["POST {vm}/start?api-version=2026-04-01"]);
+    expect(az.state.tokens).toBe(1); // the managed identity's token is kept until it expires
     clock("2026-11-12", "09:55");
     const { id } = (await recorder(next.GET)).json;
+    clock("2026-11-12", "12:09");
     await recorder(status.POST, { id, body: { status: "recording" } });
     await runRecorderVm(colombo("2026-11-12", "12:10"), vm); // no class in the next hour, but one is being recorded
     expect(posts()).toHaveLength(1);
@@ -277,7 +279,6 @@ describe("the recorder VM", () => {
     await runRecorderVm(colombo("2026-11-12", "12:11"), vm);
     expect(posts()).toEqual(["POST {vm}/start?api-version=2026-04-01", "POST {vm}/deallocate?api-version=2026-04-01"]);
     expect(az.state.power).toBe("PowerState/deallocated");
-    expect(az.state.tokens).toBe(1); // the managed identity's token is kept until it expires
   });
 
   it.each([
@@ -291,6 +292,8 @@ describe("the recorder VM", () => {
     const { id } = (await recorder(next.GET)).json;
     await recorder(status.POST, { id, body: { status: "recording" } });
     await drop();
+    clock("2026-11-12", "10:29");
+    await recorder(status.POST, { id, body: { status: "recording" } });
     await runRecorderVm(colombo("2026-11-12", "10:30"), vm);
     expect(posts()).toEqual(["POST {vm}/start?api-version=2026-04-01"]);
   });

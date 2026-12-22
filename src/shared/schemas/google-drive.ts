@@ -6,6 +6,7 @@ export const DriveView = z.object({
   email: z.string().nullable(),
   connectedAt: z.string().nullable(),
   disconnectedAt: z.string().nullable(), // Google refused the connection; connect again
+  almostFull: z.boolean(), // #129: under 1 GB was free at the last check
 });
 export type DriveView = z.infer<typeof DriveView>;
 

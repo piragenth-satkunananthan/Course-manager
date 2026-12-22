@@ -36,7 +36,7 @@ Each section saves on its own with a Save button (U7 conflict rule) and shows "S
 | AI | API key | paste a new NVIDIA NIM key; shown only as `••••last4` | the server's key |
 | AI | Model | a list of the models the key can use | `nvidia/nemotron-3-ultra-550b-a55b` |
 | Email and alerts | Send emails to | an email address, confirmed by a link sent to it | the login email |
-| Email and alerts | Alerts | on/off per kind: WhatsApp disconnected, AI failing, too many changes in one batch | all on |
+| Email and alerts | Alerts | on/off per kind: WhatsApp disconnected, AI failing, too many changes in one batch, an online class not recorded or Google Drive almost full (#129) | all on |
 | Defaults | Default due time | when a message gives a due date but no time | 23:59 |
 | Defaults | Week starts on | Monday / Sunday | Monday |
 | Defaults | Time format | 24-hour (14:00) / 12-hour (2:00 pm) | 24-hour |
@@ -48,8 +48,8 @@ Each section saves on its own with a Save button (U7 conflict rule) and shows "S
 - **Quiet hours:** no email is sent inside them. A Final Reminder that would fall inside is sent just before quiet hours start; the digest time can't be set inside them. Alerts that need action now (WhatsApp logged out, AI key refused, a reminder that couldn't be sent) are still sent: missing them is how deadlines are missed.
 - **Too late to come before quiet hours:** a reminder whose time has already passed (a Deadline added at night, quiet hours turned on later, a missed tick) is sent at once, even inside quiet hours: a Deadline that close is urgent (product owner, 2026-11-26). A digest that hasn't gone out by the time quiet hours begin isn't sent that day.
 - **Second reminder:** it must come before the Final Reminder (a longer lead time). the same email as the Final Reminder ("Due in 1 day: …"), each logged once per Deadline and due time, as today.
-- **Alerts that can't be turned off:** the healthchecks.io emails (worker or backup stopped) come from outside the app, and "a reminder couldn't be sent" and "Google Drive disconnected" (#126) stay on. The Settings page says so for the reminder alert.
-- **Alerts in quiet hours (as built):** "too many changes in one batch" (`ai_overflow`) and "the AI has been failing for over an hour" (`ai_outage`) wait and are emailed when quiet hours end; every other alert is emailed at once.
+- **Alerts that can't be turned off:** the healthchecks.io emails (worker or backup stopped) come from outside the app, and "a reminder couldn't be sent", "Google Drive disconnected" (#126) and the recorder VM not starting or not shutting down (#129: it costs money) stay on. The Settings page says so for the reminder alert.
+- **Alerts in quiet hours (as built):** "too many changes in one batch" (`ai_overflow`) and "the AI has been failing for over an hour" (`ai_outage`), an online class that wasn't recorded (`recording_failed`) and Google Drive almost full (`drive_almost_full`, #129) wait and are emailed when quiet hours end; every other alert is emailed at once.
 - **Email address:** the new address is used only after its confirmation link is opened; until then, emails go to the old one. Sign-in still uses the login email.
 - **Default due time:** applies to new Assignments only (from the AI and the Add form); existing ones keep their times. It is filled in when such an Assignment is created with no time; the AI prompt is unchanged, so no eval runs (product owner, 2026-11-26). "None" keeps the original meaning: no time stored, counted as 23:59.
 - **Week starts on and time format:** display only: the week grid, the month view, the Deadlines lists' "This week", and times in the app and in emails. Date pickers are the browser's own and follow it. Data is unchanged.

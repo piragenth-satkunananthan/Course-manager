@@ -63,7 +63,7 @@ describe("connecting", () => {
     expect(r.email).toBe("student@gmail.com");
     expect(r.refresh_token_enc.toString()).not.toContain("rt-");
     expect(decrypt(r.refresh_token_enc, loadKey())).toMatch(/^rt-/);
-    expect((await a(drive.GET, "GET", "/google-drive")).json).toEqual({ available: true, email: "student@gmail.com", connectedAt: expect.any(String), disconnectedAt: null });
+    expect((await a(drive.GET, "GET", "/google-drive")).json).toEqual({ available: true, email: "student@gmail.com", connectedAt: expect.any(String), disconnectedAt: null, almostFull: false });
   });
 
   it("stores nothing when the state doesn't match, the cookie is missing, access is denied or Drive wasn't allowed", async () => {
