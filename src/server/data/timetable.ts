@@ -2,7 +2,7 @@
 import { and, asc, between, eq, inArray, isNotNull, isNull, max, or, sql } from "drizzle-orm";
 import { decrypt, loadKey } from "@/server/crypto";
 import { db } from "@/server/db/client";
-import { attendance, classSession, course, onlineClass, semester, sessionChange, sessionGroup } from "@/server/db/schema";
+import { attendance, classSession, course, inboxMessage, onlineClass, semester, sessionChange, sessionGroup, waGroup } from "@/server/db/schema";
 import { expandOccurrences, isOccurrenceDate, type SessionInput } from "@/server/domain/occurrences";
 import { addDays } from "@/server/domain/time";
 import { AppError, invalid, notFound } from "@/server/http/errors";
@@ -259,24 +259,38 @@ export async function getOccurrences(studentId: string, from: string, to: string
   }));
 }
 
-/** #127: each class's Zoom link: its own (a "cancelled" row: none this time), else its weekly class's. */
+/** #127: each class's Zoom link: its own (a "cancelled" row: none this time), else its weekly class's; #128: and the message it came from. */
 async function onlineLinks(studentId: string, sessionIds: string[], from: string, to: string) {
   const own = await db
-    .select({ courseId: onlineClass.courseId, date: onlineClass.date, startTime: onlineClass.startTime, linkEnc: onlineClass.linkEnc, status: onlineClass.status, driveLink: onlineClass.driveLink })
+    .select({ courseId: onlineClass.courseId, date: onlineClass.date, startTime: onlineClass.startTime, linkEnc: onlineClass.linkEnc, status: onlineClass.status, messageId: onlineClass.sourceMessageId, driveLink: onlineClass.driveLink })
     .from(onlineClass)
     .where(and(eq(onlineClass.studentId, studentId), between(onlineClass.date, from, to)));
   const weekly = sessionIds.length
-    ? await db.select({ id: classSession.id, linkEnc: classSession.onlineLinkEnc }).from(classSession).where(and(eq(classSession.studentId, studentId), inArray(classSession.id, sessionIds), isNotNull(classSession.onlineLinkEnc)))
+    ? await db.select({ id: classSession.id, linkEnc: classSession.onlineLinkEnc, messageId: classSession.onlineLinkMessageId }).from(classSession).where(and(eq(classSession.studentId, studentId), inArray(classSession.id, sessionIds), isNotNull(classSession.onlineLinkEnc)))
     : [];
   const key = own.length || weekly.length ? loadKey() : null;
+  const ids = [...new Set([...own, ...weekly].flatMap((r) => (r.messageId ? [r.messageId] : [])))];
+  const messages = ids.length
+    ? await db
+        .select({ id: inboxMessage.id, senderName: inboxMessage.senderName, sentAt: inboxMessage.sentAt, textEnc: inboxMessage.textEnc, groupSubject: waGroup.subject })
+        .from(inboxMessage)
+        .innerJoin(waGroup, eq(waGroup.id, inboxMessage.waGroupId))
+        .where(and(eq(inboxMessage.studentId, studentId), inArray(inboxMessage.id, ids)))
+    : [];
+  // Text is erased when its Semester is archived (D1), like the Activity Log's.
+  const fromOf = new Map(messages.map((m) => [m.id, { senderName: m.senderName, sentAt: m.sentAt.toISOString(), text: m.textEnc ? decrypt(m.textEnc, key!) : null, groupSubject: m.groupSubject }]));
+  const sourceOf = (id: string | null) => (id && fromOf.get(id)) || null;
   const byClass = new Map(own.map((r) => [`${r.courseId}|${r.date}|${hhmm(r.startTime)}`, r]));
-  const byWeekly = new Map(weekly.map((r) => [r.id, decrypt(r.linkEnc!, key!)]));
+  const byWeekly = new Map(weekly.map((r) => [r.id, { link: decrypt(r.linkEnc!, key!), from: sourceOf(r.messageId) }]));
   return (o: { courseId: string; date: string; startTime: string; classSessionId: string | null }) => {
     const k = `${o.courseId}|${o.date}|${o.startTime}`;
     const r = byClass.get(k);
-    if (r) return { onlineLink: r.status === "cancelled" ? null : decrypt(r.linkEnc, key!), onlineLinkEvery: false, recordingLink: r.status === "done" ? r.driveLink : null };
+    if (r) {
+      const off = r.status === "cancelled";
+      return { onlineLink: off ? null : decrypt(r.linkEnc, key!), onlineLinkEvery: false, onlineLinkFrom: off ? null : sourceOf(r.messageId), recordingLink: r.status === "done" ? r.driveLink : null };
+    }
     const w = o.classSessionId ? byWeekly.get(o.classSessionId) : undefined;
-    return { onlineLink: w ?? null, onlineLinkEvery: !!w, recordingLink: null };
+    return { onlineLink: w?.link ?? null, onlineLinkEvery: !!w, onlineLinkFrom: w?.from ?? null, recordingLink: null };
   };
 }
 

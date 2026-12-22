@@ -5,7 +5,7 @@ import { withDefaultDueTime } from "@/server/domain/defaults";
 import { getPrefs } from "@/server/data/settings";
 import { and, eq, inArray, isNull, max } from "drizzle-orm";
 import type { Tx } from "@/server/db/client";
-import { assignment, attendance, autoChange, autoChangeSource, classSession, course, entityVersion, exam, semester, sessionChange, sessionGroup } from "@/server/db/schema";
+import { assignment, attendance, autoChange, autoChangeSource, classSession, course, entityVersion, exam, onlineLinkChange, semester, sessionChange, sessionGroup } from "@/server/db/schema";
 import { riskOf } from "@/server/domain/auto-change";
 import { teachingWeekOf } from "@/server/domain/occurrences";
 import { addDays, instantToLocal, weekdayOf } from "@/server/domain/time";
@@ -13,6 +13,7 @@ import { findGroup, planTimetable, startsOn } from "@/server/domain/weekly-timet
 import { formatDate, WEEKDAYS } from "@/lib/format";
 import { offDaysBySemester } from "@/server/data/off-days";
 import { activeChangeFor, assertOccurrence, checkSessionChange } from "@/server/data/timetable";
+import { applyAiLink, type LinkWrite } from "@/server/data/online-classes";
 import { type EntityType, snapshot, writeEntity } from "@/server/data/write-entity";
 import { AppError, invalid, notFound } from "@/server/http/errors";
 import { CHANGE_KIND, type Operation } from "@/shared/schemas/ai-ops";
@@ -21,7 +22,10 @@ type When = { date: string | null; time: string | null };
 const when = (d: string | null | undefined, t: string | null | undefined): string => (d ? `${formatDate(d)}${t ? `, ${t}` : ""}` : "date TBA");
 type Base = { studentId: string; actor: "ai"; setAt: string };
 /** What one write did, for its Auto Change; null when it changed nothing. */
-type Done = { entityType: EntityType; row: { id: string; version: number }; kind: "create" | "update" | "delete"; summary: string; risk: "normal" | "moved_later" | "cancelled" | "timetable" } | null;
+type Done = {
+  entityType: EntityType | "online_link"; row: { id: string; version: number }; kind: "create" | "update" | "delete"; summary: string; risk: "normal" | "moved_later" | "cancelled" | "timetable";
+  linkUndo?: LinkWrite["undo"]; // #128: a Zoom link is not versioned; its Undo keeps what it replaced here
+} | null;
 const noDto = async () => null;
 
 type AssessmentOp = Extract<Operation, { op: "create_assignment" | "update_assignment" | "cancel_assignment" | "create_exam" | "update_exam" | "cancel_exam" }>;
@@ -154,7 +158,16 @@ async function applyWeeklyClasses(tx: Tx, base: Base, op: WeeklyOp): Promise<Non
   return done;
 }
 
-type TimetableOp = Exclude<Operation, AssessmentOp | WeeklyOp>;
+type LinkOp = Extract<Operation, { op: "set_online_link" }>;
+
+/** #128: each class or weekly class whose Zoom link changed is its own Auto Change. */
+async function applyLink(tx: Tx, base: Base, op: LinkOp): Promise<NonNullable<Done>[]> {
+  return (await applyAiLink(tx, base.studentId, op, base.setAt)).map((w) => ({
+    entityType: "online_link", row: { id: w.entityId, version: 0 /* not versioned */ }, kind: w.undo.beforeEnc ? "update" : "create", summary: w.summary, risk: "normal", linkUndo: w.undo,
+  }));
+}
+
+type TimetableOp = Exclude<Operation, AssessmentOp | WeeklyOp | LinkOp>;
 
 async function applyTimetable(tx: Tx, base: Base, op: TimetableOp): Promise<Done> {
   const { studentId } = base;
@@ -223,26 +236,33 @@ export async function applyOperations(
 ) {
   let applied = 0;
   const failed: string[] = []; // source messages of operations that couldn't be applied: the caller flags them Possibly Missed
-  // Extensions first, so a change in the new weeks passes the Semester check (validation already allowed it).
-  const ordered = [...a.operations].sort((x, y) => Number(y.op === "extend_semester") - Number(x.op === "extend_semester"));
+  // Extensions first, so a change in the new weeks passes the Semester check (validation already allowed it); Zoom links
+  // last, so a link for an extra class finds the class the same batch adds (#128).
+  const rank = (o: Operation) => (o.op === "extend_semester" ? 0 : o.op === "set_online_link" ? 2 : 1);
+  // The message's time decides "most recently sent wins"; for several sources, the latest.
+  const sent = (op: Operation) =>
+    Math.max(
+      ...op.sourceMessageIds.map((id) => {
+        const t = a.sentAt.get(id);
+        if (!t) throw new Error("operation source isn't in the batch"); // validation drops these; never write with a 1970 time
+        return +t;
+      }),
+    );
+  // Zoom links in the order they were sent, whatever order the AI lists them in.
+  const ordered = [...a.operations].sort((x, y) => rank(x) - rank(y) || (rank(x) === 2 ? sent(x) - sent(y) : 0));
   for (const op of ordered) {
-    // The message's time decides "most recently sent wins"; for several sources, the latest.
-    const setAt = new Date(
-      Math.max(
-        ...op.sourceMessageIds.map((id) => {
-          const t = a.sentAt.get(id);
-          if (!t) throw new Error("operation source isn't in the batch"); // validation drops these; never write with a 1970 time
-          return +t;
-        }),
-      ),
-    ).toISOString();
+    const setAt = new Date(sent(op)).toISOString();
     const base = { studentId: a.studentId, actor: "ai" as const, setAt };
     // Each operation in its own savepoint: one that breaks a rule validation couldn't see (a field kept by "most
     // recently sent wins", a row gone meanwhile) is dropped alone, never the whole batch (design §9, rule 1).
     let all: Done[];
     try {
       all = await tx.transaction(async (sp) =>
-        op.op === "set_weekly_classes" ? applyWeeklyClasses(sp, base, op) : [await (isAssessmentOp(op) ? applyAssessment(sp, base, op) : applyTimetable(sp, base, op))],
+        op.op === "set_weekly_classes"
+          ? applyWeeklyClasses(sp, base, op)
+          : op.op === "set_online_link"
+            ? applyLink(sp, base, op)
+            : [await (isAssessmentOp(op) ? applyAssessment(sp, base, op) : applyTimetable(sp, base, op))],
       );
     } catch (e) {
       if (!(e instanceof AppError)) throw e;
@@ -252,12 +272,14 @@ export async function applyOperations(
     for (const done of all) {
       if (!done) continue;
 
+      // A link has no version: its place in the batch stands in, so an Undo of the batch takes the newest first.
       const [change] = await tx
         .insert(autoChange)
-        .values({ studentId: a.studentId, batchId: a.batchId, entityType: done.entityType, entityId: done.row.id, op: done.kind, afterVersion: done.row.version, summary: done.summary, risk: done.risk, modelId: a.modelId, promptVersion: a.promptVersion })
+        .values({ studentId: a.studentId, batchId: a.batchId, entityType: done.entityType, entityId: done.row.id, op: done.kind, afterVersion: done.linkUndo ? applied : done.row.version, summary: done.summary, risk: done.risk, modelId: a.modelId, promptVersion: a.promptVersion })
         .returning({ id: autoChange.id });
       await tx.insert(autoChangeSource).values(op.sourceMessageIds.map((inboxMessageId) => ({ autoChangeId: change!.id, inboxMessageId })));
-      await tx
+      if (done.linkUndo) await tx.insert(onlineLinkChange).values({ autoChangeId: change!.id, ...done.linkUndo });
+      else await tx
         .update(entityVersion)
         .set({ autoChangeId: change!.id })
         .where(and(eq(entityVersion.studentId, a.studentId), eq(entityVersion.entityType, done.entityType), eq(entityVersion.entityId, done.row.id), eq(entityVersion.version, done.row.version)));
