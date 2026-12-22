@@ -2,7 +2,8 @@
 # The recorder agent (#127, spec #124 D4, D7, D8, D11; ADR-0008). Runs as root in the recorder container (it alone reads
 # the root-only token file) and runs everything on the desktop as the desktop user, abc. Asks the app for its next class
 # every 30 s; for each: joins Zoom as "<name> (recorder)", waits to be let in, records Zoom's shared screen in parts (a
-# new part when the share's area changes), leaves per D8, joins the parts, uploads to Drive and reports each status.
+# new part when the share's area changes), leaves per D8, joins the parts, uploads to Drive and reports each status, again
+# every 25 s until the next (#129). When it starts it first finishes a class an agent before it left (lib.sh's recover).
 #   agent.sh                 the service (svc-recorder runs it)
 #   agent.sh --self-check    the checks that need ImageMagick, Tesseract and ffmpeg (run when the image is built)
 set -uo pipefail
@@ -16,9 +17,7 @@ export DISPLAY=${DISPLAY:-:1} HOME=/config
 REASON_LINK="the class's Zoom link couldn't be opened"
 REASON_ENDED="the meeting ended before the recorder was let in"
 REASON_FFMPEG="the recording couldn't start"
-REASON_PARTS="the recording couldn't be put together"
 
-desk() { s6-setuidgid abc "$@"; } # on the desktop, as its user
 can_sudo() { [[ -u /usr/bin/sudo ]] || desk sudo -n true 2>/dev/null; }
 
 titles() { desk wmctrl -lx 2>/dev/null | awk 'tolower($3) ~ /zoom/ {$1 = $2 = $3 = $4 = ""; sub(/^ +/, ""); print}' | paste -sd'|'; }
@@ -67,42 +66,31 @@ leave_meeting() { pkill -x zoom && sleep 2; return 0; }
 
 fullscreen() { desk wmctrl -F -r Meeting -b add,fullscreen 2>/dev/null; } # through the window manager, as in #125
 
-start_part() { # $1 W H X Y: a new part of only that area, no pointer, 15 fps, CRF 23, Zoom's sound (D11). Sets FF.
-  local w h x y mon
-  read -r w h x y <<<"$1"
-  PART=$((PART + 1))
-  mon="$(desk pactl get-default-sink).monitor" # what the meeting sounds like
-  desk ffmpeg -nostdin -hide_banner -loglevel warning \
-    -f x11grab -draw_mouse 0 -framerate 15 -video_size "${w}x${h}" -i "$DISPLAY+$x,$y" -f pulse -i "$mon" \
-    -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac -b:a 96k \
-    "$DIR/$(printf 'part-%03d.mp4' "$PART")" 2>>"$DIR/ffmpeg.log" &
-  FF=$!
-  log "part $PART: ${w}x${h} at $x,$y"
-}
-
-stop_part() { kill -TERM "$FF" 2>/dev/null && wait "$FF"; return 0; } # ffmpeg finishes the mp4 on TERM (and exits 255)
+fail() { send_final "$DIR" "$(final_body "$1")"; } # this class failed, with nothing in Drive
 
 # One class, from /api/recorder/next's JSON.
 record_class() {
-  local j=$1 id date start end leave give_up state last="" waited="" away=0 now next cur prev file_name
+  local j=$1 id date start end leave give_up state last="" waited="" away=0 now next cur prev
   id=$(jq -r .id <<<"$j")
   date=$(jq -r .date <<<"$j")
   start=$(jq -r .startTime <<<"$j")
   end=$(jq -r '.endTime // empty' <<<"$j")
-  file_name=$(drive_name "$j")
   leave=$(leave_at "$date" "$start" "$end")
   give_up=$(give_up_at "$date" "$start")
   DIR=$REC_DIR/$id PART=0
   mkdir -p "$DIR" && chown abc:abc "$DIR"
+  drive_name "$j" >"$DIR/unfinished" && sync "$DIR/unfinished"
   log "class $id: leaving by $(date -u -d "@$leave" +%FT%TZ)"
-  join_meeting "$(jq -r .link <<<"$j")" "$(jq -r .joinAs <<<"$j")" || { report "$id" failed "$REASON_LINK"; return; }
+  set_status "$id" starting || { give_back "$DIR"; return; }
+  join_meeting "$(jq -r .link <<<"$j")" "$(jq -r .joinAs <<<"$j")" || { fail "$REASON_LINK"; return; }
 
   # Until it is in the meeting: the screens settings don't skip are pressed (#125), the waiting room is reported once.
   while :; do
+    ours || { leave_meeting; give_back "$DIR"; return; }
     now=$(date +%s)
     if ((now >= give_up || now >= leave)); then
       leave_meeting
-      report "$id" failed "$(gave_up_reason "$last")"
+      fail "$(gave_up_reason "$last")"
       return
     fi
     # Full screen as soon as there is a meeting window: a share then sits on Zoom's black and is blanked for OCR, while a
@@ -116,12 +104,12 @@ record_class() {
       in_meeting) break ;;
       audio_prompt) press_text "join with" ;;
       video_preview) press_preview ;;
-      waiting_room | host_not_started) [[ -n $waited ]] || { report "$id" waiting_room; waited=1; } ;;
+      waiting_room | host_not_started) [[ -n $waited ]] || { set_status "$id" waiting_room; waited=1; } ;;
       # #125: a host who ends the meeting while the recorder waits sends Zoom back to its home screen with no message.
       ended_by_host | removed_by_host | zoom_home)
         if [[ $state != zoom_home || -n $waited ]]; then
           leave_meeting
-          report "$id" failed "$REASON_ENDED"
+          fail "$REASON_ENDED"
           return
         fi
         ;;
@@ -137,15 +125,16 @@ record_class() {
   sleep 3
   if ! kill -0 "$FF" 2>/dev/null; then
     leave_meeting
-    report "$id" failed "$REASON_FFMPEG"
+    fail "$REASON_FFMPEG"
     return
   fi
-  report "$id" recording
+  set_status "$id" recording
 
   # While recording, only window titles say whether it is still in the meeting: OCR would read the shared screen too.
   next=$(($(date +%s) + 30))
   while :; do
     sleep 5
+    ours || break
     now=$(date +%s)
     ((now >= leave)) && { log "the class's end + 30 minutes (D8)"; break; }
     state=$(classify "" "$(titles)")
@@ -168,10 +157,8 @@ record_class() {
   leave_meeting
   rm -f "$SHOT"
 
-  join_parts "$DIR" "$DIR/class.mp4" || { report "$id" failed "$REASON_PARTS"; return; } # the parts stay for a look
-  rm -f "$DIR"/part-*.mp4
-  finish "$id" "$DIR/class.mp4" "$file_name"
-  [[ -e $DIR/class.mp4 ]] || rm -rf "$DIR"
+  [[ -z $LOST ]] || { give_back "$DIR"; return; }
+  finish "$DIR"
 }
 
 self_check() {
@@ -197,6 +184,17 @@ self_check() {
   if ! join_parts "$t" "$t/class.mp4" || [[ $(ffprobe -v error -show_entries stream=width -of csv=p=0 "$t/class.mp4" | head -1) != 640 ]]; then
     echo "FAIL: join_parts"; return 1
   fi
+  # A part whose ffmpeg is killed mid-class still plays, with this image's ffmpeg (#129).
+  mkdir "$t/cut"
+  ffmpeg -nostdin -loglevel error -re -f lavfi -i testsrc=size=320x240:rate=15 -re -f lavfi -i sine \
+    -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac "${PART_FORMAT[@]}" "$t/cut/part-001.mp4" &
+  FF=$!
+  sleep 8
+  kill -KILL "$FF"
+  wait "$FF" 2>/dev/null
+  if ! join_parts "$t/cut" "$t/cut/class.mp4" || ! ffmpeg -nostdin -v error -xerror -i "$t/cut/class.mp4" -f null -; then
+    echo "FAIL: a part cut off can't be read"; return 1
+  fi
   can_sudo && { echo "FAIL: the desktop user can use sudo"; return 1; }
   echo "agent self-check ok"
 }
@@ -206,13 +204,17 @@ if [[ ${1:-} == --self-check ]]; then self_check; exit; fi
 # Fail closed: the token is root-only, so the desktop user (Zoom) must not be able to become root.
 can_sudo && { log "the desktop user can use sudo: refusing to run (see 40-no-sudo)"; exit 1; }
 [[ $APP_URL == https://* && -r $TOKEN_FILE ]] || { log "RECORDER_APP_URL (https) and a readable RECORDER_TOKEN_FILE are needed"; exit 1; }
-until desk xdpyinfo >/dev/null 2>&1; do sleep 2; done
+stop_leftovers /run/recorder-agent.pid
+leave_meeting # never rejoined after a restart
 mkdir -p "$REC_DIR"
-# A recording whose upload failed stays a week for a look by hand, then goes, so the disk doesn't fill.
-find "$REC_DIR" -mindepth 1 -maxdepth 1 -mtime +7 -exec rm -rf {} +
+clean_up "$REC_DIR"
+resend_finals "$REC_DIR"
+recover "$REC_DIR"
+until desk xdpyinfo >/dev/null 2>&1; do sleep 2; done
 log "recorder agent ready"
 while :; do
-  resend_done "$REC_DIR"
+  resend_finals "$REC_DIR"
+  clean_up "$REC_DIR"
   out=$(api GET /api/recorder/next)
   case ${out##*$'\n'} in
     200) record_class "${out%$'\n'*}" ;;
