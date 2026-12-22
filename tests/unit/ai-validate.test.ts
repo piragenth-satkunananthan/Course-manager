@@ -270,3 +270,87 @@ describe("validateOutput: a weekly timetable from a file (#137)", () => {
     expect(r.ok && r.decisions.get("m1")).toEqual({ decision: "possibly_missed", reason: "CS 2020: not clear in the timetable" });
   });
 });
+
+describe("validateOutput: Zoom links (#128)", () => {
+  const LINK = "https://us06web.zoom.us/j/12345678901?pwd=AbC.dEf1";
+  // m1 is sent Fri 20 Nov, 09:30 in Colombo.
+  const today = { classSessionId: "s2", courseId: "c1", kind: "tutorial", date: "2026-11-20", start: "13:00", end: "15:00", location: null, status: "normal", originalDate: null, sessionChangeId: null } as const;
+  const over = { ...today, classSessionId: "s3", start: "07:00", end: "09:00" } as const;
+  const zctx = (text: string, more: AiContext["occurrences"] = []): AiContext => ({ ...ctx, occurrences: [...ctx.occurrences, ...more], messages: [{ ...ctx.messages[0]!, text }, ctx.messages[1]!] });
+  const link = (o: object = {}) => ({ op: "set_online_link", courseId: "c1", sourceMessageIds: ["m1"], ...o });
+  const valid = (r: ReturnType<typeof validateOutput>) => (r.ok ? r.valid : []);
+
+  it("takes one class by its date and start, or by its date when it is the Course's one class that day", () => {
+    const r = validateOutput(out([link({ date: "2026-11-23", start: "08:00" }), link({ date: "2026-11-28", kind: "lab" }), link({ date: "2026-12-08" })]), zctx(`Zoom: ${LINK}`));
+    expect(reasons(r)).toEqual([]);
+    expect(valid(r)).toEqual([link({ date: "2026-11-23", start: "08:00" }), link({ date: "2026-11-28", start: "09:00" }), link({ date: "2026-12-08", start: "13:00" })]);
+  });
+
+  it("puts a link with no time on the Course's next class within 24 hours, else drops it", () => {
+    expect(valid(validateOutput(out([link()]), zctx(LINK, [over, today])))).toEqual([link({ date: "2026-11-20", start: "13:00" })]);
+    expect(reasons(validateOutput(out([link()]), zctx(LINK, [over])))).toEqual(["no class in the next 24 hours"]);
+    expect(reasons(validateOutput(out([link({ kind: "lab" })]), zctx(LINK, [today])))).toEqual(["no class in the next 24 hours"]);
+  });
+
+  it("puts a link for all lectures on the Course's weekly lectures", () => {
+    const r = validateOutput(out([link({ every: true, kind: "lecture", date: "2026-11-23" }), link({ every: true, kind: "lab" })]), zctx(LINK));
+    expect(valid(r)).toEqual([link({ every: true, kind: "lecture" })]);
+    expect(reasons(r)).toEqual(["no such weekly class"]);
+  });
+
+  it("takes a link for an extra class added in the same batch", () => {
+    const extra = { op: "add_extra_session", courseId: "c1", kind: "lecture", date: "2026-11-26", start: "13:00", end: "15:00", sourceMessageIds: ["m1"] };
+    expect(valid(validateOutput(out([extra, link({ date: "2026-11-26", start: "13:00" })]), zctx(LINK)))).toHaveLength(2);
+  });
+
+  it("drops a link the message doesn't have, two links, a cancelled class, a class that isn't there and an unknown Course", () => {
+    const at = { date: "2026-11-23", start: "08:00" };
+    expect(reasons(validateOutput(out([link(at)]), zctx("Teams: https://teams.microsoft.com/l/meetup-join/12345678901")))).toEqual(["no Zoom link in the message"]);
+    expect(reasons(validateOutput(out([link(at)]), zctx(`${LINK} or https://zoom.us/j/98765432109`)))).toEqual(["two Zoom links in the message"]);
+    const r = validateOutput(out([link({ date: "2026-11-30", start: "08:00" }), link({ date: "2026-11-24", start: "08:00" }), link({ date: "2026-11-24" }), link({ courseId: "c9", ...at })]), zctx(LINK));
+    expect(reasons(r)).toEqual(["the class is cancelled", "not a class in the timetable", "not a class in the timetable", "unknown Course"]);
+  });
+
+  it("follows a class this batch moves, named where it was or where it is now, and one it cancels", () => {
+    const move = { op: "reschedule_occurrence", classSessionId: "s2", date: "2026-11-20", newDate: "2026-11-20", newStart: "16:00", newEnd: "18:00", sourceMessageIds: ["m1"] };
+    const at = (o: object, op: object = move) => valid(validateOutput(out([op, link(o)]), zctx(LINK, [today])))[1];
+    const now = link({ date: "2026-11-20", start: "16:00" });
+    for (const o of [{ date: "2026-11-20", start: "16:00" }, { date: "2026-11-20", start: "13:00" }, { date: "2026-11-20" }, {}]) expect(at(o)).toEqual(now);
+    const away = { ...move, newDate: "2026-11-25" };
+    expect(at({ date: "2026-11-20", start: "13:00" }, away)).toEqual(link({ date: "2026-11-25", start: "16:00" }));
+    expect(at({ date: "2026-11-20" }, away)).toEqual(link({ date: "2026-11-25", start: "16:00" }));
+    const change = { op: "update_session_change", sessionChangeId: "sc2", fields: { newStart: "10:00", newEnd: "12:00" }, sourceMessageIds: ["m1"] };
+    expect(at({ date: "2026-11-28", start: "09:00" }, change)).toEqual(link({ date: "2026-11-28", start: "10:00" }));
+    const cancel = { op: "cancel_occurrence", classSessionId: "s2", date: "2026-11-20", sourceMessageIds: ["m1"] };
+    expect(reasons(validateOutput(out([cancel, link({ date: "2026-11-20" })]), zctx(LINK, [today])))).toEqual(["the class is cancelled"]);
+  });
+
+  it("prefers the class that is on when another that day is cancelled", () => {
+    const off = { ...today, start: "10:00", end: "12:00", status: "cancelled" } as const;
+    const extra = { ...today, classSessionId: null, status: "extra" } as const;
+    expect(valid(validateOutput(out([link({ date: "2026-11-20", kind: "tutorial" })]), zctx(LINK, [off, extra])))).toEqual([link({ date: "2026-11-20", start: "13:00" })]);
+    expect(reasons(validateOutput(out([link({ date: "2026-11-20" })]), zctx(LINK, [off])))).toEqual(["the class is cancelled"]);
+    expect(reasons(validateOutput(out([link({ date: "2026-11-20" })]), zctx(LINK, [today, { ...extra, start: "16:00" }])))).toEqual(["which class is unclear"]);
+  });
+
+  it("keeps the start a link for every class names", () => {
+    expect(valid(validateOutput(out([link({ every: true, kind: "tutorial", start: "13:00" })]), zctx(LINK, [today])))).toEqual([link({ every: true, kind: "tutorial", start: "13:00" })]);
+  });
+
+  it("puts a link on another Course's class, or on any class from a Class Group, only when the message names the Course", () => {
+    const said = (text: string, linkedTo: AiContext["linkedTo"]) => reasons(validateOutput(out([link({ date: "2026-11-23", start: "08:00" })]), { ...zctx(text), linkedTo }));
+    for (const linkedTo of [{ courseId: "c2" }, { semester: true }] as const) {
+      expect(said(`Tomorrow's class is online ${LINK}`, linkedTo)).toEqual(["the message names no such Course"]);
+      expect(said(`DS lecture is online ${LINK}`, linkedTo)).toEqual([]);
+    }
+    expect(said(LINK, { courseId: "c2", practicalCourseId: "c1" })).toEqual([]);
+  });
+
+  it("takes a Zoom link the AI copied out of every text field and reason", () => {
+    const move = { op: "reschedule_occurrence", classSessionId: "s1", date: "2026-11-23", newDate: "2026-11-24", newStart: "08:00", newEnd: "10:00", newLocation: LINK, sourceMessageIds: ["m1"] };
+    const unknown = { name: "X", messageIds: ["m1"], proposedOperations: [{ ...create({ courseId: null }), description: `Join ${LINK}` }] };
+    const r = validateOutput(JSON.stringify({ messages: [{ id: "m1", decision: "applied", reason: `online: ${LINK}` }], operations: [move], unknownCourses: [unknown] }), zctx(LINK));
+    expect(r).toMatchObject({ ok: true, valid: [{ newLocation: "Zoom" }], unknownCourses: [{ proposedOperations: [{ description: "Join Zoom" }] }] });
+    expect(r.ok && r.decisions.get("m1")!.reason).toBe("online: Zoom");
+  });
+});
