@@ -2,6 +2,8 @@
 # The recorder agent's logic (#127, spec #124 D4, D7, D8, D11; ADR-0008), apart from the desktop so it can be tested
 # (tests/unit/recorder-agent.test.ts). agent.sh sources it. Never prints a Zoom link, its passcode, the recorder token or
 # a Drive upload address.
+# Runs as root, the only one that may read the token. Zoom runs as abc and meets content from strangers, so root never opens
+# a path abc can write, and never itself parses what came from the desktop: see desk and reader.
 # shellcheck disable=SC2034 # REASON_* are used by agent.sh
 
 APP_URL=${RECORDER_APP_URL:-}
@@ -12,6 +14,14 @@ BEAT_S=${RECORDER_BEAT_S:-25} # with a post's 30 s limit, still a report at leas
 UPLOAD_PAUSES=${RECORDER_UPLOAD_PAUSES:-60 600 3600} # before each new try of a failed upload (#129)
 MIN_FREE_KB=${RECORDER_MIN_FREE_KB:-10485760} # room for one class and its joined copy (3.5 h at 3 Mbit/s, twice)
 CLASS_TZ=Asia/Colombo # the app's one time zone (decision U2): /api/recorder/next gives local dates and times
+
+# On the desktop, as its user.
+desk() { HOME=/config s6-setuidgid abc "$@"; }
+# Reads what came from the desktop (a screenshot, a part). As nobody, which owns no file and can't read the token, so a file
+# made to take over ffmpeg or ImageMagick gets nothing. Not as abc, which could change what a program of its own says.
+reader() { s6-setuidgid nobody "$@"; }
+# The files root opened for it, by descriptor: only an mp4, which can't make ffmpeg open anything else.
+FROM_FD=(-f mp4 -protocol_whitelist fd)
 
 log() { echo "$(date -u +%FT%TZ) $*"; }
 
@@ -50,6 +60,9 @@ mask_draw() {
 split() {
   if ! same_area "$1" "$3" && same_area "$2" "$3"; then echo yes; else echo no; fi
 }
+checked_area() { # what share-area.sh printed, or the whole screen: bash would run a command hidden in a "number"
+  if [[ $1 =~ ^[0-9]{1,4}(\ [0-9]{1,4}){3}$ ]]; then echo "$1"; else echo "1920 1080 0 0"; fi
+}
 same_area() { # within 8 px on each number
   local -a a b
   read -r -a a <<<"$1"
@@ -65,8 +78,8 @@ same_area() { # within 8 px on each number
 ocr_text() {
   local img=$1 draw
   draw=$(mask_draw "$2")
-  if [[ -n $draw ]]; then magick "$img" -fill black -draw "$draw" png:- | tesseract stdin - 2>/dev/null
-  else tesseract "$img" - 2>/dev/null; fi | tr '[:upper:]\n' '[:lower:] '
+  if [[ -n $draw ]]; then reader magick "png:$img" -fill black -draw "$draw" png:- | reader tesseract stdin - 2>/dev/null
+  else reader tesseract "$img" - 2>/dev/null; fi | tr '[:upper:]\n' '[:lower:] '
 }
 
 # --- the class -------------------------------------------------------------------------------------------------------
@@ -125,11 +138,12 @@ mask_url() {
 # --- the app ---------------------------------------------------------------------------------------------------------
 
 # api METHOD PATH [JSON]: prints the body, then the HTTP status on its own last line (000: no answer). The token goes to
-# curl on stdin, so it is never on a command line.
+# curl on stdin, so it is never on a command line. --data-raw: a body that starts with @ is not a file to send. -q (first, here
+# and in drive_put): no ~/.curlrc.
 api() {
   local out
   out=$(printf 'header = "Authorization: Bearer %s"\n' "$(<"$TOKEN_FILE")" |
-    curl -sS -K - -X "$1" ${3:+-H 'content-type: application/json' --data-binary "$3"} --max-time 30 -w '\n%{http_code}' "$APP_URL$2" 2>/dev/null) ||
+    curl -q -sS -K - -X "$1" ${3:+-H 'content-type: application/json' --data-raw "$3"} --max-time 30 -w '\n%{http_code}' "$APP_URL$2" 2>/dev/null) ||
     out=$'\n000'
   printf '%s' "$out"
 }
@@ -202,9 +216,14 @@ pause() { # $1 seconds, cut short (and false) when the class is no longer the re
 }
 
 # --- a class's folder ------------------------------------------------------------------------------------------------
-# <recordings>/<class id>/ holds part-NNN.mp4, then class.mp4, and until the app has the class's last status:
+# <REC_DIR>/<class id>/, which only root can open (agent.sh's state_dir), holds part-NNN.mp4, then class.mp4, and until the
+# app has the class's last status:
 #   unfinished   the recording's name in Drive. All a restarted agent needs; the link is never written down.
 #   final.json   the last status, once there is one: sent again until the app answers it.
+
+class_dir() { # REC_DIR ID: the class's folder; false for an id that isn't a plain name
+  [[ $2 =~ ^[A-Za-z0-9-]{1,64}$ ]] && echo "$1/$2"
+}
 
 final_body() { # [REASON [DRIVE_FILE_ID [SECONDS]]]: done, or failed with a reason (never the link)
   jq -nc --arg e "${1:-}" --arg f "${2:-}" --arg s "${3:-}" '(if $e == "" then {status: "done"} else {status: "failed", error: $e} end)
@@ -259,7 +278,9 @@ recover() {
   for f in "$1"/*/unfinished; do
     dir=${f%/*}
     [[ -e $f && ! -s $dir/final.json ]] || continue
-    tries=$(($(cat "$dir/tries" 2>/dev/null) + 1))
+    tries=$(cat "$dir/tries" 2>/dev/null)
+    [[ $tries =~ ^[1-9][0-9]{0,3}$ ]] || tries=0
+    tries=$((tries + 1))
     echo "$tries" >"$dir/tries"
     log "class $(basename "$dir"): not finished when the recorder stopped (try $tries)"
     if ((tries <= 3)); then finish "$dir" "$REASON_STOPPED"
@@ -286,7 +307,7 @@ clean_up() {
 stop_leftovers() {
   local old
   old=$(cat "$1" 2>/dev/null)
-  if [[ -n $old && $old != "$$" ]] && kill -TERM -- "-$old" 2>/dev/null; then
+  if [[ $old =~ ^[1-9][0-9]*$ && $old != "$$" ]] && kill -TERM -- "-$old" 2>/dev/null; then
     log "stopping what the last agent left running"
     for _ in {1..50}; do kill -0 -- "-$old" 2>/dev/null || break; sleep 0.2; done # ffmpeg finishes its part
     kill -KILL -- "-$old" 2>/dev/null
@@ -296,24 +317,22 @@ stop_leftovers() {
 
 # --- the recording --------------------------------------------------------------------------------------------------
 
-desk() { s6-setuidgid abc "$@"; } # on the desktop, as its user
-
 # A fragmented mp4, each 2 s flushed to the file, so a part cut off by a crash still plays (a plain mp4 has no index until
 # ffmpeg closes it, and without flush_packets ffmpeg keeps the first 256 KB to itself).
 PART_FORMAT=(-movflags +empty_moov+default_base_moof -frag_duration 2000000 -flush_packets 1)
 
 # start_part W H X Y: a new part of only that area, no pointer, 15 fps, CRF 23, Zoom's sound (D11). Sets FF.
+# ffmpeg, as abc, writes to a file root opened for it, so abc needs no folder in which it could swap a part or plant a link.
 # s6-setuidgid and not desk: a function in the background would make FF a shell, and stop_part would miss ffmpeg.
 start_part() {
   local w h x y mon
   read -r w h x y <<<"$1"
   PART=$((PART + 1))
   mon="$(desk pactl get-default-sink).monitor" # what the meeting sounds like
-  s6-setuidgid abc ffmpeg -nostdin -hide_banner -loglevel warning \
+  HOME=/config s6-setuidgid abc ffmpeg -nostdin -hide_banner -loglevel warning \
     -f x11grab -draw_mouse 0 -framerate 15 -video_size "${w}x${h}" -i "$DISPLAY+$x,$y" -f pulse -i "$mon" \
     -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac -b:a 96k \
-    "${PART_FORMAT[@]}" \
-    "$DIR/$(printf 'part-%03d.mp4' "$PART")" 2>>"$DIR/ffmpeg.log" &
+    "${PART_FORMAT[@]}" -f mp4 pipe:1 >"$DIR/$(printf 'part-%03d.mp4' "$PART")" 2>>"$DIR/ffmpeg.log" &
   FF=$!
   log "part $PART: ${w}x${h} at $x,$y"
 }
@@ -328,38 +347,43 @@ stop_part() { # ffmpeg finishes the part on TERM (and exits 255); one that hangs
 
 # join_parts DIR OUT: DIR's part-NNN.mp4 one after another into OUT. Parts of one size are copied as they are; when the
 # share's area changed, each is fitted into the largest (scaled down, then padded) and encoded again as recorded (D11).
-# OUT is a normal mp4, its index first. 2 when no part has any video.
-join_parts() {
-  local dir=$1 out=$2 p w h first="" same=1 W=0 H=0 i fc=""
-  local -a parts=() in=()
+# OUT is a normal mp4, its index first. 2 when no part has any video. A subshell, so the files it opens close with it.
+join_parts() (
+  dir=$1 out=$2 first="" same=1 W=0 H=0 list="" fc="" av=""
+  parts=() in=()
   for p in "$dir"/part-*.mp4; do
     # Its size, only if it has a first video packet: a part ffmpeg never got going has none.
-    read -r w h < <(ffprobe -v error -select_streams v:0 -read_intervals '%+#1' -show_entries stream=width,height:packet=size -of json "$p" 2>/dev/null |
-      jq -r 'select(.packets[0]) | .streams[0] | "\(.width) \(.height)"') || continue
-    parts+=("$p")
+    read -r w h < <(reader ffprobe -v error "${FROM_FD[@]}" -select_streams v:0 -read_intervals '%+#1' -show_entries stream=width,height:packet=size -of json fd: 2>/dev/null <"$p" |
+      jq -r 'select(.packets[0]) | .streams[0] | "\(.width) \(.height)"')
+    [[ "$w $h" =~ ^[1-9][0-9]{0,4}\ [1-9][0-9]{0,4}$ ]] || continue
+    exec {fd}<"$p"
+    parts+=("$fd")
     first=${first:-"$w $h"}
     [[ "$w $h" == "$first" ]] || same=0
     ((w > W)) && W=$w
     ((h > H)) && H=$h
   done
-  case ${#parts[@]} in
-    0) return 2 ;;
-    *)
-      if ((same)); then
-        printf "file '%s'\n" "${parts[@]}" >"$dir/parts.txt"
-        ffmpeg -nostdin -loglevel error -y -f concat -safe 0 -i "$dir/parts.txt" -c copy -movflags +faststart "$out"
-      else
-        for i in "${!parts[@]}"; do
-          in+=(-i "${parts[i]}")
-          fc+="[$i:v]scale=$W:$H:force_original_aspect_ratio=decrease,pad=$W:$H:(ow-iw)/2:(oh-ih)/2,setsar=1[v$i];"
-        done
-        for i in "${!parts[@]}"; do fc+="[v$i][$i:a]"; done
-        ffmpeg -nostdin -loglevel error -y "${in[@]}" -filter_complex "${fc}concat=n=${#parts[@]}:v=1:a=1[v][a]" -map '[v]' -map '[a]' \
-          -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart "$out"
-      fi
-      ;;
-  esac
-}
+  ((${#parts[@]})) || return 2
+  # faststart opens the file a second time, by name: so it is nobody's own while it is written, in a folder nobody can't enter.
+  : >"$out" && chown nobody "$out" && exec {to}<>"$out" || return 1
+  if ((same)); then
+    for fd in "${parts[@]}"; do list+="file 'fd:'"$'\n'"option fd $fd"$'\n'"option format_whitelist mp4"$'\n'; done
+    reader ffmpeg -nostdin -loglevel error -y -f concat -safe 0 -protocol_whitelist pipe,fd -i pipe:0 \
+      -c copy -movflags +faststart -f mp4 "/dev/fd/$to" <<<"$list"
+  else
+    for i in "${!parts[@]}"; do
+      in+=("${FROM_FD[@]}" -fd "${parts[i]}" -i fd:)
+      fc+="[$i:v]scale=$W:$H:force_original_aspect_ratio=decrease,pad=$W:$H:(ow-iw)/2:(oh-ih)/2,setsar=1[v$i];"
+      av+="[v$i][$i:a]"
+    done
+    reader ffmpeg -nostdin -loglevel error -y "${in[@]}" -filter_complex "$fc${av}concat=n=${#parts[@]}:v=1:a=1[v][a]" -map '[v]' -map '[a]' \
+      -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart -f mp4 "/dev/fd/$to"
+  fi
+  rc=$?
+  pkill -KILL -u nobody 2>/dev/null # nothing a part started may go on writing to it
+  ((rc == 0)) || return 1
+  chown root:root "$out" && chmod 600 "$out"
+)
 
 # put_together DIR: DIR/class.mp4 from its parts, which then go. A class.mp4 that is there is whole, whenever a crash came.
 put_together() {
@@ -383,11 +407,11 @@ drive_put() {
   trap "rm -rf '$tmp'" RETURN
   while :; do
     if ((ask)); then
-      code=$(printf 'url = "%s"\n' "$url" | curl -sS -K - -X PUT -H "Content-Range: bytes */$size" -H 'Content-Length: 0' \
+      code=$(printf 'url = "%s"\n' "$url" | curl -q -sS -K - -X PUT -H "Content-Range: bytes */$size" -H 'Content-Length: 0' \
         --max-time 60 -D "$tmp/h" -o "$tmp/b" -w '%{http_code}' 2>/dev/null) || code=000
     else
       end=$((off + CHUNK < size ? off + CHUNK : size))
-      code=$(printf 'url = "%s"\n' "$url" | curl -sS -K - -X PUT -H "Content-Range: bytes $off-$((end - 1))/$size" -H 'Content-Type: video/mp4' \
+      code=$(printf 'url = "%s"\n' "$url" | curl -q -sS -K - -X PUT -H "Content-Range: bytes $off-$((end - 1))/$size" -H 'Content-Type: video/mp4' \
           --data-binary @<(tail -c +$((off + 1)) "$f" | head -c $((end - off))) --max-time 600 -D "$tmp/h" -o "$tmp/b" -w '%{http_code}' 2>/dev/null) || code=000
     fi
     case $code in
@@ -397,7 +421,8 @@ drive_put() {
         ;;
       308)
         range=$(tr -d '\r' <"$tmp/h" | awk -F'[=-]' 'tolower($0) ~ /^range: bytes=/ {print $3}')
-        off=$((${range:--1} + 1)) ask=0 tries=0
+        [[ $range =~ ^(0|[1-9][0-9]{0,14})$ ]] || range=-1 # none: it has nothing yet
+        off=$((range + 1)) ask=0 tries=0
         ;;
       000 | 429 | 5??)
         ((++tries > 6)) && { log "drive upload: no answer after $tries tries ($code)" >&2; return 1; }
@@ -445,7 +470,7 @@ finish() {
     "2 stopped") send_final "$dir" "$(final_body "$REASON_NOTHING")"; return ;;
     *) send_final "$dir" "$(final_body "$REASON_PARTS")"; return ;; # the parts stay for a look
   esac
-  secs=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f" 2>/dev/null)
+  secs=$(reader ffprobe -v error "${FROM_FD[@]}" -show_entries format=duration -of csv=p=0 fd: 2>/dev/null <"$f")
   secs=${secs%.*}
   [[ $secs =~ ^[1-9][0-9]{0,4}$ ]] || secs=""
   ask=$(jq -nc --arg n "$name" --argjson s "$(stat -c %s "$f")" '{name: $n, sizeBytes: $s, mimeType: "video/mp4"}')

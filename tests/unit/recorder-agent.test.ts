@@ -9,6 +9,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   utimesSync,
   writeFileSync,
@@ -18,15 +19,26 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const LIB = join(process.cwd(), "recorder/lib.sh");
 const run = promisify(execFile);
+// The tests aren't root: what lib.sh runs as another user runs as this one, with that user's name in $AS, and chown does
+// nothing. The image's build runs both for real (agent.sh --self-check).
+const BIN = mkdtempSync(join(tmpdir(), "rec-bin-"));
+const tool = (bin: string, name: string, text: string) => {
+  writeFileSync(join(bin, name), `#!/bin/bash\n${text}\n`);
+  chmodSync(join(bin, name), 0o755);
+};
+tool(BIN, "s6-setuidgid", 'export AS=$1; shift; exec "$@"');
+tool(BIN, "chown", "exit 0");
+afterAll(() => rmSync(BIN, { recursive: true, force: true }));
+const PATH = `${BIN}:${process.env.PATH}`;
 /** Calls one function of recorder/lib.sh and gives back what it printed. */
 const lib = async (env: Record<string, string>, ...args: string[]) =>
   (
     await run("bash", ["-c", 'source "$0" && "$@"', LIB, ...args], {
-      env: { NODE_ENV: "test", PATH: process.env.PATH, ...env },
+      env: { NODE_ENV: "test", PATH, ...env },
     })
   ).stdout.replace(/\n$/, "");
 const fn = (...args: string[]) => lib({}, ...args);
@@ -34,7 +46,7 @@ const fn = (...args: string[]) => lib({}, ...args);
 const script = async (env: Record<string, string>, text: string) =>
   (
     await run("bash", ["-c", `source "$0"; ${text}`, LIB], {
-      env: { NODE_ENV: "test", PATH: process.env.PATH, ...env },
+      env: { NODE_ENV: "test", PATH, ...env },
     })
   ).stdout;
 
@@ -261,6 +273,7 @@ describe("a class with a fake app and a fake Drive", () => {
   let uploadAsk: unknown;
   let uploadAnswers: [number, string][]; // what the app answers the upload request, in turn; then 200
   let auth: (string | undefined)[];
+  let raw: { body: string; planted: unknown }[]; // every request to the app, as it came
   let drive: {
     received: Buffer;
     failOnce: boolean;
@@ -290,6 +303,7 @@ describe("a class with a fake app and a fake Drive", () => {
     uploadAsk = null;
     uploadAnswers = [];
     auth = [];
+    raw = [];
     drive = {
       received: Buffer.alloc(0),
       failOnce: false,
@@ -301,8 +315,10 @@ describe("a class with a fake app and a fake Drive", () => {
     server = createServer(async (req, res) => {
       const data = await body(req);
       const url = req.url ?? "";
-      if (url.startsWith("/api/recorder/"))
+      if (url.startsWith("/api/recorder/")) {
         auth.push(req.headers.authorization);
+        raw.push({ body: data.toString(), planted: req.headers["x-planted"] });
+      }
       if (req.method === "POST" && url === "/api/recorder/c1/upload") {
         uploadAsk = JSON.parse(data.toString());
         const answer = uploadAnswers.shift();
@@ -785,19 +801,15 @@ describe("a class with a fake app and a fake Drive", () => {
         const real = execFileSync("bash", ["-c", "command -v ffmpeg"])
           .toString()
           .trim();
-        const tool = (name: string, text: string) => {
-          writeFileSync(join(bin, name), `#!/bin/bash\n${text}\n`);
-          chmodSync(join(bin, name), 0o755);
-        };
-        tool("s6-setuidgid", 'shift; exec "$@"');
-        tool("pactl", "echo sink");
+        tool(bin, "pactl", "echo sink");
         tool(
+          bin,
           "ffmpeg",
           `[[ " $* " == *" x11grab "* ]] || exec ${real} "$@"
 while [[ $1 != sink.monitor ]]; do shift; done; shift
 exec ${real} -nostdin -loglevel error -re -f lavfi -i testsrc=size=640x360:rate=15 -re -f lavfi -i sine "$@"`,
         );
-        const e = { ...env(), PATH: `${bin}:${process.env.PATH}` };
+        const e = { ...env(), PATH: `${bin}:${PATH}` };
         await script(
           { ...e, DISPLAY: ":1" },
           `DIR="${dir}/c1" PART=0
@@ -822,6 +834,125 @@ exec ${real} -nostdin -loglevel error -re -f lavfi -i testsrc=size=640x360:rate=
       },
       60_000,
     );
+  });
+
+  // Root's side against the desktop user, whom Zoom's strangers may have taken over. The folder itself is closed to that
+  // user (the image's self-check tries it); these are what root would do with a file that got there, or that it must read.
+  describe("nothing the desktop user can write runs or is read as root", () => {
+    const planted = () => existsSync(join(dir, "planted"));
+    const COMMAND = "a[$(touch planted)]";
+
+    it("a command in tries doesn't run, and the class is still finished", async () => {
+      video(1000);
+      writeFileSync(join(dir, "c1", "tries"), `${COMMAND}\n`);
+      await script(env(), `cd "${dir}"; recover "${dir}"`);
+      expect(planted()).toBe(false);
+      expect(statuses.at(-1)).toMatchObject({ driveFileId: "drive-file-1" });
+    });
+
+    it("a command in the numbers a hostile part or screenshot gives doesn't run", async () => {
+      const bin = join(dir, "bin");
+      mkdirSync(bin);
+      mkdirSync(join(dir, "c1"));
+      writeFileSync(join(dir, "c1", "part-001.mp4"), "x");
+      const json = JSON.stringify({
+        packets: [{}],
+        streams: [{ width: "a[$(touch${IFS}planted)]", height: 1 }],
+      });
+      tool(bin, "ffprobe", `echo '${json}'`);
+      const e = { ...env(), PATH: `${bin}:${PATH}` };
+      const out = await script(
+        e,
+        `cd "${dir}"; join_parts "${dir}/c1" "${dir}/c1/class.mp4"; echo "rc $?"
+         mask_draw "$(checked_area '${COMMAND} 1 1 1')"; checked_area "1322 940 300 140"`,
+      );
+      expect(planted()).toBe(false);
+      expect(out).toBe("rc 2\n1322 940 300 140\n");
+    });
+
+    it("a command in Drive's Range header doesn't run", async () => {
+      writeFileSync(join(dir, "f"), "x".repeat(10));
+      await script(
+        env(),
+        `cd "${dir}"
+         curl() { while [[ $1 != -D ]]; do shift; done; echo 'range: bytes=0-${COMMAND}' >"$2"; ((n++)); [[ -e asked ]] && { echo 404; return; }; touch asked; echo 308; }
+         drive_put http://x f; true`,
+      );
+      expect(existsSync(join(dir, "asked"))).toBe(true);
+      expect(planted()).toBe(false);
+    });
+
+    it("a body that starts with @ is sent as it is, not as the file it names", async () => {
+      const secret = join(dir, "token");
+      await lib(env(), "api", "POST", "/api/recorder/x/status", `@${secret}`);
+      expect(raw.map((r) => r.body)).toEqual([`@${secret}`]);
+    });
+
+    it("curl takes no settings from a .curlrc", async () => {
+      writeFileSync(join(dir, ".curlrc"), 'header = "x-planted: 1"\n');
+      await lib(
+        { ...env(), HOME: dir },
+        "api",
+        "GET",
+        "/api/recorder/next",
+      );
+      expect(raw.map((r) => r.planted)).toEqual([undefined]);
+    });
+
+    it("a class id that isn't a plain name is refused as a folder", async () => {
+      expect(await fn("class_dir", "/r", "0198-ab")).toBe("/r/0198-ab");
+      for (const id of ["../etc", "a/b", ".", "", "null\n"])
+        await expect(fn("class_dir", "/r", id)).rejects.toThrow();
+    });
+
+    it("ffmpeg records to a file root opened, and is given no path of its own", async () => {
+      const bin = join(dir, "bin");
+      mkdirSync(bin);
+      mkdirSync(join(dir, "c1"));
+      tool(bin, "pactl", "echo sink");
+      tool(bin, "ffmpeg", 'echo "$AS $HOME: $*"');
+      await script(
+        { ...env(), PATH: `${bin}:${PATH}`, DISPLAY: ":1" },
+        `DIR="${dir}/c1" PART=0; start_part "640 360 0 0"; wait $FF`,
+      );
+      const said = readFileSync(join(dir, "c1", "part-001.mp4"), "utf8");
+      expect(said).toMatch(/^abc \/config: .* pipe:1\n$/);
+      expect(said).not.toContain(dir);
+    });
+
+    it("only nobody opens what came from the desktop: parts, the joined file, screenshots", async () => {
+      const bin = join(dir, "bin");
+      mkdirSync(bin);
+      for (const name of ["ffmpeg", "ffprobe", "magick", "tesseract"])
+        tool(bin, name, `echo "\${AS:-root} ${name}" >>"${dir}/who"; [[ ${name} != ffprobe ]] || echo '{"packets":[{}],"streams":[{"width":2,"height":2}]}'`);
+      mkdirSync(join(dir, "c1"));
+      writeFileSync(join(dir, "c1", "unfinished"), "x.mp4\n");
+      writeFileSync(join(dir, "c1", "part-001.mp4"), "x");
+      const e = { ...env(), PATH: `${bin}:${PATH}` };
+      await script(
+        e,
+        `join_parts "${dir}/c1" "${dir}/c1/joining.mp4"; echo video >"${dir}/c1/class.mp4"; finish "${dir}/c1"
+         ocr_text s.png "1920 1080 0 0"; ocr_text s.png "1322 940 300 140"`,
+      );
+      const who = readFileSync(join(dir, "who"), "utf8").trim().split("\n");
+      expect([...new Set(who)].sort()).toEqual([
+        "nobody ffmpeg",
+        "nobody ffprobe",
+        "nobody magick",
+        "nobody tesseract",
+      ]);
+    });
+
+    it("the container starts with a new /config, and the recordings on a volume of their own", () => {
+      const unit = readFileSync(
+        join(process.cwd(), "recorder/recorder.service"),
+        "utf8",
+      );
+      expect(unit.match(/-v \S+:\/\S+/g)).toEqual([
+        "-v recorder-state:/var/lib/recorder",
+        "-v /etc/course-manager/recorder-token:/run/secrets/recorder-token:ro",
+      ]);
+    });
   });
 
   it("stop_leftovers ends what an agent that died left running", async () => {
@@ -919,6 +1050,20 @@ describe.skipIf(!hasFfmpeg)("join_parts: one file from the parts", () => {
       p.streams.find((s: { codec_type: string }) => s.codec_type === "video"),
     ).toMatchObject({ width: 640, height: 360 });
     expect(Number(p.format.duration)).toBeCloseTo(2, 0);
+  }, 30_000);
+
+  it("doesn't follow a part that is a playlist naming another file", async () => {
+    await part(1, "320x240", 1);
+    renameSync(join(dir, "part-001.mp4"), join(dir, "other.mp4"));
+    writeFileSync(
+      join(dir, "part-001.mp4"),
+      "ffconcat version 1.0\nfile 'other.mp4'\n",
+    );
+    const out = join(dir, "class.mp4");
+    await expect(fn("join_parts", dir, out)).rejects.toMatchObject({ code: 2 });
+    await part(2, "320x240", 2);
+    await fn("join_parts", dir, out); // the real part is still taken
+    expect(Number(JSON.parse(await probe(out)).format.duration)).toBeCloseTo(2, 0);
   }, 30_000);
 
   it("takes a single part as it is", async () => {

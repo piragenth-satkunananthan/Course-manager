@@ -1,5 +1,7 @@
 # The recorder VM's one service (#127, ADR-0008): pulls the recorder image on every start, then runs it. Install as
 # /etc/systemd/system/recorder.service and `systemctl enable recorder`. No ports are published (D4: no inbound ports).
+# recorder-state holds the recordings, for root in the container only. /config, the desktop user's home, is new in every
+# container on purpose: the image's start-up scripts chown and write in it as root, through any link left there.
 # /etc/course-manager/recorder.env (root, 600):
 #   RECORDER_IMAGE=ghcr.io/<owner>/course-manager-recorder:<commit sha on main>
 #   RECORDER_APP_URL=https://<the app's origin>
@@ -12,12 +14,12 @@ Wants=network-online.target
 
 [Service]
 EnvironmentFile=/etc/course-manager/recorder.env
-ExecStartPre=-/usr/bin/docker rm -f recorder
+ExecStartPre=-/usr/bin/docker rm -f -v recorder
 # A failed pull (no network yet) runs the image already on the disk.
 ExecStartPre=-/usr/bin/docker pull ${RECORDER_IMAGE}
 ExecStart=/usr/bin/docker run --rm --name recorder --shm-size=1gb \
   -e PUID=1000 -e PGID=1000 -e TZ=Etc/UTC -e RECORDER_APP_URL \
-  -v recorder-config:/config -v /etc/course-manager/recorder-token:/run/secrets/recorder-token:ro \
+  -v recorder-state:/var/lib/recorder -v /etc/course-manager/recorder-token:/run/secrets/recorder-token:ro \
   ${RECORDER_IMAGE}
 ExecStop=/usr/bin/docker stop -t 60 recorder
 Restart=always
