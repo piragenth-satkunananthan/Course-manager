@@ -1,9 +1,9 @@
 // The one write path for every AI-writable item (design file 37), used by Student edits now and the AI applier in #12.
 // Optimistic locking, "most recently sent wins" per field, no-op skipping, a version bump, and a history row.
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import type { Tx } from "@/server/db/client";
-import { assignment, classSession, entityVersion, exam, semester, sessionChange } from "@/server/db/schema";
+import { assignment, classSession, entityVersion, exam, onlineClass, semester, sessionChange } from "@/server/db/schema";
 import { planFieldUpdate } from "@/server/domain/versioning";
 import { AppError, notFound } from "@/server/http/errors";
 
@@ -75,11 +75,34 @@ export function recordHistory(
   });
 }
 
+/**
+ * A class's own Zoom link is found by its date and start (#127), so it moves with the class when a Session Change moves
+ * it or is undone (#128). Left alone: a class the recorder has, and one that would land on another class's link.
+ */
+async function moveOnlineClass(tx: Tx, studentId: string, before: object | null, after: object) {
+  type Change = typeof sessionChange.$inferSelect;
+  const [was, is] = [before as Change | null, after as Change];
+  const [s] = is.classSessionId ? await tx.select({ startTime: classSession.startTime, endTime: classSession.endTime }).from(classSession).where(and(eq(classSession.studentId, studentId), eq(classSession.id, is.classSessionId))) : [];
+  const at = (c: Change | null) =>
+    c && c.kind !== "cancel" && !c.deletedAt ? { date: c.newDate, startTime: c.newStartTime, endTime: c.newEndTime } : s ? { date: is.originalDate, startTime: s.startTime, endTime: s.endTime } : null;
+  const [from, to] = [at(was), at(is)];
+  if (!from?.date || !from.startTime || !to?.date || !to.startTime) return;
+  const slot = (o: { date: string | null; startTime: string | null }) => and(eq(onlineClass.studentId, studentId), eq(onlineClass.courseId, is.courseId), eq(onlineClass.date, o.date!), eq(onlineClass.startTime, o.startTime!));
+  const stays = from.date === to.date && from.startTime.slice(0, 5) === to.startTime.slice(0, 5); // only its end changed, if anything
+  if (!stays && (await tx.$count(onlineClass, slot(to)))) return;
+  await tx
+    .update(onlineClass)
+    .set({ date: to.date, startTime: to.startTime, endTime: to.endTime })
+    .where(and(slot(from), is.classSessionId ? eq(onlineClass.classSessionId, is.classSessionId) : isNull(onlineClass.classSessionId), inArray(onlineClass.status, ["scheduled", "cancelled"])));
+}
+
 export async function writeEntity(tx: Tx, w: Write): Promise<{ row: Row; noChange: boolean }> {
   const { table, fields, ai } = ENTITIES[w.entityType];
   const owned: readonly string[] = w.actor === "ai" ? ai : fields;
-  const history = (row: Row, op: "create" | "update" | "delete" | "undo", before: object | null, after: object | null, beforeFieldSetAt: object | null) =>
-    recordHistory(tx, { studentId: w.studentId, entityType: w.entityType, entityId: row.id, version: row.version, op, actor: w.actor, before, after, beforeFieldSetAt });
+  const history = async (row: Row, op: "create" | "update" | "delete" | "undo", before: object | null, after: object | null, beforeFieldSetAt: object | null) => {
+    if (w.entityType === "session_change") await moveOnlineClass(tx, w.studentId, before && { ...row, ...before }, row);
+    await recordHistory(tx, { studentId: w.studentId, entityType: w.entityType, entityId: row.id, version: row.version, op, actor: w.actor, before, after, beforeFieldSetAt });
+  };
   const mine = (id: string) => and(eq(table.id, id), eq(table.studentId, w.studentId));
 
   if (w.op === "create") {

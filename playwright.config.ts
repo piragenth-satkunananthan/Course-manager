@@ -3,6 +3,7 @@ import { AZURITE_ENV, TEST_DATABASE_URL } from "./tests/test-db";
 
 const PORT = 3100;
 export const EMAIL_PORT = 3101; // e2e/support/fake-resend.ts
+export const GOOGLE_PORT = 3102; // tests/fake-google.ts, started by the spec that needs it
 export const E2E_ENV = {
   DATABASE_URL: TEST_DATABASE_URL,
   APP_ORIGIN: `http://localhost:${PORT}`,
@@ -17,8 +18,10 @@ export const E2E_ENV = {
   NIM_API_KEY: "nim_e2e",
   NIM_MODEL: "nvidia/e2e-model",
   ...AZURITE_ENV, // Attachments (#57) go to the local Blob emulator
-  GOOGLE_CLIENT_ID: "e2e-client.apps.googleusercontent.com", // #126: Connect only redirects; Google itself is never reached
+  GOOGLE_CLIENT_ID: "e2e-client.apps.googleusercontent.com", // #126: never the real Google
   GOOGLE_CLIENT_SECRET: "e2e-secret",
+  GOOGLE_OAUTH_BASE_URL: `http://127.0.0.1:${GOOGLE_PORT}`,
+  GOOGLE_API_BASE_URL: `http://127.0.0.1:${GOOGLE_PORT}`,
   AI_TEST_MIN_INTERVAL_MS: "0", // the 10 s limit is covered by the integration test
 };
 

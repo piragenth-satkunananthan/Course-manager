@@ -1,4 +1,4 @@
-// A fake Google (OAuth token/revoke and the Drive calls the app makes) for unit and integration tests (#126).
+// A fake Google (OAuth token/revoke and the Drive calls the app makes) for the unit, integration and end-to-end tests (#126).
 // Point GOOGLE_OAUTH_BASE_URL and GOOGLE_API_BASE_URL at `url`.
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage } from "node:http";
@@ -12,7 +12,7 @@ const body = async (req: IncomingMessage) => {
 };
 const idToken = (email: string) => `x.${Buffer.from(JSON.stringify({ email })).toString("base64url")}.y`;
 
-export async function startFakeGoogle() {
+export async function startFakeGoogle(port = 0) {
   let n = 0;
   const codes = new Map<string, { challenge: string; email: string; scope: string }>();
   const revoked = new Set<string>();
@@ -86,7 +86,7 @@ export async function startFakeGoogle() {
     return { id: sess.meta.id, webViewLink: `https://drive.google.com/file/d/${sess.meta.id}/view`, size: String(sess.got.length) };
   };
 
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  await new Promise<void>((r) => server.listen(port, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   return {
     url: base,
