@@ -1035,7 +1035,7 @@ exec ${real} "\${args[@]}"`,
       ]);
     });
 
-    it("the container starts with a new /config, and the recordings on a volume of their own", () => {
+    it("the container starts with a new /config, the recordings on a volume of their own, and Azure's metadata service closed to it", () => {
       const unit = readFileSync(
         join(process.cwd(), "recorder/recorder.service"),
         "utf8",
@@ -1045,6 +1045,7 @@ exec ${real} "\${args[@]}"`,
         "-v /etc/course-manager/recorder-token:/run/secrets/recorder-token:ro",
       ]);
       expect(unit).toContain("docker rm -f -v recorder\n"); // -v: the old container's /config goes with it
+      expect(unit).toMatch(/^ExecStartPre=\/bin\/sh -ec 'for to in "169\.254\.169\.254" .*iptables -w -I DOCKER-USER -d \$\$to -j DROP; done'$/m);
     });
   });
 

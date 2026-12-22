@@ -14,6 +14,9 @@ Wants=network-online.target
 
 [Service]
 EnvironmentFile=/etc/course-manager/recorder.env
+# Zoom meets content from strangers, so the container can't reach Azure's metadata service or the VM agent's channel
+# (168.63.129.16, whose port 53 is the VM's DNS and stays open). A restart of the VM forgets the rules, so they go in here.
+ExecStartPre=/bin/sh -ec 'for to in "169.254.169.254" "168.63.129.16 -p tcp -m multiport --dports 80,32526"; do iptables -w -C DOCKER-USER -d $$to -j DROP 2>/dev/null || iptables -w -I DOCKER-USER -d $$to -j DROP; done'
 ExecStartPre=-/usr/bin/docker rm -f -v recorder
 # A failed pull (no network yet) runs the image already on the disk.
 ExecStartPre=-/usr/bin/docker pull ${RECORDER_IMAGE}
