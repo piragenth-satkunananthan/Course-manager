@@ -1,6 +1,6 @@
 # Class Files: the AI reads files posted in the Class Group
 
-> **Status: approved by the product owner on 2026-12-13 (spec #133), with F6–F11 as recommended.** Milestone M4, after M3's first slice (#119). PDF, Word and Excel are built (#134–#138), and the product owner switched reading on on 2026-12-15. Photos and scanned PDFs (#139, #140) are not built. Still open in #141: checking a real file on the live site.
+> **Status: approved by the product owner on 2026-12-13 (spec #133), with F6–F11 as recommended.** Milestone M4, after M3's first slice (#119). PDF, Word and Excel are built (#134–#138), and the product owner switched reading on on 2026-12-15. Photos and scanned PDFs (#139, #140) are not built. Real files were checked on the live site on 2026-12-22 (#141): five of six were read. Two caused one change each, and both match their file; three changed nothing, which wasn't checked against their text. The sixth is Possibly Missed, because the AI provider was down.
 
 ## Why
 
@@ -107,7 +107,7 @@ set_weekly_classes {
 
 ## Screens
 
-- **Activity Log**, one entry per file: "Read exam-timetable.pdf: 6 changes", with the changes listed under it, **Open file**, **Delete file** and, for more than one change, **Undo all** (the existing Undo batch). Each change also has its own Undo.
+- **Activity Log**, one entry per file: "Read exam-timetable.pdf: 6 changes", with the changes listed under it, **Open file**, **Delete file** and **Undo all** (the existing Undo batch). Each change also has its own Undo.
 - **Delete file** erases the stored file and its text for good; its changes stay. A file that couldn't be read has Open file and Delete file too.
 - **Over 20 MB:** "timetable.pdf is over 20 MB, so it wasn't saved". A photo sent as a file is listed as "Couldn't read"; ordinary photos in the chat are not, until the photo test (#139).
 - **Nothing found:** "Read notice.pdf: nothing to change", shown quietly. **Not read:** "Couldn't read timetable.jpg. Check it yourself", under Possibly Missed.
