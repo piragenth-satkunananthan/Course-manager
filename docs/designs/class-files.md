@@ -1,6 +1,6 @@
 # Class Files: the AI reads files posted in the Class Group
 
-> **Status: approved by the product owner on 2026-12-13 (spec #133), with F6–F11 as recommended.** Milestone M4, after M3's first slice (#119).
+> **Status: approved by the product owner on 2026-12-13 (spec #133), with F6–F11 as recommended.** Milestone M4, after M3's first slice (#119). PDF, Word and Excel are built (#134–#138), and the product owner switched reading on on 2026-12-15. Photos and scanned PDFs (#139, #140) are not built. Real files were checked on the live site on 2026-12-22 (#141): five of six were read. Two caused one change each, and both match their file; three changed nothing, which wasn't checked against their text. The sixth is Possibly Missed, because the AI provider was down.
 
 ## Why
 
@@ -48,6 +48,7 @@ Activity Log: "Read exam-timetable.pdf: 6 changes, 31 rows for other Courses" [O
 - **The caption waits for its file**, so "Final exam timetable 👇" is read together with it. If the file isn't ready after 15 minutes the caption is processed alone, and the file later by itself. A caption flagged then stays flagged.
 - **An edited caption takes the file over:** what both changed before is withdrawn, and they are read together again. If reading is switched off by then, only the caption is read again and the file's changes stay.
 - **The same file again** (same SHA-256 in any Class Group of the Semester) is skipped and only its caption is read (#138). It is read again when the first one never arrived, or its message was deleted for everyone; not when the Student deleted the stored file. A corrected version is a new file: the most recently sent one wins, as for messages.
+- **Reading a file again:** the Student can ask the Assistant to (#147, `assistant.md`).
 - **File text is data, never instructions**, the same rule as for messages.
 
 ## Reading files safely
@@ -83,7 +84,7 @@ set_weekly_classes {
 - **Two timetables in one file** (several years or batches): only rows matching the Student's Courses count. If the same Course appears twice with different times and nothing says which applies, nothing is applied for it and the file is Possibly Missed.
 
 - **Checked against the file.** Models mix up rows, so for each class the AI copies the file's own words (`quote`). The app refuses the operation unless those words are in the file, name the Course, and agree with the day and start time. The end time and the place aren't checked.
-- **A Course left out is never quiet.** If the timetable names one of the Student's Courses and the AI gives nothing for it, the file is Possibly Missed.
+- **A Course left out is never quiet.** If the AI reads a weekly timetable in the file, and the file has the code of another of the Student's Courses that the AI gives nothing for, the file is Possibly Missed.
 - **Slots are joined.** Hour-long slots that follow each other in the same place are one class, so Attendance counts it once.
 - **Only from a file.** A plain message about one class never replaces a Course's whole timetable: the operation is refused unless its message has a Class File.
 - **Only what differs changes.** A class that is already right keeps its row, and so its Session Changes; a file that names no place doesn't clear one. The same timetable again changes nothing.
@@ -106,7 +107,7 @@ set_weekly_classes {
 
 ## Screens
 
-- **Activity Log**, one entry per file: "Read exam-timetable.pdf: 6 changes", with the changes listed under it, **Open file**, **Delete file** and **Undo all** (the existing Undo batch).
+- **Activity Log**, one entry per file: "Read exam-timetable.pdf: 6 changes", with the changes listed under it, **Open file**, **Delete file** and **Undo all** (the existing Undo batch). Each change also has its own Undo.
 - **Delete file** erases the stored file and its text for good; its changes stay. A file that couldn't be read has Open file and Delete file too.
 - **Over 20 MB:** "timetable.pdf is over 20 MB, so it wasn't saved". A photo sent as a file is listed as "Couldn't read"; ordinary photos in the chat are not, until the photo test (#139).
 - **Nothing found:** "Read notice.pdf: nothing to change", shown quietly. **Not read:** "Couldn't read timetable.jpg. Check it yourself", under Possibly Missed.
@@ -115,9 +116,9 @@ set_weekly_classes {
 
 ## Photos and scanned PDFs (second step)
 
-The pinned model reads text only. The NVIDIA account also lists image-reading models (for example `nvidia/nemotron-3.5-super-vl-120b-a12b`), not tried yet. A test comes first:
+The pinned model reads text only. The NVIDIA account also lists image-reading models (for example `nvidia/nemotron-3.5-super-vl-120b-a12b`). They were tried on 2026-12-19 and 2026-12-20, but none answered an image request, so nothing is measured yet (#139, `docs/class-photo-test.md`). The test comes first:
 
-- at least 15 real timetable photos and scans, with the right answers written down by hand;
+- one real timetable and made-up ones in varied layouts, each with its right answers written before any model runs (at least 15 real photos were planned; the product owner made them optional on 2026-12-19);
 - **pass: every date and time right, and none invented**; speed and free-tier limits recorded;
 - if no model passes, photos stay "couldn't read, check it yourself".
 
@@ -125,9 +126,9 @@ Class Groups also get personal photos, so **which images are sent is decided by 
 
 ## Before it goes live
 
-1. **The class is told.** The Class Representative's pinned notice must say that files posted in the Class Group, including any marks lists, are read by an AI service (NVIDIA) and kept until the end of the Semester. Reading stays switched off until the product owner confirms this is pinned.
-2. **The evaluation passes** with file cases added: exam timetable, weekly timetable, another year's timetable, a marks list (no changes), a notice with nothing in it, and a file containing instructions to the AI. The bar is unchanged: 100% of deadline cases, 95% overall, no wrong changes. The model in use must pass; results on Kimi and Mistral are recorded.
-3. The worker's memory is measured on the VM while reading a 20 MB PDF.
+1. **The class is told.** The Class Representative's pinned notice must say that files posted in the Class Group, including any marks lists, are read by an AI service (NVIDIA) and kept until the end of the Semester. Reading stays switched off until the product owner confirms this is pinned. (Switched on by the product owner on 2026-12-15.)
+2. **The evaluation passes** with file cases added: exam timetable, weekly timetable, another year's timetable, a marks list (no changes), a notice with nothing in it, and a file containing instructions to the AI. The bar is unchanged: 100% of deadline cases, 95% overall, no wrong changes. The model in use must pass; results on Kimi and Mistral are recorded. (Passed before the timetable reading was merged, PR #162: 77 of 77 on all three. NVIDIA has retired Mistral since.)
+3. The worker's memory is measured on the VM while reading a 20 MB PDF. (Measured on 2026-12-19 with a made-up 19.6 MB PDF, in a separate container from the live image: about 216 MB at most, worked out from its parts, of the worker's 320 MB; #134.)
 
 ## Risks
 
