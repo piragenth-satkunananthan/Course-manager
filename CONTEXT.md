@@ -103,7 +103,7 @@ The pain to remove is **missed Assignment deadlines**. The product owner saw the
 - Nightly backups, kept for 7 days. Restoring has been tested once and is documented.
 - Attachments are kept in their own private storage, with 3 copies kept by Azure. A deleted Attachment can be recovered for 7 days, and the Attachments are downloaded each month along with the backups.
 - "Export my data" downloads, as JSON plus the files (Attachments and Class Files), everything the Student made or can see in the app: Semesters, Courses, Nicknames, classes, Session Changes, Assignments, Exams, Attendance, Notes, linked groups and the Activity Log. Internal records (stored WhatsApp messages, AI batches, the email log, version history) are left out.
-- "Delete my account" unlinks WhatsApp and deletes all data and files. Backups and deleted Attachments are erased within 7 days.
+- "Delete my account" unlinks WhatsApp and deletes all data and files. It also disconnects Google Drive, but recordings of online classes stay in the Student's Drive; Course-manager never deletes them. Backups and deleted Attachments are erased within 7 days.
 - Failures can't stay silent: healthchecks.io emails the Student when the worker's reminders or capture heartbeat, or the nightly backup, stops checking in, and the worker emails a direct alert for causes the Student must act on (WhatsApp logged out, the AI key refused or failing for an hour, too many changes in one batch, a reminder that couldn't be sent).
 
 ## Hosting and delivery

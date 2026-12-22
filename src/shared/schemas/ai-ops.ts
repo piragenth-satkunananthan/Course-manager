@@ -1,4 +1,4 @@
-// The AI output contract, ops.v2 (design §9, file 30; set_weekly_classes: M4, #137): a strict union on `op` with no extra keys. Changing it means a
+// The AI output contract, ops.v2 (design §9, file 30; set_weekly_classes: M4, #137; set_online_link: #128): a strict union on `op` with no extra keys. Changing it means a
 // new version, a new prompt version and a re-run of the evaluation (scripts/ai-eval.ts).
 import * as z from "zod";
 
@@ -61,6 +61,12 @@ export const operation = z.discriminatedUnion("op", [
       weekday: z.number().int().min(1).max(7), start: time, end: time, location: text, sessionGroup: text, everyWeeks: z.union([z.literal(1), z.literal(2)]).optional(),
     })),
     ...src,
+  }),
+  // #128: a Zoom link on one class (date and start), the next class (neither), or every weekly class of a kind (every).
+  // Never the link itself: the app takes it from the source message, and validation fills in the class.
+  z.strictObject({
+    op: z.literal("set_online_link"), courseId: id, date: date.optional(), start: time.optional(), kind: z.enum(["lecture", "tutorial", "lab"]).optional(),
+    every: z.boolean().optional(), ...src,
   }),
 ]);
 

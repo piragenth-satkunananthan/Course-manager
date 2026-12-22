@@ -1,16 +1,16 @@
 // #127 (#180): a class's Zoom link controls fit at 320 px and at 640 px (a 1280 px window at 200% zoom): no sideways
-// scrolling and 44 px targets on the class sheet, the link form and the "remove from which classes" choice.
+// scrolling and 44 px targets on the class sheet, the link form and the "remove from which classes" choice, light and dark.
 import { expect, test } from "@playwright/test";
 import { auditLayout, ownStudent, seedCourse, signIn } from "./helpers";
 
 const weekday = (date: string) => ((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
 
-for (const width of [320, 640]) {
-  test.describe(`${width} px`, () => {
-    test.use({ viewport: { width, height: 800 } });
+for (const [width, colorScheme] of [[320, "light"], [320, "dark"], [640, "light"], [640, "dark"]] as const) {
+  test.describe(`${width} px, ${colorScheme}`, () => {
+    test.use({ viewport: { width, height: 800 }, colorScheme });
     test("add, check and remove a class's Zoom link", async ({ page }, info) => {
       test.skip(info.project.name !== "phone", "one run per width is enough");
-      const me = ownStudent(`links-${width}`);
+      const me = ownStudent(`links-${width}-${colorScheme}`);
       await signIn(page, me.password, me.email);
       await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
       const code = `ZL${width}`;
@@ -46,7 +46,7 @@ for (const width of [320, 640]) {
       await expect(sheet.getByText("every week")).toBeVisible();
       await expect(sheet.getByRole("link", { name: /Zoom/ })).toBeVisible();
       await fits("class sheet with a link");
-      await page.screenshot({ path: `test-results/screenshots/online-link-${width}.png`, fullPage: true });
+      await page.screenshot({ path: `test-results/screenshots/online-link-${width}-${colorScheme}.png`, fullPage: true });
       await sheet.getByRole("button", { name: "Remove link" }).click();
       await expect(sheet.getByRole("button", { name: "This class only" })).toBeVisible();
       await fits("remove from which classes");

@@ -66,6 +66,18 @@ _Avoid_: Presence, check-in, roll call
 A one-off change to the timetable: one occurrence of a Class Session cancelled or rescheduled, or an extra one-off session added.
 _Avoid_: Exception, override, update
 
+**Online class**:
+An Occurrence held on Zoom: one with a Zoom link, given for that day only or for every week of its Class Session. If its Course has "Record online classes" on, the Recorder records it.
+_Avoid_: Virtual class, meeting, webinar, e-class
+
+**Recording**:
+The video of one Online class, kept in the Student's own Google Drive in its Course's folder and linked from the class. Course-manager never deletes it.
+_Avoid_: Capture, replay, upload
+
+**Recorder**:
+The separate computer that joins an Online class as "<the Student's name> (recorder)", records it and puts the Recording in the Student's Drive. It runs only around class times.
+_Avoid_: Bot, agent, Zoom bot
+
 ## Work
 
 **CA** (Continuous Assessment):

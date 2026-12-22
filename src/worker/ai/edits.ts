@@ -4,7 +4,7 @@ import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { undoChange } from "@/server/data/activity";
 import { db, type Tx } from "@/server/db/client";
 import { log } from "@/server/log";
-import { activityEvent, assignment, autoChange, autoChangeSource, inboxMessage, sessionChange, user } from "@/server/db/schema";
+import { activityEvent, assignment, autoChange, autoChangeSource, inboxMessage, onlineClass, sessionChange, user } from "@/server/db/schema";
 
 const STILL_ANNOUNCED = "Another message still announces it";
 
@@ -70,6 +70,10 @@ export async function undoForReread(tx: Tx, studentId: string, r: { id: string; 
     if (change.entityType === "session_change") {
       const [c] = await tx.select({ was: sessionChange.originalDate, now: sessionChange.newDate }).from(sessionChange).where(and(eq(sessionChange.studentId, studentId), eq(sessionChange.id, change.entityId)));
       if (c && [c.was, c.now].every((d) => !d || d < today)) continue;
+    }
+    if (change.entityType === "online_link") {
+      const [c] = await tx.select({ date: onlineClass.date }).from(onlineClass).where(and(eq(onlineClass.studentId, studentId), eq(onlineClass.id, change.entityId))); // none for every class's link
+      if (c && c.date < today) continue;
     }
     if ((await undoChange(tx, change, "system", undone)).ok) undone.add(change.id);
   }
