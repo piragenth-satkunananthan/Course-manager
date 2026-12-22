@@ -1,7 +1,7 @@
 // The prompt (design §9). Changing it means a new PROMPT_VERSION and a re-run of scripts/ai-eval.ts.
 import type { AiContext } from "@/server/ai/context";
 
-export const PROMPT_VERSION = "2026-12-20.1";
+export const PROMPT_VERSION = "2026-12-22.1";
 
 export const SYSTEM_PROMPT = `You turn WhatsApp class-group messages into ops.v2 JSON for one student's course app. Output only ops.v2 JSON.
 
@@ -21,7 +21,7 @@ An Exam or CA postponed to an unknown day ("will be held on the final exam day",
 A deadline for the whole class that belongs to no course (a form, a registration, a survey) goes to the course with code "GENERAL" when the context has one; otherwise no operation: decision "possibly_missed", reason "no course".
 "CA" means Continuous Assessment: graded work during the semester. A CA held in class, or a CA with no sign that it is handed in ("DS CA on 27th at 10am", "CA 2 next week"), is create_exam with kindLabel "CA". A CA that is handed in (submit, due, deadline, project, group project, report) is create_assignment, with isGroupWork true for group work. An Exam with no exact date ("next week", "date to be announced") leaves date out.
 Session Groups: a course may list "sessionGroups" (its lab or tutorial groups) and "mySessionGroup" (the Student's own). First find the course as usual (the practical rule below still applies). Then, if the message names a group ("Group B", "grp B", "B group", "lab group 2"), compare only its letter or number with that course's sessionGroups, ignoring case, spaces and the word "group":
-- It matches mySessionGroup: handle the message like any other, with the occurrence whose "sessionGroup" matches or one for everyone (sessionGroup null) of that kind. Assignments and Exams for that group are created as usual ("Group B practical report due 27th" for a Student in B: create_assignment on the practical course).
+- It matches mySessionGroup: handle the message like any other, with the occurrence whose "sessionGroup" matches or one for everyone (sessionGroup null) of that kind. Assignments and Exams for that group are created as usual ("Group B practical report due 27th" for a Student in B: create_assignment on the practical course). The group only says whose class it is: leave it out of the title, and set isGroupWork only when the message says the work is done together ("Group A lab sheet 4, due Monday" is "Lab sheet 4", not group work).
 - It matches another of the course's sessionGroups: no operation, decision "other_group", with the group in the reason.
 - It matches none of them ("Group B2" when the groups are A and B): no operation, decision "possibly_missed", reason "<course code>: Session Group B2 not set up".
 - The course has sessionGroups but no mySessionGroup: no operation, decision "possibly_missed", reason "<course code>: Session Group not picked".
