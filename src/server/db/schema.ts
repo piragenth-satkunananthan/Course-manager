@@ -511,12 +511,11 @@ export const recordingDue = pgTable(
   (t) => [primaryKey({ columns: [t.courseId, t.date, t.startTime] })],
 );
 
-// #129: what the recorder VM is being asked to do ("start" or "deallocate") and hasn't done yet, since when, and when the
-// Student was told. No row: the VM is as it should be.
+// #129: what the recorder VM is being asked to do ("start" or "deallocate") and hasn't done yet, and since when. No row: the
+// VM is as it should be.
 export const recorderVmTrying = pgTable("recorder_vm_trying", {
   action: text("action").primaryKey(),
   since: timestamp("since", { withTimezone: true }).notNull(),
-  toldAt: timestamp("told_at", { withTimezone: true }),
 });
 
 // The recorder VM's token (#127, D4): only its SHA-256 (hex). Not a Student's: one recorder serves the app.

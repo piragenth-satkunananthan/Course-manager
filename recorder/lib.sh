@@ -13,13 +13,16 @@ RETRY_S=${RECORDER_RETRY_S:-5}
 BEAT_S=${RECORDER_BEAT_S:-25} # with a post's 30 s limit, still a report at least every 60 s (#129)
 UPLOAD_PAUSES=${RECORDER_UPLOAD_PAUSES:-60 600 3600} # before each new try of a failed upload (#129)
 MIN_FREE_KB=${RECORDER_MIN_FREE_KB:-10485760} # room for one class and its joined copy (3.5 h at 3 Mbit/s, twice)
+DESK_S=${RECORDER_DESK_S:-15} # a desktop command's time limit
 CLASS_TZ=Asia/Colombo # the app's one time zone (decision U2): /api/recorder/next gives local dates and times
 
-# On the desktop, as its user.
-desk() { HOME=/config s6-setuidgid abc "$@"; }
+# On the desktop, as its user, and never for long: a desktop that hangs (or that a taken-over Zoom freezes) mustn't hold the
+# agent up while the heartbeat goes on (#129). timeout runs as root, so abc can't stop it. ZoomLauncher and ffmpeg run without.
+desk() { HOME=/config timeout -k 2 "$DESK_S" s6-setuidgid abc "$@"; }
 # Reads what came from the desktop (a screenshot, a part). As nobody, which owns no file and can't read the token, so a file
 # made to take over ffmpeg or ImageMagick gets nothing. Not as abc, which could change what a program of its own says.
 reader() { s6-setuidgid nobody "$@"; }
+look_at() { timeout -k 2 30 s6-setuidgid nobody "$@"; } # one screenshot
 # The files root opened for it, by descriptor: only an mp4, which can't make ffmpeg open anything else.
 FROM_FD=(-f mp4 -protocol_whitelist fd)
 
@@ -78,8 +81,32 @@ same_area() { # within 8 px on each number
 ocr_text() {
   local img=$1 draw
   draw=$(mask_draw "$2")
-  if [[ -n $draw ]]; then reader magick "png:$img" -fill black -draw "$draw" png:- | reader tesseract stdin - 2>/dev/null
-  else reader tesseract "$img" - 2>/dev/null; fi | tr '[:upper:]\n' '[:lower:] '
+  if [[ -n $draw ]]; then look_at magick "png:$img" -fill black -draw "$draw" png:- | look_at tesseract stdin - 2>/dev/null
+  else look_at tesseract "$img" - 2>/dev/null; fi | tr '[:upper:]\n' '[:lower:] '
+}
+
+# Zoom has gone when this returns: one that stays would be in the class after this one, and its window recorded as that one's.
+leave_meeting() {
+  pkill -x zoom || return 0
+  for _ in {1..50}; do pgrep -x zoom >/dev/null || return 0; sleep 0.2; done
+  log "Zoom didn't close: killing it"
+  pkill -KILL -x zoom
+  sleep 1
+  return 0
+}
+
+# Waits for the desktop's screen and sound. One that has died or hangs doesn't come back by itself, so after a minute the
+# service that runs both (and everything on the desktop) is started again.
+ready_desktop() {
+  local since=$SECONDS
+  until desk xdpyinfo >/dev/null 2>&1 && desk pactl info >/dev/null 2>&1; do
+    if ((SECONDS - since >= 60)); then
+      log "the desktop's screen or sound doesn't answer: starting it again"
+      s6-svc -r /run/service/svc-selkies
+      since=$SECONDS
+    fi
+    sleep 2
+  done
 }
 
 # --- the class -------------------------------------------------------------------------------------------------------
@@ -321,16 +348,21 @@ stop_leftovers() {
 # ffmpeg closes it, and without flush_packets ffmpeg keeps the first 256 KB to itself).
 PART_FORMAT=(-movflags +empty_moov+default_base_moof -frag_duration 2000000 -flush_packets 1)
 
-# start_part W H X Y: a new part of only that area, no pointer, 15 fps, CRF 23, Zoom's sound (D11). Sets FF.
+PARTLY="" # why the class is only partly recorded (one of REASON_*), when it is
+
+# start_part W H X Y: a new part of only that area, no pointer, 15 fps, CRF 23, Zoom's sound (D11). Sets FF. With no sound to
+# be had (PulseAudio has died) the picture is recorded alone, with silence, so that the parts still go together.
 # ffmpeg, as abc, writes to a file root opened for it, so abc needs no folder in which it could swap a part or plant a link.
 # s6-setuidgid and not desk: a function in the background would make FF a shell, and stop_part would miss ffmpeg.
 start_part() {
-  local w h x y mon
+  local w h x y sink sound
   read -r w h x y <<<"$1"
   PART=$((PART + 1))
-  mon="$(desk pactl get-default-sink).monitor" # what the meeting sounds like
+  sink=$(desk pactl get-default-sink 2>/dev/null)
+  sound=(-f pulse -i "$sink.monitor") # what the meeting sounds like
+  [[ -n $sink ]] || { log "no sound to record"; PARTLY=$REASON_SOUND; sound=(-f lavfi -i anullsrc=r=48000:cl=stereo); }
   HOME=/config s6-setuidgid abc ffmpeg -nostdin -hide_banner -loglevel warning \
-    -f x11grab -draw_mouse 0 -framerate 15 -video_size "${w}x${h}" -i "$DISPLAY+$x,$y" -f pulse -i "$mon" \
+    -f x11grab -draw_mouse 0 -framerate 15 -video_size "${w}x${h}" -i "$DISPLAY+$x,$y" "${sound[@]}" \
     -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac -b:a 96k \
     "${PART_FORMAT[@]}" -f mp4 pipe:1 >"$DIR/$(printf 'part-%03d.mp4' "$PART")" 2>>"$DIR/ffmpeg.log" &
   FF=$!
@@ -443,7 +475,9 @@ REASON_FULL="Google Drive is full"
 REASON_DRIVE="Google Drive isn't connected"
 REASON_PARTS="the recording couldn't be put together"
 REASON_STOPPED="the recorder stopped during the class; what was recorded is in Drive"
-REASON_NOTHING="the recorder stopped during the class and nothing was saved"
+REASON_ZOOM="Zoom stopped during the class; what was recorded is in Drive"
+REASON_SOUND="the sound stopped during the class; what was recorded is in Drive"
+REASON_GAP="the recording stopped during the class; what was recorded is in Drive"
 
 drive_reason() { # $1: the app's answer about Drive
   case $1 in
@@ -458,16 +492,16 @@ drive_reason() { # $1: the app's answer about Drive
 drive_name() { jq -r '"\(.courseCode) \(.date) \(.startTime | gsub(":"; "-")) \(.kind).mp4" | gsub("[/\\\\]"; "-")' <<<"$1"; }
 
 # finish DIR [REASON]: uploading, the parts put together, the upload to the address the app gives, then done with the Drive
-# file id (failed with REASON and the file id when the recorder had stopped), and the files are deleted (D11: only after
+# file id (failed with REASON and the file id when only a part was recorded), and the files are deleted (D11: only after
 # Drive confirms). A failed upload is tried again with a new address after each of UPLOAD_PAUSES, then it is failed.
 finish() {
   local dir=$1 why=${2:-} f=$1/class.mp4 id name ask out code url reason file_id="" secs gap
   id=$(basename "$dir") name=$(<"$dir/unfinished")
   set_status "$id" uploading || { give_back "$dir"; return; }
   put_together "$dir"
-  case $?${why:+ stopped} in
+  case $?${why:+ partly} in
     0*) ;;
-    "2 stopped") send_final "$dir" "$(final_body "$REASON_NOTHING")"; return ;;
+    "2 partly") send_final "$dir" "$(final_body "${why%%;*} and nothing was saved")"; return ;;
     *) send_final "$dir" "$(final_body "$REASON_PARTS")"; return ;; # the parts stay for a look
   esac
   secs=$(reader ffprobe -v error "${FROM_FD[@]}" -show_entries format=duration -of csv=p=0 fd: 2>/dev/null <"$f")

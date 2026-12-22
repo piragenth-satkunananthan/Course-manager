@@ -1,8 +1,7 @@
 ALTER TYPE "public"."activity_kind" ADD VALUE 'recording_failed';--> statement-breakpoint
 CREATE TABLE "recorder_vm_trying" (
 	"action" text PRIMARY KEY NOT NULL,
-	"since" timestamp with time zone NOT NULL,
-	"told_at" timestamp with time zone
+	"since" timestamp with time zone NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "recording_due" (

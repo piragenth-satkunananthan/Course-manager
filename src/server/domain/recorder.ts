@@ -67,15 +67,18 @@ export function recorderLost(c: RecorderClass, now: Date, watchingSince: Date) {
 }
 
 /**
- * How a class nobody took ends, once its link can't be given out any more; null before that. D9: skipped as overlapped
- * when another class had the recorder up to then (`others`: the classes it has or had), else failed.
+ * How a class nobody took ends, once its link can't be given out any more; null before that. D9: skipped when a class
+ * that started no later had the recorder up to then (`others`: the classes it has or had): overlapped, or over by this
+ * one's start and still being finished. Else failed, also when the recorder came up only for a later class.
  */
 export function missedEnd(c: RecorderClass, now: Date, others: RecorderClass[]) {
   const closes = +c.startsAt + HAND_OUT_MIN * MIN;
   if (+now <= closes) return null;
   // The recorder asks for its next class every 30 s, so one it finished in the last minute still kept it from this one.
-  const overlapped = others.some((o) => +o.startsAt - HAND_OUT_MIN * MIN <= closes && (BUSY.has(o.status) || +(o.reportedAt ?? 0) >= closes - MIN));
-  return overlapped ? { status: "skipped" as const, reason: "not recorded: overlapped" } : { status: "failed" as const, reason: "the recorder didn't start in time" };
+  const before = others.filter((o) => +o.startsAt <= +c.startsAt && (BUSY.has(o.status) || +(o.reportedAt ?? 0) >= closes - MIN));
+  if (before.some((o) => +(o.endsAt ?? +o.startsAt + 180 * MIN) > +c.startsAt)) return { status: "skipped" as const, reason: "not recorded: overlapped" };
+  if (before.length) return { status: "skipped" as const, reason: "the recorder was still busy with the class before" };
+  return { status: "failed" as const, reason: "the recorder didn't start in time" };
 }
 
 /** Minutes the VM may take to do as asked before the Student is told: a start is needed by the class's start. */

@@ -1,5 +1,5 @@
 // Direct alerts (design §10, file 65): an email naming the cause, and an activity_event of kind alert.
-// The same cause is sent at most once every 12 hours per Student.
+// The same cause is sent at most once every 12 hours per Student (the recorder VM's: once each time it goes wrong, #129).
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { getNotify } from "@/server/data/settings";
 import { db } from "@/server/db/client";
@@ -68,27 +68,28 @@ const CAUSES = {
   },
 } as const satisfies Record<string, Cause>;
 export type AlertCause = keyof typeof CAUSES;
-const RETRIED_BY_TICK = new Set<AlertCause>(["final_reminder_undeliverable"]);
+const RETRIED_BY_TICK = new Set<AlertCause>(["final_reminder_undeliverable", "recorder_not_starting", "recorder_not_shutting_down"]);
 // Settings design, Rules: only alerts that need action now are emailed in quiet hours. These can wait for the morning:
 // nothing is lost meanwhile (messages stay queued), as can recording_failed (sendWaitingAlerts). They're emailed by sendWaitingAlerts once quiet hours end.
 const CAN_WAIT = new Set<AlertCause>(["ai_overflow", "ai_outage", "drive_almost_full"]);
+const WAITING = sql`${activityEvent.payload} || '{"emailWaiting": true}'::jsonb`;
 
-/** Returns true when the alert was raised, false when the same cause was already raised in the last 12 hours. */
-export async function raiseAlert(studentId: string, cause: AlertCause, detail: Record<string, unknown>, now: Date) {
+/** Returns true when the alert was raised, false when the same cause was already raised since `since` (12 hours ago). */
+export async function raiseAlert(studentId: string, cause: AlertCause, detail: Record<string, unknown>, now: Date, since = new Date(+now - 12 * 3_600_000)) {
   const raised = await db.transaction(async (tx) => {
     // One alert decision at a time per Student and cause.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`alert:${studentId}:${cause}`}))`);
     const [recent] = await tx
       .select({ id: activityEvent.id })
       .from(activityEvent)
-      .where(and(eq(activityEvent.studentId, studentId), eq(activityEvent.kind, "alert"), sql`${activityEvent.payload}->>'cause' = ${cause}`, gt(activityEvent.createdAt, new Date(+now - 12 * 3_600_000))));
+      .where(and(eq(activityEvent.studentId, studentId), eq(activityEvent.kind, "alert"), sql`${activityEvent.payload}->>'cause' = ${cause}`, gt(activityEvent.createdAt, since)));
     if (recent) return null;
     const [row] = await tx.insert(activityEvent).values({ studentId, kind: "alert", payload: { cause, ...detail }, createdAt: now }).returning({ id: activityEvent.id });
     return row!.id;
   });
   if (!raised) return false;
   if (CAN_WAIT.has(cause) && inQuietHours(instantToLocal(now).time, await getNotify(studentId))) {
-    await db.update(activityEvent).set({ payload: sql`${activityEvent.payload} || '{"emailWaiting": true}'::jsonb` }).where(eq(activityEvent.id, raised));
+    await db.update(activityEvent).set({ payload: WAITING }).where(eq(activityEvent.id, raised));
     return true;
   }
   const res = await emailAlert(studentId, cause, detail);
@@ -108,17 +109,19 @@ async function emailAlert(studentId: string, cause: AlertCause, detail: Record<s
 
 /**
  * Each tick: alerts held during quiet hours are emailed once they end (one email per held alert); and so is each class
- * that wasn't recorded (#129), whose Activity Log entry is its own and always waits for this.
+ * that wasn't recorded (#129), whose Activity Log entry is its own and always waits for this. One that doesn't go out is
+ * tried again each tick until the entry is a day old.
  */
 export async function sendWaitingAlerts(now: Date) {
   const waiting = await db
-    .select({ id: activityEvent.id, studentId: activityEvent.studentId, cause: sql<AlertCause>`coalesce(${activityEvent.payload}->>'cause', ${activityEvent.kind}::text)`, payload: activityEvent.payload })
+    .select({ id: activityEvent.id, studentId: activityEvent.studentId, cause: sql<AlertCause>`coalesce(${activityEvent.payload}->>'cause', ${activityEvent.kind}::text)`, payload: activityEvent.payload, createdAt: activityEvent.createdAt })
     .from(activityEvent)
     .where(and(inArray(activityEvent.kind, ["alert", "recording_failed"]), sql`${activityEvent.payload}->>'emailWaiting' = 'true'`));
   for (const a of waiting) {
     if (inQuietHours(instantToLocal(now).time, await getNotify(a.studentId))) continue;
     // Taken first, by one tick only: a slow tick can still be running when the next one starts.
     const [taken] = await db.update(activityEvent).set({ payload: sql`${activityEvent.payload} - 'emailWaiting'` }).where(and(eq(activityEvent.id, a.id), sql`${activityEvent.payload} ? 'emailWaiting'`)).returning({ id: activityEvent.id });
-    if (taken) await emailAlert(a.studentId, a.cause, a.payload);
+    const res = taken && (await emailAlert(a.studentId, a.cause, a.payload));
+    if (res && !res.ok && +now - +a.createdAt < 24 * 3_600_000) await db.update(activityEvent).set({ payload: WAITING }).where(eq(activityEvent.id, a.id));
   }
 }

@@ -27,7 +27,7 @@ titles() { desk wmctrl -lx 2>/dev/null | awk 'tolower($3) ~ /zoom/ {$1 = $2 = $3
 
 screenshot() { # sets AREA, the shared screen's W H X Y (the whole screen when nothing is shared)
   AREA=""
-  desk import -window root png:- 2>/dev/null >"$SHOT.new" && mv "$SHOT.new" "$SHOT" && AREA=$(reader "$HERE/share-area.sh" "$SHOT")
+  desk import -window root png:- 2>/dev/null >"$SHOT.new" && mv "$SHOT.new" "$SHOT" && AREA=$(look_at "$HERE/share-area.sh" "$SHOT")
   AREA=$(checked_area "$AREA")
 }
 
@@ -41,7 +41,7 @@ look() { # sets AREA, TEXT (Zoom's own words: OCR with the share blanked) and TI
 # audio dialog, whose last word OCR reads as "audi").
 press_text() {
   local xy
-  xy=$(reader tesseract "$SHOT" - tsv 2>/dev/null | awk -F'\t' -v want="$1" 'BEGIN {n = split(want, w, " ")}
+  xy=$(look_at tesseract "$SHOT" - tsv 2>/dev/null | awk -F'\t' -v want="$1" 'BEGIN {n = split(want, w, " ")}
     NR > 1 && $12 != "" {i++; word[i] = tolower($12); x[i] = $7; y[i] = $8; r[i] = $7 + $9; b[i] = $8 + $10}
     END {for (s = 1; s + n - 1 <= i; s++) {ok = 1; for (k = 1; k <= n; k++) if (word[s+k-1] != w[k]) ok = 0
       if (ok) {printf "%d %d", (x[s] + r[s+n-1]) / 2, (y[s] + b[s+n-1]) / 2; exit}}}')
@@ -64,10 +64,8 @@ join_meeting() { # $1 link, $2 name. The link is never logged, and Zoom's launch
   log "opening $(mask_url "$url")"
   # shortcut: the link is on ZoomLauncher's command line (/proc/<pid>/cmdline), as ZoomLauncher takes it no other way;
   # the VM runs only this and has no inbound ports. Upgrade if Zoom gets a way to pass it on stdin or in a file.
-  desk nohup /opt/zoom/ZoomLauncher "$url" >/dev/null 2>&1 &
+  HOME=/config s6-setuidgid abc nohup /opt/zoom/ZoomLauncher "$url" >/dev/null 2>&1 &
 }
-
-leave_meeting() { pkill -x zoom && sleep 2; return 0; }
 
 fullscreen() { desk wmctrl -F -r Meeting -b add,fullscreen 2>/dev/null; } # through the window manager, as in #125
 
@@ -75,7 +73,7 @@ fail() { send_final "$DIR" "$(final_body "$1")"; } # this class failed, with not
 
 # One class, from /api/recorder/next's JSON.
 record_class() {
-  local j=$1 id date start end leave give_up state last="" waited="" away=0 now next cur prev
+  local j=$1 id date start end leave give_up state last="" waited="" away=0 dead=0 now next cur prev
   id=$(jq -r .id <<<"$j")
   DIR=$(class_dir "$REC_DIR" "$id") || { log "the app gave a class whose id can't name a folder"; sleep 60; return; }
   date=$(jq -r .date <<<"$j")
@@ -83,7 +81,7 @@ record_class() {
   end=$(jq -r '.endTime // empty' <<<"$j")
   leave=$(leave_at "$date" "$start" "$end")
   give_up=$(give_up_at "$date" "$start")
-  PART=0
+  PART=0 PARTLY=""
   mkdir -p "$DIR"
   drive_name "$j" >"$DIR/unfinished" && sync "$DIR/unfinished"
   log "class $id: leaving by $(date -u -d "@$leave" +%FT%TZ)"
@@ -148,11 +146,24 @@ record_class() {
       in_meeting) away=0 ;;
       audio_prompt) screenshot && press_text "join with" ;;
       removed_by_host) log "removed by the host" && break ;;
-      *) ((++away >= 2)) && { log "the meeting window has gone ($state)"; break; } ;;
+      *)
+        if ((++away >= 2)); then
+          log "the meeting window has gone ($state)"
+          [[ $state == no_zoom_window ]] && PARTLY=$REASON_ZOOM # a meeting that ended leaves Zoom's own window (#125)
+          break
+        fi
+        ;;
     esac
-    kill -0 "$FF" 2>/dev/null || { log "ffmpeg stopped: a new part" && start_part "$cur"; }
+    if kill -0 "$FF" 2>/dev/null; then
+      dead=0
+    else
+      log "ffmpeg stopped: a new part"
+      ((++dead >= 3)) && PARTLY=$REASON_GAP # not one short gap: nothing is being recorded
+      start_part "$cur"
+    fi
     if ((now >= next)); then # the share's area again: a new part when it has changed
       next=$((now + 30))
+      desk pactl info >/dev/null 2>&1 || PARTLY=${PARTLY:-$REASON_SOUND} # ffmpeg goes on with the picture only
       fullscreen
       screenshot
       [[ $(split "$cur" "$prev" "$AREA") == yes ]] && stop_part && start_part "$AREA" && cur=$AREA
@@ -164,7 +175,7 @@ record_class() {
   rm -f "$SHOT"
 
   [[ -z $LOST ]] || { give_back "$DIR"; return; }
-  finish "$DIR"
+  finish "$DIR" "$PARTLY"
 }
 
 self_check() {
@@ -230,11 +241,11 @@ state_dir
 clean_up "$REC_DIR"
 resend_finals "$REC_DIR"
 recover "$REC_DIR"
-until desk xdpyinfo >/dev/null 2>&1; do sleep 2; done
 log "recorder agent ready"
 while :; do
   resend_finals "$REC_DIR"
   clean_up "$REC_DIR"
+  ready_desktop # before a class is asked for, so none is taken that can't be recorded
   out=$(api GET /api/recorder/next)
   case ${out##*$'\n'} in
     200) record_class "${out%$'\n'*}" ;;

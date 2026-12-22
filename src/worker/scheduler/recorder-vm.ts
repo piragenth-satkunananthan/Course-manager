@@ -1,9 +1,9 @@
 // The recorder VM's start and deallocate (#127, spec #124 D1, D3): every minute, through the main VM's managed identity,
 // whose custom role can only read, start and deallocate that one VM. Off unless RECORDER_VM_ID (its Azure resource id) is set.
 // And what goes wrong with it (#129): a recorder that stops, classes it never took, a VM that doesn't start or shut down.
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { eq, ne } from "drizzle-orm";
 import { raiseAlert } from "@/server/data/alerts";
-import { endMissedClasses, failClass, markRestart, recordableClasses, recorderClasses } from "@/server/data/online-classes";
+import { beginRestart, endMissedClasses, failClass, firstDue, markRestarted, recordableClasses, recorderClasses } from "@/server/data/online-classes";
 import { db } from "@/server/db/client";
 import { recorderVmTrying, user } from "@/server/db/schema";
 import { needsRestart, recorderAction, recorderLost, restarting, TELL_AFTER_MIN, vmTrying } from "@/server/domain/recorder";
@@ -55,12 +55,13 @@ const workerStart = () => new Date(Date.now() - process.uptime() * 1000);
  */
 export async function runRecorderVm(now: Date, vm = azureVm(), watchingSince = workerStart()) {
   if (!vm) return;
-  // Classes to record from 6 hours back to just over the hour ahead, and every class the recorder has, whatever its Course,
-  // link or Session Change now says.
-  const since = new Date(+now - 360 * MIN);
-  const recorder = await recorderClasses(since);
+  // Classes to record from 6 hours back (or the first still to be told about, if the worker was down since) to just over
+  // the hour ahead, and every class the recorder has, whatever its Course, link or Session Change now says. The recorder's
+  // are read last: one it takes in between is then in both lists, and never in neither, which would shut its VM down.
+  const since = new Date(Math.min(+now - 360 * MIN, +((await firstDue()) ?? now)));
   let failure: unknown = null;
   const recordable = await recordableClasses(since, new Date(+now + 61 * MIN)).catch((e) => ((failure = e), null));
+  const recorder = await recorderClasses(since);
   if (recordable) await endMissedClasses(now, recordable, recorder).catch((e) => (failure = e));
 
   const has: typeof recorder = [];
@@ -72,33 +73,36 @@ export async function runRecorderVm(now: Date, vm = azureVm(), watchingSince = w
 
   const power = await vm.powerState().catch((e) => (log.warn("recorder vm state unknown", { error: e }), "unknown"));
   for (const c of has.filter((x) => needsRestart(x, now, power, watchingSince))) {
-    log.warn("recorder stopped during a class: restarting its vm", { onlineClassId: c.id });
-    await markRestart(c.id, { restartAt: (c.restartAt = now) });
+    if (await beginRestart(c, now)) {
+      log.warn("recorder stopped during a class: restarting its vm", { onlineClassId: c.id });
+      c.restartAt = now;
+    } else c.reportedAt = now; // heard from again while Azure answered
   }
   const classes = [...(recordable ?? []).filter((c) => c.status === "scheduled"), ...has]; // the recorder's own as they are now
   const action = recorderAction(now, classes, power);
   // With the classes to come unknown, the VM isn't deallocated: one may be about to start. The thrown error is told (§10).
   if (action && (recordable || action === "start" || has.some((c) => restarting(c, now)))) {
     log.info("recorder vm", { action });
+    // Written before the start: if Azure starts the VM but its answer is lost, the next minute mustn't shut it down again.
+    // A start that did fail is asked for again anyway, as the class still needs the VM.
+    if (action === "start") for (const c of has.filter((x) => restarting(x, now))) await markRestarted(c.id, now);
     try {
       await vm[action]();
-      if (action === "start") for (const c of has.filter((x) => restarting(x, now))) await markRestart(c.id, { restartedAt: now });
     } catch (e) {
       log.warn("recorder vm call failed", { action, error: e });
     }
   }
-  if (failure) throw failure;
+  // Also with the classes to come unknown: a VM left on for that is told like one that can't be shut down.
   await tellTrouble(now, vmTrying(now, classes, power));
+  if (failure) throw failure;
 }
 
-/** The VM still isn't as asked: told once, after 30 minutes for shutting it down, or by the class's start for starting it. */
+/** The VM still isn't as asked: told once each time, after 30 minutes for shutting it down, or by the class's start for starting it. */
 async function tellTrouble(now: Date, action: "start" | "deallocate" | null) {
   await db.delete(recorderVmTrying).where(action ? ne(recorderVmTrying.action, action) : undefined);
   if (!action) return;
   await db.insert(recorderVmTrying).values({ action, since: now }).onConflictDoNothing();
   const [t] = await db.select().from(recorderVmTrying).where(eq(recorderVmTrying.action, action));
-  if (!t || t.toldAt || +now - +t.since < TELL_AFTER_MIN[action] * MIN) return;
-  const [mine] = await db.update(recorderVmTrying).set({ toldAt: now }).where(and(eq(recorderVmTrying.action, action), isNull(recorderVmTrying.toldAt))).returning();
-  if (!mine) return;
-  for (const s of await db.select({ id: user.id }).from(user)) await raiseAlert(s.id, action === "start" ? "recorder_not_starting" : "recorder_not_shutting_down", {}, now);
+  if (!t || +now - +t.since < TELL_AFTER_MIN[action] * MIN) return;
+  for (const s of await db.select({ id: user.id }).from(user)) await raiseAlert(s.id, action === "start" ? "recorder_not_starting" : "recorder_not_shutting_down", {}, now, t.since);
 }

@@ -1,5 +1,5 @@
 {
-  "id": "5b262cb3-0847-4a8d-b0a4-f1514b01ae9e",
+  "id": "1a351780-d347-4ae8-a676-0a18b13f4b82",
   "prevId": "3c12b52a-72a0-411d-8ccf-d6ea58caec25",
   "version": "7",
   "dialect": "postgresql",
@@ -3497,12 +3497,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
-        },
-        "told_at": {
-          "name": "told_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},

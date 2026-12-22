@@ -129,7 +129,18 @@ describe("a class the recorder never took (#129, D9)", () => {
     expect(missedEnd(lecture(), at(17), [other({ status: "done", reportedAt: at(15) })])).toEqual(overlapped);
     expect(missedEnd(lecture(), at(17), [other({ status: "done", reportedAt: at(-5) })])).toMatchObject({ status: "failed" });
     expect(missedEnd(lecture(), at(120), [other({ startsAt: at(119), reportedAt: at(120) })])).toMatchObject({ status: "failed" }); // a later class
+    // A class that starts later is never what it lost to: the recorder came up as this one's time closed, and took that one.
+    expect(missedEnd(lecture(), at(17), [other({ startsAt: at(20) })])).toEqual({ status: "failed", reason: "the recorder didn't start in time" });
+    expect(missedEnd(lecture(), at(16), [other({ startsAt: at(0), endsAt: at(30) })])).toEqual(overlapped);
+    expect(missedEnd(lecture(), at(16), [other({ endsAt: null })])).toEqual(overlapped); // no end known: 3 hours
     expect(missedEnd(lecture(), at(16), [lecture({ status: "scheduled" })])).toMatchObject({ status: "failed" });
+  });
+});
+
+describe("a class right after one the recorder is still busy with (#129)", () => {
+  it("didn't overlap it, so it says what the recorder was doing", () => {
+    const before = lecture({ startsAt: at(-120), endsAt: at(0), status: "uploading", reportedAt: at(16) });
+    expect(missedEnd(lecture(), at(16), [before])).toEqual({ status: "skipped", reason: "the recorder was still busy with the class before" });
   });
 });
 

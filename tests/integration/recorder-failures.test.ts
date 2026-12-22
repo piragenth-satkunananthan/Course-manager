@@ -18,6 +18,7 @@ import * as settings from "@/app/api/v1/settings/route";
 import * as timetable from "@/app/api/v1/timetable/route";
 import { encrypt, loadKey } from "@/server/crypto";
 import { sendWaitingAlerts } from "@/server/data/alerts";
+import { endMissedClasses, failClass, recordableClasses, recorderClasses } from "@/server/data/online-classes";
 import { pool } from "@/server/db/client";
 import { runDriveCheck } from "../../src/worker/scheduler/jobs";
 import { azureVm, runRecorderVm } from "../../src/worker/scheduler/recorder-vm";
@@ -25,6 +26,20 @@ import { tick } from "../../src/worker/scheduler/tick";
 import { startFakeAzure } from "../fake-azure";
 import { startFakeGoogle } from "../fake-google";
 import { client, resetData, seedStudent } from "./api";
+
+// Something that happens between the worker's two reads of the classes, whichever it does first.
+const between = vi.hoisted(() => ({ reads: null as null | (() => Promise<unknown>) }));
+vi.mock("@/server/data/online-classes", async (load) => {
+  const real = await load<typeof import("@/server/data/online-classes")>();
+  const thenBetween = <A extends unknown[], R>(read: (...a: A) => Promise<R>) => async (...a: A) => {
+    const r = await read(...a);
+    const happens = between.reads;
+    between.reads = null;
+    await happens?.();
+    return r;
+  };
+  return { ...real, recorderClasses: thenBetween(real.recorderClasses), recordableClasses: thenBetween(real.recordableClasses) };
+});
 
 const TOKEN = "recorder-token-for-tests";
 const LINK = "https://us06web.zoom.us/j/12345678901?pwd=abc";
@@ -38,6 +53,7 @@ let g: Awaited<ReturnType<typeof startFakeGoogle>>;
 let az: Awaited<ReturnType<typeof startFakeAzure>>;
 let mail: Server;
 let sent: { subject: string; text: string }[] = [];
+let mailDown = false;
 let a: ReturnType<typeof client>;
 let me: { id: string; cookie: string };
 let courseId: string;
@@ -50,7 +66,7 @@ beforeAll(async () => {
   mail = createServer((req, res) => {
     let body = "";
     req.on("data", (c) => (body += c));
-    req.on("end", () => (sent.push(JSON.parse(body)), res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ id: `m${sent.length}` }))));
+    req.on("end", () => mailDown ? res.writeHead(500).end() : (sent.push(JSON.parse(body)), res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ id: `m${sent.length}` }))));
   });
   await new Promise<void>((r) => mail.listen(0, "127.0.0.1", r));
   Object.assign(process.env, {
@@ -77,6 +93,7 @@ beforeEach(async () => {
   await record(true);
   lectureId = await addClass("lecture", "10:00", "12:00");
   sent = [];
+  mailDown = false;
   az.calls.splice(0);
   Object.assign(az.state, { power: "PowerState/deallocated", fail: [], stops: "PowerState/deallocated" });
   Object.assign(g.state, { uploadRefused: null, aboutDown: false, quota: {} });
@@ -163,8 +180,28 @@ describe("a class that wasn't recorded", () => {
   it("never carries a link in its reason", async () => {
     await linkLecture();
     const id = await take();
-    await report(id, { status: "failed", error: `can't open ${LINK} or zoommtg://zoom.us/join?confno=1 or us06web.zoom.us/j/1` });
-    expect((await row(id)).reason).toBe("can't open (link) or (link) or (link)");
+    await report(id, { status: "failed", error: `can't open ${LINK} or zoommtg://zoom.us/join?confno=1 or us06web.zoom.us/j/1.\n Sign in at www.example.com/x, bit.ly/a or 192.0.2.1. ` });
+    expect((await row(id)).reason).toBe("can't open (link) or (link) or (link) Sign in at (link) (link) or (link)");
+  });
+
+  it("is emailed later when the mail server fails, for a day; the Activity Log has it once", async () => {
+    await linkLecture();
+    const id = await take();
+    await report(id, { status: "failed", error: "Zoom closed" });
+    mailDown = true;
+    await minute("10:21");
+    mailDown = false;
+    await minute("10:22");
+    await minute("10:23");
+    expect(sent).toHaveLength(1);
+    expect(await failures()).toHaveLength(1);
+
+    await pool.query("update activity_event set created_at = $1, payload = payload || '{\"emailWaiting\": true}' where kind = 'recording_failed'", [colombo("10:20")]);
+    mailDown = true;
+    await sendWaitingAlerts(colombo("10:20", "2026-11-13"));
+    mailDown = false;
+    await sendWaitingAlerts(colombo("10:21", "2026-11-13")); // a day old: not worth an email any more
+    expect(sent).toHaveLength(1);
   });
 });
 
@@ -254,6 +291,53 @@ describe("a recorder that stops during a class", () => {
     expect(az.state.power).toBe("PowerState/running");
   });
 
+  it("is started once when Azure starts the VM but its answer is lost", async () => {
+    const id = await silentSince1030();
+    const { powerState, start, deallocate } = azureVm(VM)!;
+    const vm = { powerState, deallocate, start: async () => (await start(), Promise.reject(new Error("timeout"))) };
+    for (const t of ["10:35", "10:36", "10:37", "10:38", "10:39"]) {
+      clock(t);
+      await runRecorderVm(colombo(t), vm, new Date(0));
+    }
+    expect(posts()).toEqual(["deallocate", "start"]);
+    expect((await row(id)).status).toBe("recording");
+  });
+
+  it("is started again next minute when that start failed", async () => {
+    await silentSince1030();
+    await minute("10:35");
+    az.state.fail = ["start"];
+    await minute("10:36");
+    az.state.fail = [];
+    await minute("10:37");
+    expect(posts()).toEqual(["deallocate", "start", "start"]);
+  });
+
+  /** Azure, with something happening while it is asked for the VM's state (up to 40 s). */
+  const whileAsked = (during: () => Promise<unknown>) => {
+    const vm = azureVm(VM)!;
+    return { ...vm, powerState: async () => (await during(), vm.powerState()) };
+  };
+
+  it("isn't restarted when it reports again while Azure is asked for the VM's state", async () => {
+    const id = await silentSince1030();
+    clock("10:35");
+    await runRecorderVm(colombo("10:35"), whileAsked(() => report(id, { status: "recording" })), new Date(0));
+    expect(posts()).toEqual([]);
+    expect((await row(id)).restart_at).toBeNull();
+  });
+
+  it("isn't ended when it reports again after the worker looked", async () => {
+    const id = await silentSince1030();
+    await pool.query("update online_class set restart_at = $1", [colombo("10:35")]);
+    clock("10:50");
+    const [seen] = await recorderClasses();
+    await report(id, { status: "uploading" });
+    await failClass(seen!, "the recorder stopped working during the class");
+    expect(await row(id)).toMatchObject({ status: "uploading", reason: null });
+    expect(await failures()).toEqual([]);
+  });
+
   it("isn't restarted for a silence while the worker itself was off", async () => {
     await silentSince1030();
     await minute("10:45", colombo("10:44"));
@@ -316,6 +400,19 @@ describe("a class the recorder never took", () => {
     expect(await occurrence()).toEqual([["10:00", null, null], ["10:20", null, "not recorded: overlapped"]]);
   });
 
+  it("a class right after another says the recorder was still busy with that one, not that they overlapped", async () => {
+    await linkLecture();
+    await link(await addClass("tutorial", "12:00", "13:00"), "12:00", "13:00");
+    await minute("09:50");
+    const id = await take();
+    for (const t of ["11:50", "12:16"]) {
+      clock(t);
+      await report(id, { status: "uploading" });
+      await minute(t);
+    }
+    expect(await failures()).toMatchObject([{ kind: "tutorial", reason: "the recorder was still busy with the class before" }]);
+  });
+
   it("is told when the VM never started, with the start's own alert once; the class can't be given out any more", async () => {
     await linkLecture();
     az.state.fail = ["start"];
@@ -336,6 +433,26 @@ describe("a class the recorder never took", () => {
     await minute("09:20"); // seen an hour before, then nothing until 11:00
     await minute("11:00");
     expect(await rows()).toMatchObject([{ status: "failed", reason: "the recorder didn't start in time" }]);
+  });
+
+  it("is told when the worker was down until the next day", async () => {
+    await linkLecture();
+    await minute("09:20");
+    vi.setSystemTime(colombo("06:30", "2026-11-13"));
+    for (const t of ["06:30", "06:31"]) await runRecorderVm(colombo(t, "2026-11-13"), azureVm(VM), new Date(0));
+    expect(await failures()).toMatchObject([{ date: "2026-11-12", reason: "the recorder didn't start in time" }]);
+    expect((await pool.query("select * from recording_due")).rows).toEqual([]);
+  });
+
+  it("isn't ended when the recorder took it after the worker looked", async () => {
+    await linkLecture({ every: false });
+    await minute("09:50");
+    clock("10:15");
+    const asked = await recordableClasses(colombo("08:00"), colombo("11:00"));
+    const id = await take("10:15");
+    await endMissedClasses(colombo("10:16"), asked, []);
+    expect(await row(id)).toMatchObject({ status: "starting", reason: null });
+    expect(await failures()).toEqual([]);
   });
 
   it("is told for the other classes when one can't be saved, and for that one a minute later", async () => {
@@ -395,6 +512,44 @@ describe("the VM is never left running", () => {
     await minute("14:32");
     expect(az.state.power).toBe("PowerState/deallocated");
     expect((await pool.query("select * from recorder_vm_trying")).rows).toEqual([]);
+  });
+
+  it("alerts for each time it can't be shut down, also twice in a day, and again until the email goes out", async () => {
+    Object.assign(az.state, { power: "PowerState/running", fail: ["deallocate"] });
+    for (const t of ["13:00", "13:30"]) await minute(t);
+    az.state.fail = [];
+    await minute("13:31");
+    await minute("13:32");
+    expect(sent).toHaveLength(1);
+    Object.assign(az.state, { power: "PowerState/running", fail: ["deallocate"] });
+    mailDown = true;
+    for (const t of ["18:00", "18:30"]) await minute(t);
+    mailDown = false;
+    for (const t of ["18:31", "18:32", "19:30"]) await minute(t);
+    expect(sent).toHaveLength(2);
+    expect(await alerts()).toEqual(["recorder_not_shutting_down", "recorder_not_shutting_down"]);
+  });
+
+  it("isn't deallocated just as it takes a class", async () => {
+    await linkLecture();
+    az.state.power = "PowerState/running";
+    clock("09:55");
+    let id = "";
+    between.reads = async () => (id = (await recorder(next.GET)).json.id);
+    await minute("09:55");
+    expect(await row(id)).toMatchObject({ status: "starting", restart_at: null });
+    expect(posts()).toEqual([]);
+  });
+
+  it("isn't deallocated while the classes to come can't be read: the job fails, and it is told after 30 minutes", async () => {
+    await linkLecture();
+    await pool.query("update class_session set online_link_enc = '\\x00'");
+    az.state.power = "PowerState/running";
+    for (const t of ["13:00", "13:01", "13:29"]) await expect(minute(t)).rejects.toThrow();
+    expect(sent).toEqual([]);
+    for (const t of ["13:30", "13:31"]) await expect(minute(t)).rejects.toThrow();
+    expect(posts()).toEqual([]);
+    expect(await alerts()).toEqual(["recorder_not_shutting_down"]);
   });
 
   it("doesn't stop the worker's other jobs, nor mark the scheduler unhealthy, when Azure fails", async () => {

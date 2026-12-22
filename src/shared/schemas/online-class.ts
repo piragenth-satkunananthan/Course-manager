@@ -50,8 +50,8 @@ export const OnlineLinkForm = z.strictObject({ link: ZoomLink, every: z.boolean(
 export type OnlineLinkForm = z.output<typeof OnlineLinkForm>;
 
 // Why it failed or was skipped, in words the Student reads, emails and exports: any address in it (a join link, an upload
-// session) is taken out.
-const Reason = z.string().trim().max(200).transform((s) => s.replace(/\S*(?::\/\/|zoom\.us\/)\S*/gi, "(link)")).optional();
+// session) is taken out, also a bare one like www.example.com (a dot inside a word), which mail apps make a link of; one line.
+const Reason = z.string().trim().max(200).transform((s) => s.replace(/\S*(?::\/\/|\.[\p{L}\p{N}])\S*/gu, "(link)").replace(/\s+/g, " ")).optional();
 
 /**
  * What the recorder reports for the class it was given (D4), repeated at least every minute (#129). done (with its Drive

@@ -260,6 +260,46 @@ describe("drive_name: the recording's name in Drive (D5)", () => {
   });
 });
 
+describe("the desktop can't hold the agent up (#129)", () => {
+  it("a desktop command that never returns is ended, also one that ignores TERM", async () => {
+    const t = Date.now();
+    const out = await script(
+      { RECORDER_DESK_S: "0.5" },
+      `desk sleep 60; echo "$?"; desk bash -c 'trap "" TERM; while :; do sleep 0.1; done'; echo "$?"`,
+    );
+    expect(out).toBe("124\n137\n");
+    expect(Date.now() - t).toBeLessThan(10_000);
+  }, 20_000);
+
+  // pgrep and pkill are swapped for ones that know only this test's process: a developer's own Zoom stays open.
+  it.each([
+    ["closes", "exec sleep 60", ""],
+    ["doesn't close on TERM and is killed", `trap "" TERM; while :; do sleep 0.1; done`, "killing it"],
+  ])("leave_meeting returns once Zoom has gone: one that %s", async (_, zoom, said) => {
+    const out = await script(
+      {},
+      `bash -c '${zoom}' >/dev/null & Z=$!; command sleep 0.5
+       pgrep() { kill -0 $Z 2>/dev/null; }; pkill() { local s=TERM; [[ $1 != -KILL ]] || s=KILL; kill -$s $Z 2>/dev/null; }
+       sleep() { command sleep 0.02; }
+       leave_meeting; command sleep 0.1; pgrep && echo "still there"; true`,
+    );
+    expect(out).toContain(said);
+    expect(out).not.toContain("still there");
+    if (!said) expect(out).toBe("");
+  });
+
+  it("ready_desktop waits for the screen and the sound, and starts the desktop again when one stays away", async () => {
+    const out = await script(
+      {},
+      `desk() { echo "$1" >>/dev/stderr; [[ $1 != pactl || -n $up ]]; }; s6-svc() { echo "svc $*"; up=1; }
+       sleep() { SECONDS=$((SECONDS + 10)); }
+       ready_desktop 2>/dev/null; echo ready; ready_desktop 2>/dev/null`,
+    );
+    expect(out.match(/svc .*/g)).toEqual(["svc -r /run/service/svc-selkies"]);
+    expect(out).toMatch(/ready\n$/);
+  });
+});
+
 describe("a class with a fake app and a fake Drive", () => {
   let dir: string;
   let server: Server;
@@ -742,6 +782,19 @@ describe("a class with a fake app and a fake Drive", () => {
       ]);
     });
 
+    it.each([
+      ["Zoom stopped during the class; what was recorded is in Drive", "Zoom stopped during the class and nothing was saved"],
+      ["the sound stopped during the class; what was recorded is in Drive", "the sound stopped during the class and nothing was saved"],
+    ])("a class only partly recorded is failed with its own reason: %s", async (why, nothing) => {
+      video(1000);
+      await lib(env(), "finish", join(dir, "c1"), why);
+      expect(statuses.at(-1)).toEqual({ status: "failed", error: why, driveFileId: "drive-file-1" });
+      mkdirSync(join(dir, "c1"));
+      writeFileSync(join(dir, "c1", "unfinished"), "x.mp4\n");
+      await lib(env(), "finish", join(dir, "c1"), why);
+      expect(statuses.at(-1)).toEqual({ status: "failed", error: nothing });
+    });
+
     it("leaves alone a class already reported failed, and one whose last status waits to be sent again", async () => {
       const f = video(1000);
       rmSync(join(dir, "c1", "unfinished")); // reported failed: its file is kept a week
@@ -835,6 +888,45 @@ exec ${real} -nostdin -loglevel error -re -f lavfi -i testsrc=size=640x360:rate=
       60_000,
     );
   });
+
+  it.skipIf(!hasFfmpeg)(
+    "with no sound to record, the picture still is, in a silent part that joins the others as they are (#129)",
+    async () => {
+      const bin = join(dir, "bin");
+      mkdirSync(bin);
+      mkdirSync(join(dir, "c1"));
+      const real = execFileSync("bash", ["-c", "command -v ffmpeg"]).toString().trim();
+      tool(bin, "pactl", `[[ -e "${dir}/sound" ]] && echo sink`);
+      // The desktop's picture, and its sound when there is one, are test ones; the silent sound is lib.sh's own.
+      tool(
+        bin,
+        "ffmpeg",
+        `args=(); while (($#)); do case $1 in
+x11grab) args+=(lavfi); shift ;; -draw_mouse | -framerate | -video_size) shift 2 ;; :1+*) args+=(testsrc=size=640x360:rate=15); shift ;;
+pulse) args+=(lavfi); shift ;; sink.monitor) args+=(sine=r=48000,aformat=channel_layouts=stereo); shift ;;
+*) args+=("$1"); shift ;; esac; done
+[[ " \${args[*]} " == *" testsrc="* ]] && args=(-re "\${args[@]}")
+exec ${real} "\${args[@]}"`,
+      );
+      writeFileSync(join(dir, "sound"), "");
+      const e = { ...env(), PATH: `${bin}:${PATH}`, DISPLAY: ":1" };
+      const out = await script(
+        e,
+        `DIR="${dir}/c1" PART=0
+         start_part "640 360 0 0"; sleep 4; stop_part; echo "first: $PARTLY"
+         rm "${dir}/sound"; start_part "640 360 0 0"; sleep 4; stop_part; echo "second: $PARTLY"
+         join_parts "$DIR" "$DIR/class.mp4"; echo "rc $?"`,
+      );
+      expect(out).toMatch(/^first: $/m);
+      expect(out).toMatch(/^second: the sound stopped during the class; what was recorded is in Drive$/m);
+      expect(out).toMatch(/^rc 0$/m);
+      const seconds = async (stream: string) =>
+        Number((await run("ffprobe", ["-v", "error", "-select_streams", stream, "-show_entries", "stream=duration", "-of", "csv=p=0", join(dir, "c1", "class.mp4")])).stdout);
+      expect(await seconds("v:0")).toBeGreaterThan(5);
+      expect(Math.abs((await seconds("a:0")) - (await seconds("v:0")))).toBeLessThan(1.5);
+    },
+    30_000,
+  );
 
   // Root's side against the desktop user, whom Zoom's strangers may have taken over. The folder itself is closed to that
   // user (the image's self-check tries it); these are what root would do with a file that got there, or that it must read.
@@ -952,6 +1044,7 @@ exec ${real} -nostdin -loglevel error -re -f lavfi -i testsrc=size=640x360:rate=
         "-v recorder-state:/var/lib/recorder",
         "-v /etc/course-manager/recorder-token:/run/secrets/recorder-token:ro",
       ]);
+      expect(unit).toContain("docker rm -f -v recorder\n"); // -v: the old container's /config goes with it
     });
   });
 

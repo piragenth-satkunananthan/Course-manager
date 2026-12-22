@@ -1,7 +1,7 @@
 // Online classes (#127, spec #124): Zoom links on classes, and the recorder's work. A link is encrypted with the data key
 // and never logged. A class is matched to its online_class row by (Course, date, start time).
 import { createHash, timingSafeEqual } from "node:crypto";
-import { and, between, desc, eq, gte, inArray, isNull, lte, notInArray, or, sql } from "drizzle-orm";
+import { and, between, desc, eq, gte, inArray, isNull, lte, min, notInArray, or, sql } from "drizzle-orm";
 import { decrypt, encrypt, loadKey } from "@/server/crypto";
 import { db, type Tx } from "@/server/db/client";
 import { activityEvent, classSession, course, inboxMessage, onlineClass, onlineLinkChange, recorderToken, recordingDue, semester, user } from "@/server/db/schema";
@@ -171,19 +171,32 @@ async function logRecording(tx: Tx, r: typeof onlineClass.$inferSelect) {
   await tx.insert(activityEvent).values({ studentId: r.studentId, ...(r.status === "done" ? { kind: "recording_done", payload } : { kind: "recording_failed", payload: { ...payload, reason: r.failureReason, emailWaiting: true } }) });
 }
 
+/** The recorder still has the class and hasn't reported on it since the worker looked. */
+const silentSince = (c: { reportedAt: Date }) => and(inArray(onlineClass.status, BUSY), or(isNull(onlineClass.reportedAt), lte(onlineClass.reportedAt, c.reportedAt)));
+
 /** #129: the worker ends a class the recorder can't finish, unless the recorder reported since the worker looked. */
 export const failClass = (c: { id: string; reportedAt: Date }, reason: string) =>
   db.transaction(async (tx) => {
     const [r] = await tx
       .update(onlineClass)
       .set({ status: "failed", failureReason: reason })
-      .where(and(eq(onlineClass.id, c.id), inArray(onlineClass.status, BUSY), or(isNull(onlineClass.reportedAt), lte(onlineClass.reportedAt, c.reportedAt))))
+      .where(and(eq(onlineClass.id, c.id), silentSince(c)))
       .returning();
     if (r) await logRecording(tx, r);
   });
 
-/** #129: the recorder VM's restart for a class: when it began, and when the VM was started again. */
-export const markRestart = (id: string, at: { restartAt?: Date; restartedAt?: Date }) => db.update(onlineClass).set(at).where(eq(onlineClass.id, id));
+/** #129: the recorder VM's restart for a class begins; false when the recorder reported since the worker looked. */
+export const beginRestart = async (c: { id: string; reportedAt: Date }, now: Date) =>
+  (await db.update(onlineClass).set({ restartAt: now }).where(and(eq(onlineClass.id, c.id), isNull(onlineClass.restartAt), silentSince(c))).returning({ id: onlineClass.id })).length > 0;
+
+/** #129: and its VM, deallocated, is being started again. */
+export const markRestarted = (id: string, now: Date) => db.update(onlineClass).set({ restartedAt: now }).where(eq(onlineClass.id, id));
+
+/** #129: the start of the first day with a class still to be recorded or told about; null when there is none. */
+export async function firstDue() {
+  const [d] = await db.select({ date: min(recordingDue.date) }).from(recordingDue);
+  return d?.date ? localToInstant(d.date, "00:00") : null;
+}
 
 /**
  * #129: ends each class whose time to be given out passed with no recorder taking it. Only one the worker saw asked for in
