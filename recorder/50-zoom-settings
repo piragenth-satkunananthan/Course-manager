@@ -1,0 +1,5 @@
+#!/bin/bash
+# Zoom reads ~/.config/zoomus.conf (HOME=/config) and rewrites it, so the recorder's settings are put back on every start.
+mkdir -p /config/.config
+cp /defaults/zoomus.conf /config/.config/zoomus.conf
+chown -R abc:abc /config/.config

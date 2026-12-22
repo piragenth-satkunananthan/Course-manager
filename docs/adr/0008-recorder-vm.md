@@ -1,6 +1,6 @@
 # Online classes are recorded on a second VM that runs only around classes
 
-**Status:** Accepted by the product owner on 2026-12-20, after the first #125 test run. Spec #124 (D1–D4, D13, approved 2026-12-04; D11 changed 2026-12-20), ticket #127. **D4's Drive hand-off changed on 2026-12-20 (#127, PR #183), waiting for the product owner's approval:** an upload session URL instead of a short-lived access token.
+**Status:** Accepted by the product owner on 2026-12-20, after the first #125 test run. Spec #124 (D1–D4, D13, approved 2026-12-04; D11 changed 2026-12-20), ticket #127. **D4's Drive hand-off changed on 2026-12-20 (#127, PR #183), approved by the product owner the same day:** an upload session URL instead of a short-lived access token.
 
 Recording a Zoom class needs the official Zoom Linux app, a virtual screen and ffmpeg running for the whole class. The spike in #74 measured Zoom alone at 600–850 MB and the 2 vCPUs at 95–100%, so it can't share the main B1s VM (1 GB, ADR-0001). So a second VM, the recorder, does the recording, and it runs only around class times.
 

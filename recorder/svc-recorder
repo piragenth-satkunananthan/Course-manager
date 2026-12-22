@@ -1,0 +1,4 @@
+#!/usr/bin/with-contenv bash
+# shellcheck shell=bash
+# The recorder agent as a service (#127): started after the desktop, as root, and restarted if it stops.
+exec /opt/recorder/agent.sh
