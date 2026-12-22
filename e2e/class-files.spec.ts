@@ -56,6 +56,36 @@ test("a file's entry lists its changes, opens the file, and undoes them all", as
   expect(await (await page.request.get("/api/v1/assignments")).json()).toEqual([]);
 });
 
+test("an exam timetable from post to Undo all: the Exams change in the app, the posted file opens, and all is as it was (#141)", async ({ page }) => {
+  const me = await start(page, "cf-exams");
+  const { courseId, shift } = await seedCourse(page, "CF2040");
+  const headers = { origin: new URL(page.url()).origin };
+  expect((await page.request.post("/api/v1/exams", { headers, data: { courseId, title: "Final exam" } })).status()).toBe(201); // date TBA
+  seedAutoChange(courseId, "Exam timetable", shift(5), me.email, "exams");
+
+  const tba = page.getByRole("region", { name: /^Date TBA/ });
+  const practical = page.getByText("Practical exam", { exact: true });
+  await page.goto("/exams");
+  await expect(practical).toBeVisible();
+  await expect(page.getByText("Final exam", { exact: true })).toBeVisible();
+  await expect(tba).toHaveCount(0);
+
+  await page.goto("/activity");
+  const changes = page.getByRole("list", { name: "Changes from Exam timetable.pdf" }).getByRole("listitem");
+  await expect(changes).toHaveCount(2);
+  await expect(changes.filter({ hasText: "Final exam: date TBA → " })).toContainText("09:00");
+  await expect(changes.filter({ hasText: "Practical exam: on " })).toContainText("14:00");
+  const opened = await page.request.get((await page.getByRole("link", { name: "Open file" }).getAttribute("href"))!);
+  expect(await opened.text()).toContain(`CF2040  Final exam  ${shift(5)}  09:00`); // the file as it was posted
+
+  await page.getByRole("button", { name: "Undo all" }).click();
+  await page.getByRole("button", { name: "Undo 2 changes" }).click();
+  await expect(page.getByText("Undid 2 changes", { exact: true })).toBeVisible();
+  await page.goto("/exams");
+  await expect(tba).toContainText("Final exam");
+  await expect(practical).toHaveCount(0);
+});
+
 test("a weekly timetable replaces the Course's lectures, Undo all brings them back, and the file can be deleted (#137, #138)", async ({ page }, info) => {
   const min = info.project.name === "phone" ? 44 : 40;
   const me = await start(page, "cf-weekly");
