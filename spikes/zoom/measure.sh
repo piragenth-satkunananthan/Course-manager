@@ -1,5 +1,6 @@
 #!/bin/bash
-# #125: record the desktop with Zoom's sound for <minutes> (D11: 1280x720, 15 fps, H.264 + AAC) and log CPU, memory
+# #125: record Zoom's shared screen with Zoom's sound for <minutes> (D11 as changed 2026-12-20: Zoom full screen on a
+# 1920x1080 desktop, only the share's area, 15 fps, H.264 CRF 23 + AAC) and log CPU, memory
 # and disk every 5 s to a CSV; print the numbers the test needs at the end. SIGINT stops early and keeps the file:
 # docker exec without -t passes no Ctrl-C, so stop it with: docker exec -u abc zoomrec pkill -INT -f measure.sh
 #   docker exec -u abc zoomrec measure.sh <minutes>
@@ -8,14 +9,21 @@ min=${1:?usage: measure.sh <minutes>}
 out=${OUT:-$HOME/rec}; mkdir -p "$out"
 base=$out/$(date -u +%Y%m%dT%H%M%SZ)
 size=$(xdpyinfo | awk '/dimensions:/{print $2}')
-[[ $size == 1280x720 ]] || { echo "the desktop is $size, not 1280x720: check SELKIES_MANUAL_* in the Dockerfile" >&2; exit 1; }
+[[ $size == 1920x1080 ]] || { echo "the desktop is $size, not 1920x1080: check SELKIES_MANUAL_* in the Dockerfile" >&2; exit 1; }
+# Full screen through the window manager (Zoom's own setting is unconfirmed on Linux), then find the share once.
+# shortcut: the area is found once, at the start; #127 must start a new part when the layout changes (share starts/stops).
+wmctrl -F -r Meeting -b add,fullscreen || echo "no window titled Meeting: recording the whole screen" >&2
+sleep 3
+import -window root "$base.area.png"
+read -r w h x y < <(share-area.sh "$base.area.png")
+echo "recording the area ${w}x${h} at $x,$y (screenshot: $base.area.png)"
 # Zoom plays into the default sink; its monitor is what the meeting sounds like.
 mon="$(pactl get-default-sink).monitor"
 
-# Same encoder settings as the #74 spike (veryfast, CRF 30): 15 fps with no dropped frames on a B2s.
+# CRF 23 instead of the #74 spike's 30: at 30, small text on slides smeared (#125 test). No pointer in the recording.
 ffmpeg -nostdin -hide_banner -loglevel warning -progress "$base.progress" \
-  -f x11grab -framerate 15 -video_size 1280x720 -i "$DISPLAY" -f pulse -i "$mon" \
-  -c:v libx264 -preset veryfast -crf 30 -pix_fmt yuv420p -c:a aac -b:a 96k \
+  -f x11grab -draw_mouse 0 -framerate 15 -video_size "${w}x${h}" -i "$DISPLAY+$x,$y" -f pulse -i "$mon" \
+  -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac -b:a 96k \
   -t $((min * 60)) "$base.mp4" 2>"$base.ffmpeg.log" &
 ff=$!
 trap 'kill -TERM $ff 2>/dev/null' INT TERM # ffmpeg finishes the mp4 on TERM

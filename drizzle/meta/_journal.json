@@ -276,6 +276,13 @@
       "breakpoints": true
     },
     {
+      "idx": 39,
+      "version": "7",
+      "when": 1797747227876,
+      "tag": "0039_recording_done",
+      "breakpoints": true
+    },
+    {
       "idx": 40,
       "version": "7",
       "when": 1797747650504,

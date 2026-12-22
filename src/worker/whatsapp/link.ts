@@ -9,7 +9,7 @@ import { recordHealth } from "@/server/data/health";
 import { waGroup, waSession } from "@/server/db/schema";
 import { log, safeMessage } from "@/server/log";
 import { downloader } from "../files/download";
-import { raiseAlert } from "../scheduler/alerts";
+import { raiseAlert } from "@/server/data/alerts";
 import { loadAuthState, wipeAuth } from "./auth-store";
 
 type Auth = Awaited<ReturnType<typeof loadAuthState>>;

@@ -543,7 +543,7 @@ export const healthSignal = pgTable("health_signal", {
 });
 
 // Activity Log entries that aren't Auto Changes (§3). Alerts are de-duplicated by kind + payload.cause within 12 h.
-export const activityKind = pgEnum("activity_kind", ["ai_output_rejected", "ai_overflow", "alert", "stuck_messages", "file_too_large", "change_kept", "file_saved", "file_failed", "storage_full", "file_read", "file_unread", "message_reread"]);
+export const activityKind = pgEnum("activity_kind", ["ai_output_rejected", "ai_overflow", "alert", "stuck_messages", "file_too_large", "change_kept", "file_saved", "file_failed", "storage_full", "file_read", "file_unread", "message_reread", "recording_done"]);
 export const activityEvent = pgTable(
   "activity_event",
   {

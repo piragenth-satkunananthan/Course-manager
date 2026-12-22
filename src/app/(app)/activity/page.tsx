@@ -1,10 +1,11 @@
-import { Activity as ActivityIcon, CircleAlert, FileCheck, FileWarning, Hourglass, Mail, RotateCcw, TriangleAlert } from "lucide-react";
+import { Activity as ActivityIcon, CircleAlert, FileCheck, FileWarning, Hourglass, Mail, CirclePlay, RotateCcw, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { AutoChangeItem, ClassFileActions, ClassFileItem } from "@/components/app/auto-change-item";
 import { ChatChange } from "@/components/app/chat-change";
 import { PossiblyMissedItem, UnknownCourseItem } from "@/components/app/check-these-items";
 import { EmptyState } from "@/components/app/empty-state";
 import { Segmented } from "@/components/app/segmented";
+import { formatDuration, SESSION_KIND_LABEL } from "@/lib/format";
 import { listActivity } from "@/server/data/activity";
 import { listCourseOptions, listCourses } from "@/server/data/courses";
 import { rereadSays } from "@/server/data/reread";
@@ -14,7 +15,7 @@ import { type ActivityFilter, ActivityQuery, type RereadResult } from "@/shared/
 
 const n = (v: unknown) => (typeof v === "number" ? v : null);
 /** Each event kind's sentence and icon (design §3 activity_event; #22). */
-const EVENTS: Record<string, { text: (p: Record<string, unknown>) => string; icon: typeof CircleAlert; href?: (p: Record<string, unknown>) => string; quiet?: boolean }> = {
+const EVENTS: Record<string, { text: (p: Record<string, unknown>) => string; icon: typeof CircleAlert; href?: (p: Record<string, unknown>) => string; external?: string; quiet?: boolean }> = {
   ai_output_rejected: { text: () => "The AI couldn't read a batch of messages. They're flagged for you to check.", icon: TriangleAlert },
   ai_overflow: { text: (p) => `One batch asked for ${String(p.notApplied)} more changes than allowed; those weren't applied and are flagged.`, icon: TriangleAlert },
   change_kept: { text: (p) => `A message was deleted, but "${String(p.summary)}" was kept: ${String(p.reason).toLowerCase()}.`, icon: CircleAlert },
@@ -22,6 +23,13 @@ const EVENTS: Record<string, { text: (p: Record<string, unknown>) => string; ico
   stuck_messages: { text: (p) => `${n(p.count) === null ? "Some messages" : `${n(p.count)} messages`} waited too long for the AI. They're retried, and flagged if they can't be read.`, icon: Hourglass },
   file_saved: { text: (p) => `Saved ${String(p.fileName)} to ${String(p.courseCode)}`, icon: FileCheck, href: (p) => `/courses/${String(p.courseId)}/notes/${String(p.noteId)}`, quiet: true },
   file_failed: { text: (p) => `Couldn't save "${String(p.fileName)}". Get it from the group.`, icon: FileWarning },
+  recording_done: {
+    text: (p) => `Recorded ${String(p.courseCode)} ${p.kind ? SESSION_KIND_LABEL[p.kind as keyof typeof SESSION_KIND_LABEL].toLowerCase() : "class"} ${n(p.durationSeconds) ? `(${formatDuration(n(p.durationSeconds)!)}) ` : ""}to Drive`,
+    icon: CirclePlay,
+    href: (p) => String(p.driveLink),
+    external: "opens in Google Drive",
+    quiet: true,
+  },
   message_reread: { text: (p) => `${String(p.what).replace(/^./, (c) => c.toUpperCase())}. ${rereadSays(p as RereadResult)}`, icon: RotateCcw, quiet: true },
   file_unread: { text: (p) => `Couldn't read ${String(p.fileName)}. Check it yourself.`, icon: FileWarning },
   storage_full: { text: () => "Attachments are full (3 GB), so files from groups aren't being saved.", icon: FileWarning },
@@ -97,7 +105,16 @@ function EventItem({ kind, payload }: { kind: string; payload: Record<string, un
   return (
     <li className="flex flex-wrap items-start gap-2 rounded-md border border-border bg-card p-3 text-sm wrap-anywhere">
       <Icon size={20} strokeWidth={1.75} aria-hidden="true" className={`shrink-0 ${e?.quiet ? "text-muted-foreground" : "text-warning"}`} />
-      {e?.href ? <Link href={e.href(payload)} className="-my-3 flex min-h-11 min-w-0 items-center font-medium text-primary underline">{e.text(payload)}</Link> : <span className="min-w-0 flex-1">{e ? e.text(payload) : kind.replaceAll("_", " ")}</span>}
+      {e?.href && e.external ? (
+        <a href={e.href(payload)} target="_blank" rel="noopener noreferrer" className="-my-3 flex min-h-11 min-w-0 items-center font-medium text-primary underline">
+          {e.text(payload)}
+          <span className="sr-only"> ({e.external})</span>
+        </a>
+      ) : e?.href ? (
+        <Link href={e.href(payload)} className="-my-3 flex min-h-11 min-w-0 items-center font-medium text-primary underline">{e.text(payload)}</Link>
+      ) : (
+        <span className="min-w-0 flex-1">{e ? e.text(payload) : kind.replaceAll("_", " ")}</span>
+      )}
       {fileId && <span className="flex w-full flex-wrap justify-end gap-2"><ClassFileActions fileId={fileId} fileName={String(payload.fileName)} /></span>}
     </li>
   );

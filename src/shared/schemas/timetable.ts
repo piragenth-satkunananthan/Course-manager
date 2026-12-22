@@ -76,6 +76,7 @@ export const Occurrence = z.object({
   onlineLink: z.string().nullable(), onlineLinkEvery: z.boolean(), // #127: its Zoom link, and whether it is the weekly class's
   // #128: the group message the link came from; null when it was added by hand
   onlineLinkFrom: z.object({ senderName: z.string().nullable(), sentAt: z.string(), text: z.string().nullable(), groupSubject: z.string() }).nullable(),
+  recordingLink: z.string().nullable(), // #127: its recording in Drive, once the recorder is done
 });
 export type Occurrence = z.infer<typeof Occurrence>;
 export const TimetableQuery = z.strictObject({

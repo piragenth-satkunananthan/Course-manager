@@ -1,5 +1,5 @@
 #!/bin/bash
-# #125: a temporary Standard_B2s VM for the Zoom test, in its own resource group, deleted straight after.
+# #125: a temporary VM for the Zoom test (ZOOM_TEST_SIZE), in its own resource group, deleted straight after.
 #   vm.sh create             register Microsoft.DevTestLab (auto-shutdown needs it), make the group (tagged
 #                            purpose=zoom-test-125) and VM, auto-shutdown, SSH from this computer's IP only, run setup.sh
 #   vm.sh ssh                shell on the VM
@@ -8,7 +8,8 @@
 #   vm.sh credits [minutes]  the VM's CPU credits per minute over the last [10] minutes (read only)
 #   vm.sh fetch              copy the recordings, CSVs, states.log and screenshots to spikes/zoom/out/
 #   vm.sh delete             delete the whole resource group, so nothing is left (only if it is tagged as above)
-# Settings (env): ZOOM_TEST_RG (cm-zoom-test), ZOOM_TEST_LOCATION (the production VM's region), NO_AUTOSHUTDOWN=1, SHUTDOWN_UTC (hhmm, default 4 h from now).
+# Settings (env): ZOOM_TEST_SIZE (Standard_D2as_v4: not burstable; the Students subscription allows no D-v5 cores),
+#   ZOOM_TEST_RG (cm-zoom-test), ZOOM_TEST_LOCATION (the production VM's region), NO_AUTOSHUTDOWN=1, SHUTDOWN_UTC (hhmm, default 4 h from now).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 # Not RG: the production runbook has operators export RG=course-manager-rg.
@@ -34,18 +35,19 @@ create)
   # An existing group keeps its own resources and would get our tag, so only a new one is used.
   [[ $(az group exists -n "$RG") == false ]] || { echo "group $RG already exists: vm.sh delete it, or set ZOOM_TEST_RG" >&2; exit 1; }
   # ZOOM_TEST_LOCATION: auto-shutdown (DevTestLab) is not offered in indiasouthcentral, the production region; centralindia has it.
+  size=${ZOOM_TEST_SIZE:-Standard_D2as_v4}
   loc=${ZOOM_TEST_LOCATION:-$(az vm show -g "$PROD_RG" -n "$PROD_VM" --query location -o tsv)}
   me=$(myip)
   shutdown=${SHUTDOWN_UTC:-$(date -u -d '+4 hours' +%H%M)}
   mkdir -p "$out"
   # A key for this VM only (no passphrase: it dies with the VM and lives in the git-ignored out/).
   [[ -f $key ]] || ssh-keygen -q -t ed25519 -N "" -C cm-zoom-test -f "$key"
-  echo "Standard_B2s in $loc: about \$0.05/hour while running (#124), plus its disk for as long as it exists."
+  echo "$size in $loc: billed by the hour while running (D2as_v4 about \$0.09, D4as_v4 \$0.18), plus its disk for as long as it exists."
   # Auto-shutdown is a DevTestLab schedule; the provider was NotRegistered on this subscription.
   az provider register -n Microsoft.DevTestLab --wait
   az group create -n "$RG" -l "$loc" --tags purpose=$TAG -o none
   # From here on, a VM without its safety net is deleted with its group.
-  az vm create -g "$RG" -n "$VM" -l "$loc" --image Ubuntu2404 --size Standard_B2s \
+  az vm create -g "$RG" -n "$VM" -l "$loc" --image Ubuntu2404 --size "$size" \
     --admin-username "$ADMIN" --authentication-type ssh --ssh-key-values "$key.pub" \
     --public-ip-sku Standard --nsg-rule NONE -o none || { echo "VM create failed: deleting the group" >&2; drop; exit 1; }
   # Safety net only: auto-shutdown deallocates (stops the hourly cost) but keeps the group; delete still has to run.

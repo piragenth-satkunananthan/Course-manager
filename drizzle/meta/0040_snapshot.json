@@ -1,6 +1,6 @@
 {
   "id": "942d7bb8-a6a0-4e3a-bbbb-620b535853fd",
-  "prevId": "3a2071c4-6afd-4956-90a3-9e8157e2280a",
+  "prevId": "17e7375b-b78f-4f1c-895e-ac7c1610c121",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -5111,7 +5111,8 @@
         "storage_full",
         "file_read",
         "file_unread",
-        "message_reread"
+        "message_reread",
+        "recording_done"
       ]
     },
     "public.actor": {

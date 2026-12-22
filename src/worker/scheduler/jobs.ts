@@ -14,7 +14,7 @@ import { digestEmail } from "@/server/email/templates/digest";
 import { finalReminderEmail } from "@/server/email/templates/final-reminder";
 import { formatDate } from "@/lib/format";
 import { log } from "@/server/log";
-import { raiseAlert } from "./alerts";
+import { raiseAlert } from "@/server/data/alerts";
 import { claimAndSend, lastDigestAt, recordSkippedDigest } from "./claim";
 
 const origin = () => process.env.APP_ORIGIN ?? "";

@@ -14,7 +14,7 @@ import { looksLikeDeadline } from "@/server/domain/possibly-missed";
 import { todayIn } from "@/server/domain/time";
 import { log, safeMessage } from "@/server/log";
 import type { FileRead, RereadResult } from "@/shared/schemas/activity";
-import { raiseAlert } from "../scheduler/alerts";
+import { raiseAlert } from "@/server/data/alerts";
 import { madeFrom, processDeletes, type Reread, supersedeCaptions, undoEditedOriginals, undoForReread } from "./edits";
 import { type AiClient, AiFatalError, AiRetryableError, STALE_MS } from "./nim-client";
 import { PROMPT_VERSION, repairPrompt, SYSTEM_PROMPT, userPrompt } from "./prompt";

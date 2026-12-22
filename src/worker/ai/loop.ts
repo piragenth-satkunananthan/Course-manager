@@ -5,7 +5,7 @@ import { recordHealth } from "@/server/data/health";
 import { db } from "@/server/db/client";
 import { user } from "@/server/db/schema";
 import { log } from "@/server/log";
-import { raiseAlert } from "../scheduler/alerts";
+import { raiseAlert } from "@/server/data/alerts";
 import { aiTick } from "./batcher";
 import { AiFatalError, type AiClient } from "./nim-client";
 

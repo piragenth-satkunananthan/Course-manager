@@ -4,15 +4,18 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { and, between, desc, eq, gte, inArray, isNull, notInArray } from "drizzle-orm";
 import { decrypt, encrypt, loadKey } from "@/server/crypto";
 import { db, type Tx } from "@/server/db/client";
-import { classSession, course, inboxMessage, onlineClass, onlineLinkChange, recorderToken, semester, user } from "@/server/db/schema";
+import { activityEvent, classSession, course, inboxMessage, onlineClass, onlineLinkChange, recorderToken, semester, user } from "@/server/db/schema";
 import { expandOccurrences } from "@/server/domain/occurrences";
 import { HAND_OUT_MIN, recorderHas } from "@/server/domain/recorder";
 import { instantToLocal, localToInstant, todayIn } from "@/server/domain/time";
+import { DriveDisconnected, DriveRefused } from "@/server/google/drive";
 import { AppError, invalid, notFound } from "@/server/http/errors";
 import { formatDate } from "@/lib/format";
 import type { Operation } from "@/shared/schemas/ai-ops";
-import { type OnlineLinkSet, type RecorderStatus, zoomLinksIn } from "@/shared/schemas/online-class";
+import { type OnlineLinkSet, type RecorderStatus, type RecorderUpload, zoomLinksIn } from "@/shared/schemas/online-class";
+import { raiseAlert } from "./alerts";
 import type * as z from "zod";
+import { courseFileLink, courseUploadSession } from "./google-drive";
 import { getOccurrences, loadTimetable } from "./timetable";
 
 const OPEN = ["scheduled", "cancelled"] as const; // not given to the recorder yet: the Student can still change these
@@ -116,14 +119,62 @@ export async function takeNextClass(now: Date) {
   return null;
 }
 
-/** The recorder's report on a class it has; false once that class is done or failed, or was never given out. */
-export async function setRecorderStatus(id: string, { status, reason }: z.output<typeof RecorderStatus>) {
-  const [r] = await db
-    .update(onlineClass)
-    .set({ status, failureReason: reason ?? null })
-    .where(and(eq(onlineClass.id, id), inArray(onlineClass.status, BUSY)))
-    .returning({ id: onlineClass.id });
-  return !!r;
+/**
+ * The recorder's report on a class it has; false once that class is done or failed, or was never given out. done comes
+ * with its Drive file, checked to be one the app put in the Course's folder; the class then shows it as "Recording",
+ * and the Activity Log as "Recorded …". An {error} when Drive can't confirm the file.
+ */
+export async function setRecorderStatus(id: string, { status, reason, error, driveFileId, durationSeconds }: z.output<typeof RecorderStatus>) {
+  let driveLink: string | null = null;
+  if (driveFileId) {
+    const [r] = await db.select().from(onlineClass).where(and(eq(onlineClass.id, id), inArray(onlineClass.status, BUSY)));
+    if (!r) return false;
+    try {
+      driveLink = await courseFileLink(r.studentId, r.courseId, driveFileId);
+    } catch (e) {
+      return driveRefusal(r.studentId, e);
+    }
+    if (!driveLink) return { error: "drive_file_not_found" as const }; // a leaked token can't point the class at another file
+  }
+  return db.transaction(async (tx) => {
+    const [r] = await tx
+      .update(onlineClass)
+      .set({ status, failureReason: reason ?? error ?? null, ...(driveFileId && { driveFileId, driveLink, durationSeconds }) })
+      .where(and(eq(onlineClass.id, id), inArray(onlineClass.status, BUSY)))
+      .returning();
+    if (!r) return false;
+    if (status === "done") {
+      const [c] = await tx.select({ code: course.code }).from(course).where(eq(course.id, r.courseId));
+      const [s] = r.classSessionId ? await tx.select({ kind: classSession.kind }).from(classSession).where(eq(classSession.id, r.classSessionId)) : [];
+      const payload = { onlineClassId: r.id, courseId: r.courseId, courseCode: c!.code, kind: s?.kind ?? null, date: r.date, startTime: hhmm(r.startTime), driveLink, durationSeconds: durationSeconds ?? null };
+      await tx.insert(activityEvent).values({ studentId: r.studentId, kind: "recording_done", payload });
+    }
+    return true;
+  });
+}
+
+/**
+ * Where the recorder uploads the class it has (#127): a resumable upload session in its Course's Drive folder, made with
+ * the Student's own Drive connection (#126), so the recorder never holds a Google token. null: not a class it has.
+ */
+export async function recordingUploadSession(id: string, f: RecorderUpload) {
+  const [r] = await db.select().from(onlineClass).where(and(eq(onlineClass.id, id), inArray(onlineClass.status, BUSY)));
+  if (!r) return null;
+  try {
+    const uploadUrl = await courseUploadSession(r.studentId, r.courseId, f.name, f.mimeType, f.sizeBytes);
+    await db.update(onlineClass).set({ sizeBytes: f.sizeBytes }).where(eq(onlineClass.id, id));
+    return { uploadUrl };
+  } catch (e) {
+    return driveRefusal(r.studentId, e);
+  }
+}
+
+/** A Drive answer the recorder can report as the class's failure; anything else is thrown (500: it tries again). */
+async function driveRefusal(studentId: string, e: unknown) {
+  if (e instanceof DriveRefused) return { error: e.reason === "storageQuotaExceeded" ? ("drive_full" as const) : ("drive_refused" as const) };
+  if (!(e instanceof DriveDisconnected)) throw e;
+  if ((e as DriveDisconnected & { newlyDisconnected?: boolean }).newlyDisconnected) await raiseAlert(studentId, "drive_disconnected", {}, new Date());
+  return { error: "drive_not_connected" as const };
 }
 
 /** Is this the recorder's token (D4)? Its SHA-256 compared in constant time with each stored one. */

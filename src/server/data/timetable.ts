@@ -262,7 +262,7 @@ export async function getOccurrences(studentId: string, from: string, to: string
 /** #127: each class's Zoom link: its own (a "cancelled" row: none this time), else its weekly class's; #128: and the message it came from. */
 async function onlineLinks(studentId: string, sessionIds: string[], from: string, to: string) {
   const own = await db
-    .select({ courseId: onlineClass.courseId, date: onlineClass.date, startTime: onlineClass.startTime, linkEnc: onlineClass.linkEnc, status: onlineClass.status, messageId: onlineClass.sourceMessageId })
+    .select({ courseId: onlineClass.courseId, date: onlineClass.date, startTime: onlineClass.startTime, linkEnc: onlineClass.linkEnc, status: onlineClass.status, messageId: onlineClass.sourceMessageId, driveLink: onlineClass.driveLink })
     .from(onlineClass)
     .where(and(eq(onlineClass.studentId, studentId), between(onlineClass.date, from, to)));
   const weekly = sessionIds.length
@@ -280,13 +280,17 @@ async function onlineLinks(studentId: string, sessionIds: string[], from: string
   // Text is erased when its Semester is archived (D1), like the Activity Log's.
   const fromOf = new Map(messages.map((m) => [m.id, { senderName: m.senderName, sentAt: m.sentAt.toISOString(), text: m.textEnc ? decrypt(m.textEnc, key!) : null, groupSubject: m.groupSubject }]));
   const sourceOf = (id: string | null) => (id && fromOf.get(id)) || null;
-  const byClass = new Map(own.map((r) => [`${r.courseId}|${r.date}|${hhmm(r.startTime)}`, r.status === "cancelled" ? null : { link: decrypt(r.linkEnc, key!), from: sourceOf(r.messageId) }]));
+  const byClass = new Map(own.map((r) => [`${r.courseId}|${r.date}|${hhmm(r.startTime)}`, r]));
   const byWeekly = new Map(weekly.map((r) => [r.id, { link: decrypt(r.linkEnc!, key!), from: sourceOf(r.messageId) }]));
   return (o: { courseId: string; date: string; startTime: string; classSessionId: string | null }) => {
     const k = `${o.courseId}|${o.date}|${o.startTime}`;
-    const mine = byClass.has(k);
-    const l = mine ? byClass.get(k) : o.classSessionId ? byWeekly.get(o.classSessionId) : undefined;
-    return { onlineLink: l?.link ?? null, onlineLinkEvery: !mine && !!l, onlineLinkFrom: l?.from ?? null };
+    const r = byClass.get(k);
+    if (r) {
+      const off = r.status === "cancelled";
+      return { onlineLink: off ? null : decrypt(r.linkEnc, key!), onlineLinkEvery: false, onlineLinkFrom: off ? null : sourceOf(r.messageId), recordingLink: r.status === "done" ? r.driveLink : null };
+    }
+    const w = o.classSessionId ? byWeekly.get(o.classSessionId) : undefined;
+    return { onlineLink: w?.link ?? null, onlineLinkEvery: !!w, onlineLinkFrom: w?.from ?? null, recordingLink: null };
   };
 }
 
