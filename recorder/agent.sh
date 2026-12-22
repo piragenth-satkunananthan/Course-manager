@@ -194,8 +194,9 @@ self_check() {
     ffmpeg -nostdin -loglevel error -f lavfi -i "testsrc=size=$s:rate=15" -f lavfi -i sine -t 1 \
       -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac "$t/part-00${s:0:1}.mp4" || return 1
   done
-  join_parts "$t" "$t/class.mp4" && [[ $(ffprobe -v error -show_entries stream=width -of csv=p=0 "$t/class.mp4" | head -1) == 640 ]] ||
-    { echo "FAIL: join_parts"; return 1; }
+  if ! join_parts "$t" "$t/class.mp4" || [[ $(ffprobe -v error -show_entries stream=width -of csv=p=0 "$t/class.mp4" | head -1) != 640 ]]; then
+    echo "FAIL: join_parts"; return 1
+  fi
   can_sudo && { echo "FAIL: the desktop user can use sudo"; return 1; }
   echo "agent self-check ok"
 }

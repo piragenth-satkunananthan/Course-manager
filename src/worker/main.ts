@@ -12,7 +12,7 @@ import { checkModel, nimClient } from "./ai/nim-client";
 import { workerStorage } from "@/server/files/blob";
 import { startFileSaver } from "./files/saver";
 import { startPoller } from "./poller";
-import { raiseAlert } from "./scheduler/alerts";
+import { raiseAlert } from "@/server/data/alerts";
 import { recordSchedulerHealth, tick } from "./scheduler/tick";
 import { safeMessage } from "@/server/log";
 import { Ingest } from "./whatsapp/ingest";

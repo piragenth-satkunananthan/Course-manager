@@ -9,7 +9,7 @@ import * as semesters from "@/app/api/v1/semesters/route";
 import * as emailSetting from "@/app/api/v1/settings/email/route";
 import * as settings from "@/app/api/v1/settings/route";
 import { pool } from "@/server/db/client";
-import { raiseAlert, sendWaitingAlerts } from "../../src/worker/scheduler/alerts";
+import { raiseAlert, sendWaitingAlerts } from "@/server/data/alerts";
 import { runFinalReminders } from "../../src/worker/scheduler/jobs";
 import { client, resetData, seedStudent } from "./api";
 

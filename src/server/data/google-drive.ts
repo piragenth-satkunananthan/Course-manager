@@ -5,7 +5,7 @@ import { and, eq, isNull, lt, or } from "drizzle-orm";
 import { decrypt, encrypt, loadKey } from "@/server/crypto";
 import { db } from "@/server/db/client";
 import { course, googleDriveLink } from "@/server/db/schema";
-import { accessToken, authUrl, DriveDisconnected, ensureFolder, exchangeCode, oauthClient, revoke, uploadFile } from "@/server/google/drive";
+import { accessToken, authUrl, DriveDisconnected, ensureFolder, exchangeCode, fileInfo, oauthClient, revoke, startUpload, uploadFile } from "@/server/google/drive";
 import { AppError, notFound } from "@/server/http/errors";
 import { log } from "@/server/log";
 import type { DRIVE_RESULTS, DriveView } from "@/shared/schemas/google-drive";
@@ -129,9 +129,28 @@ export async function ensureCourseFolder(studentId: string, courseId: string, to
  * `newlyDisconnected` set when this call found it, so the caller raises the drive_disconnected alert once.
  */
 export async function uploadToCourse(studentId: string, courseId: string, path: string, name: string, mimeType = "video/mp4") {
+  const token = await courseToken(studentId);
+  return uploadFile(token, await ensureCourseFolder(studentId, courseId, token), name, mimeType, path);
+}
+
+/** An upload session in the Course's Drive folder, for the recorder to PUT its file to (#127). Throws like uploadToCourse. */
+export async function courseUploadSession(studentId: string, courseId: string, name: string, mimeType: string, size: number) {
+  const token = await courseToken(studentId);
+  return startUpload(token, await ensureCourseFolder(studentId, courseId, token), name, mimeType, size);
+}
+
+/** The link of a file this app put in the Course's Drive folder, else null: the recorder's `done` (#127). Throws like uploadToCourse. */
+export async function courseFileLink(studentId: string, courseId: string, fileId: string) {
+  const token = await courseToken(studentId);
+  const [c] = await db.select({ folder: course.driveFolderId }).from(course).where(and(eq(course.studentId, studentId), eq(course.id, courseId)));
+  const f = c?.folder ? await fileInfo(token, fileId) : null;
+  return f && !f.trashed && f.parents?.includes(c!.folder!) ? f.webViewLink : null;
+}
+
+async function courseToken(studentId: string) {
   const { token, newlyDisconnected } = await driveAccess(studentId);
   if (!token) throw Object.assign(new DriveDisconnected("Google Drive isn't connected"), { newlyDisconnected });
-  return uploadFile(token, await ensureCourseFolder(studentId, courseId, token), name, mimeType, path);
+  return token;
 }
 
 /** Connections not checked in the last 6 hours, for the scheduler's check. */

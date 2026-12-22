@@ -42,6 +42,12 @@ export const SESSION_KIND_LABEL = { lecture: "Lecture", tutorial: "Tutorial", la
 /** "1 class", "2 classes": `many` when the plural isn't just an added "s". */
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/** "1 h 52 min", "2 h", "45 min": a recording's length, to the nearest minute (at least 1). */
+export function formatDuration(seconds: number) {
+  const m = Math.max(1, Math.round(seconds / 60));
+  return [Math.floor(m / 60) && `${Math.floor(m / 60)} h`, m % 60 && `${m % 60} min`].filter(Boolean).join(" ");
+}
+
 /** "November 2026" for a YYYY-MM month (the month view's title). */
 export const formatMonth = (month: string) =>
   new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long", year: "numeric" }).format(new Date(`${month}-01T00:00:00Z`));

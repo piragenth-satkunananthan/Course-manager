@@ -144,6 +144,27 @@ Fixed in `watch-state.sh` for #127: the audio prompt is matched by its window ti
 | If not, the size chosen and why | For the product owner: (a) a non-burstable 2-core size (e.g. D2as_v5, offered in indiasouthcentral), billed only while it runs; or (b) lower the load (fewer fps, the participant strip hidden) and test again on B2s. |
 | Changes needed in the spec (#124) | The size (above); hide Zoom's participant strip so slides use the whole frame; detect states from Zoom's window titles and its own UI, not the shared screen. |
 
+### Second test: Zoom's shared screen only (D11 changed)
+
+After the first run the product owner found the recording too blurry and wanted only the Zoom part, so D11 (#124) changed on 2026-12-20, and they approved a second ~10-minute run on a non-burstable VM. The kit now:
+
+- runs a 1920×1080 desktop (Dockerfile);
+- makes Zoom's "Meeting" window full screen, finds the shared screen's area on a screenshot (`share-area.sh`: the largest bright region on Zoom's near-black background; the whole screen if that is under a quarter of it), and records only that area, without the pointer, at CRF 23 (`measure.sh`);
+- makes the VM a `Standard_D2as_v4` by default (`ZOOM_TEST_SIZE`). The Students subscription allows no D-v5 cores, and up to 4 cores of D-v4 or F-v2.
+
+The area is found once, when `measure.sh` starts, so the product owner shares their screen first. #127 has to follow layout changes.
+
+| Measure | Value |
+|---|---|
+| VM size | |
+| Area recorded (from `measure.sh`) | |
+| File size, MB per hour | |
+| CPU, whole VM: average / peak | |
+| Memory, whole VM: in use at peak | |
+| Frames: duplicated / dropped | |
+| Playback: slides readable, small text included | |
+| Verdict: size for ADR-0008 | |
+
 ### CPU credits
 
 Standard_B2s is a burstable size. These are Microsoft's numbers for the Bv1 series, on its 0–100% scale for the whole VM:

@@ -74,6 +74,7 @@ export const Occurrence = z.object({
   sessionGroupName: z.string().nullable(), // #48: the class's Session Group; null for classes for everyone and extras
   attendance: AttendanceStatus.nullable(), // #50: the Student's mark, by attendanceKey
   onlineLink: z.string().nullable(), onlineLinkEvery: z.boolean(), // #127: its Zoom link, and whether it is the weekly class's
+  recordingLink: z.string().nullable(), // #127: its recording in Drive, once the recorder is done
 });
 export type Occurrence = z.infer<typeof Occurrence>;
 export const TimetableQuery = z.strictObject({

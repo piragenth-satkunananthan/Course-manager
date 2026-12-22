@@ -1,8 +1,8 @@
 "use client";
 // One class on one day (design-system §6.2) and its sheet (§7.4): cancel, reschedule, or edit or remove a change; and its
-// Zoom link (#127) for this class or every class.
+// Zoom link (#127) for this class or every class, and its recording in Drive once done.
 import { usePrefs } from "./prefs";
-import { ArrowRightLeft, Ban, CircleCheck, CircleDot, CircleMinus, CirclePlus, CircleX, Plus, Video } from "lucide-react";
+import { ArrowRightLeft, Ban, CircleCheck, CircleDot, CircleMinus, CirclePlus, CircleX, CirclePlay, Plus, Video } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -162,7 +162,10 @@ export function OccurrenceSheet({ o, open, onOpenChange }: { o: Occurrence; open
                 <span className="text-muted-foreground">No online class link</span>
               )}
             </p>
-            {o.onlineLink ? (
+            {/* A recorded class's link is history now: the server would refuse a change */}
+            {o.recordingLink ? (
+              <RecordingLink href={o.recordingLink} />
+            ) : o.onlineLink ? (
               <>
                 <Button variant="outline" onClick={() => setMode("link")}>Change link</Button>
                 <Button variant="outline" disabled={pending} onClick={() => (o.onlineLinkEvery ? setMode("remove-link") : removeLink(false))}>Remove link</Button>
@@ -206,6 +209,16 @@ export function OccurrenceSheet({ o, open, onOpenChange }: { o: Occurrence; open
         </>
       )}
     </ResponsiveDialog>
+  );
+}
+
+/** #127: the class's recording, opened in Google Drive. */
+function RecordingLink({ href }: { href: string }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 font-medium text-primary underline md:min-h-10">
+      <CirclePlay size={20} strokeWidth={1.75} aria-hidden="true" />
+      Recording<span className="sr-only"> (opens in Google Drive)</span>
+    </a>
   );
 }
 
@@ -263,6 +276,11 @@ export function SessionItem({ o, now }: { o: Occurrence; now: boolean }) {
           </span>
         </span>
       </button>
+      {o.recordingLink && (
+        <div className="px-3 pb-2">
+          <RecordingLink href={o.recordingLink} />
+        </div>
+      )}
       {markable && (
         <div className="px-3 pb-3">
           <AttendanceButtons o={o} />
