@@ -11,7 +11,8 @@ const SHA = "a".repeat(40);
 const OTHER_SHA = "b".repeat(40);
 const URL = "https://app.example.test";
 const TAG = "course-manager-recorder";
-const VM_ID = "/subscriptions/sub-1/resourceGroups/course-manager-rg/providers/Microsoft.Compute/virtualMachines/cm-recorder";
+const RG_ID = "/subscriptions/sub-1/resourceGroups/course-manager-rg";
+const VM_ID = `${RG_ID}/providers/Microsoft.Compute/virtualMachines/cm-recorder`;
 const ACTIONS = ["deallocate/action", "instanceView/read", "read", "start/action"].map((a) => `Microsoft.Compute/virtualMachines/${a}`);
 
 type State = {
@@ -22,6 +23,8 @@ type State = {
   principal: string;
   role: string[];
   assigned: boolean;
+  /** the group's disks, "name" or "name the-vm-it-is-attached-to", one a line */
+  disks: string;
   /** az fails when its arguments contain this */
   fail: string;
   /** what the script on the VM prints */
@@ -42,12 +45,18 @@ done
 fail=$(<fail)
 if [[ $fail && $line == *"$fail"* ]]; then echo "ERROR: fake failure" >&2; exit 1; fi
 case $line in
-"role definition list"*) [[ ! -s role ]] || printf '%s\\n' role-id-1 "$(<role)" "${VM_ID}" ;;
+"role definition list"*) [[ ! -s role ]] || if [[ $query == "[0].id" ]]; then echo role-id-1; else printf '%s\\n' role-id-1 "$(<role)" "${RG_ID}"; fi ;;
 "role definition create"*) grep -o 'Microsoft.Compute/[A-Za-z/]*' <<<"\${def%%AssignableScopes*}" | sort | paste -sd' ' >role; echo role-id-1 ;;
 "role definition delete"*) : >role ;;
-"role assignment list"*) cat assigned ;;
+"role assignment list"*) [[ $query == *"principalId=='"* || $query == *"roleDefinitionId=='role-id-1'"* ]] || echo the-owners-own; cat assigned ;;
 "role assignment create"*) echo assignment-1 >assigned ;;
 "role assignment delete"*) : >assigned ;;
+"group show"*) echo "${RG_ID}" ;;
+"disk list"*)
+  prefix=
+  if [[ $query == *"starts_with(name, '"* ]]; then prefix=\${query#*starts_with(name, \\'}; prefix=\${prefix%%\\'*}; fi
+  while read -r n vm; do [[ $n != "$prefix"* || ( $vm && $query == *'!managedBy'* ) ]] || echo "$n"; done <disks ;;
+"disk delete"*) sed -i "/^$name\\b/d" disks ;;
 "vm show"*)
   case $query in location) echo region-1 ;; powerState) cat power ;; hardwareProfile.vmSize) cat size ;; id) echo "${VM_ID}" ;; identity.principalId) cat principal ;; esac ;;
 "vm identity assign"*) echo 00000000-0000-4000-8000-000000000001 >principal ;;
@@ -74,7 +83,7 @@ let dir: string;
 const read = (f: string) => readFileSync(join(dir, f), "utf8").trim();
 const state = (): State => ({
   tags: Object.fromEntries(readdirSync(dir).filter((f) => f.startsWith("tag ")).map((f) => [f.slice(4), read(f)])),
-  power: read("power"), size: read("size"), principal: read("principal"), fail: read("fail"), said: read("said"),
+  power: read("power"), size: read("size"), principal: read("principal"), fail: read("fail"), said: read("said"), disks: read("disks"),
   role: read("role").split(" ").filter(Boolean),
   assigned: read("assigned") !== "",
 });
@@ -89,7 +98,7 @@ const set = ({ tags, role, assigned, ...rest }: Partial<State>) => {
   for (const [k, v] of Object.entries(rest)) put(k, v);
 };
 const calls = () => (existsSync(join(dir, "calls")) ? read("calls").split("\n") : []);
-const changes = () => calls().filter((c) => !/^(vm|disk|network \w+( rule)?|role \w+) (list|show)/.test(c));
+const changes = () => calls().filter((c) => !/^(group|vm|disk|network \w+( rule)?|role \w+) (list|show)/.test(c));
 const run = (args: string[], env: Record<string, string> = {}) => {
   rmSync(join(dir, "calls"), { force: true });
   const r = spawnSync("bash", [SCRIPT, ...args], { encoding: "utf8", env: { NODE_ENV: "test", PATH: `${dir}:${process.env.PATH}`, FAKE_DIR: dir, RETRY_S: "0", ...env } });
@@ -103,7 +112,7 @@ beforeEach(() => {
   writeFileSync(join(dir, "curl"), FAKE_CURL);
   chmodSync(join(dir, "az"), 0o755);
   chmodSync(join(dir, "curl"), 0o755);
-  set({ tags: { "vm course-manager-vm": "None" }, power: "", size: "", principal: "", role: [], assigned: false, fail: "", said: `Enable succeeded: \n[stdout]\nrecorder-token-sha256 ${HASH}\n\n[stderr]\n` });
+  set({ tags: { "vm course-manager-vm": "None" }, power: "", size: "", principal: "", role: [], assigned: false, disks: "", fail: "", said: `Enable succeeded: \n[stdout]\nrecorder-token-sha256 ${HASH}\n\n[stderr]\n` });
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -122,7 +131,8 @@ describe("create", () => {
     const role = calls().find((c) => c.startsWith("role definition create"))!;
     const def = JSON.parse(/--role-definition (\{.*\})/.exec(role)![1]!);
     expect(def.Actions.sort()).toEqual(ACTIONS);
-    expect(def.AssignableScopes).toEqual([VM_ID]);
+    expect(def.AssignableScopes).toEqual([RG_ID]); // Microsoft advises against a single resource; the assignment is the limit
+    expect(def.Name).toContain("cm-recorder"); // each recorder VM has its own role, so deleting one leaves another's
     expect(calls().find((c) => c.startsWith("role assignment create"))).toContain(`--role role-id-1 --assignee-object-id ${state().principal} --assignee-principal-type ServicePrincipal --scope ${VM_ID}`);
 
     expect(state().power).toBe("VM deallocated");
@@ -178,6 +188,14 @@ describe("create", () => {
     expect(r.err).toContain("az vm deallocate -g course-manager-rg -n cm-recorder");
   });
 
+  it("warns that Azure may still be making the VM when it stops before the VM is there", () => {
+    set({ fail: "vm create" });
+    const r = create();
+    expect(r.code).not.toBe(0);
+    expect(r.err).toMatch(/Azure may still be creating cm-recorder/);
+    expect(r.err).toContain("az vm deallocate -g course-manager-rg -n cm-recorder");
+  });
+
   it("refuses another size, an image that isn't a full commit sha, an app address that isn't https, and an image that can't be pulled", () => {
     expect(run(["create", "Standard_B2s", SHA, URL]).code).not.toBe(0);
     expect(run(["create", "Standard_D2as_v4", "latest", URL]).code).not.toBe(0);
@@ -206,6 +224,10 @@ describe("the script it runs on the VM", () => {
     expect(s).toContain(`IMAGE='ghcr.io/piragenth-satkunananthan/course-manager-recorder:${SHA}'`);
     expect(s).toContain(`APP_URL='${URL}'`);
     expect(s).toContain(readFileSync("recorder/recorder.service").toString("base64"));
+    expect(s).toMatch(/until \w+=\$\(apt-get -qq update 2>&1\); do/); // apt doesn't wait for the lists when Ubuntu's own job has them
+    expect(s).toContain("[ $code -eq 28 ] || fail"); // the metadata service must time out from the container
+    expect(s).toMatch(/^docker image prune -af\b/m); // or old images fill the disk
+    expect(s).not.toMatch(/docker (volume|system)/); // the recordings not yet uploaded are in a volume
     // The token's file is only written, counted, moved, and hashed.
     const uses = s.split("\n").filter((l) => /recorder-token/.test(l) && !/^\s*#/.test(l));
     expect(uses.filter((l) => /\b(cat|echo|curl)\b/.test(l))).toEqual([]);
@@ -255,19 +277,34 @@ describe("the other subcommands", () => {
     expect(calls().some((c) => c.includes("group delete"))).toBe(false);
   });
 
-  it.each(["vm list", "vm show -d", "role assignment list", "role definition list"])("delete removes nothing when %s fails", (lookup) => {
+  it("delete removes the recorder's role assignment and leftover disk, and no other in the subscription or the group", () => {
+    set({ disks: "course-manager-vm_OsDisk_1\ncm-recorder_OsDisk_1\ncm-recorder_OsDisk_2 another-vm" });
+    expect(run(["delete"]).code).toBe(0);
+    expect(calls().filter((c) => c.startsWith("role assignment delete"))).toEqual(["role assignment delete --ids assignment-1 -o none"]);
+    expect(state().disks).toBe("course-manager-vm_OsDisk_1\ncm-recorder_OsDisk_2 another-vm");
+  });
+
+  it("delete removes the role even when the VM was deleted another way", () => {
+    set({ tags: { "vm course-manager-vm": "None" } });
+    expect(run(["delete"]).code).toBe(0);
+    expect(state()).toMatchObject({ role: [], assigned: false });
+  });
+
+  it.each(["vm list", "vm show -d", "group show", "role assignment list", "role definition list"])("delete removes nothing when %s fails", (lookup) => {
     const before = state().tags;
     set({ fail: lookup });
     expect(run(["delete"]).code).not.toBe(0);
     expect(state().tags).toEqual(before);
   });
 
-  it.each([["rotate-token"], ["set-image", SHA], ["resize", "Standard_D4as_v4"], ["delete"], ["create", "Standard_D2as_v4", SHA, URL]])("%s changes nothing while the VM is running: a class may be being recorded", (...args) => {
-    set({ power: "VM running" });
-    const r = run(args);
-    expect(r.code).not.toBe(0);
-    expect(r.err).toContain("running");
-    expect(changes()).toEqual([]);
+  it.each([["rotate-token"], ["set-image", SHA], ["resize", "Standard_D4as_v4"], ["delete"], ["create", "Standard_D2as_v4", SHA, URL]])("%s changes nothing while the VM is running or starting: a class may be being recorded", (...args) => {
+    for (const power of ["VM running", "VM starting"]) {
+      set({ power });
+      const r = run(args);
+      expect(r.code).not.toBe(0);
+      expect(r.err).toContain("running");
+      expect(changes()).toEqual([]);
+    }
   });
 });
 

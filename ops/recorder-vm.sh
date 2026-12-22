@@ -8,7 +8,8 @@
 #   rotate-token                                a new recorder token, made on the VM; prints the SQL for its SHA-256
 #   set-image <commit sha>                      run the recorder image CI built from another commit on main
 #   resize <size>                               Standard_D2as_v4 or Standard_D4as_v4
-#   delete                                      remove all of it (only what is tagged purpose=course-manager-recorder)
+#   delete                                      remove all of it (only what is tagged purpose=course-manager-recorder, its
+#                                               own role, and unattached disks named <the VM>_...)
 # create can be run again after a failure: it goes on from what is there. Every subcommand leaves the VM deallocated.
 # Settings (env): RECORDER_VM_NAME (cm-recorder).
 set -euo pipefail
@@ -16,7 +17,7 @@ shopt -s inherit_errexit # a failed az inside $(...) stops the script, never rea
 repo=$(cd "$(dirname "$0")/.." && pwd)
 # Not RG and VM: the provisioning runbook has operators export those for the main VM.
 RG=course-manager-rg MAIN_VM=course-manager-vm NAME=${RECORDER_VM_NAME:-cm-recorder} TAG=course-manager-recorder
-NSG=$NAME-nsg VNET=$NAME-vnet ROLE="Course-manager recorder start and stop"
+NSG=$NAME-nsg VNET=$NAME-vnet ROLE="Course-manager recorder start and stop ($NAME)"
 ACTIONS="Microsoft.Compute/virtualMachines/deallocate/action Microsoft.Compute/virtualMachines/instanceView/read Microsoft.Compute/virtualMachines/read Microsoft.Compute/virtualMachines/start/action"
 IMAGE_REPO=piragenth-satkunananthan/course-manager-recorder
 
@@ -69,8 +70,11 @@ finish() {
   local code=$?
   trap - EXIT
   rm -rf "$tmp"
-  if [[ $on ]] && [[ $(tag_of vm "$NAME" || echo unknown) ]]; then
-    if stop_vm; then echo "stopped early; $NAME is deallocated" >&2
+  if [[ $on ]]; then
+    if [[ ! $(tag_of vm "$NAME" || echo unknown) ]]; then
+      # Stopping az doesn't stop what it asked Azure for.
+      echo "Azure may still be creating $NAME, which then runs and is billed by the hour. In a few minutes, check with status; if it is running: az vm deallocate -g $RG -n $NAME" >&2
+    elif stop_vm; then echo "stopped early; $NAME is deallocated" >&2
     else echo "$NAME MAY BE STILL RUNNING, and billed by the hour until this works: az vm deallocate -g $RG -n $NAME" >&2; fi
   fi
   exit "$code"
@@ -95,7 +99,9 @@ if ! systemctl is-active -q docker; then
   curl -fsSL --retry 5 https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
   chmod a+r /etc/apt/keyrings/docker.asc
   echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" >/etc/apt/sources.list.d/docker.list
-  apt-get -qq -o DPkg::Lock::Timeout=300 update
+  # Ubuntu's own daily job may be at it on a new VM. Lock::Timeout waits for dpkg's lock, not for the package lists' one.
+  n=0
+  until said=$(apt-get -qq update 2>&1); do n=$((n + 1)); [ $n -lt 30 ] || fail "apt-get update: $said"; sleep 10; done
   apt-get -qq -y -o DPkg::Lock::Timeout=300 install docker-ce docker-ce-cli containerd.io
 fi
 # Security updates restart nothing by themselves during a class; the VM boots fresh for the next one anyway.
@@ -133,7 +139,7 @@ for url in "http://169.254.169.254/metadata/instance?api-version=2021-02-01" "ht
   docker exec recorder curl -s -m 5 -o /dev/null -H Metadata:true "$url" || code=$?
   [ $code -eq 28 ] || fail "the container isn't kept from $url (curl exit $code, not a timeout)"
 done
-docker image prune -af # the image before this one
+docker image prune -af # the image before this one; never the volumes, which hold recordings not yet uploaded
 printf 'recorder-token-sha256 %s\n' "$(sha256sum <$dir/recorder-token | cut -c1-64)" >&3
 EOF
 }
@@ -172,7 +178,7 @@ EOF
 }
 
 create() {
-  local size=$1 sha=$2 app=$3 tag has loc id principal found role assigned
+  local size=$1 sha=$2 app=$3 tag has loc id group principal found role assigned
   need_size "$size"
   [[ $app =~ ^https://[A-Za-z0-9.-]+$ ]] || die "the app's address looks like https://host, with no path"
   need_image "$sha"
@@ -210,12 +216,14 @@ create() {
     az vm identity assign -g "$RG" -n "$MAIN_VM" -o none
     principal=$(ask "<main VM's identity>" vm show -g "$RG" -n "$MAIN_VM" --query identity.principalId)
   fi
-  found=$(ASSUME='' find_role "[0].[id, join(' ', sort(permissions[0].actions)), join(' ', assignableScopes)]")
+  # Assignable in the resource group, as Microsoft advises against a single resource there; assigned on this VM only.
+  group=$(group_id)
+  found=$(ASSUME='' find_role "$group" "[0].[id, join(' ', sort(permissions[0].actions)), join(' ', assignableScopes)]")
   mapfile -t role <<<"$found"
   if [[ ! $found ]]; then
     role[0]=$(ask '<role id>' role definition create --query id --role-definition \
-      "{\"Name\": \"$ROLE\", \"Description\": \"Course-manager's worker starts and deallocates the recorder VM (ADR-0008)\", \"Actions\": [\"${ACTIONS// /\", \"}\"], \"AssignableScopes\": [\"$id\"]}")
-  elif [[ ${role[1]} != "$ACTIONS" || ${role[2],,} != "${id,,}" ]]; then
+      "{\"Name\": \"$ROLE\", \"Description\": \"Course-manager's worker starts and deallocates the recorder VM (ADR-0008)\", \"Actions\": [\"${ACTIONS// /\", \"}\"], \"AssignableScopes\": [\"$group\"]}")
+  elif [[ ${role[1]} != "$ACTIONS" || ${role[2],,} != "${group,,}" ]]; then
     die "the role \"$ROLE\" exists with other actions or scopes: run delete, then create"
   fi
   assigned=$(ask '' role assignment list --scope "$id" --fill-principal-name false --query "[?principalId=='$principal'].id")
@@ -238,7 +246,9 @@ Last, when the SQL is in: this line in /opt/course-manager/.env on the main VM (
 EOF
 }
 
-find_role() { ask "${ASSUME-<role id>}" role definition list --scope "$id" --name "$ROLE" --custom-role-only true --query "$1"; }
+group_id() { ask '<resource group id>' group show -n "$RG" --query id; }
+# find_role GROUP-ID QUERY
+find_role() { ask "${ASSUME-<role id>}" role definition list --scope "$1" --name "$ROLE" --custom-role-only true --query "$2"; }
 
 status() {
   local principal
@@ -263,25 +273,21 @@ drop() {
 }
 
 delete() {
-  local tag id one all
+  local tag group role one all
   tag=$(tag_of vm "$NAME")
-  if [[ $tag ]]; then
-    need_ours
-    # The role first: it can only be looked up on a VM that exists.
-    id=$(ask '<recorder VM id>' vm show -g "$RG" -n "$NAME" --query id)
-    all=$(ask '<assignment-id>' role assignment list --scope "$id" --fill-principal-name false --query "[].id")
+  if [[ $tag ]]; then need_ours; else echo "VM $NAME is already gone; removing what is left"; fi
+  # The role first, and also when the VM was deleted another way. Only this role's own assignments: --all lists everyone's.
+  group=$(group_id)
+  role=$(find_role "$group" "[0].id")
+  if [[ $role ]]; then
+    all=$(ask '<assignment-id>' role assignment list --all --fill-principal-name false --query "[?roleDefinitionId=='$role'].id")
     for one in $all; do az role assignment delete --ids "$one" -o none; done
-    one=$(find_role "[0].id")
-    if [[ $one ]]; then
-      az role definition delete --name "$ROLE" --scope "$id" --custom-role-only true -o none
-    fi
-    drop vm "$NAME" --yes
-  else
-    echo "VM $NAME is already gone; removing what is left"
+    az role definition delete --name "$ROLE" --scope "$group" --custom-role-only true -o none
   fi
+  drop vm "$NAME" --yes
   # The VM takes its network card and disk with it; these are for one that was never finished.
   drop "network nic" "${NAME}VMNic"
-  all=$(ask "${NAME}_disk" disk list -g "$RG" --query "[?starts_with(name, '${NAME}_')].name")
+  all=$(ask "${NAME}_disk" disk list -g "$RG" --query "[?starts_with(name, '${NAME}_') && !managedBy].name")
   for one in $all; do az disk delete -g "$RG" -n "$one" --yes -o none; done
   drop "network vnet" "$VNET"
   drop "network nsg" "$NSG"
