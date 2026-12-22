@@ -141,11 +141,11 @@ A change the AI made to the Student's data because of a group message or a Class
 _Avoid_: Suggestion, suggested change, update
 
 **Possibly Missed**:
-A group message that looks like it announces a Deadline but caused no Auto Change. The Student adds the Assignment or Exam from it, or dismisses it.
+A group message or Class File that looks like it announces a Deadline or class change the app didn't apply. The Student adds the Assignment or Exam from it, or dismisses it.
 _Avoid_: Flagged message, suspicious message
 
 **Activity Log**:
-The Student's record of what the AI did and what needs their attention: Auto Changes (each with the message that caused it), Unknown Courses, Possibly Missed messages and alerts.
+The Student's record of what the AI did and what needs their attention: Auto Changes (each with the message or Class File that caused it), Unknown Courses, Possibly Missed messages and alerts.
 _Avoid_: History, audit trail, feed
 
 **Assistant**:
