@@ -19,7 +19,7 @@ export async function startFakeGoogle() {
   const files = new Map<string, DriveFile>();
   const sessions = new Map<string, { meta: DriveFile; size: number; got: Buffer }>();
   const calls: string[] = [];
-  const state = { failNextChunk: false, tokenEndpointDown: false, uploadRefused: null as null | { status: number; reason: string } };
+  const state = { failNextChunk: false, tokenEndpointDown: false, uploadRefused: null as null | { status: number; reason: string }, aboutDown: false, quota: {} as { limit?: string; usage?: string } };
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url!, "http://x");
@@ -45,6 +45,10 @@ export async function startFakeGoogle() {
     }
     if (!/^Bearer at-/.test(req.headers.authorization ?? "") && !url.pathname.startsWith("/session/")) return json(401, { error: { code: 401 } });
 
+    if (url.pathname === "/drive/v3/about") {
+      if (state.aboutDown) return json(503, { error: { code: 503 } });
+      return url.searchParams.get("fields") ? json(200, { storageQuota: state.quota }) : json(400, { error: { code: 400 } }); // Drive requires fields here
+    }
     const file = url.pathname.match(/^\/drive\/v3\/files\/(.+)$/);
     if (file && req.method === "GET") {
       const f = files.get(decodeURIComponent(file[1]!));

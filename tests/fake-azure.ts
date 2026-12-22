@@ -4,7 +4,8 @@ import { createServer } from "node:http";
 
 export async function startFakeAzure(vmId: string) {
   const calls: string[] = [];
-  const state = { power: "PowerState/deallocated", tokens: 0 };
+  // fail: the calls Azure answers 500 to; stops: what deallocate leaves behind at first ("PowerState/deallocating").
+  const state = { power: "PowerState/deallocated", tokens: 0, fail: [] as ("instanceView" | "start" | "deallocate")[], stops: "PowerState/deallocated" };
 
   const server = createServer((req, res) => {
     const url = new URL(req.url!, "http://x");
@@ -17,9 +18,10 @@ export async function startFakeAzure(vmId: string) {
     calls.push(`${req.method} ${url.pathname.replace(vmId, "{vm}")}?${url.search.slice(1)}`);
     if (!/^Bearer mi-\d+$/.test(req.headers.authorization ?? "")) return json(401, { error: { code: "AuthenticationFailed" } });
     if (url.searchParams.get("api-version") !== "2026-04-01") return json(400, { error: { code: "InvalidApiVersionParameter" } });
+    if (state.fail.some((f) => url.pathname === `${vmId}/${f}`)) return json(500, { error: { code: "InternalServerError" } });
     if (req.method === "GET" && url.pathname === `${vmId}/instanceView`) return json(200, { statuses: [{ code: "ProvisioningState/succeeded" }, { code: state.power }] });
     if (req.method === "POST" && url.pathname === `${vmId}/start`) return (state.power = "PowerState/running"), res.writeHead(202).end();
-    if (req.method === "POST" && url.pathname === `${vmId}/deallocate`) return (state.power = "PowerState/deallocated"), res.writeHead(202).end();
+    if (req.method === "POST" && url.pathname === `${vmId}/deallocate`) return (state.power = state.stops), res.writeHead(202).end();
     json(404, { error: { code: "ResourceNotFound" } });
   });
 

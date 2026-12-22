@@ -8,7 +8,7 @@ import { type CheckTheseInput, isDigestWindow, selectDigest } from "@/server/dom
 import { recipient } from "@/server/domain/email-settings";
 import { remindersDue } from "@/server/domain/reminders";
 import { getNotify } from "@/server/data/settings";
-import { driveAccess, linksToCheck, markChecked } from "@/server/data/google-drive";
+import { checkSpace, driveAccess, linksToCheck, markChecked } from "@/server/data/google-drive";
 import { todayIn } from "@/server/domain/time";
 import { digestEmail } from "@/server/email/templates/digest";
 import { finalReminderEmail } from "@/server/email/templates/final-reminder";
@@ -108,12 +108,17 @@ export async function runDigest(now: Date) {
 /**
  * Google Drive connections (#126), each checked every 6 hours by getting an access token, so a revoked or expired one
  * is found before a class needs it: marked disconnected, logged and emailed once. Google being unreachable isn't a
- * disconnection: logged, and checked again in 6 hours.
+ * disconnection: logged, and checked again in 6 hours. Under 1 GB free is told once until space is freed (#129).
  */
 export async function runDriveCheck(now: Date) {
   for (const { studentId } of await linksToCheck(now)) {
     await markChecked(studentId, now);
-    const check = await driveAccess(studentId, now).catch((e) => (log.warn("google drive check failed", { error: e }), null));
-    if (check?.newlyDisconnected) await raiseAlert(studentId, "drive_disconnected", {}, now);
+    try {
+      const { token, newlyDisconnected } = await driveAccess(studentId, now);
+      if (newlyDisconnected) await raiseAlert(studentId, "drive_disconnected", {}, now);
+      if (token && (await checkSpace(studentId, token, now))) await raiseAlert(studentId, "drive_almost_full", {}, now);
+    } catch (e) {
+      log.warn("google drive check failed", { error: e });
+    }
   }
 }

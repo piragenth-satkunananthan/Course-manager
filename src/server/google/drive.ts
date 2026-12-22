@@ -101,6 +101,14 @@ export async function ensureFolder(token: string, existingId: string | null, nam
   return ((await res.json()) as { id: string }).id;
 }
 
+/** Bytes free in the Student's Google account (about.get, which drive.file allows); null with no limit (#129). */
+export async function freeSpace(token: string) {
+  const res = await api(token, "/drive/v3/about?fields=storageQuota(limit,usage)");
+  if (!res.ok) await failed(res, "for the free space");
+  const { limit, usage } = ((await res.json()) as { storageQuota: { limit?: string; usage?: string } }).storageQuota;
+  return limit === undefined ? null : Number(limit) - Number(usage);
+}
+
 export type Uploaded = { id: string; webViewLink: string; size: number };
 
 /** A resumable upload session's URL (valid a week): whoever has it can PUT the file, with no token (#127, the recorder). */
