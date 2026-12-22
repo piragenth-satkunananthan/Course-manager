@@ -19,12 +19,24 @@ export const ZoomLink = z
     }
   }, NOT_ZOOM);
 
+// An address on zoom.us in a text, up to the first character a Zoom link doesn't have (WhatsApp's * ~ `, a curly quote).
+// The host's length is bounded, so a long text can't make the search slow.
+const ZOOM_ADDRESS = /(?<![a-z0-9])(?:https?:\/\/)?[a-z0-9.-]{0,100}zoom\.us\/[\w./?&=%+#:;,!@$-]+/gi;
+
+/** #128: `text` with each Zoom address replaced by "Zoom": for what the AI writes, which is stored and exported as plain text. */
+export const withoutZoomLinks = (text: string) => text.replace(ZOOM_ADDRESS, "Zoom");
+
 /**
  * #128: the Zoom meeting links in a message's text, each once, as ZoomLink takes them (http:// read as https://, the
  * punctuation after a link left off). The AI never copies a link: the app takes it from the message with this.
  */
 export function zoomLinksIn(text: string) {
-  const found = (text.match(/\b(?:https?:\/\/)?[\w.-]*zoom\.us\/j\/[^\s<>"'()[\]]+/gi) ?? []).map((s) => ZoomLink.safeParse(s.replace(/^http:/i, "https:").replace(/[.,;:!?]+$/, "")));
+  const found = [...text.matchAll(ZOOM_ADDRESS)].map((m) => {
+    // A passcode can end in _, so a last _ is WhatsApp's italics only when one was opened earlier on the line.
+    const line = text.slice(text.lastIndexOf("\n", m.index) + 1, m.index);
+    const italic = (line.match(/(?<!\w)_|_(?!\w)/g)?.length ?? 0) % 2 === 1;
+    return ZoomLink.safeParse(m[0].replace(/^http:/i, "https:").replace(italic ? /[.,;:!?_]+$/ : /[.,;:!?]+$/, ""));
+  });
   return [...new Set(found.flatMap((r) => (r.success ? [r.data] : [])))];
 }
 

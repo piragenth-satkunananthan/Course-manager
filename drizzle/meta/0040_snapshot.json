@@ -1,5 +1,5 @@
 {
-  "id": "942d7bb8-a6a0-4e3a-bbbb-620b535853fd",
+  "id": "3c12b52a-72a0-411d-8ccf-d6ea58caec25",
   "prevId": "17e7375b-b78f-4f1c-895e-ac7c1610c121",
   "version": "7",
   "dialect": "postgresql",
@@ -1593,6 +1593,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "online_link_set_at": {
+          "name": "online_link_set_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "deleted_at": {
           "name": "deleted_at",
           "type": "timestamp with time zone",
@@ -3109,6 +3115,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "link_set_at": {
+          "name": "link_set_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
         "status": {
           "name": "status",
           "type": "online_class_status",
@@ -3310,6 +3323,12 @@
         "before_message_id": {
           "name": "before_message_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "before_set_at": {
+          "name": "before_set_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         }

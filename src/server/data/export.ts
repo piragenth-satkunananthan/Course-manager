@@ -23,6 +23,7 @@ export async function exportData(studentId: string, now = new Date()) {
       for (const c of tables.class_session as Record<string, unknown>[]) {
         delete c.online_link_enc;
         delete c.online_link_message_id;
+        delete c.online_link_set_at;
       }
       // #126: which Google account recordings go to; never the token.
       const [drive] = await tx.select({ email: googleDriveLink.email }).from(googleDriveLink).where(eq(googleDriveLink.studentId, studentId));
