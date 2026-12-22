@@ -379,6 +379,7 @@ export const classSession = pgTable(
     // #127: its Zoom link for every occurrence, encrypted with the data key. Not a versioned field, so no history row holds it.
     onlineLinkEnc: bytea("online_link_enc"),
     onlineLinkMessageId: uuid("online_link_message_id").references((): AnyPgColumn => inboxMessage.id, { onDelete: "set null" }), // #128: the message it came from; null when set by hand
+    onlineLinkSetAt: timestamp("online_link_set_at", { withTimezone: true }), // #128: when it was set or removed (a message: sent), for "most recently sent wins"
     ...versioned(),
   },
   (t) => [
@@ -468,6 +469,7 @@ export const onlineClass = pgTable(
     endTime: time("end_time"), // null: not announced; the recorder then stops 3 h after the start (D8)
     linkEnc: bytea("link_enc").notNull(),
     sourceMessageId: uuid("source_message_id").references((): AnyPgColumn => inboxMessage.id, { onDelete: "set null" }), // #128
+    linkSetAt: timestamp("link_set_at", { withTimezone: true }).defaultNow().notNull(), // #128: as class_session.online_link_set_at
     status: onlineClassStatus("status").default("scheduled").notNull(), // cancelled: no online class this time
     failureReason: text("failure_reason"),
     driveFileId: text("drive_file_id"),
@@ -490,6 +492,7 @@ export const onlineLinkChange = pgTable("online_link_change", {
   beforeEnc: bytea("before_enc"), // null: no link before (one class: no row)
   beforeStatus: onlineClassStatus("before_status"),
   beforeMessageId: uuid("before_message_id"),
+  beforeSetAt: timestamp("before_set_at", { withTimezone: true }),
 });
 
 // The recorder VM's token (#127, D4): only its SHA-256 (hex). Not a Student's: one recorder serves the app.

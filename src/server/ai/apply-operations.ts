@@ -163,7 +163,7 @@ type LinkOp = Extract<Operation, { op: "set_online_link" }>;
 /** #128: each class or weekly class whose Zoom link changed is its own Auto Change. */
 async function applyLink(tx: Tx, base: Base, op: LinkOp): Promise<NonNullable<Done>[]> {
   return (await applyAiLink(tx, base.studentId, op, base.setAt)).map((w) => ({
-    entityType: "online_link", row: { id: w.entityId, version: 0 }, kind: w.undo.beforeEnc ? "update" : "create", summary: w.summary, risk: "normal", linkUndo: w.undo,
+    entityType: "online_link", row: { id: w.entityId, version: 0 /* not versioned */ }, kind: w.undo.beforeEnc ? "update" : "create", summary: w.summary, risk: "normal", linkUndo: w.undo,
   }));
 }
 
@@ -239,18 +239,19 @@ export async function applyOperations(
   // Extensions first, so a change in the new weeks passes the Semester check (validation already allowed it); Zoom links
   // last, so a link for an extra class finds the class the same batch adds (#128).
   const rank = (o: Operation) => (o.op === "extend_semester" ? 0 : o.op === "set_online_link" ? 2 : 1);
-  const ordered = [...a.operations].sort((x, y) => rank(x) - rank(y));
+  // The message's time decides "most recently sent wins"; for several sources, the latest.
+  const sent = (op: Operation) =>
+    Math.max(
+      ...op.sourceMessageIds.map((id) => {
+        const t = a.sentAt.get(id);
+        if (!t) throw new Error("operation source isn't in the batch"); // validation drops these; never write with a 1970 time
+        return +t;
+      }),
+    );
+  // Zoom links in the order they were sent, whatever order the AI lists them in.
+  const ordered = [...a.operations].sort((x, y) => rank(x) - rank(y) || (rank(x) === 2 ? sent(x) - sent(y) : 0));
   for (const op of ordered) {
-    // The message's time decides "most recently sent wins"; for several sources, the latest.
-    const setAt = new Date(
-      Math.max(
-        ...op.sourceMessageIds.map((id) => {
-          const t = a.sentAt.get(id);
-          if (!t) throw new Error("operation source isn't in the batch"); // validation drops these; never write with a 1970 time
-          return +t;
-        }),
-      ),
-    ).toISOString();
+    const setAt = new Date(sent(op)).toISOString();
     const base = { studentId: a.studentId, actor: "ai" as const, setAt };
     // Each operation in its own savepoint: one that breaks a rule validation couldn't see (a field kept by "most
     // recently sent wins", a row gone meanwhile) is dropped alone, never the whole batch (design §9, rule 1).
@@ -271,9 +272,10 @@ export async function applyOperations(
     for (const done of all) {
       if (!done) continue;
 
+      // A link has no version: its place in the batch stands in, so an Undo of the batch takes the newest first.
       const [change] = await tx
         .insert(autoChange)
-        .values({ studentId: a.studentId, batchId: a.batchId, entityType: done.entityType, entityId: done.row.id, op: done.kind, afterVersion: done.row.version, summary: done.summary, risk: done.risk, modelId: a.modelId, promptVersion: a.promptVersion })
+        .values({ studentId: a.studentId, batchId: a.batchId, entityType: done.entityType, entityId: done.row.id, op: done.kind, afterVersion: done.linkUndo ? applied : done.row.version, summary: done.summary, risk: done.risk, modelId: a.modelId, promptVersion: a.promptVersion })
         .returning({ id: autoChange.id });
       await tx.insert(autoChangeSource).values(op.sourceMessageIds.map((inboxMessageId) => ({ autoChangeId: change!.id, inboxMessageId })));
       if (done.linkUndo) await tx.insert(onlineLinkChange).values({ autoChangeId: change!.id, ...done.linkUndo });

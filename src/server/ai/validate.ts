@@ -5,7 +5,7 @@ import { titleKey } from "@/server/domain/auto-change";
 import { addDays, instantToLocal, weekdayOf } from "@/server/domain/time";
 import { findGroup, hasOverlap, isQuoted, joinSlots, namesCourse, startsOn } from "@/server/domain/weekly-timetable";
 import { CHANGE_KIND, type Operation, opsV2 } from "@/shared/schemas/ai-ops";
-import { zoomLinksIn } from "@/shared/schemas/online-class";
+import { withoutZoomLinks, zoomLinksIn } from "@/shared/schemas/online-class";
 import type { AiContext } from "./context";
 
 export const MAX_OPERATIONS = 10;
@@ -23,7 +23,8 @@ export type Validated =
 export function validateOutput(raw: string, ctx: AiContext): Validated {
   let data: unknown;
   try {
-    data = JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/g, ""));
+    // #128: a Zoom link is a secret, and these texts are stored and exported plainly. Not in arrays: a file's quotes are checked against it.
+    data = JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/g, ""), (k, v: unknown) => (typeof v === "string" && !/^\d+$/.test(k) ? withoutZoomLinks(v) : v));
   } catch (e) {
     return { ok: false, error: `not JSON: ${(e as Error).message}` };
   }
@@ -70,32 +71,50 @@ export function validateOutput(raw: string, ctx: AiContext): Validated {
   /**
    * #128: the class a Zoom link goes on, written out as date and start (or every weekly class of the kind), or why it
    * can't go anywhere. A link with no class named goes on the Course's next class within 24 hours of the message (D10).
+   * Classes count as this batch leaves them: the same message can move or cancel the class, or add it.
    */
   type LinkOp = Extract<Operation, { op: "set_online_link" }>;
   const linkTargets = new Map<LinkOp, LinkOp>();
   function linkTarget(op: LinkOp): string | LinkOp {
     if (!courses.has(op.courseId)) return "unknown Course";
     const sources = ctx.messages.filter((m) => op.sourceMessageIds.includes(m.id));
-    const links = zoomLinksIn(sources.map((m) => m.text).join("\n"));
+    const text = sources.map((m) => m.text).join("\n");
+    const links = zoomLinksIn(text);
     if (!links.length) return "no Zoom link in the message";
     // shortcut: two links in one message ("lecture: …, tutorial: …") are left to the Student; upgrade if groups do it often.
     if (links.length > 1) return "two Zoom links in the message";
+    const linked = "courseId" in ctx.linkedTo ? [ctx.linkedTo.courseId, ctx.linkedTo.practicalCourseId] : [];
+    if (!linked.includes(op.courseId) && !namesCourse(withoutZoomLinks(text), namedBy(op.courseId))) return "the message names no such Course";
     const base = { op: op.op, courseId: op.courseId, sourceMessageIds: op.sourceMessageIds };
-    const fits = (o: { kind: string; start: string }) => (!op.kind || o.kind === op.kind) && (!op.start || o.start === op.start);
-    const classes = ctx.occurrences.filter((o) => o.courseId === op.courseId && fits(o));
-    if (op.every) return classes.some((o) => o.classSessionId) ? { ...base, every: true, ...(op.kind ? { kind: op.kind } : {}) } : "no such weekly class";
-    const added = parsed.data!.operations.flatMap((o) => (o.op === "add_extra_session" && o.courseId === op.courseId && fits(o) ? [{ ...o, status: "extra" }] : []));
-    const all = [...classes, ...added].sort((x, y) => `${x.date} ${x.start}`.localeCompare(`${y.date} ${y.start}`));
-    let found: (typeof all)[number] | undefined;
+    const kind = op.kind ? { kind: op.kind } : {};
+    const starts = (o: { start: string }) => !op.start || o.start === op.start;
+    const classes = ctx.occurrences.filter((o) => o.courseId === op.courseId && (!op.kind || o.kind === op.kind));
+    if (op.every) return classes.some((o) => o.classSessionId && starts(o)) ? { ...base, every: true, ...kind, ...(op.start ? { start: op.start } : {}) } : "no such weekly class";
+    type Slot = { date: string; start: string; end: string; status: string; was?: { date: string; start: string } };
+    const now = classes.map((o) =>
+      parsed.data!.operations.reduce<Slot>((c, x) => {
+        const to = (date = c.date, start = c.start, end = c.end): Slot => ({ date, start, end, status: "rescheduled", was: o });
+        if ((x.op === "reschedule_occurrence" || x.op === "cancel_occurrence") && x.classSessionId === o.classSessionId && x.date === (o.originalDate ?? o.date))
+          return x.op === "cancel_occurrence" ? { ...o, status: "cancelled" } : to(x.newDate, x.newStart, x.newEnd);
+        if (x.op === "update_session_change" && x.sessionChangeId === o.sessionChangeId)
+          return x.fields.kind === "cancelled" ? { ...o, status: "cancelled" } : to(x.fields.newDate, x.fields.newStart, x.fields.newEnd);
+        return c;
+      }, o),
+    );
+    const added = parsed.data!.operations.flatMap((o): Slot[] => (o.op === "add_extra_session" && o.courseId === op.courseId && (!op.kind || o.kind === op.kind) ? [{ ...o, status: "extra" }] : []));
+    const all = [...now, ...added].sort((x, y) => `${x.date} ${x.start}`.localeCompare(`${y.date} ${y.start}`));
+    let found: Slot | undefined;
     if (op.date) {
-      const day = all.filter((o) => o.date === op.date);
-      if (day.length > 1) return "which class is unclear";
-      found = day[0];
+      let day = all.filter((o) => o.date === op.date && starts(o));
+      if (!day.length) day = all.filter((o) => !!o.was && o.was.date === op.date && starts(o.was)); // named by where it was
+      const on = day.filter((o) => o.status !== "cancelled");
+      if (on.length > 1) return "which class is unclear";
+      found = on[0] ?? day[0];
       if (!found) return "not a class in the timetable";
     } else {
       const sent = Math.max(...sources.map((m) => Date.parse(m.sentAt)));
       const at = (t: number) => Object.values(instantToLocal(new Date(t))).join(" ");
-      found = all.find((o) => o.status !== "cancelled" && `${o.date} ${o.end}` > at(sent) && `${o.date} ${o.start}` <= at(sent + 86_400_000));
+      found = all.find((o) => (starts(o) || (!!o.was && starts(o.was))) && o.status !== "cancelled" && `${o.date} ${o.end}` > at(sent) && `${o.date} ${o.start}` <= at(sent + 86_400_000));
       if (!found) return "no class in the next 24 hours";
     }
     return found.status === "cancelled" ? "the class is cancelled" : { ...base, date: found.date, start: found.start };

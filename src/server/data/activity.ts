@@ -201,7 +201,7 @@ export async function undoChange(tx: Tx, c: Change, actor: "student" | "system",
   if (c.entityType === "online_link") {
     const s = await aiLinkUndoState(tx, c, true);
     if (!s.ok) return s;
-    await undoAiLink(tx, s.u);
+    await undoAiLink(tx, c.studentId, s.u);
     await tx.update(autoChange).set({ undoneAt: new Date() }).where(and(eq(autoChange.studentId, c.studentId), eq(autoChange.id, c.id)));
     return { ok: true };
   }
