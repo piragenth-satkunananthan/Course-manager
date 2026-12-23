@@ -2,13 +2,29 @@
 # The recorder agent's logic (#127, spec #124 D4, D7, D8, D11; ADR-0008), apart from the desktop so it can be tested
 # (tests/unit/recorder-agent.test.ts). agent.sh sources it. Never prints a Zoom link, its passcode, the recorder token or
 # a Drive upload address.
+# Runs as root, the only one that may read the token. Zoom runs as abc and meets content from strangers, so root never opens
+# a path abc can write, and never itself parses what came from the desktop: see desk and reader.
 # shellcheck disable=SC2034 # REASON_* are used by agent.sh
 
 APP_URL=${RECORDER_APP_URL:-}
 TOKEN_FILE=${RECORDER_TOKEN_FILE:-/run/secrets/recorder-token}
 CHUNK=${RECORDER_CHUNK_BYTES:-8388608} # Drive wants multiples of 256 KiB
 RETRY_S=${RECORDER_RETRY_S:-5}
+BEAT_S=${RECORDER_BEAT_S:-25} # with a post's 30 s limit, still a report at least every 60 s (#129)
+UPLOAD_PAUSES=${RECORDER_UPLOAD_PAUSES:-60 600 3600} # before each new try of a failed upload (#129)
+MIN_FREE_KB=${RECORDER_MIN_FREE_KB:-10485760} # room for one class and its joined copy (3.5 h at 3 Mbit/s, twice)
+DESK_S=${RECORDER_DESK_S:-15} # a desktop command's time limit
 CLASS_TZ=Asia/Colombo # the app's one time zone (decision U2): /api/recorder/next gives local dates and times
+
+# On the desktop, as its user, and never for long: a desktop that hangs (or that a taken-over Zoom freezes) mustn't hold the
+# agent up while the heartbeat goes on (#129). timeout runs as root, so abc can't stop it. ZoomLauncher and ffmpeg run without.
+desk() { HOME=/config timeout -k 2 "$DESK_S" s6-setuidgid abc "$@"; }
+# Reads what came from the desktop (a screenshot, a part). As nobody, which owns no file and can't read the token, so a file
+# made to take over ffmpeg or ImageMagick gets nothing. Not as abc, which could change what a program of its own says.
+reader() { s6-setuidgid nobody "$@"; }
+look_at() { timeout -k 2 30 s6-setuidgid nobody "$@"; } # one screenshot
+# The files root opened for it, by descriptor: only an mp4, which can't make ffmpeg open anything else.
+FROM_FD=(-f mp4 -protocol_whitelist fd)
 
 log() { echo "$(date -u +%FT%TZ) $*"; }
 
@@ -47,6 +63,9 @@ mask_draw() {
 split() {
   if ! same_area "$1" "$3" && same_area "$2" "$3"; then echo yes; else echo no; fi
 }
+checked_area() { # what share-area.sh printed, or the whole screen: bash would run a command hidden in a "number"
+  if [[ $1 =~ ^[0-9]{1,4}(\ [0-9]{1,4}){3}$ ]]; then echo "$1"; else echo "1920 1080 0 0"; fi
+}
 same_area() { # within 8 px on each number
   local -a a b
   read -r -a a <<<"$1"
@@ -62,8 +81,32 @@ same_area() { # within 8 px on each number
 ocr_text() {
   local img=$1 draw
   draw=$(mask_draw "$2")
-  if [[ -n $draw ]]; then magick "$img" -fill black -draw "$draw" png:- | tesseract stdin - 2>/dev/null
-  else tesseract "$img" - 2>/dev/null; fi | tr '[:upper:]\n' '[:lower:] '
+  if [[ -n $draw ]]; then look_at magick "png:$img" -fill black -draw "$draw" png:- | look_at tesseract stdin - 2>/dev/null
+  else look_at tesseract "$img" - 2>/dev/null; fi | tr '[:upper:]\n' '[:lower:] '
+}
+
+# Zoom has gone when this returns: one that stays would be in the class after this one, and its window recorded as that one's.
+leave_meeting() {
+  pkill -x zoom || return 0
+  for _ in {1..50}; do pgrep -x zoom >/dev/null || return 0; sleep 0.2; done
+  log "Zoom didn't close: killing it"
+  pkill -KILL -x zoom
+  sleep 1
+  return 0
+}
+
+# Waits for the desktop's screen and sound. One that has died or hangs doesn't come back by itself, so after a minute the
+# service that runs both (and everything on the desktop) is started again.
+ready_desktop() {
+  local since=$SECONDS
+  until desk xdpyinfo >/dev/null 2>&1 && desk pactl info >/dev/null 2>&1; do
+    if ((SECONDS - since >= 60)); then
+      log "the desktop's screen or sound doesn't answer: starting it again"
+      s6-svc -r /run/service/svc-selkies
+      since=$SECONDS
+    fi
+    sleep 2
+  done
 }
 
 # --- the class -------------------------------------------------------------------------------------------------------
@@ -122,75 +165,272 @@ mask_url() {
 # --- the app ---------------------------------------------------------------------------------------------------------
 
 # api METHOD PATH [JSON]: prints the body, then the HTTP status on its own last line (000: no answer). The token goes to
-# curl on stdin, so it is never on a command line.
+# curl on stdin, so it is never on a command line. --data-raw: a body that starts with @ is not a file to send. -q (first, here
+# and in drive_put): no ~/.curlrc.
 api() {
   local out
   out=$(printf 'header = "Authorization: Bearer %s"\n' "$(<"$TOKEN_FILE")" |
-    curl -sS -K - -X "$1" ${3:+-H 'content-type: application/json' --data-binary "$3"} --max-time 30 -w '\n%{http_code}' "$APP_URL$2" 2>/dev/null) ||
+    curl -q -sS -K - -X "$1" ${3:+-H 'content-type: application/json' --data-raw "$3"} --max-time 30 -w '\n%{http_code}' "$APP_URL$2" 2>/dev/null) ||
     out=$'\n000'
   printf '%s' "$out"
 }
 
-# report ID STATUS [ERROR|DRIVE_FILE_ID]: tells the app, retrying when it doesn't answer. done carries the Drive file id,
-# failed its short reason (never the link).
+# report ID BODY: a class's last status, sent again when the app doesn't answer. Sets REPORT_CODE and REPORT_ANSWER.
 report() {
-  local id=$1 status=$2 body out code try
-  case $status in
-    done) body=$(jq -nc --arg f "$3" '{status: "done", driveFileId: $f}') ;;
-    failed) body=$(jq -nc --arg e "$3" '{status: "failed", error: $e}') ;; # the recorder contract's name for the reason
-    *) body=$(jq -nc --arg s "$status" '{status: $s}') ;;
-  esac
+  local out try
   for try in 1 2 3 4 5; do
-    out=$(api POST "/api/recorder/$id/status" "$body")
-    code=${out##*$'\n'}
-    [[ $code == 2* || $code == 4* ]] && break
+    out=$(api POST "/api/recorder/$1/status" "$2")
+    REPORT_CODE=${out##*$'\n'} REPORT_ANSWER=${out%$'\n'*}
+    [[ $REPORT_CODE == 2* || $REPORT_CODE == 4* ]] && break
     sleep $((RETRY_S * try))
   done
-  log "status $status: $code"
-  REPORT_CODE=$code
-  [[ $code == 2* ]]
+  log "status $(jq -r .status <<<"$2"): $REPORT_CODE"
+}
+
+# --- the heartbeat (#129) --------------------------------------------------------------------------------------------
+# The current status, posted again by a process of its own, so it goes on while this one joins parts, uploads or waits.
+
+BEAT="" BEAT_ID="" BEAT_STATUS="" # its process, and what it says
+LOST=""                           # 1 once the app has answered 409: the class is no longer the recorder's
+
+# set_status ID STATUS: the class's status from now on, until the next set_status or stop_beat.
+set_status() {
+  local code me=$BASHPID # taken here: in the background it would be the heartbeat's own
+  stop_beat
+  [[ -z $LOST ]] || return 1
+  code=$(api POST "/api/recorder/$1/status" "{\"status\":\"$2\"}")
+  code=${code##*$'\n'}
+  log "status $2: $code"
+  [[ $code == 409 ]] && { LOST=1; return 1; }
+  BEAT_ID=$1 BEAT_STATUS=$2
+  beat "$me" "$1" "$2" &
+  BEAT=$!
+}
+
+beat() { # $1 the agent's process: when that has died, nobody is recording, so the app must hear nothing more
+  local me=$BASHPID code
+  trap 'exit 0' TERM # taken between commands, so never with a post still on its way
+  while :; do
+    sleep "$BEAT_S" >/dev/null 2>&1 &
+    wait $!
+    [[ $(awk '/^PPid:/ {print $2}' "/proc/$me/status") == "$1" ]] || exit 0
+    code=$(api POST "/api/recorder/$2/status" "{\"status\":\"$3\"}")
+    code=${code##*$'\n'}
+    [[ $code == 409 ]] && exit 9
+    [[ $code == 2* ]] || log "heartbeat: $code"
+  done
+}
+
+# Returns once the heartbeat has ended and its last post is answered, so no older status can follow a last one.
+stop_beat() {
+  [[ -n $BEAT ]] || return 0
+  kill -TERM "$BEAT" 2>/dev/null
+  wait "$BEAT" 2>/dev/null
+  (($? == 9)) && LOST=1
+  BEAT=""
+  return 0
+}
+
+ours() { # false once the class is no longer the recorder's; a heartbeat that ended for another reason starts again
+  [[ -n $BEAT ]] && ! kill -0 "$BEAT" 2>/dev/null && { stop_beat; set_status "$BEAT_ID" "$BEAT_STATUS"; }
+  [[ -z $LOST ]]
+}
+
+pause() { # $1 seconds, cut short (and false) when the class is no longer the recorder's
+  local end=$((SECONDS + $1))
+  while ours && ((SECONDS < end)); do sleep 1; done
+  ours
+}
+
+# --- a class's folder ------------------------------------------------------------------------------------------------
+# <REC_DIR>/<class id>/, which only root can open (agent.sh's state_dir), holds part-NNN.mp4, then class.mp4, and until the
+# app has the class's last status:
+#   unfinished   the recording's name in Drive. All a restarted agent needs; the link is never written down.
+#   final.json   the last status, once there is one: sent again until the app answers it.
+
+class_dir() { # REC_DIR ID: the class's folder; false for an id that isn't a plain name
+  [[ $2 =~ ^[A-Za-z0-9-]{1,64}$ ]] && echo "$1/$2"
+}
+
+final_body() { # [REASON [DRIVE_FILE_ID [SECONDS]]]: done, or failed with a reason (never the link)
+  jq -nc --arg e "${1:-}" --arg f "${2:-}" --arg s "${3:-}" '(if $e == "" then {status: "done"} else {status: "failed", error: $e} end)
+    + (if $f == "" then {} else {driveFileId: $f} end) + (if $s == "" then {} else {durationSeconds: ($s | tonumber)} end)'
+}
+
+# send_final DIR BODY: the class's last status. Written down first, so neither a crash nor an app that is away loses it.
+# False when Drive couldn't confirm the file it names: final.json stays, to be sent again or replaced.
+send_final() {
+  stop_beat
+  [[ -z $LOST ]] || { give_back "$1"; return; }
+  echo "$2" >"$1/final.tmp" && mv "$1/final.tmp" "$1/final.json"
+  post_final "$1" "$2"
+}
+
+post_final() {
+  local dir=$1 id
+  id=$(basename "$dir")
+  report "$id" "$2"
+  [[ $2 == *driveFileId* && ($REPORT_CODE == 500 || $REPORT_CODE$REPORT_ANSWER == 409*drive_*) ]] && return 1
+  case $REPORT_CODE in
+    2*)
+      if [[ $2 == *driveFileId* ]]; then rm -rf "$dir" && log "class $id: in Drive; local files deleted"
+      else rm -f "$dir/unfinished" "$dir/final.json"; fi # its files stay a week for a look by hand
+      ;;
+    000 | 401 | 5*) log "class $id: last status not taken yet, kept to send again" ;;
+    *) give_back "$dir" ;;
+  esac
+}
+
+give_back() { # the class is no longer the recorder's: nothing more is sent, and its files stay a week
+  stop_beat
+  LOST=""
+  rm -f "$1/unfinished" "$1/final.json"
+  log "class $(basename "$1"): no longer the recorder's"
+}
+
+# resend_finals REC_DIR: each last status the app hasn't answered yet, again.
+resend_finals() {
+  local f dir
+  for f in "$1"/*/final.json; do
+    [[ -s $f ]] || continue
+    dir=${f%/*}
+    post_final "$dir" "$(<"$f")" || [[ $REPORT_CODE == 500 ]] || send_final "$dir" "$(final_body "$(drive_reason "$REPORT_ANSWER")")"
+  done
+}
+
+# recover REC_DIR: a class an agent before this one didn't finish (it crashed, or the VM or container restarted). Never
+# rejoined: what was saved goes to Drive and the class is failed. A class that has its last status isn't touched.
+recover() {
+  local f dir tries
+  for f in "$1"/*/unfinished; do
+    dir=${f%/*}
+    [[ -e $f && ! -s $dir/final.json ]] || continue
+    tries=$(cat "$dir/tries" 2>/dev/null)
+    [[ $tries =~ ^[1-9][0-9]{0,3}$ ]] || tries=0
+    tries=$((tries + 1))
+    echo "$tries" >"$dir/tries"
+    log "class $(basename "$dir"): not finished when the recorder stopped (try $tries)"
+    if ((tries <= 3)); then finish "$dir" "$REASON_STOPPED"
+    elif [[ -s $dir/class.mp4 ]]; then send_final "$dir" "$(final_body "$REASON_UPLOAD")" # it dies each time: enough
+    else send_final "$dir" "$(final_body "$REASON_PARTS")"; fi
+  done
+}
+
+# clean_up REC_DIR: a finished class's files stay a week for a look by hand, or less when the disk needs the room.
+clean_up() {
+  local dir
+  find "$1" -mindepth 1 -maxdepth 1 -mtime +7 -exec rm -rf {} +
+  while read -r _ dir; do
+    (($(df --output=avail -k "$1" | tail -1) < MIN_FREE_KB)) || return 0
+    [[ -e $dir/unfinished || -e $dir/final.json ]] && continue
+    log "disk nearly full: deleting the kept files of class $(basename "$dir")"
+    rm -rf "$dir"
+  done < <(find "$1" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' | sort -n)
+}
+
+# stop_leftovers PID_FILE: ends what an agent that died left running in this container (ffmpeg, an upload, a heartbeat):
+# its process group, as s6 starts each service in its own. Then writes this agent's pid there for the next one. The file
+# must be the container's own (/run, and recorder.service makes a new container each time), or the pid could be another's.
+stop_leftovers() {
+  local old
+  old=$(cat "$1" 2>/dev/null)
+  if [[ $old =~ ^[1-9][0-9]*$ && $old != "$$" ]] && kill -TERM -- "-$old" 2>/dev/null; then
+    log "stopping what the last agent left running"
+    for _ in {1..50}; do kill -0 -- "-$old" 2>/dev/null || break; sleep 0.2; done # ffmpeg finishes its part
+    kill -KILL -- "-$old" 2>/dev/null
+  fi
+  echo "$$" >"$1"
 }
 
 # --- the recording --------------------------------------------------------------------------------------------------
 
+# A fragmented mp4, each 2 s flushed to the file, so a part cut off by a crash still plays (a plain mp4 has no index until
+# ffmpeg closes it, and without flush_packets ffmpeg keeps the first 256 KB to itself).
+PART_FORMAT=(-movflags +empty_moov+default_base_moof -frag_duration 2000000 -flush_packets 1)
+
+PARTLY="" # why the class is only partly recorded (one of REASON_*), when it is
+
+# start_part W H X Y: a new part of only that area, no pointer, 15 fps, CRF 23, Zoom's sound (D11). Sets FF. With no sound to
+# be had (PulseAudio has died) the picture is recorded alone, with silence, so that the parts still go together.
+# ffmpeg, as abc, writes to a file root opened for it, so abc needs no folder in which it could swap a part or plant a link.
+# s6-setuidgid and not desk: a function in the background would make FF a shell, and stop_part would miss ffmpeg.
+start_part() {
+  local w h x y sink sound
+  read -r w h x y <<<"$1"
+  PART=$((PART + 1))
+  sink=$(desk pactl get-default-sink 2>/dev/null)
+  sound=(-f pulse -i "$sink.monitor") # what the meeting sounds like
+  [[ -n $sink ]] || { log "no sound to record"; PARTLY=$REASON_SOUND; sound=(-f lavfi -i anullsrc=r=48000:cl=stereo); }
+  HOME=/config s6-setuidgid abc ffmpeg -nostdin -hide_banner -loglevel warning \
+    -f x11grab -draw_mouse 0 -framerate 15 -video_size "${w}x${h}" -i "$DISPLAY+$x,$y" "${sound[@]}" \
+    -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac -b:a 96k \
+    "${PART_FORMAT[@]}" -f mp4 pipe:1 >"$DIR/$(printf 'part-%03d.mp4' "$PART")" 2>>"$DIR/ffmpeg.log" &
+  FF=$!
+  log "part $PART: ${w}x${h} at $x,$y"
+}
+
+stop_part() { # ffmpeg finishes the part on TERM (and exits 255); one that hangs is killed, and the part still plays
+  kill -TERM "$FF" 2>/dev/null
+  for _ in {1..150}; do kill -0 "$FF" 2>/dev/null || break; sleep 0.2; done
+  kill -KILL "$FF" 2>/dev/null
+  wait "$FF" 2>/dev/null
+  return 0
+}
+
 # join_parts DIR OUT: DIR's part-NNN.mp4 one after another into OUT. Parts of one size are copied as they are; when the
 # share's area changed, each is fitted into the largest (scaled down, then padded) and encoded again as recorded (D11).
-join_parts() {
-  local dir=$1 out=$2 p w h first="" same=1 W=0 H=0 i fc=""
-  local -a parts=() in=()
+# OUT is a normal mp4, its index first. 2 when no part has any video. A subshell, so the files it opens close with it.
+join_parts() (
+  dir=$1 out=$2 first="" same=1 W=0 H=0 list="" fc="" av=""
+  parts=() in=()
   for p in "$dir"/part-*.mp4; do
-    IFS=x read -r w h < <(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0:s=x "$p" 2>/dev/null) || continue
-    [[ -n $w ]] || continue # a part ffmpeg never got going
-    parts+=("$p")
+    # Its size, only if it has a first video packet: a part ffmpeg never got going has none.
+    read -r w h < <(reader ffprobe -v error "${FROM_FD[@]}" -select_streams v:0 -read_intervals '%+#1' -show_entries stream=width,height:packet=size -of json fd: 2>/dev/null <"$p" |
+      jq -r 'select(.packets[0]) | .streams[0] | "\(.width) \(.height)"')
+    [[ "$w $h" =~ ^[1-9][0-9]{0,4}\ [1-9][0-9]{0,4}$ ]] || continue
+    exec {fd}<"$p"
+    parts+=("$fd")
     first=${first:-"$w $h"}
     [[ "$w $h" == "$first" ]] || same=0
     ((w > W)) && W=$w
     ((h > H)) && H=$h
   done
-  case ${#parts[@]} in
-    0) return 1 ;;
-    1) mv "${parts[0]}" "$out" ;;
-    *)
-      if ((same)); then
-        printf "file '%s'\n" "${parts[@]}" >"$dir/parts.txt"
-        ffmpeg -nostdin -loglevel error -y -f concat -safe 0 -i "$dir/parts.txt" -c copy -movflags +faststart "$out"
-      else
-        for i in "${!parts[@]}"; do
-          in+=(-i "${parts[i]}")
-          fc+="[$i:v]scale=$W:$H:force_original_aspect_ratio=decrease,pad=$W:$H:(ow-iw)/2:(oh-ih)/2,setsar=1[v$i];"
-        done
-        for i in "${!parts[@]}"; do fc+="[v$i][$i:a]"; done
-        ffmpeg -nostdin -loglevel error -y "${in[@]}" -filter_complex "${fc}concat=n=${#parts[@]}:v=1:a=1[v][a]" -map '[v]' -map '[a]' \
-          -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart "$out"
-      fi
-      ;;
-  esac
+  ((${#parts[@]})) || return 2
+  # faststart opens the file a second time, by name: so it is nobody's own while it is written, in a folder nobody can't enter.
+  : >"$out" && chown nobody "$out" && exec {to}<>"$out" || return 1
+  if ((same)); then
+    for fd in "${parts[@]}"; do list+="file 'fd:'"$'\n'"option fd $fd"$'\n'"option format_whitelist mp4"$'\n'; done
+    reader ffmpeg -nostdin -loglevel error -y -f concat -safe 0 -protocol_whitelist pipe,fd -i pipe:0 \
+      -c copy -movflags +faststart -f mp4 "/dev/fd/$to" <<<"$list"
+  else
+    for i in "${!parts[@]}"; do
+      in+=("${FROM_FD[@]}" -fd "${parts[i]}" -i fd:)
+      fc+="[$i:v]scale=$W:$H:force_original_aspect_ratio=decrease,pad=$W:$H:(ow-iw)/2:(oh-ih)/2,setsar=1[v$i];"
+      av+="[v$i][$i:a]"
+    done
+    reader ffmpeg -nostdin -loglevel error -y "${in[@]}" -filter_complex "$fc${av}concat=n=${#parts[@]}:v=1:a=1[v][a]" -map '[v]' -map '[a]' \
+      -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart -f mp4 "/dev/fd/$to"
+  fi
+  rc=$?
+  pkill -KILL -u nobody 2>/dev/null # nothing a part started may go on writing to it
+  ((rc == 0)) || return 1
+  chown root:root "$out" && chmod 600 "$out"
+)
+
+# put_together DIR: DIR/class.mp4 from its parts, which then go. A class.mp4 that is there is whole, whenever a crash came.
+put_together() {
+  local dir=$1 rc
+  if [[ ! -s $dir/class.mp4 ]]; then
+    join_parts "$dir" "$dir/joining.mp4" || { rc=$?; rm -f "$dir/joining.mp4"; return $rc; }
+    sync "$dir/joining.mp4" && mv "$dir/joining.mp4" "$dir/class.mp4" || return 1
+  fi
+  rm -f "$dir"/part-*.mp4
 }
 
 # --- Drive -----------------------------------------------------------------------------------------------------------
 
 # drive_put URL FILE: a resumable upload in CHUNK pieces; prints the Drive file's id once Drive confirms it. After a lost
-# chunk or a 5xx it asks Drive how much it has (Content-Range: bytes */size) and goes on from there.
+# chunk or a 5xx it asks Drive how much it has (Content-Range: bytes */size) and goes on from there. 2: Drive is full.
 drive_put() {
   local url=$1 f=$2 size off=0 end tries=0 ask=0 code range tmp
   size=$(stat -c %s "$f")
@@ -199,11 +439,11 @@ drive_put() {
   trap "rm -rf '$tmp'" RETURN
   while :; do
     if ((ask)); then
-      code=$(printf 'url = "%s"\n' "$url" | curl -sS -K - -X PUT -H "Content-Range: bytes */$size" -H 'Content-Length: 0' \
+      code=$(printf 'url = "%s"\n' "$url" | curl -q -sS -K - -X PUT -H "Content-Range: bytes */$size" -H 'Content-Length: 0' \
         --max-time 60 -D "$tmp/h" -o "$tmp/b" -w '%{http_code}' 2>/dev/null) || code=000
     else
       end=$((off + CHUNK < size ? off + CHUNK : size))
-      code=$(printf 'url = "%s"\n' "$url" | curl -sS -K - -X PUT -H "Content-Range: bytes $off-$((end - 1))/$size" -H 'Content-Type: video/mp4' \
+      code=$(printf 'url = "%s"\n' "$url" | curl -q -sS -K - -X PUT -H "Content-Range: bytes $off-$((end - 1))/$size" -H 'Content-Type: video/mp4' \
           --data-binary @<(tail -c +$((off + 1)) "$f" | head -c $((end - off))) --max-time 600 -D "$tmp/h" -o "$tmp/b" -w '%{http_code}' 2>/dev/null) || code=000
     fi
     case $code in
@@ -213,15 +453,17 @@ drive_put() {
         ;;
       308)
         range=$(tr -d '\r' <"$tmp/h" | awk -F'[=-]' 'tolower($0) ~ /^range: bytes=/ {print $3}')
-        off=$((${range:--1} + 1)) ask=0 tries=0
+        [[ $range =~ ^(0|[1-9][0-9]{0,14})$ ]] || range=-1 # none: it has nothing yet
+        off=$((range + 1)) ask=0 tries=0
         ;;
       000 | 429 | 5??)
-        ((++tries > 6)) && { log "drive upload: no answer after $tries tries ($code)"; return 1; }
+        ((++tries > 6)) && { log "drive upload: no answer after $tries tries ($code)" >&2; return 1; }
         sleep $((RETRY_S * tries))
         ask=1
         ;;
       *)
-        log "drive upload: $code" # 404 or 410: the upload session has gone
+        log "drive upload: $code" >&2 # stdout is the file's id. 404 or 410: the upload session has gone
+        grep -qs storageQuotaExceeded "$tmp/b" && return 2
         return 1
         ;;
     esac
@@ -229,53 +471,65 @@ drive_put() {
 }
 
 REASON_UPLOAD="couldn't upload the recording to Google Drive"
+REASON_FULL="Google Drive is full"
 REASON_DRIVE="Google Drive isn't connected"
+REASON_PARTS="the recording couldn't be put together"
+REASON_STOPPED="the recorder stopped during the class; what was recorded is in Drive"
+REASON_ZOOM="Zoom stopped during the class; what was recorded is in Drive"
+REASON_SOUND="the sound stopped during the class; what was recorded is in Drive"
+REASON_GAP="the recording stopped during the class; what was recorded is in Drive"
+
+drive_reason() { # $1: the app's answer about Drive
+  case $1 in
+    *drive_full*) echo "$REASON_FULL" ;;
+    *drive_not_connected*) echo "$REASON_DRIVE" ;;
+    *) echo "$REASON_UPLOAD" ;;
+  esac
+}
 
 # The recording's name in Drive (D5), from /api/recorder/next's JSON: "<code> <yyyy-mm-dd> <hh-mm> <kind>.mp4", with no
 # slash (the app refuses one, and a Course code may have it).
 drive_name() { jq -r '"\(.courseCode) \(.date) \(.startTime | gsub(":"; "-")) \(.kind).mp4" | gsub("[/\\\\]"; "-")' <<<"$1"; }
 
-# finish ID FILE NAME: uploading, the upload to the address the app gives, done with the Drive file id, then the local
-# file is deleted (D11: only after Drive confirms). On failure the file stays and the class is reported failed.
+# finish DIR [REASON]: uploading, the parts put together, the upload to the address the app gives, then done with the Drive
+# file id (failed with REASON and the file id when only a part was recorded), and the files are deleted (D11: only after
+# Drive confirms). A failed upload is tried again with a new address after each of UPLOAD_PAUSES, then it is failed.
 finish() {
-  local id=$1 f=$2 name=$3 out code url file_id ask try
-  report "$id" uploading
+  local dir=$1 why=${2:-} f=$1/class.mp4 id name ask out code url reason file_id="" secs gap
+  id=$(basename "$dir") name=$(<"$dir/unfinished")
+  set_status "$id" uploading || { give_back "$dir"; return; }
+  put_together "$dir"
+  case $?${why:+ partly} in
+    0*) ;;
+    "2 partly") send_final "$dir" "$(final_body "${why%%;*} and nothing was saved")"; return ;;
+    *) send_final "$dir" "$(final_body "$REASON_PARTS")"; return ;; # the parts stay for a look
+  esac
+  secs=$(reader ffprobe -v error "${FROM_FD[@]}" -show_entries format=duration -of csv=p=0 fd: 2>/dev/null <"$f")
+  secs=${secs%.*}
+  [[ $secs =~ ^[1-9][0-9]{0,4}$ ]] || secs=""
   ask=$(jq -nc --arg n "$name" --argjson s "$(stat -c %s "$f")" '{name: $n, sizeBytes: $s, mimeType: "video/mp4"}')
-  for try in 1 2 3 4 5 6; do # a 5xx: the app couldn't reach Google this time
-    out=$(api POST "/api/recorder/$id/upload" "$ask")
-    code=${out##*$'\n'}
-    [[ $code == 000 || $code == 5* ]] || break
-    sleep $((RETRY_S * try))
-  done
-  url=$(jq -r '.uploadUrl // empty' <<<"${out%$'\n'*}" 2>/dev/null)
-  if [[ $code == 409 && ${out%$'\n'*} == *drive_not_connected* ]]; then
-    log "upload address: Drive isn't connected"
-    report "$id" failed "$REASON_DRIVE"
-    return
-  elif [[ $code != 200 || -z $url ]]; then
-    log "upload address: $code"
-  elif file_id=$(drive_put "$url" "$f") && [[ -n $file_id ]]; then
-    if report "$id" "done" "$file_id"; then
-      rm -f "$f"
-      log "uploaded; local file deleted"
-    else # the recording is in Drive: resend_done tells the app later
-      echo "$file_id" >"$f.drive-file-id"
-      log "uploaded as Drive file $file_id; done not taken yet, kept to send again"
+  for gap in 0 $UPLOAD_PAUSES; do
+    ((gap)) && log "trying again in $gap s"
+    [[ -n $BEAT ]] || set_status "$id" uploading # stopped for a last status that Drive couldn't confirm
+    pause "$gap" || { give_back "$dir"; return; }
+    if [[ -z $file_id ]]; then
+      out=$(api POST "/api/recorder/$id/upload" "$ask")
+      code=${out##*$'\n'} out=${out%$'\n'*}
+      [[ $code == 409 && $out != *drive_* ]] && { give_back "$dir"; return; }
+      url=$(jq -r '.uploadUrl // empty' <<<"$out" 2>/dev/null)
+      if [[ $code != 200 || -z $url ]]; then
+        reason=$(drive_reason "$out")
+        log "upload address: $code ($reason)"
+        continue
+      fi
+      file_id=$(drive_put "$url" "$f") || {
+        (($? == 2)) && reason=$REASON_FULL || reason=$REASON_UPLOAD
+        file_id=""
+        continue
+      }
     fi
-    return
-  fi
-  report "$id" failed "$REASON_UPLOAD"
-}
-
-# resend_done DIR: done again for each recording in DIR/<class id>/ that is in Drive but the app didn't take, until the app
-# takes it (then the recording goes) or says no, as once the class is no longer the recorder's (then it stays a week).
-resend_done() {
-  local f id
-  for f in "$1"/*/*.drive-file-id; do
-    [[ -e $f ]] || continue
-    id=$(basename "$(dirname "$f")")
-    report "$id" "done" "$(<"$f")"
-    if [[ $REPORT_CODE == 2* ]]; then rm -rf "$(dirname "$f")"
-    elif [[ $REPORT_CODE == 4* ]]; then log "class $id: the app refused done for Drive file $(<"$f")" && rm -f "$f"; fi
+    send_final "$dir" "$(final_body "$why" "$file_id" "$secs")" && return
+    reason=$(drive_reason "$REPORT_ANSWER")
   done
+  send_final "$dir" "$(final_body "$reason")"
 }

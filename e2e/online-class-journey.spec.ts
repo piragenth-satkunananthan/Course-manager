@@ -1,6 +1,7 @@
 // Seam: an online class from its Zoom link to its recording (#130), at phone and desktop sizes: the Student adds the link
 // in the app, a fake recorder with its own token reports on the class and uploads to a fake Google Drive, and the class
-// shows "Recording". Then the recorded screens at 320 px and at 640 px (a 1280 px window at 200% zoom), light and dark.
+// shows "Recording". Then the recorded screens, and those of a class that wasn't recorded and an almost full Google Drive
+// (#129), at 320 px and at 640 px (a 1280 px window at 200% zoom), light and dark.
 import { createHash, randomBytes } from "node:crypto";
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { Pool } from "pg";
@@ -57,16 +58,22 @@ async function studentWithClass(page: Page, code: string) {
   return { courseId, H, cls, classSessionId: (await added.json()).id as string };
 }
 
-/** What the recorder does (ADR-0008), with only its own token: takes the class, reports, uploads to Drive, says it's done. */
-async function record(request: APIRequestContext, code: string, beforeDone = async () => {}) {
-  const headers = { authorization: `Bearer ${TOKEN}` };
+const headers = { authorization: `Bearer ${TOKEN}` };
+/** The recorder takes the class. Returns how it reports on it. */
+async function take(request: APIRequestContext, code: string) {
   const next = await request.get("/api/recorder/next", { headers });
   expect(next.status()).toBe(200);
   const given = await next.json();
   expect(given).toMatchObject({ link: LINK, courseCode: code, kind: "lecture", joinAs: "Student (recorder)" });
   const report = async (data: object) => expect((await request.post(`/api/recorder/${given.id}/status`, { headers, data })).status()).toBe(204);
+  return { id: given.id as string, report };
+}
+
+/** What the recorder does (ADR-0008), with only its own token: takes the class, reports, uploads to Drive, says it's done. */
+async function record(request: APIRequestContext, code: string, beforeDone = async () => {}) {
+  const { id, report } = await take(request, code);
   for (const status of ["waiting_room", "recording", "uploading"]) await report({ status });
-  const upload = await request.post(`/api/recorder/${given.id}/upload`, { headers, data: { name: `${code} lecture.mp4`, sizeBytes: VIDEO.length, mimeType: "video/mp4" } });
+  const upload = await request.post(`/api/recorder/${id}/upload`, { headers, data: { name: `${code} lecture.mp4`, sizeBytes: VIDEO.length, mimeType: "video/mp4" } });
   expect(upload.status()).toBe(200);
   const put = await fetch((await upload.json()).uploadUrl, { method: "PUT", headers: { "content-range": `bytes 0-${VIDEO.length - 1}/${VIDEO.length}` }, body: VIDEO });
   const file = (await put.json()) as { id: string };
@@ -150,6 +157,40 @@ for (const width of [320, 640]) {
         await toggle.click();
         await expect(page.getByRole("alertdialog")).toBeVisible();
         await fits("consent dialog");
+      });
+
+      test("a class that wasn't recorded, its Activity Log entry and an almost full Google Drive fit", async ({ page, request }, info) => {
+        test.skip(info.project.name !== "phone", "one run per width is enough");
+        const code = `OF${width}${colorScheme === "dark" ? "D" : "L"}`;
+        const { courseId, H, cls, classSessionId } = await studentWithClass(page, code);
+        const fits = async (what: string) => {
+          expect(await auditLayout(page, 44), `${what} at ${width}px`).toMatchObject({ sidewaysScroll: 0, small: [] });
+          await page.screenshot({ path: `test-results/screenshots/online-${width}-${colorScheme}-${what.replaceAll(" ", "-")}.png`, fullPage: true });
+        };
+        expect((await page.request.put("/api/v1/online-classes", { headers: H, data: { courseId, classSessionId, ...cls, every: false, link: LINK } })).status()).toBe(204);
+        const { report } = await take(request, code);
+        await report({ status: "waiting_room" });
+        await report({ status: "failed", error: "not let in from the waiting room" });
+        const pool = new Pool({ connectionString: TEST_DATABASE_URL });
+        await pool.query("update google_drive_link set almost_full_at = now() where student_id = (select student_id from course where id = $1)", [courseId]);
+        await pool.end();
+        const why = "Not recorded: not let in from the waiting room";
+
+        await page.goto(`/timetable?date=${cls.date}`);
+        await expect(row(page, code).getByText(why)).toBeVisible();
+        await fits("class not recorded");
+        await row(page, code).getByRole("button").first().click();
+        await expect(page.getByRole("dialog").getByText(why)).toBeVisible();
+        await expect(page.getByRole("dialog").getByRole("button", { name: "Change link" })).toHaveCount(0);
+        await fits("class not recorded sheet");
+
+        await page.goto("/activity");
+        await expect(page.getByText(new RegExp(`^Couldn't record ${code} lecture on .*: not let in from the waiting room$`))).toBeVisible();
+        await fits("activity log not recorded");
+
+        await openSettings(page, "#online-classes");
+        await expect(page.getByRole("region", { name: "Online classes" }).getByText(/^Google Drive is almost full/)).toBeVisible();
+        await fits("settings drive almost full");
       });
     });
   }

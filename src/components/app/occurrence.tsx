@@ -1,8 +1,8 @@
 "use client";
 // One class on one day (design-system §6.2) and its sheet (§7.4): cancel, reschedule, or edit or remove a change; and its
-// Zoom link (#127) for this class or every class, the message it came from (#128), and its recording in Drive once done.
+// Zoom link (#127) for this class or every class, the message it came from (#128), and its recording in Drive once done, or why there is none (#129).
 import { usePrefs } from "./prefs";
-import { ArrowRightLeft, Ban, CircleCheck, CircleDot, CircleMinus, CirclePlus, CircleX, CirclePlay, Plus, Video } from "lucide-react";
+import { ArrowRightLeft, Ban, CircleCheck, CircleDot, CircleMinus, CirclePlus, CircleX, CirclePlay, Plus, Video, VideoOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { apiFetch, type ApiError, toastApiError } from "@/lib/api-fetch";
 import { COLOUR_BG } from "@/lib/course-colours";
-import { formatDate, SESSION_KIND_LABEL } from "@/lib/format";
+import { formatDate, SESSION_KIND_LABEL, whyNotRecorded } from "@/lib/format";
 import { OnlineLinkForm } from "@/shared/schemas/online-class";
 import { ExtraForm, type Occurrence, RescheduleForm, SESSION_KINDS, SessionChange } from "@/shared/schemas/timetable";
 import { applyServerError, CheckboxField, CourseField, type CourseOption, ErrorSummary, SaveButton, SelectField, TextField, useAppForm } from "./form";
@@ -163,9 +163,9 @@ export function OccurrenceSheet({ o, open, onOpenChange }: { o: Occurrence; open
                 <span className="text-muted-foreground">No online class link</span>
               )}
             </p>
-            {/* A recorded class's link is history now: the server would refuse a change */}
-            {o.recordingLink ? (
-              <RecordingLink href={o.recordingLink} />
+            {/* Once the recorder is done with a class its link is history: the server would refuse a change */}
+            {o.recordingLink || o.recordingError ? (
+              o.recordingLink && <RecordingLink href={o.recordingLink} />
             ) : o.onlineLink ? (
               <>
                 <Button variant="outline" onClick={() => setMode("link")}>Change link</Button>
@@ -174,6 +174,11 @@ export function OccurrenceSheet({ o, open, onOpenChange }: { o: Occurrence; open
             ) : (
               <Button variant="outline" onClick={() => setMode("link")}>Add link</Button>
             )}
+          </div>
+        )}
+        {o.recordingError && (
+          <div className="-mt-2 pb-4">
+            <NotRecorded o={o} reason={o.recordingError} />
           </div>
         )}
         {/* #128: the group message the AI took the link from */}
@@ -226,6 +231,16 @@ function RecordingLink({ href }: { href: string }) {
       <CirclePlay size={20} strokeWidth={1.75} aria-hidden="true" />
       Recording<span className="sr-only"> (opens in Google Drive)</span>
     </a>
+  );
+}
+
+/** #129: why the class wasn't recorded; with a recording, why it is only a part. */
+function NotRecorded({ o, reason }: { o: Occurrence; reason: string }) {
+  return (
+    <p className="flex items-start gap-2 text-sm text-warning wrap-anywhere">
+      <VideoOff size={20} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+      {o.recordingLink ? "Not all recorded" : "Not recorded"}: {whyNotRecorded(reason)}
+    </p>
   );
 }
 
@@ -283,9 +298,10 @@ export function SessionItem({ o, now }: { o: Occurrence; now: boolean }) {
           </span>
         </span>
       </button>
-      {o.recordingLink && (
+      {(o.recordingLink || o.recordingError) && (
         <div className="px-3 pb-2">
-          <RecordingLink href={o.recordingLink} />
+          {o.recordingLink && <RecordingLink href={o.recordingLink} />}
+          {o.recordingError && <NotRecorded o={o} reason={o.recordingError} />}
         </div>
       )}
       {markable && (

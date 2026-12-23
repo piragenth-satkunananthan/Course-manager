@@ -262,7 +262,7 @@ export async function getOccurrences(studentId: string, from: string, to: string
 /** #127: each class's Zoom link: its own (a "cancelled" row: none this time), else its weekly class's; #128: and the message it came from. */
 async function onlineLinks(studentId: string, sessionIds: string[], from: string, to: string) {
   const own = await db
-    .select({ courseId: onlineClass.courseId, date: onlineClass.date, startTime: onlineClass.startTime, linkEnc: onlineClass.linkEnc, status: onlineClass.status, messageId: onlineClass.sourceMessageId, driveLink: onlineClass.driveLink })
+    .select({ courseId: onlineClass.courseId, date: onlineClass.date, startTime: onlineClass.startTime, linkEnc: onlineClass.linkEnc, status: onlineClass.status, messageId: onlineClass.sourceMessageId, driveLink: onlineClass.driveLink, failureReason: onlineClass.failureReason })
     .from(onlineClass)
     .where(and(eq(onlineClass.studentId, studentId), between(onlineClass.date, from, to)));
   const weekly = sessionIds.length
@@ -287,10 +287,10 @@ async function onlineLinks(studentId: string, sessionIds: string[], from: string
     const r = byClass.get(k);
     if (r) {
       const off = r.status === "cancelled";
-      return { onlineLink: off ? null : decrypt(r.linkEnc, key!), onlineLinkEvery: false, onlineLinkFrom: off ? null : sourceOf(r.messageId), recordingLink: r.status === "done" ? r.driveLink : null };
+      return { onlineLink: off ? null : decrypt(r.linkEnc, key!), onlineLinkEvery: false, onlineLinkFrom: off ? null : sourceOf(r.messageId), recordingLink: r.driveLink, recordingError: r.failureReason };
     }
     const w = o.classSessionId ? byWeekly.get(o.classSessionId) : undefined;
-    return { onlineLink: w?.link ?? null, onlineLinkEvery: !!w, onlineLinkFrom: w?.from ?? null, recordingLink: null };
+    return { onlineLink: w?.link ?? null, onlineLinkEvery: !!w, onlineLinkFrom: w?.from ?? null, recordingLink: null, recordingError: null };
   };
 }
 

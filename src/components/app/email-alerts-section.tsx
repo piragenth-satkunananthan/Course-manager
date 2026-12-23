@@ -15,6 +15,7 @@ const ALERTS: Record<(typeof ALERT_GROUP_IDS)[number], string> = {
   whatsapp: "WhatsApp disconnected or logged out",
   ai: "The AI keeps failing, or NVIDIA refused the key",
   overflow: "Too many changes in one batch",
+  recording: "An online class wasn't recorded, or Google Drive is almost full",
 };
 
 export function EmailAlertsSection({ email, alertsOff }: { email: EmailSetting; alertsOff: string[] }) {

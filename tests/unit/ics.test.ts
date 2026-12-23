@@ -8,7 +8,7 @@ import type { Occurrence } from "@/shared/schemas/timetable";
 
 const occ = (o: Partial<Occurrence>): Occurrence => ({
   classSessionId: "s1", courseId: "c1", courseCode: "CS2010", colour: "blue", date: "2026-12-03", startTime: "08:00", endTime: "10:00", location: "Hall A",
-  kind: "lecture", status: "normal", originalDate: null, originalStartTime: null, sessionChangeId: null, sessionChangeVersion: null, sessionGroupName: null, attendance: null, onlineLink: null, onlineLinkEvery: false, onlineLinkFrom: null, recordingLink: null, ...o,
+  kind: "lecture", status: "normal", originalDate: null, originalStartTime: null, sessionChangeId: null, sessionChangeVersion: null, sessionGroupName: null, attendance: null, onlineLink: null, onlineLinkEvery: false, onlineLinkFrom: null, recordingLink: null, recordingError: null, ...o,
 });
 const now = new Date("2026-12-02T03:04:05.678Z");
 

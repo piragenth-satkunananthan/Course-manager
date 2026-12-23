@@ -1,18 +1,19 @@
 // Online classes (#127, spec #124): Zoom links on classes, and the recorder's work. A link is encrypted with the data key
 // and never logged. A class is matched to its online_class row by (Course, date, start time).
 import { createHash, timingSafeEqual } from "node:crypto";
-import { and, between, desc, eq, gte, inArray, isNull, notInArray } from "drizzle-orm";
+import { and, between, desc, eq, gte, inArray, isNull, lte, min, notInArray, or, sql } from "drizzle-orm";
 import { decrypt, encrypt, loadKey } from "@/server/crypto";
 import { db, type Tx } from "@/server/db/client";
-import { activityEvent, classSession, course, inboxMessage, onlineClass, onlineLinkChange, recorderToken, semester, user } from "@/server/db/schema";
+import { activityEvent, classSession, course, inboxMessage, onlineClass, onlineLinkChange, recorderToken, recordingDue, semester, user } from "@/server/db/schema";
 import { expandOccurrences } from "@/server/domain/occurrences";
-import { HAND_OUT_MIN, recorderHas } from "@/server/domain/recorder";
+import { HAND_OUT_MIN, missedEnd, type RecorderClass, recorderHas } from "@/server/domain/recorder";
 import { instantToLocal, localToInstant, todayIn } from "@/server/domain/time";
 import { DriveDisconnected, DriveRefused } from "@/server/google/drive";
 import { AppError, invalid, notFound } from "@/server/http/errors";
 import { formatDate, WEEKDAYS } from "@/lib/format";
 import type { Operation } from "@/shared/schemas/ai-ops";
 import { type OnlineLinkSet, type RecorderStatus, type RecorderUpload, zoomLinksIn } from "@/shared/schemas/online-class";
+import { log } from "@/server/log";
 import { raiseAlert } from "./alerts";
 import type * as z from "zod";
 import { courseFileLink, courseUploadSession } from "./google-drive";
@@ -86,13 +87,19 @@ export async function recordableClasses(from: Date, to: Date) {
   return out;
 }
 
-/** The classes the recorder has, straight from online_class: a Course's recording turned off, an archive or a Session Change doesn't drop them. */
-export async function recorderClasses() {
+/**
+ * The classes the recorder has, straight from online_class: a Course's recording turned off, an archive or a Session
+ * Change doesn't drop them. With `since`, also the ones it had that it reported on from then (#129).
+ */
+export async function recorderClasses(since?: Date) {
   const rows = await db
-    .select({ date: onlineClass.date, startTime: onlineClass.startTime, endTime: onlineClass.endTime, status: onlineClass.status })
+    .select()
     .from(onlineClass)
-    .where(inArray(onlineClass.status, BUSY));
-  return rows.map((r) => ({ status: r.status, startsAt: localToInstant(r.date, r.startTime), endsAt: r.endTime ? localToInstant(r.date, r.endTime) : null }));
+    .where(or(inArray(onlineClass.status, BUSY), since && gte(onlineClass.reportedAt, since)));
+  return rows.map(({ id, status, restartAt, restartedAt, ...r }) => ({
+    id, status, restartAt, restartedAt, reportedAt: r.reportedAt ?? r.updatedAt, // no report time: taken before #129
+    startsAt: localToInstant(r.date, r.startTime), endsAt: r.endTime ? localToInstant(r.date, r.endTime) : null,
+  }));
 }
 
 /** The recorder's next class (D4): one link at a time, each given out once, within 15 minutes of its start; the earliest first (D9). */
@@ -105,10 +112,10 @@ export async function takeNextClass(now: Date) {
   for (const c of due) {
     // Given out once: only a "scheduled" row turns "starting", and a weekly class's row is made here, once.
     const [taken] = c.rowId
-      ? await db.update(onlineClass).set({ status: "starting" }).where(and(eq(onlineClass.id, c.rowId), eq(onlineClass.status, "scheduled"))).returning({ id: onlineClass.id })
+      ? await db.update(onlineClass).set({ status: "starting", reportedAt: now }).where(and(eq(onlineClass.id, c.rowId), eq(onlineClass.status, "scheduled"))).returning({ id: onlineClass.id })
       : await db
           .insert(onlineClass)
-          .values({ studentId: c.studentId, courseId: c.courseId, classSessionId: c.classSessionId, date: c.date, startTime: c.startTime, endTime: c.endTime, linkEnc: encrypt(c.link, loadKey()), status: "starting" })
+          .values({ studentId: c.studentId, courseId: c.courseId, classSessionId: c.classSessionId, date: c.date, startTime: c.startTime, endTime: c.endTime, linkEnc: encrypt(c.link, loadKey()), status: "starting", reportedAt: now })
           .onConflictDoNothing()
           .returning({ id: onlineClass.id });
     if (!taken) continue;
@@ -119,9 +126,10 @@ export async function takeNextClass(now: Date) {
 }
 
 /**
- * The recorder's report on a class it has; false once that class is done or failed, or was never given out. done comes
- * with its Drive file, checked to be one the app put in the Course's folder; the class then shows it as "Recording",
- * and the Activity Log as "Recorded …". An {error} when Drive can't confirm the file.
+ * The recorder's report on a class it has; false once that class is done, failed or skipped, or was never given out. The
+ * same status again, or a late earlier one, only says it is still there (#129). done, and failed when part of the class
+ * was saved, comes with its Drive file, checked to be one the app put in the Course's folder; the class then shows it as
+ * "Recording". An {error} when Drive can't confirm the file.
  */
 export async function setRecorderStatus(id: string, { status, reason, error, driveFileId, durationSeconds }: z.output<typeof RecorderStatus>) {
   let driveLink: string | null = null;
@@ -138,18 +146,89 @@ export async function setRecorderStatus(id: string, { status, reason, error, dri
   return db.transaction(async (tx) => {
     const [r] = await tx
       .update(onlineClass)
-      .set({ status, failureReason: reason ?? error ?? null, ...(driveFileId && { driveFileId, driveLink, durationSeconds }) })
+      .set({
+        status: sql`greatest(${onlineClass.status}, ${status}::online_class_status)`, // the enum's order is a class's order
+        reportedAt: new Date(),
+        ...((status === "failed" || status === "skipped") && { failureReason: reason || error || "the recorder didn't say why" }),
+        ...(driveFileId && { driveFileId, driveLink, durationSeconds }),
+      })
       .where(and(eq(onlineClass.id, id), inArray(onlineClass.status, BUSY)))
       .returning();
     if (!r) return false;
-    if (status === "done") {
-      const [c] = await tx.select({ code: course.code }).from(course).where(eq(course.id, r.courseId));
-      const [s] = r.classSessionId ? await tx.select({ kind: classSession.kind }).from(classSession).where(eq(classSession.id, r.classSessionId)) : [];
-      const payload = { onlineClassId: r.id, courseId: r.courseId, courseCode: c!.code, kind: s?.kind ?? null, date: r.date, startTime: hhmm(r.startTime), driveLink, durationSeconds: durationSeconds ?? null };
-      await tx.insert(activityEvent).values({ studentId: r.studentId, kind: "recording_done", payload });
-    }
+    if (!(BUSY as readonly string[]).includes(r.status)) await logRecording(tx, r);
     return true;
   });
+}
+
+/**
+ * The Activity Log's entry for a class that ended, in the transaction that ends it, so it is told once: "Recorded …", or
+ * why it wasn't (#129), which the worker's next minute emails (sendWaitingAlerts).
+ */
+async function logRecording(tx: Tx, r: typeof onlineClass.$inferSelect) {
+  const [c] = await tx.select({ code: course.code }).from(course).where(eq(course.id, r.courseId));
+  const [s] = r.classSessionId ? await tx.select({ kind: classSession.kind }).from(classSession).where(eq(classSession.id, r.classSessionId)) : [];
+  const payload = { onlineClassId: r.id, courseId: r.courseId, courseCode: c!.code, kind: s?.kind ?? null, date: r.date, startTime: hhmm(r.startTime), driveLink: r.driveLink, durationSeconds: r.durationSeconds };
+  await tx.insert(activityEvent).values({ studentId: r.studentId, ...(r.status === "done" ? { kind: "recording_done", payload } : { kind: "recording_failed", payload: { ...payload, reason: r.failureReason, emailWaiting: true } }) });
+}
+
+/** The recorder still has the class and hasn't reported on it since the worker looked. */
+const silentSince = (c: { reportedAt: Date }) => and(inArray(onlineClass.status, BUSY), or(isNull(onlineClass.reportedAt), lte(onlineClass.reportedAt, c.reportedAt)));
+
+/** #129: the worker ends a class the recorder can't finish, unless the recorder reported since the worker looked. */
+export const failClass = (c: { id: string; reportedAt: Date }, reason: string) =>
+  db.transaction(async (tx) => {
+    const [r] = await tx
+      .update(onlineClass)
+      .set({ status: "failed", failureReason: reason })
+      .where(and(eq(onlineClass.id, c.id), silentSince(c)))
+      .returning();
+    if (r) await logRecording(tx, r);
+  });
+
+/** #129: the recorder VM's restart for a class begins; false when the recorder reported since the worker looked. */
+export const beginRestart = async (c: { id: string; reportedAt: Date }, now: Date) =>
+  (await db.update(onlineClass).set({ restartAt: now }).where(and(eq(onlineClass.id, c.id), isNull(onlineClass.restartAt), silentSince(c))).returning({ id: onlineClass.id })).length > 0;
+
+/** #129: and its VM, deallocated, is being started again. */
+export const markRestarted = (id: string, now: Date) => db.update(onlineClass).set({ restartedAt: now }).where(eq(onlineClass.id, id));
+
+/** #129: the start of the first day with a class still to be recorded or told about; null when there is none. */
+export async function firstDue() {
+  const [d] = await db.select({ date: min(recordingDue.date) }).from(recordingDue);
+  return d?.date ? localToInstant(d.date, "00:00") : null;
+}
+
+/**
+ * #129: ends each class whose time to be given out passed with no recorder taking it. Only one the worker saw asked for in
+ * time (recording_due, kept here to the classes that still are): one whose recording or link came later is left alone.
+ */
+export async function endMissedClasses(now: Date, recordable: Awaited<ReturnType<typeof recordableClasses>>, others: RecorderClass[]) {
+  const keyOf = (c: { courseId: string; date: string; startTime: string }) => `${c.courseId}|${c.date}|${hhmm(c.startTime)}`;
+  const asked = new Map(recordable.filter((c) => c.status === "scheduled").map((c) => [keyOf(c), c]));
+  const due = await db.select().from(recordingDue);
+  const row = (d: typeof recordingDue.$inferInsert) => and(eq(recordingDue.courseId, d.courseId), eq(recordingDue.date, d.date), eq(recordingDue.startTime, d.startTime));
+  for (const d of due.filter((x) => !asked.has(keyOf(x)))) await db.delete(recordingDue).where(row(d));
+  const seen = new Set(due.map(keyOf));
+  for (const [key, c] of asked) {
+    try {
+      const end = missedEnd(c, now, others);
+      if (!end) await db.insert(recordingDue).values({ courseId: c.courseId, date: c.date, startTime: c.startTime }).onConflictDoNothing();
+      else if (seen.has(key))
+        await db.transaction(async (tx) => {
+          const set = { status: end.status, failureReason: end.reason };
+          const [r] = c.rowId
+            ? await tx.update(onlineClass).set(set).where(and(eq(onlineClass.id, c.rowId), eq(onlineClass.status, "scheduled"))).returning()
+            : await tx
+                .insert(onlineClass)
+                .values({ studentId: c.studentId, courseId: c.courseId, classSessionId: c.classSessionId, date: c.date, startTime: c.startTime, endTime: c.endTime, linkEnc: encrypt(c.link, loadKey()), ...set })
+                .onConflictDoNothing()
+                .returning();
+          if (r) await logRecording(tx, r);
+        });
+    } catch (e) {
+      log.error("a missed online class couldn't be ended", { courseId: c.courseId, date: c.date, error: e }); // the others go on; tried again next minute
+    }
+  }
 }
 
 /**

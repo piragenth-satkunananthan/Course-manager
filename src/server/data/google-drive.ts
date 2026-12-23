@@ -1,11 +1,11 @@
 // Google Drive (#126, spec #124 D5): connecting with OAuth (PKCE and a state check), the encrypted refresh token, the
 // Course folders and uploads. The PKCE verifier and state ride in an encrypted, short-lived, HttpOnly cookie.
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, isNull, lt, or } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { decrypt, encrypt, loadKey } from "@/server/crypto";
 import { db } from "@/server/db/client";
 import { course, googleDriveLink } from "@/server/db/schema";
-import { accessToken, authUrl, DriveDisconnected, ensureFolder, exchangeCode, fileInfo, oauthClient, revoke, startUpload, uploadFile } from "@/server/google/drive";
+import { accessToken, authUrl, DriveDisconnected, ensureFolder, exchangeCode, fileInfo, freeSpace, oauthClient, revoke, startUpload, uploadFile } from "@/server/google/drive";
 import { AppError, notFound } from "@/server/http/errors";
 import { log } from "@/server/log";
 import type { DRIVE_RESULTS, DriveView } from "@/shared/schemas/google-drive";
@@ -20,7 +20,7 @@ const forgetFolders = (studentId: string) => db.update(course).set({ driveFolder
 
 export async function getDrive(studentId: string): Promise<DriveView> {
   const row = await linkOf(studentId);
-  return { available: !!oauthClient(), email: row?.email ?? null, connectedAt: row?.connectedAt.toISOString() ?? null, disconnectedAt: row?.disconnectedAt?.toISOString() ?? null };
+  return { available: !!oauthClient(), email: row?.email ?? null, connectedAt: row?.connectedAt.toISOString() ?? null, disconnectedAt: row?.disconnectedAt?.toISOString() ?? null, almostFull: !!row?.almostFullAt };
 }
 
 const cookie = (value: string, maxAge: number) =>
@@ -63,7 +63,7 @@ export async function finishConnect(studentId: string, query: { code?: string; s
       return back("no-drive");
     }
     if (!t.refreshToken || !t.email) return back("failed");
-    const values = { studentId, refreshTokenEnc: encrypt(t.refreshToken, loadKey()), email: t.email, rootFolderId: null, connectedAt: new Date(), disconnectedAt: null, checkedAt: null };
+    const values = { studentId, refreshTokenEnc: encrypt(t.refreshToken, loadKey()), email: t.email, rootFolderId: null, connectedAt: new Date(), disconnectedAt: null, checkedAt: null, almostFullAt: null };
     // Not revoking a replaced token: for the same Google account that would revoke the new grant too.
     await db.insert(googleDriveLink).values(values).onConflictDoUpdate({ target: googleDriveLink.studentId, set: values });
     // Connecting again (maybe another Google account): the old folders may not be visible to the new token.
@@ -153,8 +153,21 @@ async function courseToken(studentId: string) {
   return token;
 }
 
-/** Connections not checked in the last 6 hours, for the scheduler's check. */
-export const linksToCheck = (now: Date) =>
-  db.select({ studentId: googleDriveLink.studentId }).from(googleDriveLink).where(and(isNull(googleDriveLink.disconnectedAt), or(isNull(googleDriveLink.checkedAt), lt(googleDriveLink.checkedAt, new Date(+now - 6 * 3_600_000)))));
+const ALMOST_FULL = 1024 ** 3; // D12: under 1 GB free
+
+/** #129: looks at the free space and keeps whether the Drive is almost full; true only for the check that found it so. */
+export async function checkSpace(studentId: string, token: string, now: Date) {
+  const free = await freeSpace(token);
+  const mine = eq(googleDriveLink.studentId, studentId);
+  if (free === null || free >= ALMOST_FULL) return void (await db.update(googleDriveLink).set({ almostFullAt: null }).where(and(mine, isNotNull(googleDriveLink.almostFullAt)))), false;
+  return (await db.update(googleDriveLink).set({ almostFullAt: now }).where(and(mine, isNull(googleDriveLink.almostFullAt))).returning({ id: googleDriveLink.studentId })).length > 0;
+}
+
+/** Connections not checked in the last 6 hours, for the scheduler's check; or the last hour while almost full, so the warning goes soon after space is freed. */
+export const linksToCheck = (now: Date) => {
+  const before = (hours: number) => lt(googleDriveLink.checkedAt, new Date(+now - hours * 3_600_000));
+  const old = or(isNull(googleDriveLink.checkedAt), before(6), and(isNotNull(googleDriveLink.almostFullAt), before(1)));
+  return db.select({ studentId: googleDriveLink.studentId }).from(googleDriveLink).where(and(isNull(googleDriveLink.disconnectedAt), old));
+};
 
 export const markChecked = (studentId: string, now: Date) => db.update(googleDriveLink).set({ checkedAt: now }).where(eq(googleDriveLink.studentId, studentId));
