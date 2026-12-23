@@ -4,6 +4,7 @@ import dev.piragenth.coursemanager.MemoryKey
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -18,12 +19,15 @@ class SessionsTest {
     val folder = TemporaryFolder()
     private val key = MemoryKey()
     private val file by lazy { File(folder.root, "session") }
-    private fun start() = Sessions(SessionStore(file, key), SavedCopyStore(File(folder.root, "copy"))).apply { load() }
+    private val phoneFile by lazy { File(folder.root, "phone") }
+    private val phoneKey = MemoryKey()
+    private fun sessions() = Sessions(SessionStore(file, key), SavedCopyStore(File(folder.root, "copy")), SessionStore(phoneFile, phoneKey))
+    private fun start() = sessions().apply { load() }
     private val first = mapOf("name" to "first")
 
     @Test
     fun `starts at Sign in when nothing is saved, and signed in when something is`() {
-        assertEquals(SessionState.Loading, Sessions(SessionStore(file, key), SavedCopyStore(File(folder.root, "copy"))).state.value)
+        assertEquals(SessionState.Loading, sessions().state.value)
         val sessions = start()
         assertEquals(SessionState.SignedOut(), sessions.state.value)
         sessions.signedIn(first)
@@ -31,11 +35,35 @@ class SessionsTest {
     }
 
     @Test
-    fun `an unreadable session starts at Sign in`() {
+    fun `an unreadable session starts at Sign in, and is told from none`() {
         start().signedIn(first)
         file.writeText("damaged")
-        assertEquals(SessionState.SignedOut(), start().state.value)
+        assertEquals(SessionState.SignedOut(unreadable = true), start().state.value)
         assertFalse(file.exists())
+        assertEquals(SessionState.SignedOut(), start().state.value)
+    }
+
+    @Test
+    fun `ending a sign-in erases what the phone kept for reminders, but not that they are off`() {
+        val ways = listOf<(Sessions) -> Sessions>(
+            { it.apply { ended(checkNotNull(session)) } },
+            { it.apply { signedOut(checkNotNull(session)) } },
+            { file.writeText("damaged"); start() },
+            { it.apply { signedIn(first) } },
+        )
+        for (end in ways) {
+            val sessions = start().apply { signedIn(first) }
+            sessions.changePhone { mapOf("key" to "a", "asked" to "yes", "shown" to "b") }
+            assertEquals("a", start().phone()?.get("key"))
+            val after = end(sessions)
+            assertFalse(phoneFile.exists())
+            assertNull(after.changePhone { mapOf("key" to "late") }.takeIf { after.session == null })
+            after.signedIn(first)
+            after.changePhone { mapOf("key" to "a", "off" to "yes") }
+            val signedInAgain = end(after).apply { signedIn(first) }
+            assertEquals(mapOf("off" to "yes"), signedInAgain.phone())
+            signedInAgain.changePhone { emptyMap() }
+        }
     }
 
     @Test

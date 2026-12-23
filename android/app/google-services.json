@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "119593665338",
+    "project_id": "test-project-a79c6",
+    "storage_bucket": "test-project-a79c6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:119593665338:android:069864b179ffc83b360603",
+        "android_client_info": {
+          "package_name": "dev.piragenth.coursemanager"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAL6kWeDkRDMUT3xS0pfJrYqUMtGRdpOB8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:119593665338:android:07c93e7eb5b951d6360603",
+        "android_client_info": {
+          "package_name": "dev.piragenth.coursemanager.test"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAL6kWeDkRDMUT3xS0pfJrYqUMtGRdpOB8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

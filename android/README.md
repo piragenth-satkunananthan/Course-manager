@@ -23,10 +23,12 @@ The test build is `dev.piragenth.coursemanager.test`. Don't install the final na
 |---|---|
 | `api/` | `ApiClient`: the only code that talks to the server. `get` and `put` for `/api/v1`, signing in and out |
 | `session/` | `Sessions`: whether the Student is signed in. `SessionStore`: the encrypted file |
+| `reminders/` | `PhoneReminders`: whether the server may send this phone reminders. `ReminderNotifications`: shows one from its encrypted message, without calling the server. `ReminderService`: what Firebase calls |
 | `ui/` | `App`: Sign in or the signed-in screens, and their routes. One folder per screen |
 | `ui/theme/` | `Colour`: the website's colours. `AppTheme`: Material's parts in them |
 
 - **A new screen** gets a route and a `composable` in `ui/App.kt`, a view model that takes `ApiClient`, and its states in `EveryLookTest`.
 - **A new API call** is `api.get<Reply>("/path")`. A 401 erases the session and shows Sign in by itself.
 - **The server's address** is in `app/build.gradle.kts` and nowhere else.
+- **Firebase's settings** are in `app/google-services.json`, for both app names. They are public by design and hold no key of the server's. The build reads them into `BuildConfig`, without Google's plugin. Nothing reaches Google before the Student has agreed to reminders.
 - **Versions** are pinned in `gradle/libs.versions.toml`. Icons are [Lucide](https://lucide.dev) (ISC licence).

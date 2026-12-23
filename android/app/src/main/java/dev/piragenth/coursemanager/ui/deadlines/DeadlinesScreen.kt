@@ -51,18 +51,17 @@ const val DEADLINES_LIST = "deadlines"
 
 /** All Assignments or Exams, with the website's filters and groups. */
 @Composable
-fun DeadlinesScreen(model: StudentViewModel, frame: Frame) {
-    MainScaffold(stringResource(R.string.deadlines), model, frame) { loaded -> Lists(loaded, model) }
+fun DeadlinesScreen(model: StudentViewModel, frame: Frame, details: Details) {
+    MainScaffold(stringResource(R.string.deadlines), model, frame) { loaded -> Lists(loaded, model, details) }
 }
 
 @Composable
-private fun Lists(loaded: Loaded, model: StudentViewModel) {
+private fun Lists(loaded: Loaded, model: StudentViewModel, details: Details) {
     var exams by rememberSaveable { mutableStateOf(false) }
     var submitted by rememberSaveable { mutableStateOf(false) }
     var courseId by rememberSaveable { mutableStateOf<String?>(null) }
     val course = loaded.courses.find { it.id == courseId } // null too when it has been archived meanwhile
     val words = DateWords(LocalResources.current, loaded.twelveHour)
-    val details = rememberDetails()
 
     val all = if (exams) loaded.exams.map { Deadline(Deadline.EXAM, it) }
     else loaded.assignments.filter { it.submitted == submitted }.map { Deadline(Deadline.ASSIGNMENT, it) }
@@ -86,7 +85,6 @@ private fun Lists(loaded: Loaded, model: StudentViewModel) {
             items(deadlines, { "${it.type} ${it.item.id}" }) { DeadlineRow(it, model, words) { details.open(it) } }
         }
     }
-    DeadlineDetails(details, loaded, model, words)
 }
 
 /** One of two, as chips: they wrap when the text is large. */

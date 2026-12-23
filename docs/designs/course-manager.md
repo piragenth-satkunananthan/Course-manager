@@ -338,6 +338,8 @@ An Auto Change writes a field only if its message's time is later than that fiel
 | `email_log` | `kind` (`digest`, `final_reminder`, `second_reminder`, `alert`, `password_reset`, `account_deleted` or `email_confirm`), `digest_date`, `entity_type`, `entity_id`, `due_at` (for Final Reminders), `subject`, `status` (`sending`, `sent`, `failed` or `skipped`), `provider_message_id`, `error`, `scheduled_for`, `sent_at` | The row is written with `status = sending` **before** the provider call, and its id is sent as the idempotency key. Two partial unique indexes: `(student_id, digest_date)` where `kind = 'digest'` (at most one digest row per day, sent or skipped), and `(entity_type, entity_id, due_at)` where `kind = 'final_reminder'` (at most one Final Reminder per Deadline per due instant; decision U5). |
 | `health_signal` | `component` (`wa_socket`, `ai`, `scheduler`, `email` or `backup`), `last_ok_at`, `last_error_at`, `detail` | Read by the dashboard banners and the heartbeat decision (§10). `backup` is written only by `ops/backup.sh`. |
 
+**Phone reminders (#192, migration 0042):** `phone` (the Android app's phone: `student_id` cascade; `session_id` unique, SET NULL, because a password change ends the session and not the phone; `address` unique, Firebase's installation id; `key_enc`, the phone's own message key, encrypted with the data key; `address_gone_at`, set when Firebase says the address is gone and cleared when the app gives it again) and `phone_message` (`phone_id` cascade, `kind` `final_reminder`, `second_reminder` or `alert` (#193), `entity_type`, `entity_id`, `due_at`, `activity_event_id` SET NULL (#193), `status` as in `email_log`, `error` (our reason and Google's code, never its words), `attempts`, `attempted_at`, `sent_at`). Ids only: no title or Course is stored. The row is written before the call; two partial unique indexes keep it to one reminder per phone, kind, Deadline and due instant, and one alert per phone and event.
+
 **`semester_off_day`** (M2, #44): `semester_id` (cascade), `kind` (`break_week` or `holiday`), `date` (the Holiday, or the Break Week's Monday; a check enforces Monday), optional `name` (max 60); unique per Semester, kind and date. Weekly classes don't meet on these days; changes and extras still show (design M2, Timetable accuracy).
 
 **`session_group`** (M2, #47): `course_id` (cascade), `name` (max 30), unique per Course ignoring case. `course.session_group_id` (SET NULL) is the Student's own group. Rule 7 (in `loadTimetable`): a class tied to a group shows only when its Course has no pick, or the pick is that group. Deleting a group that still has classes is refused (409).
@@ -406,7 +408,7 @@ There is one role: the Student. The risk being managed is a coding mistake that 
 1. Resolves the Better Auth session, and returns 401 if there is none.
 2. Rejects any request other than GET whose `Origin` isn't the app's own origin (CSRF protection). Returns 403.
 3. Parses the body or query with the endpoint's schema. Returns 400 if it doesn't match.
-4. Calls the data layer with the `studentId` from the session.
+4. Calls the data layer with the `studentId` from the session, and its `sessionId` where a row belongs to one sign-in (a phone, #192).
 5. Maps errors to the status codes below and logs a request id.
 
 **Error body:** `{ "error": { "code", "message", "fieldErrors"?, "requestId", "current"? , "existingId"? } }`. For `CONFLICT`, `current` is the item's current DTO. When the conflict is "this occurrence already has a Session Change", `existingId` is that change's id. Better Auth's own endpoints return a plain HTTP 429 when rate-limited, not this body.
@@ -485,6 +487,7 @@ The main ones:
 | `PUT /api/v1/whatsapp/groups/:id/link` · `DELETE /api/v1/whatsapp/groups/:id/link` | `{courseId}` or `{semesterId}` · none | group · 204 |
 | `POST /api/v1/whatsapp/groups` | none | 204 (asks the worker for a fresh group list) |
 | `GET /api/v1/settings` · `PATCH /api/v1/settings` | `{autoChangesPaused?, readClassFiles?}` (the second is M4) | settings |
+| `PUT /api/v1/phone` · `DELETE /api/v1/phone` (#192, the Android app) | `{address, key}`: Firebase's installation id (1–500 characters, no spaces) and the phone's 32-byte message key in base64 · none | 204, or `200 {registerAgain: true}` when Firebase had dropped this same address (the app then registers again). Sent at every opening: the same address or session keeps its phone, and an address held by another Student moves · 204 always; removes this session's phone |
 | `POST /api/v1/account/delete` | `{password}` | 204, then signs out; a wrong password is a field error |
 | `/api/auth/*` | served by Better Auth (sign-in, sign-out, password reset, change password) | |
 | `GET /api/health` | no auth | `200 {db:"ok"}`, used by the Docker health check |
@@ -607,6 +610,11 @@ That one rule covers pairing, group link changes and account deletion. The web a
   - **Calculated each tick, with no reminder table** (decision U5). Select every open Deadline whose due instant is in the future and no more than 4 hours away, and which has no `email_log` row with `kind = final_reminder` for its `(entity_type, entity_id, due_at)`.
   - So a Deadline created less than 4 hours before it's due is caught on the next tick. A Deadline that moves gets a new reminder at its new time. A submitted or deleted one drops out of the selection.
   - Before each call, the `email_log` row (`status = sending`) is written. A `failed` row is retried on each tick until the due instant, then given up with an alert.
+- **Phone reminders (#192):**
+  - Right after the emails and by the same rule (`dueReminders`), for every phone whose session is alive and whose address Firebase hasn't dropped. The two are sent on their own: one failing doesn't stop the other, and a Firebase failure isn't a scheduler failure.
+  - The text is encrypted for that phone (AES-256-GCM with its own key); Google gets the address, the encrypted text, the priority and when it expires. Titles and places are cut to 200 characters, so a message always fits in Google's 4,096 bytes.
+  - High priority, and it expires at the due instant, counted from the start of the tick. A failed one is tried again on each tick until then. The job stops after 30 seconds and goes on in the next tick.
+  - Off while `FIREBASE_SERVICE_ACCOUNT` is empty.
 - **Daily Digest:**
   - **When:** while the local time is between 07:00 and 09:00, if no `email_log` row exists for today's `digest_date`.
   - **Contents:**
@@ -824,10 +832,11 @@ Every change is logged and can be undone, singly or by batch. Risky ones are hig
 ### 12. Security
 
 - **Transport:** HTTPS only (Caddy), with HSTS. The Azure network security group allows only ports 22, 80 and 443. SSH accepts keys only; password login is disabled.
-- **Secrets:** stored in `/opt/course-manager/.env` on the VM (mode 600, owned by root) and never committed. The CI deploy key and GHCR token live in GitHub Actions secrets.
+- **Secrets:** stored in `/opt/course-manager/.env` on the VM (mode 600, owned by root) and never committed. The Firebase service account's key (#192) is one of them; its one role can only use Cloud Messaging. The CI deploy key and GHCR token live in GitHub Actions secrets.
 - **Encryption at rest:**
   - **Baileys credentials and keys:** encrypted with AES-256-GCM in the application before they are written to the database. The key is `DATA_ENCRYPTION_KEY` in the VM's `.env` file (D2). Each value has its own random 12-byte nonce, stored next to the ciphertext; the format includes a key-version byte so the key can be rotated later.
   - **Message text:** encrypted the same way, and kept until its Semester is archived (D1). Archiving a Semester erases `text_enc` for every message from groups linked to that Semester or its Courses, keeping only the decision rows (which hold no text). A Class File and its text go the same way (M4): the text is encrypted, the file is in private Blob storage, and both are erased then, or when the Student deletes the file.
+  - **A phone's message key** (#192): encrypted the same way. The app makes it, and only our server gets it.
   - **Disk:** Azure's default platform-managed encryption.
   - **Backups:** encrypted with `age` to a public key. The private key is kept off the VM, by the Student.
 - **Web hardening:**
@@ -841,7 +850,7 @@ Every change is logged and can be undone, singly or by batch. Risky ones are hig
 - **Account deletion:**
   - logs out the WhatsApp session (Baileys `logout`);
   - revokes the Google Drive connection if Google answers (#126); recordings stay in the Student's Drive (D12);
-  - deletes the user row, which cascades to every other row;
+  - deletes the user row, which cascades to every other row (the phone and what was sent to it included, so reminders stop at once);
   - confirms by email;
   - backups age out within 7 days through a Blob lifecycle rule.
 - **Dependencies:**
@@ -1338,6 +1347,7 @@ Every file M0 and M1 create or change is listed below with what it holds and why
     - **Encryption:** `DATA_ENCRYPTION_KEY` (32 bytes, base64).
     - **NIM:** `NIM_BASE_URL`, `NIM_API_KEY`, `NIM_MODEL`.
     - **Email:** `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_API_BASE_URL` (default `https://api.resend.com`).
+    - **Phone reminders:** `FIREBASE_SERVICE_ACCOUNT` (base64; empty: none), and for tests `FCM_BASE_URL` and `GOOGLE_OAUTH_BASE_URL`.
     - **Health checks:** `HEALTHCHECK_REMINDERS_URL`, `HEALTHCHECK_CAPTURE_URL`, `HEALTHCHECK_BACKUP_URL`.
     - **Backups:** `BACKUP_AGE_RECIPIENT`, `BACKUP_CONTAINER_URL`, `BACKUP_SAS`.
     - **Deploy and tests:** `IMAGE_TAG`, `AI_EVAL_DIR`, `NODE_ENV`.

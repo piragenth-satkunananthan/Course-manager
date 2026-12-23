@@ -11,6 +11,7 @@ import { Exam } from "@/shared/schemas/exam";
 import { Semester } from "@/shared/schemas/semester";
 import { ErrorBody } from "@/shared/schemas/common";
 import { Dashboard } from "@/shared/schemas/dashboard";
+import { PhonePut, PhoneRegisterAgain } from "@/shared/schemas/phone";
 import { Settings } from "@/shared/schemas/settings";
 
 const FOLDER = new URL("../api-examples/", import.meta.url);
@@ -27,6 +28,7 @@ const SCHEMAS: Record<string, z.ZodType> = {
   "error.json": Errors,
   "assignment-empty.json": ErrorBody,
   "exams.json": z.array(Exam),
+  "phone-register-again.json": PhoneRegisterAgain,
   "semesters.json": z.array(Semester),
   "settings-resumed.json": Settings,
   "settings.json": Settings,
@@ -37,6 +39,7 @@ const REQUESTS: Record<string, [z.ZodType, boolean]> = {
   "assignment-edit-request.json": [AssignmentUpdate, true],
   "assignment-empty-request.json": [AssignmentCreate, false],
   "assignment-new-request.json": [AssignmentCreate, true],
+  "phone-request.json": [PhonePut, true],
 };
 const read = (file: string): unknown => JSON.parse(readFileSync(new URL(file, FOLDER), "utf8"));
 

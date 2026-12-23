@@ -1,0 +1,106 @@
+{
+  "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  "messages": [
+    {
+      "name": "an Assignment's Final Reminder",
+      "message": "AQEBAQEBAQEBAQEBAQzhjlwG4Upc9jIOdnkLcPTpGvar9KEs/pKodIX6Z5NUwqJAY8T/PhFiAMfvApW+QLvVZT1+z7E0yUYUDuoau+86QnCItRX5XdUNcGUY2gea3tXp5Auqfx/PDLrb2RZw7/S6UOLagL2KmJeBsj5pdnxSNanD9hE8QNJN0PBcN1c19om+EAEha4XPVdCnBpxOsqmn5u30mtyNtHkPdOpMjCBwLaE15/Bk2AplsQkahEd1B75uVxTw54zdRueu8aygfxlTMr4uIwDafKBMs7pZ4IVthqn0y02xb2QjFb3A9boOEq6fdiUNYEoMuyQTjX1nWMI3N7ZJYDCKCHjqhxir6gA7vySznT7cIX5K0hNi1Eqb4EAnxh5gGA==",
+      "text": {
+        "kind": "final",
+        "type": "assignment",
+        "id": "00000000-0000-4000-8000-000000000301",
+        "title": "Lab 4 report",
+        "courseCode": "CS2010",
+        "date": "2026-11-20",
+        "dueAt": "2026-11-20T11:00:00.000Z",
+        "time": "16:30",
+        "place": null,
+        "timeFormat": "24h",
+        "sentAt": "2026-11-19T12:30:00.000Z"
+      }
+    },
+    {
+      "name": "an Assignment with no time announced, 12-hour",
+      "message": "AQICAgICAgICAgICAuAKctLXvRNh6fbHm1wXvjEwy9sV5DFay2A/onAeDCevtZasQDMUmrz7UKCB2sh+qELpPLB2mehUIeZ6gi00VmTs835dDxpvodqNPfd/DjvE0ZT73tap28UNn0EZF2meEqEonjGepJW3CUvnFdwlca5sGJ2gMh99wLvbj1R1jWfiDGIZ/tSYUutvVNPYYmCSxWJjPAMFWv9IuqDs5Tl9U/YgKW3eShPDDxArZtVTwQBzN8Gl3j8ugAHMgNXDiaUhHFcCJ6ZmqJl/UAICU9SE6nvY5ecQKOou1EpJRxvuHEeUtWDcS9juiJX3/w3muQV4D5C6r5VCwvRKolAEs9x672MRUSMZErrFAJ6zc3II5sTuoUDzygU/0Z2FCwXfccx04xhzIKc4",
+      "text": {
+        "kind": "second",
+        "type": "assignment",
+        "id": "00000000-0000-4000-8000-000000000301",
+        "title": "පරිගණක \"Lab\" 5",
+        "courseCode": "CS2010",
+        "date": "2026-11-20",
+        "dueAt": "2026-11-20T18:29:00.000Z",
+        "time": null,
+        "place": null,
+        "timeFormat": "12h",
+        "sentAt": "2026-11-19T12:30:00.000Z"
+      }
+    },
+    {
+      "name": "an Exam with a place",
+      "message": "AQMDAwMDAwMDAwMDA5VpV79l9nAs/DtvEKzGdis4Io+Av9oGk+fFJ3AmDos7/yEG/JW3R9V4m3Q+RnsNKsP7Q5ybkmuSDs18PLffzGp3+rSYZOoUs3LnZjuhLCgBjO6TwxusN9h9BxpdAa1Qk82U3OHEw6KhN2FHeKbS9LtR28ZRtdXly4pfAC/LEVDm4jTEy09u9+03HJKsIFMiz27HuY0hovdT5BI8+xNsDtZW8lW4bvdd5Rq1UXD9Du6aMRGM5qUL+EsxP3a1/xTDB0MvHdKO9Yuh3fs3Ao7/4liLmgoDXvh58hGRp3Ljku+wyR6bioH+bEAHTFMyxv2z26AxDn0gaOLTjnzAWkktN6f1Y4EF3acUig+UD1UXsWfj",
+      "text": {
+        "kind": "final",
+        "type": "exam",
+        "id": "00000000-0000-4000-8000-000000000401",
+        "title": "CA test",
+        "courseCode": "CS2010",
+        "date": "2026-11-20",
+        "dueAt": "2026-11-20T03:30:00.000Z",
+        "time": "09:00",
+        "place": "Hall 2",
+        "timeFormat": "24h",
+        "sentAt": "2026-11-19T12:30:00.000Z"
+      }
+    },
+    {
+      "name": "an Exam with no place, 12-hour",
+      "message": "AQQEBAQEBAQEBAQEBB+lpeFHMbOn6HY+CEqTxSK4e3kdAuxF1zVKRMFgNkep1BEEW3ECSRuT0RssTfNt0Q7W+KqtmvrqjJc98T3L5D2EScswbFcBKEC5PrldZrvVbe4giB2QURBGwjGAiKwDhWhhFZiDmeCQOXMqpxF2a2Foxzp1whYzs3qUnCdrUXufxayAiOHjnIi2t5DFmKMUwu+SzuZP8hBNSo+WysrkQzSeb6vIpuZT3anoFhoi/TGDoqTV1RjgeiKJq0nnSeU7JGCi9TWeluyZ0IsGwwBgwZaj+bckpTRthCwnQkyYQy5dODqZwwGH7qb/pqDMH06fD23wRE7b7jQGtrME8GoHzaxwDL73E4XCEvQK2SlP",
+      "text": {
+        "kind": "second",
+        "type": "exam",
+        "id": "00000000-0000-4000-8000-000000000401",
+        "title": "CA test",
+        "courseCode": "CS2010",
+        "date": "2026-11-20",
+        "dueAt": "2026-11-20T08:30:00.000Z",
+        "time": "14:00",
+        "place": null,
+        "timeFormat": "12h",
+        "sentAt": "2026-11-19T12:30:00.000Z"
+      }
+    },
+    {
+      "name": "a kind this app doesn't know",
+      "message": "AQUFBQUFBQUFBQUFBTcUsxjOWbjQHf1kjWxnbrw7ELSxga23pxBWvVG6TDJnDQ80dS+kAnFXlDyd4sfJ1G4+HoqH5fis",
+      "text": {
+        "kind": "something new",
+        "words": "Later"
+      }
+    },
+    {
+      "name": "encrypted with another key",
+      "message": "AQYGBgYGBgYGBgYGBvan5Xng2aDXESufBJQxN4LZqOier25FI8tG/J4dlBqmIw9Am3dKpWposYI/B6iYlKL1OYCu1QoXUwo9K7O3eOLKvJM3VVD8egwhM1fLqqk7JRPD+zUSJC3O85Qa0TGoXbBISJNDod+rLxd8990hEDmLHpUZDkpQETHteEYgEhC31Z2AKwFyZXJFiVra9oRoQSKTMYNrd1sKWjaT2c27tMqnlsgQcV0WWiiKnJ41mZQsMqNETWE5Ag6raVZXvL9nmqCLwv+qI87gtYDjeMS+jOkn9bl81c3fEfDtB9Se5jScUrdsF3Aj1vc3VeOB9iIby4tIvWnS9Lgl5S091WxZAXf8wYSKAh6btze/Srsa454S5ICZxlJjtg==",
+      "text": null
+    },
+    {
+      "name": "changed on the way",
+      "message": "AQkJCQkJCQkJCQkJCcg6Y1Lp+2Gf829Zl8r6meMbZqZePyR6l3KEEQL0WeYi5gFMmvGVmMyJlrvNUDLMw5VFMkfWXoZjE/KHF+tYf2b7DtTySPcmcSptm5559QRPs8qVT4cI9dAytYk4fD3JnQ/xPaPXUEk1FCWS2CyE5VIPWE3ioZJmgSy5YNpUul8ICywmxUbx2mt7JLpliGXmn4pcTvHbsq8U94Xve+gnmX0e7sqwVekvRBb3yAiA846ueJ9fQeNUnMY7JzAukBsghpquo3/IH0AJt+TiRbcHsJT4HJy5XQlBi7NIKMS3mX0z19+16+IBtJV3fZsDplGZ5Z7zT5jFIMcBPNPGFjQAcn1lNZXPxoNW7q7FQa3V7oGUcG7eHRhkAw==",
+      "text": null
+    },
+    {
+      "name": "an unknown format version",
+      "message": "AgkJCQkJCQkJCQkJCcg6Y1Lp+2Ge829Zl8r6meMbZqZePyR6l3KEEQL0WeYi5gFMmvGVmMyJlrvNUDLMw5VFMkfWXoZjE/KHF+tYf2b7DtTySPcmcSptm5559QRPs8qVT4cI9dAytYk4fD3JnQ/xPaPXUEk1FCWS2CyE5VIPWE3ioZJmgSy5YNpUul8ICywmxUbx2mt7JLpliGXmn4pcTvHbsq8U94Xve+gnmX0e7sqwVekvRBb3yAiA846ueJ9fQeNUnMY7JzAukBsghpquo3/IH0AJt+TiRbcHsJT4HJy5XQlBi7NIKMS3mX0z19+16+IBtJV3fZsDplGZ5Z7zT5jFIMcBPNPGFjQAcn1lNZXPxoNW7q7FQa3V7oGUcG7eHRhkAw==",
+      "text": null
+    },
+    {
+      "name": "too short",
+      "message": "AQ==",
+      "text": null
+    },
+    {
+      "name": "not base64",
+      "message": "not base64!",
+      "text": null
+    }
+  ]
+}

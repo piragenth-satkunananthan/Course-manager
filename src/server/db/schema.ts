@@ -582,6 +582,45 @@ export const activityEvent = pgTable(
   (t) => [index("activity_event_student_idx").on(t.studentId, t.createdAt)],
 );
 
+/** The Android app's phone (#192), for phone reminders. Set null, never cascade: a password change ends the session, not the phone. */
+export const phone = pgTable("phone", {
+  id: id(),
+  studentId: studentId(),
+  sessionId: text("session_id").references(() => session.id, { onDelete: "set null" }).unique(),
+  address: text("address").notNull().unique(), // Firebase's installation id
+  keyEnc: bytea("key_enc").notNull(), // the phone's own message key (base64), encrypted with the data key
+  addressGoneAt: timestamp("address_gone_at", { withTimezone: true }), // Firebase dropped the address; cleared when the app gives it again
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const phoneMessageKind = pgEnum("phone_message_kind", ["final_reminder", "second_reminder", "alert"]);
+
+/** Written before every send to a phone, like email_log. Ids only: no title or Course is kept here. */
+export const phoneMessage = pgTable(
+  "phone_message",
+  {
+    id: id(),
+    studentId: studentId(),
+    phoneId: uuid("phone_id").notNull().references(() => phone.id, { onDelete: "cascade" }),
+    kind: phoneMessageKind("kind").notNull(),
+    entityType: entityType("entity_type"),
+    entityId: uuid("entity_id"),
+    dueAt: timestamp("due_at", { withTimezone: true }), // the due instant a reminder is for
+    activityEventId: uuid("activity_event_id").references(() => activityEvent.id, { onDelete: "set null" }), // for alerts (#193)
+    status: emailStatus("status").notNull(),
+    error: text("error"), // our reason and Google's code, never its words
+    attempts: integer("attempts").default(0).notNull(),
+    attemptedAt: timestamp("attempted_at", { withTimezone: true }),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("phone_message_one_reminder").on(t.phoneId, t.kind, t.entityType, t.entityId, t.dueAt).where(sql`${t.dueAt} is not null`),
+    uniqueIndex("phone_message_one_alert").on(t.phoneId, t.activityEventId).where(sql`${t.activityEventId} is not null`),
+  ],
+);
+
 /** How to take back one change made by chat (#145): a version of an item, or the opposite step where items have no history. */
 export type AssistantUndo =
   | { kind: "version"; entityType: "assignment" | "exam" | "session_change" | "class_session"; entityId: string; version: number }

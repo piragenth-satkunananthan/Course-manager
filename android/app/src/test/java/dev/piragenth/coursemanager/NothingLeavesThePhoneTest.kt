@@ -1,6 +1,9 @@
 package dev.piragenth.coursemanager
 
+import android.content.ComponentName
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import dev.piragenth.coursemanager.reminders.ReminderService
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,13 +56,25 @@ class NothingLeavesThePhoneTest {
     }
 
     @Test
+    fun `Google hears nothing before the Student agrees, and shows nothing for the app`() {
+        val info = app.packageManager.getApplicationInfo(app.packageName, PackageManager.GET_META_DATA).metaData
+        val flags = listOf(
+            "firebase_messaging_installation_id_enabled", "firebase_messaging_auto_init_enabled",
+            "firebase_analytics_collection_enabled", "firebase_messaging_notification_delegation_enabled",
+        )
+        assertEquals(listOf(true, false, false, false), flags.map { info.getBoolean(it, it != flags.first()) })
+        val service = app.packageManager.getServiceInfo(ComponentName(app, ReminderService::class.java), 0)
+        assertFalse(service.exported)
+    }
+
+    @Test
     fun `the test build doesn't use the final name`() {
         assertEquals("dev.piragenth.coursemanager.test", app.packageName)
     }
 
     @Test
-    fun `the session and the offline copy are kept in the no-backup folder`() {
-        val files = listOf("session", "copy").map { File(app.noBackupFilesDir, it) }
+    fun `the session, the offline copy and the reminders' key are kept in the no-backup folder`() {
+        val files = listOf("session", "copy", "phone").map { File(app.noBackupFilesDir, it) }
         files.forEach { it.writeText("damaged") } // unreadable ones are deleted, which shows where the app looks
         CourseManager.sessions(app).load()
         files.forEach { assertFalse(it.name, it.exists()) }

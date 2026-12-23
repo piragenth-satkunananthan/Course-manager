@@ -144,7 +144,7 @@ Put the output in `/opt/course-manager/.env` as `ATTACHMENTS_WORKER_SAS='…'` (
    sudo docker compose exec -T postgres psql -U app -d course_manager -c "delete from wa_auth_key; update wa_session set creds_enc = null, status = 'unlinked';"
    ```
 5. **Deploy the matching version.** Run the Deploy workflow with the SHA that was running when the backup was taken (`IMAGE_TAG` in the old `.env`). Then deploy newer SHAs as usual; their migrations bring the schema up to date.
-6. **Check:** sign in, see your Courses and Deadlines, and wait for the next scheduler tick (the banner clears within a minute). Delete `restore.dump` and `~/restore.dump`: they're unencrypted.
+6. **Check:** sign in, see your Courses and Deadlines, and wait for the next scheduler tick (the banner clears within a minute). Delete `restore.dump` and `~/restore.dump`: they're unencrypted. Open the Android app once, so phone reminders have the phone's address of today.
 
 ## Restore-test log
 

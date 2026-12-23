@@ -50,8 +50,10 @@ import dev.piragenth.coursemanager.ui.theme.Colour
 
 /** Which Deadline's details are open: its kind and id, never its text, because Android saves this to disk. */
 class Details(private val shown: MutableState<List<String>>) {
-    fun open(deadline: Deadline) {
-        shown.value = listOf(deadline.type, deadline.item.id)
+    fun open(deadline: Deadline) = open(deadline.type, deadline.item.id)
+
+    fun open(type: String, id: String) {
+        shown.value = listOf(type, id)
     }
 
     fun close() {

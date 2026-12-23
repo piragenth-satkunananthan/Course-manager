@@ -48,15 +48,16 @@ export async function loadCheckThese(studentId: string, since: Date, paused: boo
   return { riskyChanges, possiblyMissed, unknownCourses, paused };
 }
 
-/**
- * Open Deadlines whose reminder is due (the Student's lead time, an optional second reminder, quiet hours; U44), with
- * no reminder of that kind logged for their current due instant (a moved one gets a new one).
- */
+/** Open Deadlines whose reminder is due (the Student's lead time, an optional second reminder, quiet hours; U44): one rule for email and phone. */
+export async function dueReminders(studentId: string, now: Date) {
+  const prefs = await getNotify(studentId);
+  return remindersDue(await loadOpenDeadlines(studentId, { examsFrom: todayIn(now), includeTba: false }), now, prefs);
+}
+
+/** Emails each due reminder with none of that kind logged for the Deadline's current due instant (a moved one gets a new one). */
 export async function runFinalReminders(now: Date) {
   for (const s of await students()) {
-    const prefs = await getNotify(s.id);
-    const due = remindersDue(await loadOpenDeadlines(s.id, { examsFrom: todayIn(now), includeTba: false }), now, prefs);
-    for (const { item: d, kind, hours } of due) {
+    for (const { item: d, kind, hours } of await dueReminders(s.id, now)) {
       await claimAndSend(
         { studentId: s.id, kind: kind === "final" ? "final_reminder" : "second_reminder", entityType: d.deadline.type, entityId: d.id, dueAt: d.dueAt! },
         { to: s.email, ...finalReminderEmail(d.deadline, origin(), hours, s.timeFormat) },

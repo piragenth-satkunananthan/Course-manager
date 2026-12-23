@@ -189,6 +189,7 @@ private fun text(message: Message): String = when (message) {
     Message.Resumed -> stringResource(R.string.auto_changes_resumed)
     Message.Saved -> stringResource(R.string.saved)
     is Message.Deleted -> stringResource(R.string.deleted, message.title)
+    Message.ReminderGone -> stringResource(R.string.reminder_gone)
     is Message.NotSaved -> message.reason ?: stringResource(if (message.noConnection) R.string.not_saved_no_connection else R.string.something_wrong)
 }
 

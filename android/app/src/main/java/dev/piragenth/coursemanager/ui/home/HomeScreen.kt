@@ -49,11 +49,9 @@ import dev.piragenth.coursemanager.ui.Notice
 import dev.piragenth.coursemanager.ui.NoticeAction
 import dev.piragenth.coursemanager.ui.StudentViewModel
 import dev.piragenth.coursemanager.ui.WebsiteLink
-import dev.piragenth.coursemanager.ui.deadlines.DeadlineDetails
 import dev.piragenth.coursemanager.ui.deadlines.DeadlineRow
 import dev.piragenth.coursemanager.ui.deadlines.Details
 import dev.piragenth.coursemanager.ui.deadlines.localDate
-import dev.piragenth.coursemanager.ui.deadlines.rememberDetails
 import dev.piragenth.coursemanager.ui.inColombo
 import dev.piragenth.coursemanager.ui.openWebsite
 import dev.piragenth.coursemanager.ui.theme.Colour
@@ -63,16 +61,15 @@ const val HOME_LIST = "home"
 
 /** The website's dashboard: what is due, today's classes, and what the AI changed. */
 @Composable
-fun HomeScreen(model: StudentViewModel, frame: Frame) {
-    MainScaffold(stringResource(R.string.home), model, frame) { loaded -> Sections(loaded, model) }
+fun HomeScreen(model: StudentViewModel, frame: Frame, details: Details) {
+    MainScaffold(stringResource(R.string.home), model, frame) { loaded -> Sections(loaded, model, details) }
 }
 
 @Composable
-private fun Sections(loaded: Loaded, model: StudentViewModel) {
+private fun Sections(loaded: Loaded, model: StudentViewModel, details: Details) {
     val context = LocalContext.current
     val dashboard = loaded.dashboard
     val words = DateWords(LocalResources.current, loaded.twelveHour)
-    val details = rememberDetails()
     var examsOpen by rememberSaveable { mutableStateOf(false) }
     LazyColumn(
         Modifier.fillMaxSize().testTag(HOME_LIST),
@@ -100,7 +97,6 @@ private fun Sections(loaded: Loaded, model: StudentViewModel) {
             }
         }
     }
-    DeadlineDetails(details, loaded, model, words)
 }
 
 private fun LazyListScope.deadlines(section: String, deadlines: List<Deadline>, model: StudentViewModel, words: DateWords, details: Details) =

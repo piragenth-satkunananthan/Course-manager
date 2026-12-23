@@ -8,7 +8,7 @@ import { AppError, STATUS } from "./errors";
 
 type Ctx = { params?: Promise<Record<string, string>> }; // Next.js passes no params for routes without a dynamic segment
 type Spec<B extends z.ZodType, Q extends z.ZodType> = { body?: B; query?: Q; status?: number };
-type Input<B, Q> = { studentId: string; body: B; query: Q; id: string };
+type Input<B, Q> = { studentId: string; sessionId: string; body: B; query: Q; id: string };
 
 const ORIGIN = process.env.APP_ORIGIN;
 
@@ -54,7 +54,7 @@ export function withStudent<B extends z.ZodType = z.ZodUndefined, Q extends z.Zo
       for (const r of [body, query])
         if (!r.success) return errorResponse("VALIDATION", "Check the highlighted fields", requestId, { fieldErrors: fieldErrors(r.error) });
 
-      const result = await handler({ studentId: session.user.id, body: body.data as z.output<B>, query: query.data as z.output<Q>, id });
+      const result = await handler({ studentId: session.user.id, sessionId: session.session.id, body: body.data as z.output<B>, query: query.data as z.output<Q>, id });
       if (result instanceof Response) return result; // a handler that sets its own headers (export, file redirects)
       return result === null ? new Response(null, { status: 204 }) : Response.json(result, { status: spec.status ?? 200 });
     } catch (e) {
