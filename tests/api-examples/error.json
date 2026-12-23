@@ -1,0 +1,65 @@
+{
+  "400": {
+    "error": {
+      "code": "VALIDATION",
+      "message": "Check the highlighted fields",
+      "requestId": "00000000-0000-4000-8000-000000000000",
+      "fieldErrors": {
+        "status": "Invalid input"
+      }
+    }
+  },
+  "401": {
+    "error": {
+      "code": "UNAUTHENTICATED",
+      "message": "Sign in to continue",
+      "requestId": "00000000-0000-4000-8000-000000000000"
+    }
+  },
+  "403": {
+    "error": {
+      "code": "FORBIDDEN_ORIGIN",
+      "message": "Request from another origin",
+      "requestId": "00000000-0000-4000-8000-000000000000"
+    }
+  },
+  "404": {
+    "error": {
+      "code": "NOT_FOUND",
+      "message": "Assignment not found",
+      "requestId": "00000000-0000-4000-8000-000000000000"
+    }
+  },
+  "409": {
+    "error": {
+      "code": "CONFLICT",
+      "message": "This item just changed. It has been reloaded with the latest values.",
+      "requestId": "00000000-0000-4000-8000-000000000000",
+      "current": {
+        "id": "00000000-0000-4000-8000-000000000303",
+        "courseId": "00000000-0000-4000-8000-000000000102",
+        "courseCode": "EX2020",
+        "courseColour": "violet",
+        "title": "Group report",
+        "description": null,
+        "dueDate": "2026-11-19",
+        "dueTime": "16:30",
+        "timeAnnounced": true,
+        "dueAt": "2026-11-19T11:00:00.000Z",
+        "status": "todo",
+        "submittedAt": null,
+        "submitWhere": null,
+        "isGroupWork": true,
+        "source": "ai",
+        "version": 2
+      }
+    }
+  },
+  "429": {
+    "error": {
+      "code": "RATE_LIMITED",
+      "message": "Too many attempts, try again in 15 minutes",
+      "requestId": "00000000-0000-4000-8000-000000000000"
+    }
+  }
+}

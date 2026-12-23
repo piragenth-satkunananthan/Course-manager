@@ -1,0 +1,556 @@
+{
+  "overdue": [
+    {
+      "type": "assignment",
+      "item": {
+        "id": "00000000-0000-4000-8000-000000000301",
+        "courseId": "00000000-0000-4000-8000-000000000101",
+        "courseCode": "EX2010",
+        "courseColour": "blue",
+        "title": "Lab sheet 3",
+        "description": "Questions 1 to 4",
+        "dueDate": "2026-11-17",
+        "dueTime": "16:30",
+        "timeAnnounced": true,
+        "dueAt": "2026-11-17T11:00:00.000Z",
+        "status": "in_progress",
+        "submittedAt": null,
+        "submitWhere": "The course page",
+        "isGroupWork": false,
+        "source": "manual",
+        "version": 1
+      }
+    },
+    {
+      "type": "assignment",
+      "item": {
+        "id": "00000000-0000-4000-8000-000000000302",
+        "courseId": "00000000-0000-4000-8000-000000000102",
+        "courseCode": "EX2020",
+        "courseColour": "violet",
+        "title": "Reading summary",
+        "description": null,
+        "dueDate": "2026-11-18",
+        "dueTime": null,
+        "timeAnnounced": false,
+        "dueAt": "2026-11-18T18:29:00.000Z",
+        "status": "todo",
+        "submittedAt": null,
+        "submitWhere": null,
+        "isGroupWork": false,
+        "source": "manual",
+        "version": 1
+      }
+    }
+  ],
+  "todaySessions": [
+    {
+      "classSessionId": "00000000-0000-4000-8000-000000000201",
+      "courseId": "00000000-0000-4000-8000-000000000106",
+      "kind": "lab",
+      "date": "2026-11-19",
+      "startTime": "07:00",
+      "endTime": "08:00",
+      "location": "Lab 1",
+      "originalDate": null,
+      "originalStartTime": null,
+      "sessionChangeId": null,
+      "sessionChangeVersion": null,
+      "status": "normal",
+      "courseCode": "EX2060",
+      "colour": "olive",
+      "sessionGroupName": null,
+      "attendance": "absent",
+      "onlineLink": "https://zoom.example/j/200",
+      "onlineLinkEvery": false,
+      "onlineLinkFrom": null,
+      "recordingLink": null,
+      "recordingError": "not recorded: overlapped"
+    },
+    {
+      "classSessionId": "00000000-0000-4000-8000-000000000202",
+      "courseId": "00000000-0000-4000-8000-000000000101",
+      "kind": "lecture",
+      "date": "2026-11-19",
+      "startTime": "08:00",
+      "endTime": "09:00",
+      "location": "Hall 2",
+      "originalDate": null,
+      "originalStartTime": null,
+      "sessionChangeId": null,
+      "sessionChangeVersion": null,
+      "status": "normal",
+      "courseCode": "EX2010",
+      "colour": "blue",
+      "sessionGroupName": null,
+      "attendance": "present",
+      "onlineLink": "https://zoom.example/j/300",
+      "onlineLinkEvery": false,
+      "onlineLinkFrom": null,
+      "recordingLink": "https://drive.example/recording",
+      "recordingError": null
+    },
+    {
+      "classSessionId": null,
+      "courseId": "00000000-0000-4000-8000-000000000107",
+      "kind": "tutorial",
+      "date": "2026-11-19",
+      "startTime": "09:00",
+      "endTime": "10:00",
+      "location": null,
+      "status": "extra",
+      "originalDate": null,
+      "originalStartTime": null,
+      "sessionChangeId": "00000000-0000-4000-8000-000000000223",
+      "sessionChangeVersion": 1,
+      "courseCode": "EX2070",
+      "colour": "slate",
+      "sessionGroupName": null,
+      "attendance": "excused",
+      "onlineLink": "https://zoom.example/j/400",
+      "onlineLinkEvery": false,
+      "onlineLinkFrom": {
+        "senderName": null,
+        "sentAt": "2026-11-14T05:00:00.000Z",
+        "text": null,
+        "groupSubject": "Example class group"
+      },
+      "recordingLink": null,
+      "recordingError": null
+    },
+    {
+      "classSessionId": "00000000-0000-4000-8000-000000000203",
+      "courseId": "00000000-0000-4000-8000-000000000102",
+      "kind": "tutorial",
+      "date": "2026-11-19",
+      "startTime": "10:00",
+      "endTime": "11:00",
+      "location": null,
+      "originalDate": null,
+      "originalStartTime": null,
+      "sessionChangeId": null,
+      "sessionChangeVersion": null,
+      "status": "normal",
+      "courseCode": "EX2020",
+      "colour": "violet",
+      "sessionGroupName": "Group B",
+      "attendance": null,
+      "onlineLink": "https://zoom.example/j/100",
+      "onlineLinkEvery": true,
+      "onlineLinkFrom": {
+        "senderName": "Example Sender",
+        "sentAt": "2026-11-19T02:00:00.000Z",
+        "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+        "groupSubject": "Example course group"
+      },
+      "recordingLink": null,
+      "recordingError": null
+    },
+    {
+      "classSessionId": "00000000-0000-4000-8000-000000000204",
+      "courseId": "00000000-0000-4000-8000-000000000104",
+      "kind": "lab",
+      "date": "2026-11-19",
+      "startTime": "13:00",
+      "endTime": "15:00",
+      "location": "Lab 2",
+      "originalDate": null,
+      "originalStartTime": null,
+      "sessionChangeId": "00000000-0000-4000-8000-000000000221",
+      "sessionChangeVersion": 1,
+      "status": "cancelled",
+      "courseCode": "EX2040",
+      "colour": "orange",
+      "sessionGroupName": null,
+      "attendance": null,
+      "onlineLink": null,
+      "onlineLinkEvery": false,
+      "onlineLinkFrom": null,
+      "recordingLink": null,
+      "recordingError": null
+    },
+    {
+      "classSessionId": "00000000-0000-4000-8000-000000000205",
+      "courseId": "00000000-0000-4000-8000-000000000105",
+      "kind": "lecture",
+      "date": "2026-11-19",
+      "startTime": "15:00",
+      "endTime": "17:00",
+      "location": "Hall 3",
+      "originalDate": "2026-11-18",
+      "originalStartTime": "09:00",
+      "sessionChangeId": "00000000-0000-4000-8000-000000000222",
+      "sessionChangeVersion": 1,
+      "status": "rescheduled",
+      "courseCode": "EX2050",
+      "colour": "cyan",
+      "sessionGroupName": null,
+      "attendance": null,
+      "onlineLink": null,
+      "onlineLinkEvery": false,
+      "onlineLinkFrom": null,
+      "recordingLink": null,
+      "recordingError": null
+    }
+  ],
+  "todayOffDay": {
+    "kind": "holiday",
+    "name": "Example Holiday"
+  },
+  "attendance": {
+    "unmarked": 3,
+    "red": [
+      {
+        "courseId": "00000000-0000-4000-8000-000000000103",
+        "courseCode": "EX2030",
+        "colour": "pink",
+        "minPercent": 80,
+        "present": 4,
+        "absent": 5,
+        "unmarked": 2,
+        "ratePercent": 44,
+        "canMiss": -2,
+        "state": "red",
+        "needsGroupPick": false
+      }
+    ]
+  },
+  "upcoming": [
+    {
+      "type": "assignment",
+      "item": {
+        "id": "00000000-0000-4000-8000-000000000303",
+        "courseId": "00000000-0000-4000-8000-000000000102",
+        "courseCode": "EX2020",
+        "courseColour": "violet",
+        "title": "Group report",
+        "description": null,
+        "dueDate": "2026-11-19",
+        "dueTime": "16:30",
+        "timeAnnounced": true,
+        "dueAt": "2026-11-19T11:00:00.000Z",
+        "status": "todo",
+        "submittedAt": null,
+        "submitWhere": null,
+        "isGroupWork": true,
+        "source": "ai",
+        "version": 2
+      }
+    },
+    {
+      "type": "assignment",
+      "item": {
+        "id": "00000000-0000-4000-8000-000000000304",
+        "courseId": "00000000-0000-4000-8000-000000000104",
+        "courseCode": "EX2040",
+        "courseColour": "orange",
+        "title": "Lab sheet 4",
+        "description": null,
+        "dueDate": "2026-11-20",
+        "dueTime": null,
+        "timeAnnounced": false,
+        "dueAt": "2026-11-20T18:29:00.000Z",
+        "status": "todo",
+        "submittedAt": null,
+        "submitWhere": null,
+        "isGroupWork": false,
+        "source": "manual",
+        "version": 1
+      }
+    },
+    {
+      "type": "exam",
+      "item": {
+        "id": "00000000-0000-4000-8000-000000000311",
+        "courseId": "00000000-0000-4000-8000-000000000101",
+        "courseCode": "EX2010",
+        "courseColour": "blue",
+        "title": "CA test 1",
+        "kindLabel": "CA test",
+        "date": "2026-11-23",
+        "startTime": "09:00",
+        "location": "Hall 2",
+        "topics": "Weeks 1 to 6",
+        "dueAt": "2026-11-23T03:30:00.000Z",
+        "source": "ai",
+        "version": 1
+      }
+    },
+    {
+      "type": "exam",
+      "item": {
+        "id": "00000000-0000-4000-8000-000000000312",
+        "courseId": "00000000-0000-4000-8000-000000000107",
+        "courseCode": "EX2070",
+        "courseColour": "slate",
+        "title": "Presentation",
+        "kindLabel": null,
+        "date": "2026-11-26",
+        "startTime": null,
+        "location": null,
+        "topics": null,
+        "dueAt": null,
+        "source": "manual",
+        "version": 1
+      }
+    }
+  ],
+  "tbaExams": [
+    {
+      "id": "00000000-0000-4000-8000-000000000313",
+      "courseId": "00000000-0000-4000-8000-000000000105",
+      "courseCode": "EX2050",
+      "courseColour": "cyan",
+      "title": "Viva",
+      "kindLabel": "Viva",
+      "date": null,
+      "startTime": null,
+      "location": null,
+      "topics": null,
+      "dueAt": null,
+      "source": "manual",
+      "version": 1
+    }
+  ],
+  "highlightedChanges": [
+    {
+      "id": "00000000-0000-4000-8000-000000000411",
+      "createdAt": "2026-11-19T02:59:00.000Z",
+      "summary": "Group report: due Wed 18 Nov → Thu 19 Nov, 16:30",
+      "risk": "moved_later",
+      "undoneAt": null,
+      "entityType": "assignment",
+      "entityId": "00000000-0000-4000-8000-000000000303",
+      "batchId": "00000000-0000-4000-8000-000000000401",
+      "batchOpen": 5,
+      "canUndo": true,
+      "undoBlockedReason": null,
+      "sources": [
+        {
+          "senderName": "Example Sender",
+          "sentAt": "2026-11-19T02:00:00.000Z",
+          "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+          "groupSubject": "Example course group"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000412",
+      "createdAt": "2026-11-19T02:58:00.000Z",
+      "summary": "EX2040 Lab on Thu 19 Nov cancelled",
+      "risk": "cancelled",
+      "undoneAt": null,
+      "entityType": "session_change",
+      "entityId": "00000000-0000-4000-8000-000000000221",
+      "batchId": "00000000-0000-4000-8000-000000000401",
+      "batchOpen": 5,
+      "canUndo": true,
+      "undoBlockedReason": null,
+      "sources": [
+        {
+          "senderName": "Example Sender",
+          "sentAt": "2026-11-19T02:00:00.000Z",
+          "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+          "groupSubject": "Example course group"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000413",
+      "createdAt": "2026-11-19T02:57:00.000Z",
+      "summary": "EX2020 Tutorial: now Thursday 10:00–11:00",
+      "risk": "timetable",
+      "undoneAt": null,
+      "entityType": "class_session",
+      "entityId": "00000000-0000-4000-8000-000000000203",
+      "batchId": "00000000-0000-4000-8000-000000000401",
+      "batchOpen": 5,
+      "canUndo": false,
+      "undoBlockedReason": "You edited this after the change",
+      "sources": [
+        {
+          "senderName": "Example Sender",
+          "sentAt": "2026-11-19T02:00:00.000Z",
+          "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+          "groupSubject": "Example course group"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000417",
+      "createdAt": "2026-11-14T05:00:00.000Z",
+      "summary": "Essay cancelled",
+      "risk": "cancelled",
+      "undoneAt": null,
+      "entityType": "assignment",
+      "entityId": "00000000-0000-4000-8000-000000000305",
+      "batchId": "00000000-0000-4000-8000-000000000402",
+      "batchOpen": 1,
+      "canUndo": true,
+      "undoBlockedReason": null,
+      "sources": [
+        {
+          "senderName": null,
+          "sentAt": "2026-11-14T05:00:00.000Z",
+          "text": null,
+          "groupSubject": "Example class group"
+        }
+      ]
+    }
+  ],
+  "recentAutoChanges": [
+    {
+      "id": "00000000-0000-4000-8000-000000000411",
+      "createdAt": "2026-11-19T02:59:00.000Z",
+      "summary": "Group report: due Wed 18 Nov → Thu 19 Nov, 16:30",
+      "risk": "moved_later",
+      "undoneAt": null,
+      "entityType": "assignment",
+      "entityId": "00000000-0000-4000-8000-000000000303",
+      "batchId": "00000000-0000-4000-8000-000000000401",
+      "batchOpen": 5,
+      "canUndo": true,
+      "undoBlockedReason": null,
+      "sources": [
+        {
+          "senderName": "Example Sender",
+          "sentAt": "2026-11-19T02:00:00.000Z",
+          "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+          "groupSubject": "Example course group"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000412",
+      "createdAt": "2026-11-19T02:58:00.000Z",
+      "summary": "EX2040 Lab on Thu 19 Nov cancelled",
+      "risk": "cancelled",
+      "undoneAt": null,
+      "entityType": "session_change",
+      "entityId": "00000000-0000-4000-8000-000000000221",
+      "batchId": "00000000-0000-4000-8000-000000000401",
+      "batchOpen": 5,
+      "canUndo": true,
+      "undoBlockedReason": null,
+      "sources": [
+        {
+          "senderName": "Example Sender",
+          "sentAt": "2026-11-19T02:00:00.000Z",
+          "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+          "groupSubject": "Example course group"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000413",
+      "createdAt": "2026-11-19T02:57:00.000Z",
+      "summary": "EX2020 Tutorial: now Thursday 10:00–11:00",
+      "risk": "timetable",
+      "undoneAt": null,
+      "entityType": "class_session",
+      "entityId": "00000000-0000-4000-8000-000000000203",
+      "batchId": "00000000-0000-4000-8000-000000000401",
+      "batchOpen": 5,
+      "canUndo": false,
+      "undoBlockedReason": "You edited this after the change",
+      "sources": [
+        {
+          "senderName": "Example Sender",
+          "sentAt": "2026-11-19T02:00:00.000Z",
+          "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+          "groupSubject": "Example course group"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000414",
+      "createdAt": "2026-11-19T02:56:00.000Z",
+      "summary": "CA test 1: on Mon 23 Nov, 09:00",
+      "risk": "normal",
+      "undoneAt": null,
+      "entityType": "exam",
+      "entityId": "00000000-0000-4000-8000-000000000311",
+      "batchId": "00000000-0000-4000-8000-000000000401",
+      "batchOpen": 5,
+      "canUndo": true,
+      "undoBlockedReason": null,
+      "sources": [
+        {
+          "senderName": "Example Sender",
+          "sentAt": "2026-11-19T02:00:00.000Z",
+          "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+          "groupSubject": "Example course group"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000415",
+      "createdAt": "2026-11-19T02:55:00.000Z",
+      "summary": "EX2020 Tutorial: Zoom link for every class",
+      "risk": "normal",
+      "undoneAt": null,
+      "entityType": "online_link",
+      "entityId": "00000000-0000-4000-8000-000000000203",
+      "batchId": "00000000-0000-4000-8000-000000000401",
+      "batchOpen": 5,
+      "canUndo": true,
+      "undoBlockedReason": null,
+      "sources": [
+        {
+          "senderName": "Example Sender",
+          "sentAt": "2026-11-19T02:00:00.000Z",
+          "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+          "groupSubject": "Example course group"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000416",
+      "createdAt": "2026-11-19T02:54:00.000Z",
+      "summary": "Semester 1: ends Fri 5 Feb",
+      "risk": "normal",
+      "undoneAt": "2026-11-19T04:00:00.000Z",
+      "entityType": "semester",
+      "entityId": "00000000-0000-4000-8000-000000000001",
+      "batchId": "00000000-0000-4000-8000-000000000401",
+      "batchOpen": 5,
+      "canUndo": false,
+      "undoBlockedReason": "Already undone",
+      "sources": [
+        {
+          "senderName": "Example Sender",
+          "sentAt": "2026-11-19T02:00:00.000Z",
+          "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+          "groupSubject": "Example course group"
+        }
+      ]
+    }
+  ],
+  "banners": [
+    {
+      "kind": "whatsapp_disconnected",
+      "since": "2026-11-19T04:15:00.000Z"
+    },
+    {
+      "kind": "worker_unhealthy",
+      "since": "2026-11-19T04:50:00.000Z"
+    },
+    {
+      "kind": "ai_unavailable",
+      "since": "2026-11-19T04:20:00.000Z"
+    },
+    {
+      "kind": "auto_changes_paused",
+      "since": null
+    }
+  ],
+  "dueSoonDays": 10,
+  "sections": [
+    "today",
+    "overdue",
+    "dueSoon",
+    "checkThese",
+    "tbaExams",
+    "recent"
+  ]
+}

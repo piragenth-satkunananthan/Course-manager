@@ -1,0 +1,14 @@
+{
+  "redirect": false,
+  "token": "made-up-token",
+  "user": {
+    "name": "Example Student",
+    "email": "student@example.com",
+    "emailVerified": true,
+    "image": null,
+    "createdAt": "2026-09-01T03:30:00.000Z",
+    "updatedAt": "2026-09-01T03:30:00.000Z",
+    "autoChangesPaused": false,
+    "id": "example-student"
+  }
+}
