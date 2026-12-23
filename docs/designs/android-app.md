@@ -1,6 +1,6 @@
 # Android app: Course-manager on the phone
 
-> **Status: Draft: waiting for the product owner's approval.** Ticket #75. Sign-in is in `docs/adr/0009-android-app-sign-in-with-tokens.md` (Proposed); the tickets are in `docs/designs/android-app-tickets.md` (not opened yet). No app or server code is written before approval.
+> **Status: approved by the product owner on 2026-12-23, with A1–A11 as recommended.** Ticket #75. Sign-in is in `docs/adr/0009-android-app-sign-in-with-tokens.md`; the tickets are in `docs/designs/android-app-tickets.md` (1 to 9 opened as #191–#199).
 
 ## Why
 
@@ -10,13 +10,15 @@ So it is first a **reminder app**, not a copy of the website. The website alread
 
 **Already decided (#75, 2026-11-25):** a fully native Android app (Kotlin, Jetpack Compose); installed as a signed APK, without the Play Store; a second front end to the same server and `/api/v1`, and the website stays; built last, after the Zoom recording work (#74).
 
-## Tell us with your answer
+## The phone
 
-**Your phone's maker, model and Android version** (Settings → About phone), **and whether it has the Play Store.** This takes a minute and matters: phone reminders need Google's services on the phone, and some makers stop apps in the background, which holds reminders back. It also sets the oldest Android version we build for.
+A **Samsung Galaxy A05** (the product owner, 2026-12-23). It started on Android 13 and Samsung offers Android 15 for it, so **the oldest Android version we build for is 13** (`minSdk` 33). Not yet confirmed on the phone itself: its Android version, and that it has the Play Store (reminders need Google's services); ticket 1 checks both.
 
-## For you to decide
+**Samsung puts apps that aren't opened to sleep, and their notifications then come late.** Ticket 2 adds the app to "Never sleeping apps" (Settings → Battery → Background usage limits; the names vary) as a step on the phone, and the week's test (ticket 7) shows whether that is enough.
 
-Approving the plan approves every recommendation here unless you say otherwise. **A1, A3, A6 and A7 matter most.**
+## Decisions
+
+The product owner approved every recommendation below on 2026-12-23.
 
 ### What it does
 
@@ -63,7 +65,7 @@ Choose before the first install under the app's final name: the free account acc
 ## How we will build it (no decision needed)
 
 - **Sign-in:** the same email and password. #75 expected a change to the website's security; it isn't needed. Details in ADR-0009.
-- **Android version:** your phone's own, or 13 if yours is newer. There is one phone, so older versions are work for nobody. Built for Android 17 (`compileSdk` and `targetSdk` 37), with Java 21. Exact versions are pinned when the first ticket starts.
+- **Android version:** 13 and newer. There is one phone, so older versions are work for nobody. Built for Android 17 (`compileSdk` and `targetSdk` 37), with Java 21. Exact versions are pinned when the first ticket starts.
 - **Screens that stay on the website** get a plain "Open the website" link. The browser has its own sign-in.
 - **Updates:** GitHub Releases, and a line on Home: "Version 5 is available". Tapping it opens the download. The APK is public, like this repository; without your password it shows nothing.
 - **An older app must keep working:** `/api/v1` may gain things, but never lose, rename or newly require them. A breaking change goes to `/api/v2`. The app skips what it doesn't know. This is tested, because it has gone wrong once (#136).
@@ -176,7 +178,7 @@ Both tables are new, so the change is safe to deploy and to undo. They aren't in
 
 ## What you have to do yourself
 
-1. **With your answer:** your phone's details (above), and a yes to the laptop software (A10).
+1. ~~Your phone, and a yes to the laptop software (A10).~~ Done on 2026-12-23.
 2. **Before the reminders ticket:** create a free Firebase project, separate from the Google Drive one. Add the Android app to it under the two names we give you (test and final) and send us the settings file. Put the server's key in the server's `.env`; it gets one role, which can only use Cloud Messaging.
 3. **Before the signed release:**
    - **Make the signing key** with one command we give you. Keep two offline copies with the password.
@@ -186,9 +188,9 @@ Both tables are new, so the change is safe to deploy and to undo. They aren't in
 
 ## Changes to the approved documents
 
-**Proposed here, not edited yet.** They are made at the start of the first ticket, after approval.
+Made on 2026-12-23, with the approval.
 
-| Document | Today | Proposed |
+| Document | Before | Now |
 |---|---|---|
 | CONTEXT.md, *Problem* | "puts them in one web app" | "puts them in one place" |
 | CONTEXT.md, *Daily Digest* | reminders are emails | Add "With the Android app signed in, the Final Reminder, the second reminder and alerts that need action also reach the phone. The email is always sent." |

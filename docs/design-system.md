@@ -123,7 +123,7 @@ Dark cyan `#22D3EE` and dark teal `#2DD4BF` are almost the same colour (1.0:1), 
 | `space-16` | 64 | Rarely: the spacing above the login card |
 
 **Sizes:**
-- **Touch targets:** at least **44 × 44 px** for anything tappable, including icon buttons, list rows and month-grid days. The visible icon can be smaller (20 px), as long as the hit area is 44 px. This is stricter than WCAG 2.2's 24 px minimum, because the app is used on phones.
+- **Touch targets:** at least **44 × 44 px** for anything tappable, including icon buttons, list rows and month-grid days. The visible icon can be smaller (20 px), as long as the hit area is 44 px. This is stricter than WCAG 2.2's 24 px minimum, because the app is used on phones. In the Android app it is 48 dp.
 - **Controls:** buttons and inputs are 44 px tall on phones and 40 px on desktop (`md:` and up).
 - **Corner radius:**
   - `--radius-sm` 6 px: badges, inputs;
@@ -193,7 +193,7 @@ Motion is subtle: it tells you something happened, and is never decorative.
 | Never colour alone | Every status has an icon and a word ("Overdue", "Cancelled", "Moved later"). Course colour always comes with the Course code. |
 | Keyboard | Everything can be reached with Tab, in visual order. Sheets and dialogs trap focus, close with Esc, and return focus to the button that opened them. The month grid is a grid: arrow keys move between days, and Enter opens a day. |
 | Visible focus | A 2 px `--ring` with a 2 px offset on every focusable element. It is never removed, and sticky bars never cover it. |
-| Touch | Targets are at least 44 × 44 px, with at least 8 px between them. |
+| Touch | Targets are at least 44 × 44 px (48 dp in the Android app), with at least 8 px between them. |
 | Labels | Every input has a visible `<label>`; a placeholder is never the only label. Required fields say "(required)". |
 | Errors | Errors appear inline under the field, with an icon and text, checked when you leave the field. After a failed submit, an error summary at the top (`role="alert"`, focused) links to each field. |
 | Live updates | Toasts use `role="status"`, and Undo results are announced. While pairing, the code area is `aria-live="polite"`. |

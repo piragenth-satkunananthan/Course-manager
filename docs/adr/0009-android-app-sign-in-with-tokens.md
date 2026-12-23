@@ -1,6 +1,6 @@
 # The Android app signs in with its own session token, sent the way a browser sends it
 
-**Status:** Proposed. Waiting for the product owner's approval, with the spec in `docs/designs/android-app.md` (A8, A9). Ticket #75.
+**Status:** Accepted by the product owner on 2026-12-23, with the spec in `docs/designs/android-app.md` (A8, A9). Ticket #75.
 
 The Android app is a second front end to the same server and `/api/v1`. Today only browsers sign in: Better Auth keeps the session token in an HTTP-only cookie, and every write must carry our own address in the `Origin` header, which stops other websites from acting in the Student's name. #75 assumed the app would need bearer tokens (`Authorization: Bearer …`) and a change to that write check. Neither turned out to be needed.
 

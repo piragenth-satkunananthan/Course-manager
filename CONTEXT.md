@@ -4,7 +4,7 @@ Terms are defined in `GLOSSARY.md`. Architecture decisions are in `docs/adr/`.
 
 ## Problem
 
-A university student's lectures, CAs, exams and study material are scattered across WhatsApp groups, PDFs and several apps. Course-manager puts them in one web app and keeps it current by reading the class WhatsApp groups.
+A university student's lectures, CAs, exams and study material are scattered across WhatsApp groups, PDFs and several apps. Course-manager puts them in one place and keeps it current by reading the class WhatsApp groups.
 
 ## Goal
 
@@ -58,6 +58,7 @@ The pain to remove is **missed Assignment deadlines**. The product owner saw the
 - Sent to the Student's email through Resend (see ADR-0005; the product owner uses Gmail, which they check daily).
 - Each day's digest lists Deadlines due in the next 2 days, plus Deadlines that were added or moved since the last digest. It's sent at 07:00 in the Student's time zone and skipped when there's nothing to list.
 - A Final Reminder email is sent 4 hours before each Deadline. If the Deadline moves, the reminder moves with it.
+- With the Android app signed in, the Final Reminder, the second reminder and alerts that need action also reach the phone. The email is always sent.
 - Reminders stop once an Assignment is marked Submitted.
 
 ### Calendar Feed
@@ -100,6 +101,7 @@ The pain to remove is **missed Assignment deadlines**. The product owner saw the
 - HTTPS only, hashed passwords, rate-limited login, and every query limited to the signed-in Student.
 - WhatsApp session keys are encrypted when stored. The encryption key is kept off the database, in a root-only secret file on the VM, with an offline copy kept by the product owner.
 - Attachments are served through short-lived links.
+- The Android app keeps its session encrypted and saves only what is needed to read Deadlines and classes offline, never WhatsApp text. Phone reminders pass through Google encrypted.
 - Nightly backups, kept for 7 days. Restoring has been tested once and is documented.
 - Attachments are kept in their own private storage, with 3 copies kept by Azure. A deleted Attachment can be recovered for 7 days, and the Attachments are downloaded each month along with the backups.
 - "Export my data" downloads, as JSON plus the files (Attachments and Class Files), everything the Student made or can see in the app: Semesters, Courses, Nicknames, classes, Session Changes, Assignments, Exams, Attendance, Notes, linked groups and the Activity Log. Internal records (stored WhatsApp messages, AI batches, the email log, version history) are left out.
@@ -128,10 +130,11 @@ The pain to remove is **missed Assignment deadlines**. The product owner saw the
 3. **M3**: saving files posted in Course Groups as Attachments.
 4. **M4**: the AI reads files posted in the Class Group: documents first, then photos and scans if they pass a test.
 5. **M5** (approved 2026-12-13): the Assistant, a chat that controls the app.
+6. **M6** (approved 2026-12-23): the Android app (`docs/designs/android-app.md`), a second front end; the website stays.
 
 ## Out of scope for v1
 
-Other Students (friends) and sharing between Students, grades, push notifications (the Daily Digest is the reminder), imports from the university's learning system or calendar files, chat-export uploads, images and voice notes, Tamil and Sinhala script, searching inside PDFs, lecturer contact details and office hours, and installing the app on a phone (PWA).
+Other Students (friends) and sharing between Students, grades, imports from the university's learning system or calendar files, chat-export uploads, images and voice notes, Tamil and Sinhala script, searching inside PDFs, lecturer contact details and office hours, and an installable web app (PWA).
 
 ## Later phases
 

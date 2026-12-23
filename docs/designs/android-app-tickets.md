@@ -1,10 +1,10 @@
 # Android app: the tickets
 
-> **Status: Draft: waiting for the product owner's approval.** These are the tickets as they would be opened under #75, in build order. **None is opened yet, and no code is written before approval.** The spec is `docs/designs/android-app.md` (A1–A11); sign-in is ADR-0009.
+> **Status: approved by the product owner on 2026-12-23.** Tickets 1 to 9 are open under #75 as #191 to #199, in this order; **the issues are what counts from now on**. 10 to 16 are opened after version 1, once confirmed with the product owner. The spec is `docs/designs/android-app.md` (A1–A11); sign-in is ADR-0009.
 
 | # | Ticket | Version | Blocked by |
 |---|---|---|---|
-| 1 | Sign in, see Home, tick Submitted (test build over USB) | 1 | approval; your phone's details; a yes to the laptop software (A10); **the Zoom work (#124), as you answer A2** |
+| 1 | Sign in, see Home, tick Submitted (test build over USB) | 1 | nothing (approved; the Zoom work is only waiting for real classes, A2) |
 | 2 | A reminder reaches the phone | 1 | 1; your Firebase project |
 | 3 | Alerts on the phone, and no silent stop | 1 | 2 |
 | 4 | Signed release and updates | 1 | 1; your key, Google account and GitHub environment |
@@ -72,6 +72,7 @@ Includes a migration that only adds tables, and a new secret in the server's `.e
 - [ ] After the first sign-in the app explains why, then asks to allow notifications; App settings has the switch
 - [ ] The app gives the server its address and key after every sign-in, whenever Firebase gives a new address, and each time it opens. Test: change the password, sign in again, and the next reminder arrives
 - [ ] Without the Firebase key the worker runs as today
+- [ ] On the Samsung phone the app is put on "Never sleeping apps", and the app's own setup screen or the runbook says where that is
 - [ ] After deploy: a real reminder reaches the product owner's phone while it is locked and untouched; the worker's memory before and after is recorded
 
 ---
