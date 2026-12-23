@@ -10,6 +10,9 @@ import dev.piragenth.coursemanager.example
 import dev.piragenth.coursemanager.session.Sessions.Companion.REMINDERS_OFF
 import dev.piragenth.coursemanager.waitUntil
 import java.util.Base64
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -195,6 +198,111 @@ class PhoneRemindersTest {
         reminders.opened()
         repeat(2) { assertEquals(key, key(server.request())) }
         waitUntil("registered twice more") { phone.registered == 4 && phone.unregistered == 2 }
+    }
+
+    /** The app opened again, by a Student who is signed in: it says after a moment that something is wrong. */
+    private fun impatient(patience: Duration = 100.milliseconds): AppParts {
+        signedIn()
+        server.patience = patience
+        return server.newParts().also { it.sessions.load() }
+    }
+
+    private fun AppParts.waitForReachable(reachable: Boolean) =
+        waitUntil("reachable $reachable") { reminders.state.value == ReminderState(on = true, allowed = true, asked = true, reachable) }
+
+    /** Long enough for a warning to come, if one were coming. */
+    private fun AppParts.staysReachable() {
+        Thread.sleep(400)
+        assertEquals(true, reminders.state.value?.reachable)
+    }
+
+    @Test
+    fun `with no address from Google, it says so after a while, and stops once the server has one`() {
+        val parts = impatient(1.seconds)
+        phone.address = null
+        opened(parts)
+        assertEquals(true, parts.reminders.state.value?.reachable) // not at once: Google answers a little later
+        parts.waitForReachable(false)
+        server.answer(204, "")
+        runBlocking { parts.reminders.registered(ADDRESS) }
+        parts.waitForReachable(true)
+    }
+
+    @Test
+    fun `it says so too when Google never answers at all`() {
+        val parts = impatient()
+        phone.googleAnswers = CompletableDeferred()
+        parts.reminders.opened()
+        parts.waitForReachable(false)
+        phone.googleAnswers.cancel()
+    }
+
+    @Test
+    fun `a PUT that fails is a problem only when the server never had this address`() {
+        val parts = impatient()
+        server.answer(500)
+        opened(parts)
+        parts.waitForReachable(false)
+        server.answer(204, "")
+        opened(parts)
+        parts.waitForReachable(true)
+        server.answer(500)
+        opened(parts)
+        parts.staysReachable()
+    }
+
+    @Test
+    fun `a new address the server didn't get counts as none`() {
+        val parts = impatient()
+        server.answer(204, "")
+        opened(parts)
+        phone.address = "another-address"
+        server.answer(500)
+        opened(parts)
+        parts.waitForReachable(false)
+    }
+
+    @Test
+    fun `asked to register again and given no new address, it says so`() {
+        val parts = impatient()
+        server.answer(204, "")
+        opened(parts)
+        server.request()
+        server.answer(200, example("phone-register-again"), delayMs = 300)
+        parts.reminders.opened()
+        server.request()
+        phone.address = null
+        parts.waitForReachable(false)
+        assertEquals(1, phone.unregistered)
+    }
+
+    @Test
+    fun `switching off and signing out forget what the server was given`() {
+        signedIn()
+        registered()
+        assertEquals(ADDRESS, kept?.get(PhoneReminders.GIVEN))
+        server.answer(204, "")
+        reminders.switch(false)
+        waitUntil("forgotten") { kept == mapOf("asked" to "yes", REMINDERS_OFF to "yes") }
+        server.request()
+        server.answer(204, "")
+        reminders.switch(true)
+        waitUntil("given") { kept?.containsKey(PhoneReminders.GIVEN) == true }
+        runBlocking { parts.api.signOutHere() }
+        signedIn()
+        assertEquals(mapOf("asked" to "yes"), kept)
+    }
+
+    @Test
+    fun `an answer that comes after the sign-out took the phone off counts for nothing`() {
+        signedIn()
+        server.answer(204, "", delayMs = 500)
+        val giving = Thread { opened() }.apply { start() }
+        server.request()
+        server.answer(204, "")
+        runBlocking { reminders.signingOut() }
+        giving.join()
+        assertEquals(mapOf("asked" to "yes"), kept)
     }
 
     @Test

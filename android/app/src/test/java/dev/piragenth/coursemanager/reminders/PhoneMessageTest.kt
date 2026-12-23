@@ -17,19 +17,26 @@ class PhoneMessageTest {
     @Test
     fun `reads every message in the shared file, and refuses every bad one`() {
         val read = SharedMessages.all.associate { it.name to readMessage(it.message, SharedMessages.key) }
-        assertEquals(10, read.size)
+        assertEquals(13, read.size)
         for ((name, message, text) in SharedMessages.all) {
             val got = read[name]
-            if (text !is JsonObject || text["kind"]?.jsonPrimitive?.content !in setOf("final", "second")) {
-                assertNull(name, got)
-                continue
+            val kind = (text as? JsonObject)?.get("kind")?.jsonPrimitive?.content
+            fun field(field: String) = ((text as JsonObject).getValue(field) as JsonPrimitive).takeIf { it !is JsonNull }?.content
+            val expected = when {
+                kind in setOf("final", "second") -> PhoneMessage(
+                    checkNotNull(field("kind")), checkNotNull(field("type")), checkNotNull(field("id")), checkNotNull(field("title")),
+                    checkNotNull(field("courseCode")), Instant.parse(field("dueAt")), LocalDate.parse(field("date")),
+                    field("time")?.let(LocalTime::parse), field("place"), checkNotNull(field("timeFormat")), Instant.parse(field("sentAt")),
+                )
+                kind == "alert" && name != "an alert whose page isn't on our website" -> PhoneAlert(
+                    checkNotNull(field("kind")), checkNotNull(field("cause")), checkNotNull(field("title")), checkNotNull(field("text")),
+                    checkNotNull(field("page")), Instant.parse(field("raisedAt")),
+                )
+                else -> {
+                    assertNull(name, got)
+                    continue
+                }
             }
-            fun field(field: String) = (text.getValue(field) as JsonPrimitive).takeIf { it !is JsonNull }?.content
-            val expected = PhoneMessage(
-                checkNotNull(field("kind")), checkNotNull(field("type")), checkNotNull(field("id")), checkNotNull(field("title")),
-                checkNotNull(field("courseCode")), Instant.parse(field("dueAt")), LocalDate.parse(field("date")),
-                field("time")?.let(LocalTime::parse), field("place"), checkNotNull(field("timeFormat")), Instant.parse(field("sentAt")),
-            )
             assertEquals(name, expected, got)
             assertFalse(got.toString(), got.toString().contains(expected.title))
             assertNull("$name, without a key", readMessage(message, null))
@@ -45,5 +52,22 @@ class PhoneMessageTest {
         assertNull(readMessage(encrypted(message("type" to "lecture")), SharedMessages.key))
         assertNull(readMessage(encrypted(message("type" to "exam", "time" to null)), SharedMessages.key))
         assertEquals("Lab 4 report", readMessage(encrypted(message("new" to "field")), SharedMessages.key)?.title)
+    }
+
+    @Test
+    fun `refuses an alert with a field missing, a page that isn't on our website, or a cause with a space`() {
+        val whole = ApiJson.parseToJsonElement(alert()) as JsonObject
+        assertEquals("Google Drive disconnected", readMessage(encrypted(whole.toString()), SharedMessages.key)?.title)
+        for (field in whole.keys) {
+            assertNull(field, readMessage(encrypted(JsonObject(whole - field).toString()), SharedMessages.key))
+            assertNull("$field is null", readMessage(encrypted(alert(field to null)), SharedMessages.key))
+        }
+        for (page in listOf("", "settings", ".elsewhere.example/", "@elsewhere.example/", "https://elsewhere.example/")) {
+            assertNull(page, readMessage(encrypted(alert("page" to page)), SharedMessages.key))
+        }
+        for (cause in listOf("", "drive disconnected", "drive\ndisconnected", "drive_disconnected\n", "Drive", "a".repeat(61))) {
+            assertNull(cause, readMessage(encrypted(alert("cause" to cause)), SharedMessages.key))
+        }
+        assertEquals("Google Drive disconnected", readMessage(encrypted(alert("cause" to "a".repeat(60), "new" to "field")), SharedMessages.key)?.title)
     }
 }

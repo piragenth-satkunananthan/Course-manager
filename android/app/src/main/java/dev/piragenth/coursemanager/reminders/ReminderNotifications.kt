@@ -15,11 +15,12 @@ import dev.piragenth.coursemanager.session.SessionState
 import dev.piragenth.coursemanager.session.Sessions
 import dev.piragenth.coursemanager.session.Sessions.Companion.REMINDERS_OFF
 import dev.piragenth.coursemanager.ui.DateWords
+import dev.piragenth.coursemanager.ui.websitePage
 import java.time.Instant
 
 const val REMINDERS_CHANNEL = "reminders"
 
-/** One tag for each Deadline, so a newer reminder replaces the older one. */
+/** One tag for each Deadline and each cause of an alert, so a newer notification replaces the older one. */
 fun reminderTag(type: String, id: String) = "$type:$id"
 
 const val UNREADABLE_TAG = "unread"
@@ -38,7 +39,7 @@ val Context.remindersAllowed
         notifications.getNotificationChannel(REMINDERS_CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
 
 /**
- * Shows a reminder from what its message holds. It has no way to call the server, because Google wants the notification
+ * Shows a reminder or an alert from what its message holds. It has no way to call the server, because Google wants the notification
  * shown at once, and a slow connection could lose it.
  */
 class ReminderNotifications(private val context: Context, private val sessions: Sessions) {
@@ -55,12 +56,19 @@ class ReminderNotifications(private val context: Context, private val sessions: 
         val message = readMessage(data["m"], kept[PhoneReminders.KEY]) ?: return showUnreadable()
 
         val shown = kept[PhoneReminders.SHOWN].orEmpty().lines().filter { it.isNotEmpty() }.map(::Shown)
-        val new = Shown(message)
+        val new = when (message) {
+            is PhoneMessage -> Shown(message)
+            is PhoneAlert -> Shown(message)
+        }
         if (shown.any { it.item == new.item && it.sentAt > new.sentAt }) return // it was late: a newer one has been here
         val again = shown.any { it.reminder == new.reminder }
-        val tag = reminderTag(message.type, message.id)
+        val tag = new.item.let { (type, id) -> reminderTag(type, id) }
         if (again && context.notifications.activeNotifications.none { it.tag == tag }) return // swiped away
-        context.notifications.notify(tag, NOTIFICATION_ID, notification(message, silent = again))
+        val notification = when (message) {
+            is PhoneMessage -> notification(message, silent = again)
+            is PhoneAlert -> notification(message, silent = again)
+        }
+        context.notifications.notify(tag, NOTIFICATION_ID, notification)
         val lines = (shown.filter { it.reminder != new.reminder } + new).takeLast(REMEMBERED).joinToString("\n") { it.line }
         val stillIn = sessions.changePhone { it + (PhoneReminders.SHOWN to lines) } != null
         if (!stillIn) context.notifications.cancel(tag, NOTIFICATION_ID) // signed out at this very moment
@@ -69,6 +77,7 @@ class ReminderNotifications(private val context: Context, private val sessions: 
     /** One that was shown, as a line of ids and times: `kind type id dueAt sentAt`. */
     private class Shown(val line: String) {
         constructor(m: PhoneMessage) : this("${m.kind} ${m.type} ${m.id} ${m.dueAt} ${m.sentAt}")
+        constructor(a: PhoneAlert) : this("$ALERT $ALERT ${a.cause} ${a.raisedAt} ${a.raisedAt}")
 
         private val words = line.split(" ")
         val item = words.subList(1, 3)
@@ -107,6 +116,16 @@ class ReminderNotifications(private val context: Context, private val sessions: 
         return reminder.build()
     }
 
+    /** An alert can wait on the server for quiet hours to end, so it says when it was raised. */
+    private fun notification(alert: PhoneAlert, silent: Boolean): Notification = builder(alert.title)
+        .setContentText(alert.text)
+        .setStyle(Notification.BigTextStyle().bigText(alert.text))
+        .setWhen(alert.raisedAt.toEpochMilli())
+        .setShowWhen(true)
+        .setContentIntent(open(websitePage(alert.page)))
+        .setOnlyAlertOnce(silent)
+        .build()
+
     private fun builder(title: String) = Notification.Builder(context, REMINDERS_CHANNEL)
         .setSmallIcon(R.drawable.ic_calendar_clock)
         .setContentTitle(title)
@@ -115,10 +134,12 @@ class ReminderNotifications(private val context: Context, private val sessions: 
         .setAutoCancel(true)
 
     /** Different [data] keeps the ways into the app apart: Android gives two intents that differ only in extras the same one. */
-    private fun open(data: Uri?) = PendingIntent.getActivity(
+    private fun open(data: Uri?) = open(Intent(context, MainActivity::class.java).setData(data))
+
+    private fun open(page: Intent) = PendingIntent.getActivity(
         context,
         0,
-        Intent(context, MainActivity::class.java).setData(data).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 

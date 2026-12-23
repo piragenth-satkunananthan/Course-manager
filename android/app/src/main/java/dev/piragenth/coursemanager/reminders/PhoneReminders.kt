@@ -9,9 +9,12 @@ import dev.piragenth.coursemanager.session.Sessions.Companion.REMINDERS_OFF
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,8 +39,11 @@ interface Phone {
     fun cancelAll()
 }
 
-/** [asked]: the Student has answered why the app wants to show reminders. */
-data class ReminderState(val on: Boolean, val allowed: Boolean, val asked: Boolean)
+/**
+ * [asked]: the Student has answered why the app wants to show reminders. [reachable]: false once the app has tried and the
+ * server still has no address for this phone.
+ */
+data class ReminderState(val on: Boolean, val allowed: Boolean, val asked: Boolean, val reachable: Boolean = true)
 
 /** The body of `PUT /phone`. */
 @Serializable
@@ -53,11 +59,20 @@ class PhoneReply(val registerAgain: Boolean = false)
  * The one place that decides whether the server may send this phone reminders. It may once the Student has agreed, while
  * the switch is on and Android shows them: Google slows down messages to an app that shows nothing.
  */
-class PhoneReminders(private val sessions: Sessions, private val api: ApiClient, private val phone: Phone) {
+class PhoneReminders(
+    private val sessions: Sessions,
+    private val api: ApiClient,
+    private val phone: Phone,
+    /** So long Google and the server may take before Home says that something is wrong. */
+    private val patience: Duration = 15.seconds,
+) {
     /** One thread, so two taps on the switch are saved in the order they came. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val oneByOne = Mutex()
     private val mayRegisterAgain = AtomicBoolean(true)
+
+    @Volatile
+    private var gaveUp = false
 
     private val current = MutableStateFlow<ReminderState?>(null)
 
@@ -82,9 +97,16 @@ class PhoneReminders(private val sessions: Sessions, private val api: ApiClient,
 
     private fun change(how: (Map<String, String>) -> Map<String, String>) {
         scope.launch {
-            current.value = sessions.changePhone(how)?.let(::state)
+            sessions.changePhone(how)
+            publish()
             refresh()
         }
+    }
+
+    /** One at a time, so that what was read last is also what is shown last. */
+    @Synchronized
+    private fun publish() {
+        current.value = sessions.phone()?.let(::state)
     }
 
     /** Brings Google and the server in line with what the Student chose and Android allows. */
@@ -92,28 +114,50 @@ class PhoneReminders(private val sessions: Sessions, private val api: ApiClient,
         oneByOne.withLock {
             sessions.load()
             val kept = sessions.phone()
-            current.value = kept?.let(::state)
+            publish()
             when {
                 kept == null -> Unit
-                wanted(kept) -> phone.register()
+                wanted(kept) -> {
+                    scope.launch { giveUp() }
+                    phone.register()
+                }
                 KEY in kept && takenOff() -> phone.unregister()
             }
         }
+    }
+
+    /** Google answers later, on its own service, or never (no Google Play). Only then is it a problem to tell. */
+    private suspend fun giveUp() {
+        delay(patience)
+        if (sessions.phone()?.let { wanted(it) && GIVEN !in it } != true) return
+        gaveUp = true
+        publish()
     }
 
     /** Google gave this phone [address]. It may have started the app to say so. */
     suspend fun registered(address: String): Unit = withContext(Dispatchers.IO) {
         sessions.load()
         if (sessions.phone()?.let(::wanted) != true) return@withContext
-        val key = sessions.changePhone { if (KEY in it) it else it - SHOWN + (KEY to newKey()) }?.get(KEY) ?: return@withContext
+        val key = sessions.changePhone {
+            val given = if (it[GIVEN] == address) it else it - GIVEN
+            if (KEY in given) given else given - SHOWN + (KEY to newKey())
+        }?.get(KEY) ?: return@withContext
         val reply = api.put<PhoneBody, PhoneReply>("/phone", PhoneBody(address, key))
         if (sessions.phone()?.let(::wanted) == false) {
             // Switched off meanwhile. With the key back in its place, this is tried until the server has taken the phone off.
             sessions.changePhone { it + (KEY to key) }
             scope.launch { refresh() }
-        } else if (reply is ApiResult.Ok && reply.value.registerAgain && mayRegisterAgain.getAndSet(false)) {
-            phone.unregister()
-            phone.register()
+        } else if (reply is ApiResult.Ok) {
+            val again = reply.value.registerAgain
+            // Another key, or none: the phone was taken off meanwhile, and this answer is about the time before.
+            sessions.changePhone { if (it[KEY] != key) it else if (again) it - GIVEN else it + (GIVEN to address) }
+            if (!again) gaveUp = false
+            publish()
+            if (again) scope.launch { giveUp() } // a slow answer can come after the first wait
+            if (again && mayRegisterAgain.getAndSet(false)) {
+                phone.unregister()
+                phone.register()
+            }
         }
     }
 
@@ -124,7 +168,7 @@ class PhoneReminders(private val sessions: Sessions, private val api: ApiClient,
 
     private suspend fun takenOff(signingOut: Boolean = false): Boolean {
         val done = api.delete("/phone", signingOut) is ApiResult.Ok
-        if (done) sessions.changePhone { it - KEY - SHOWN }
+        if (done) sessions.changePhone { it - KEY - SHOWN - GIVEN }
         return done
     }
 
@@ -133,7 +177,8 @@ class PhoneReminders(private val sessions: Sessions, private val api: ApiClient,
         scope.launch {
             sessions.state.collect { now ->
                 if (now !is SessionState.SignedOut) return@collect
-                current.value = null
+                gaveUp = false
+                publish()
                 // Nobody signed out of a session that can't be read: a reminder that says so stays.
                 if (!now.unreadable) phone.cancelAll()
                 // Not waited for: Google can be slow, and the next sign-out would be missed.
@@ -147,7 +192,12 @@ class PhoneReminders(private val sessions: Sessions, private val api: ApiClient,
 
     private fun wanted(kept: Map<String, String>) = state(kept).run { on && allowed && asked }
 
-    private fun state(kept: Map<String, String>) = ReminderState(on = REMINDERS_OFF !in kept, phone.allowed, asked = ASKED in kept)
+    private fun state(kept: Map<String, String>) = ReminderState(
+        on = REMINDERS_OFF !in kept,
+        allowed = phone.allowed,
+        asked = ASKED in kept,
+        reachable = GIVEN in kept || !gaveUp,
+    )
 
     private fun newKey() = Base64.getEncoder().encodeToString(ByteArray(KEY_BYTES).also(SecureRandom()::nextBytes))
 
@@ -158,6 +208,9 @@ class PhoneReminders(private val sessions: Sessions, private val api: ApiClient,
 
         /** The reminders this phone has shown (ids and times only), as [ReminderNotifications] writes them. */
         const val SHOWN = "shown"
+
+        /** The address the server last accepted. When a later try fails, the server still has it. */
+        const val GIVEN = "given"
         const val ASKED = "asked"
         private const val YES = "yes"
         private const val KEY_BYTES = 32

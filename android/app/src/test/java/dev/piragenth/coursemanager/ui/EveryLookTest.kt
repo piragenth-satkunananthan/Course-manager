@@ -36,6 +36,7 @@ import dev.piragenth.coursemanager.ui.home.HOME_LIST
 import dev.piragenth.coursemanager.ui.theme.AppTheme
 import dev.piragenth.coursemanager.ui.theme.Colour
 import java.io.File
+import kotlin.time.Duration.Companion.milliseconds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -258,8 +259,8 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         waitFor("Sign out")
         waitFor("Phone reminders")
         check(
-            "app-settings", "App settings", "Phone reminders", "Before each Deadline, as well as the email", "Open the website", "Sign out",
-            "Version 0.1.0",
+            "app-settings", "App settings", "Phone reminders", "Before each Deadline and when something needs you, as well as the email",
+            "Open the website", "Sign out", "Version 0.1.0",
         )
         server.disconnect()
         screen.onNodeWithText("Sign out").performScrollTo().performClick()
@@ -289,6 +290,28 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         val blocked = "Android blocks this app's notifications. Allow them in the phone's settings."
         waitFor(blocked)
         check("reminders-blocked", "Phone reminders", blocked, "Open the phone's settings")
+    }
+
+    @Test
+    fun `home when reminders are off, blocked or not set up`() {
+        server.signedIn()
+        server.patience = 100.milliseconds
+        val parts = server.newParts()
+        parts.sessions.load()
+        parts.reminders.switch(false)
+        screen.setContent { AppTheme { App(parts) } }
+        checkHome("home-reminders-off", "Phone reminders are off. Reminders come only by email.", "Turn on")
+
+        parts.reminders.switch(true)
+        val unreachable = "This phone isn't getting reminders. They still come by email."
+        waitFor(unreachable)
+        checkHome("home-reminders-unreachable", unreachable, "Set up again")
+
+        server.phone.allowed = false
+        parts.reminders.opened()
+        val blocked = "Android blocks this app's notifications. Allow them in the phone's settings."
+        waitFor(blocked)
+        checkHome("home-reminders-blocked", blocked, "Open the phone's settings")
     }
 
     @Test

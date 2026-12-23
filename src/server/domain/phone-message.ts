@@ -4,7 +4,7 @@ import type { PhoneMessage } from "@/shared/schemas/phone";
 import type { TimeFormat } from "@/shared/schemas/settings";
 
 /** Titles and places the AI wrote have no limit, and Google refuses a message over 4,096 bytes. Never cut through a surrogate pair. */
-const short = (s: string) => (s.length <= 200 ? s : `${s.slice(0, 199).replace(/[\uD800-\uDBFF]$/, "")}…`);
+export const short = (s: string, max = 200) => (s.length <= max ? s : `${s.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, "")}…`);
 
 /** For a Deadline that has a due instant (an Exam with no date or time gets no reminder). */
 export function phoneMessageText({ type, item }: Deadline, kind: "final" | "second", sentAt: Date, timeFormat: TimeFormat): PhoneMessage {

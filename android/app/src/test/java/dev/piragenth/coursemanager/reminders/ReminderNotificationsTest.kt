@@ -4,11 +4,13 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
+import dev.piragenth.coursemanager.BuildConfig
 import dev.piragenth.coursemanager.CourseManager
 import dev.piragenth.coursemanager.MainActivity
 import dev.piragenth.coursemanager.PretendServer
 import dev.piragenth.coursemanager.session.Sessions
 import dev.piragenth.coursemanager.session.Sessions.Companion.REMINDERS_OFF
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -82,7 +84,7 @@ class ReminderNotificationsTest {
         assertEquals("CS2010 · Fri 20 Nov, 2:00 pm", noPlace.text)
 
         val channel = manager.getNotificationChannel(REMINDERS_CHANNEL)
-        assertEquals("Deadline reminders" to NotificationManager.IMPORTANCE_HIGH, channel.name to channel.importance)
+        assertEquals("Phone reminders" to NotificationManager.IMPORTANCE_HIGH, channel.name to channel.importance)
     }
 
     @Test
@@ -109,8 +111,8 @@ class ReminderNotificationsTest {
     @Test
     fun `every message the server's tests can't read shows You have a reminder, and a tap opens the app`() {
         registered()
-        val bad = SharedMessages.all.drop(4).map { it.message } + ""
-        assertEquals(7, bad.size)
+        val bad = SharedMessages.all.map { it.message }.filter { readMessage(it, SharedMessages.key) == null } + ""
+        assertEquals(8, bad.size)
         for (message in bad) {
             manager.cancelAll()
             receive(message)
@@ -198,6 +200,74 @@ class ReminderNotificationsTest {
             ),
             ways.map { shadowOf(it).savedIntent.reminderTap() },
         )
+    }
+
+    private fun receiveAlert(vararg changes: Pair<String, String?>) = receive(encrypted(alert(*changes)))
+
+    @Test
+    fun `an alert shows what to do and when it was raised, and has no button`() {
+        registered()
+        receive(SharedMessages.named("an alert"))
+        val alert = shown.single()
+        val whatToDo = "Google no longer accepts Course-manager's access to your Drive (it was removed, or it expired), so online classes " +
+            "can't be saved there. Open Settings → Online classes and connect Google Drive again."
+        assertEquals("Google Drive disconnected" to whatToDo, alert.title to alert.text)
+        assertEquals(whatToDo, alert.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()) // all of it, once opened up
+        assertEquals(Instant.parse("2026-11-19T12:30:00Z").toEpochMilli(), alert.`when`)
+        assertTrue(alert.extras.getBoolean(Notification.EXTRA_SHOW_WHEN))
+        assertNull(alert.actions)
+        assertFalse(alert.silent)
+        assertEquals("alert:drive_disconnected", manager.activeNotifications.single().tag)
+    }
+
+    @Test
+    fun `a tap on an alert opens the website's page that fixes it`() {
+        registered()
+        receiveAlert()
+        receive(SharedMessages.named("an alert of a cause this app has never heard of"))
+        val ways = shown.sortedBy { it.title }.map { it.contentIntent }
+        assertEquals(2, ways.toSet().size)
+        for ((way, page) in ways.zip(listOf("/settings#online-classes", "/activity"))) {
+            assertTrue(way.isActivity)
+            assertTrue(way.isImmutable)
+            val opens = shadowOf(way).savedIntent
+            assertEquals(Intent.ACTION_VIEW to BuildConfig.SERVER + page, opens.action to opens.dataString)
+        }
+    }
+
+    @Test
+    fun `alerts of two causes both stay, and a newer one of the same cause replaces the older`() {
+        registered()
+        receiveAlert()
+        receiveAlert("cause" to "ai_outage", "title" to "AI not working")
+        receiveAlert("raisedAt" to "2026-11-19T18:00:00.000Z", "text" to "Again")
+        assertEquals(setOf("AI not working", "Google Drive disconnected"), shown.map { it.title }.toSet())
+        val newer = shown.single { it.title == "Google Drive disconnected" }
+        assertEquals("Again", newer.text)
+        assertFalse(newer.silent)
+    }
+
+    @Test
+    fun `the same alert again is silent, stays away once swiped, and an older one that comes late is dropped`() {
+        registered()
+        receiveAlert()
+        receiveAlert()
+        assertTrue(shown.single().silent)
+        manager.cancelAll()
+        receiveAlert()
+        receiveAlert("raisedAt" to "2026-11-19T12:00:00.000Z")
+        assertEquals(emptyList<Notification>(), shown)
+    }
+
+    @Test
+    fun `an alert isn't shown when signed out or switched off`() {
+        registered()
+        server.parts.sessions.changePhone { it + (REMINDERS_OFF to "yes") }
+        receiveAlert()
+        server.parts.sessions.changePhone { it - REMINDERS_OFF }
+        server.parts.sessions.signedOut(checkNotNull(server.parts.sessions.session))
+        receiveAlert()
+        assertEquals(emptyList<Notification>(), shown)
     }
 
     @Test

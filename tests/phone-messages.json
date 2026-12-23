@@ -101,6 +101,42 @@
       "name": "not base64",
       "message": "not base64!",
       "text": null
+    },
+    {
+      "name": "an alert",
+      "message": "AQoKCgoKCgoKCgoKCtIANPmkSlXIEue0wB/Pmw2yccV8219hRPEEfW7bWZ7eBgdMXy8cQLvgSPTjS821mBBLQJPn0LHSRi0wB0v3eWMs/5ZN1M9OOPz9zc35+5A077HDhLRVixeF7ea+/dT8AT7iueIJNlh3V0Q4ZLR8/AKFui8j1J3ic3CUotq0EcHNckpE239HFmPdjgTG3MkRy6HQf/TcdK5HGhi4dJ/fWOAMMgZr4YzIk3OHXfIXrI9BefY4Itp4jCadFJHSnV7bz6c3UDzE2rxQsUZApiSr/AowylR/u21zSDPcXG8Hzbx+iWI9SNqhD1GFyNVRpHaFF2sJMy1PZ0s6itc7XJi0g5xbz17URVBdo4s6HprcLOEOk8LhRHK3prvNIYG0POowv/LjnkC0do0cT4CldorLBpSswRvqI6bVZ9jA9g/OuxE8Aq35EoMRhmjcfvymQ3ZahDPOgQtrxp4HLKzBYXbhzi42MYoMG9N3n0Jux68oCm18a9N0inEdTsL1sGw=",
+      "text": {
+        "kind": "alert",
+        "cause": "drive_disconnected",
+        "title": "Google Drive disconnected",
+        "text": "Google no longer accepts Course-manager's access to your Drive (it was removed, or it expired), so online classes can't be saved there. Open Settings → Online classes and connect Google Drive again.",
+        "page": "/settings#online-classes",
+        "raisedAt": "2026-11-19T12:30:00.000Z"
+      }
+    },
+    {
+      "name": "an alert of a cause this app has never heard of",
+      "message": "AQsLCwsLCwsLCwsLC9OsecjhCK+T+ah32tc897SNkmlnPSbaL5htjwLt376OphMdBim1YfdqIxoOBqRvMgXIqgYe+xFD7AyjZ85TklFn3xUP7ZexTnlz5X2z3x7xiDs9f0nwE1szwS0lTeMzxV4LVPJyQ/TFN/EAFUs6Vlhb9J3Gsmus9s9UTECa0FveqcRbr+Ec24i0QFqoRb2/8i9F+eHU21oD5vkUcRPgvCpCMOrsfyLJ",
+      "text": {
+        "kind": "alert",
+        "cause": "something_new",
+        "title": "Something new",
+        "text": "What to do about it.",
+        "page": "/activity",
+        "raisedAt": "2026-11-19T12:30:00.000Z"
+      }
+    },
+    {
+      "name": "an alert whose page isn't on our website",
+      "message": "AQwMDAwMDAwMDAwMDI+RcJAwfUhV4ZZcLqT2phKMxOKa0wAjAxGLcmt1omGLAFRH6ZGuoA5yA6W1g867tG5PCpaa32KeMFsaoaDneL4ICJ12vHLNOzFWPrPF/P0kkVej0RLSOLKDbrLiAKpMEnqd7UPxpqcW+ouQgL5jFcLw2E5X4u17ElADnQsv4KAjgv1IbRz4HEya5Tyylmg21QmIPxN8sxBIzOKDpBEUebRvc14HZ6465qaPrv/3ZDIS+U0SrXioGiwpN6GVpoi6RE/xMyBlO8ibtmQx38KSr+QPAE8+EjF6ebL5xo1WOo/KFSlq344EW7+dXQBOvKO6JdD5OfhZ0Ro4fXy6Fky8ltZTkqBotI7clGOgMZqGZ911dr7EzuN4Zv7Yody1ob3V3k8u4kSthHUVfjhp8CTY0ub09AhCrwXdMKQIs2sUDEnxanK8qKorzxPSTsomsifKncsHYiVKwMc1XYYVAzzphmeM/qYXOuLePGJNdJy5uGK3X9ZOQ0gfiLt+I09jjQ==",
+      "text": {
+        "kind": "alert",
+        "cause": "drive_disconnected",
+        "title": "Google Drive disconnected",
+        "text": "Google no longer accepts Course-manager's access to your Drive (it was removed, or it expired), so online classes can't be saved there. Open Settings → Online classes and connect Google Drive again.",
+        "page": "https://elsewhere.example/",
+        "raisedAt": "2026-11-19T12:30:00.000Z"
+      }
     }
   ]
 }

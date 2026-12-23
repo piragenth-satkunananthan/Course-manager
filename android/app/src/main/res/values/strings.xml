@@ -195,7 +195,7 @@
     <string name="auto_changes_resumed">Auto Changes resumed</string>
 
     <!-- Phone reminders -->
-    <string name="reminders_channel">Deadline reminders</string>
+    <string name="reminders_channel">Phone reminders</string>
     <string name="reminder_assignment">%1$s · due %2$s</string>
     <string name="reminder_exam">%1$s · %2$s</string>
     <string name="reminder_exam_place">%1$s · %2$s · %3$s</string>
@@ -209,9 +209,14 @@
     <string name="reminders_continue">Continue</string>
     <string name="not_now">Not now</string>
     <string name="phone_reminders">Phone reminders</string>
-    <string name="phone_reminders_text">Before each Deadline, as well as the email</string>
+    <string name="phone_reminders_text">Before each Deadline and when something needs you, as well as the email</string>
     <string name="reminders_blocked">Android blocks this app\'s notifications. Allow them in the phone\'s settings.</string>
     <string name="open_phone_settings">Open the phone\'s settings</string>
+
+    <string name="home_reminders_off">Phone reminders are off. Reminders come only by email.</string>
+    <string name="turn_on">Turn on</string>
+    <string name="home_reminders_unreachable">This phone isn\'t getting reminders. They still come by email.</string>
+    <string name="set_up_again">Set up again</string>
 
     <!-- App settings -->
     <string name="app_settings">App settings</string>
@@ -222,7 +227,7 @@
     <string name="sign_out">Sign out</string>
     <string name="signing_out">Signing out…</string>
     <string name="sign_out_failed">Couldn\'t sign out</string>
-    <string name="sign_out_failed_text">The server didn\'t confirm it, so you\'re still signed in. Check your connection and try again.\n\nOr sign out on this phone only: your sign-in is erased here, but the server isn\'t told. Changing your password on the website ends it there too.</string>
+    <string name="sign_out_failed_text">The server didn\'t confirm it, so you\'re still signed in. Check your connection and try again.\n\nOr sign out on this phone only: your sign-in is erased here, but the server isn\'t told, so an email may later say that this phone gets no reminders. Changing your password on the website ends it there too.</string>
     <string name="try_again">Try again</string>
     <string name="sign_out_here">Sign out on this phone only</string>
 </resources>

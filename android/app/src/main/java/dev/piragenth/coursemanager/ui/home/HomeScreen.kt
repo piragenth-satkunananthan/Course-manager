@@ -36,11 +36,13 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.piragenth.coursemanager.R
 import dev.piragenth.coursemanager.api.Banner
 import dev.piragenth.coursemanager.api.Dashboard
 import dev.piragenth.coursemanager.api.Deadline
 import dev.piragenth.coursemanager.api.OffDay
+import dev.piragenth.coursemanager.reminders.PhoneReminders
 import dev.piragenth.coursemanager.ui.DateWords
 import dev.piragenth.coursemanager.ui.Frame
 import dev.piragenth.coursemanager.ui.Loaded
@@ -54,6 +56,8 @@ import dev.piragenth.coursemanager.ui.deadlines.Details
 import dev.piragenth.coursemanager.ui.deadlines.localDate
 import dev.piragenth.coursemanager.ui.inColombo
 import dev.piragenth.coursemanager.ui.openWebsite
+import dev.piragenth.coursemanager.ui.settings.openReminderSettings
+import dev.piragenth.coursemanager.ui.settings.rememberAskAndroid
 import dev.piragenth.coursemanager.ui.theme.Colour
 
 /** The scrolling part of Home, for tests. */
@@ -61,12 +65,12 @@ const val HOME_LIST = "home"
 
 /** The website's dashboard: what is due, today's classes, and what the AI changed. */
 @Composable
-fun HomeScreen(model: StudentViewModel, frame: Frame, details: Details) {
-    MainScaffold(stringResource(R.string.home), model, frame) { loaded -> Sections(loaded, model, details) }
+fun HomeScreen(model: StudentViewModel, reminders: PhoneReminders, frame: Frame, details: Details) {
+    MainScaffold(stringResource(R.string.home), model, frame) { loaded -> Sections(loaded, model, reminders, details) }
 }
 
 @Composable
-private fun Sections(loaded: Loaded, model: StudentViewModel, details: Details) {
+private fun Sections(loaded: Loaded, model: StudentViewModel, reminders: PhoneReminders, details: Details) {
     val context = LocalContext.current
     val dashboard = loaded.dashboard
     val words = DateWords(LocalResources.current, loaded.twelveHour)
@@ -76,6 +80,8 @@ private fun Sections(loaded: Loaded, model: StudentViewModel, details: Details) 
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp) /* clear of the add button */,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // Always there, though often empty: a list keeps its place, so an item that came above the first one would be out of sight.
+        item("reminders") { RemindersNotice(reminders) }
         items(dashboard.banners, { "banner ${it.kind}" }) { BannerNotice(it, model, words) { page -> context.openWebsite(page) } }
         for (section in dashboard.sections.distinct()) {
             when (section) {
@@ -217,6 +223,35 @@ private fun BannerNotice(banner: Banner, model: StudentViewModel, words: DateWor
             R.drawable.ic_circle_pause,
             stringResource(R.string.auto_changes_paused),
             NoticeAction(stringResource(R.string.resume), enabled = model.canChange && !model.resuming, onClick = model::resumeAutoChanges),
+        )
+    }
+}
+
+/** This phone gets no reminders, and what to do about it. */
+@Composable
+private fun RemindersNotice(reminders: PhoneReminders) {
+    val context = LocalContext.current
+    val state = reminders.state.collectAsStateWithLifecycle().value ?: return
+    val askAndroid = rememberAskAndroid(reminders)
+    when {
+        !state.on -> BannerNotice(
+            R.drawable.ic_triangle_alert,
+            stringResource(R.string.home_reminders_off),
+            NoticeAction(stringResource(R.string.turn_on)) {
+                reminders.switch(true)
+                askAndroid()
+            },
+        )
+        !state.asked -> Unit // the question is showing
+        !state.allowed -> BannerNotice(
+            R.drawable.ic_triangle_alert,
+            stringResource(R.string.reminders_blocked),
+            NoticeAction(stringResource(R.string.open_phone_settings)) { context.openReminderSettings() },
+        )
+        !state.reachable -> BannerNotice(
+            R.drawable.ic_triangle_alert,
+            stringResource(R.string.home_reminders_unreachable),
+            NoticeAction(stringResource(R.string.set_up_again), onClick = reminders::opened),
         )
     }
 }
