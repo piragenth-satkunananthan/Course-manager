@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Course-manager</string>
+
+    <!-- Sign in: the website's own words where it has them (login-form.tsx) -->
+    <string name="sign_in_intro">Sign in to see what\'s due.</string>
+    <string name="sign_in_ended">You were signed out. Sign in again.</string>
+    <string name="email">Email (required)</string>
+    <string name="email_missing">Enter your email</string>
+    <string name="password">Password (required)</string>
+    <string name="password_missing">Enter your password</string>
+    <string name="show_password">Show password</string>
+    <string name="hide_password">Hide password</string>
+    <string name="sign_in">Sign in</string>
+    <string name="signing_in">Signing in…</string>
+    <string name="forgot_password">Forgot password?</string>
+    <string name="wrong_password">Email or password is incorrect</string>
+    <string name="too_many_attempts">Too many attempts, try again in a minute</string>
+    <plurals name="too_many_attempts_seconds">
+        <item quantity="one">Too many attempts, try again in %d second</item>
+        <item quantity="other">Too many attempts, try again in %d seconds</item>
+    </plurals>
+    <plurals name="too_many_attempts_minutes">
+        <item quantity="one">Too many attempts, try again in %d minute</item>
+        <item quantity="other">Too many attempts, try again in %d minutes</item>
+    </plurals>
+    <string name="no_connection">Couldn\'t reach the server. Check your connection and try again.</string>
+    <string name="something_wrong">Something went wrong. Try again.</string>
+
+    <!-- Home -->
+    <string name="home">Home</string>
+    <string name="refresh">Refresh</string>
+    <string name="loading">Loading</string>
+    <string name="not_refreshed">Couldn\'t refresh. This is from %s.</string>
+    <string name="not_saved_no_connection">Couldn\'t reach the server, so nothing was changed. Try again.</string>
+
+    <!-- Home: the website's words (src/app/(app)/page.tsx and its components) -->
+    <string name="overdue">Overdue</string>
+    <string name="today">Today</string>
+    <string name="tomorrow">Tomorrow</string>
+    <string name="today_date">Today · %s</string>
+    <string name="due_soon">Due soon (next %s)</string>
+    <string name="nothing_due">Nothing due in the next %s.</string>
+    <plurals name="days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <string name="exams_tba">Exams with date TBA (%d)</string>
+    <string name="expanded">Expanded</string>
+    <string name="collapsed">Collapsed</string>
+    <string name="check_these">Check these</string>
+    <string name="recent_changes">Recent changes (48 h)</string>
+    <string name="open_activity">Open Activity on the website</string>
+    <string name="open_timetable">Open the timetable on the website</string>
+    <string name="open_attendance">Open Attendance on the website</string>
+
+    <!-- A Deadline -->
+    <string name="assignment">Assignment</string>
+    <string name="exam">Exam</string>
+    <string name="due">Due</string>
+    <string name="on">On</string>
+    <string name="time_not_announced">time not announced</string>
+    <string name="time_tba">time TBA</string>
+    <string name="date_tba">Date TBA</string>
+    <string name="tba">TBA</string>
+    <string name="relative_today">today</string>
+    <string name="relative_tomorrow">tomorrow</string>
+    <string name="relative_yesterday">yesterday</string>
+    <plurals name="in_days">
+        <item quantity="one">in %d day</item>
+        <item quantity="other">in %d days</item>
+    </plurals>
+    <plurals name="days_ago">
+        <item quantity="one">%d day ago</item>
+        <item quantity="other">%d days ago</item>
+    </plurals>
+    <string name="due_today">Due today</string>
+    <string name="due_tomorrow">Due tomorrow</string>
+    <string name="submitted">Submitted</string>
+    <string name="mark_submitted">Mark %s submitted</string>
+    <string name="ticked">Marked %s submitted</string>
+    <string name="unticked">%s is no longer submitted</string>
+
+    <!-- Today's classes and Attendance -->
+    <string name="no_classes_today">No classes today.</string>
+    <string name="no_classes_because">%s. No classes.</string>
+    <string name="holiday">Holiday</string>
+    <string name="break_week">Break Week</string>
+    <string name="lecture">Lecture</string>
+    <string name="tutorial">Tutorial</string>
+    <string name="lab">Lab</string>
+    <string name="from_to">%1$s to %2$s</string>
+    <string name="now">Now</string>
+    <string name="cancelled">Cancelled</string>
+    <string name="moved_from">Moved from %s</string>
+    <string name="extra_session">Extra session</string>
+    <string name="online">Online</string>
+    <string name="present">Present</string>
+    <string name="absent">Absent</string>
+    <string name="excused">Excused</string>
+    <string name="attendance">Attendance</string>
+    <string name="percent">%d%%</string>
+    <string name="no_marks_yet">no marks yet</string>
+    <string name="attendance_low">%1$s attendance: %2$s (min %3$d%%). You can\'t reach %3$d%% even if you attend every class left.</string>
+    <plurals name="classes_to_mark">
+        <item quantity="one">%d class to mark on the website</item>
+        <item quantity="other">%d classes to mark on the website</item>
+    </plurals>
+
+    <!-- What the AI changed -->
+    <string name="moved_later">Moved later</string>
+    <string name="timetable_changed">Timetable changed</string>
+    <string name="undone">Undone</string>
+    <string name="from_message">From %s</string>
+    <string name="quote">“%s”</string>
+    <string name="show_more">Show more</string>
+    <string name="show_less">Show less</string>
+
+    <!-- Banners -->
+    <string name="whatsapp_disconnected">WhatsApp disconnected. New announcements aren\'t being read.</string>
+    <string name="whatsapp_disconnected_since">WhatsApp disconnected since %s. New announcements aren\'t being read.</string>
+    <string name="relink">Re-link on the website</string>
+    <string name="reminders_delayed">Reminders may be delayed. We\'ve been alerted.</string>
+    <string name="auto_changes_delayed">Auto Changes are delayed. Messages are queued and will be processed.</string>
+    <string name="auto_changes_paused">Auto Changes are paused.</string>
+    <string name="resume">Resume</string>
+    <string name="auto_changes_resumed">Auto Changes resumed</string>
+
+    <!-- App settings -->
+    <string name="app_settings">App settings</string>
+    <string name="back">Back</string>
+    <string name="open_website">Open the website</string>
+    <string name="no_browser">No browser to open the website with</string>
+    <string name="version">Version %s</string>
+    <string name="sign_out">Sign out</string>
+    <string name="signing_out">Signing out…</string>
+    <string name="sign_out_failed">Couldn\'t sign out</string>
+    <string name="sign_out_failed_text">The server didn\'t confirm it, so you\'re still signed in. Check your connection and try again.\n\nOr sign out on this phone only: your sign-in is erased here, but the server isn\'t told. Changing your password on the website ends it there too.</string>
+    <string name="try_again">Try again</string>
+    <string name="sign_out_here">Sign out on this phone only</string>
+</resources>

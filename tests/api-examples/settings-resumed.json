@@ -1,0 +1,37 @@
+{
+  "autoChangesPaused": false,
+  "readClassFiles": false,
+  "notify": {
+    "digestOn": true,
+    "digestTime": "07:00",
+    "digestDays": 2,
+    "reminderHours": 4,
+    "secondReminderHours": null,
+    "quietStart": null,
+    "quietEnd": null
+  },
+  "alertsOff": [],
+  "email": {
+    "address": "student@example.com",
+    "pending": null,
+    "loginEmail": "student@example.com"
+  },
+  "dashboard": {
+    "dueSoonDays": 14,
+    "order": [
+      "overdue",
+      "today",
+      "dueSoon",
+      "tbaExams",
+      "checkThese",
+      "recent"
+    ],
+    "hidden": []
+  },
+  "defaults": {
+    "dueTime": "23:59",
+    "weekStart": "monday",
+    "timeFormat": "24h"
+  },
+  "setupStep": null
+}

@@ -1,0 +1,102 @@
+// The example replies the Android app is tested with (#191) against the API's own schemas: they hold no field the schemas
+// don't know, and between them they show every value of every enum, and every nullable or optional field both ways. So a
+// new kind can't be added to the API without the app's tests meeting it. That the routes send them: api-examples.test.ts
+// in tests/integration.
+import { readdirSync, readFileSync } from "node:fs";
+import { expect, it } from "vitest";
+import * as z from "zod";
+import { Assignment } from "@/shared/schemas/assignment";
+import { ErrorBody } from "@/shared/schemas/common";
+import { Dashboard } from "@/shared/schemas/dashboard";
+import { Settings } from "@/shared/schemas/settings";
+
+const FOLDER = new URL("../api-examples/", import.meta.url);
+const Errors = z.record(z.string(), ErrorBody);
+const SCHEMAS: Record<string, z.ZodType> = {
+  "assignment-status.json": Assignment,
+  "dashboard-break-week.json": Dashboard,
+  "dashboard-empty.json": Dashboard,
+  "dashboard.json": Dashboard,
+  "error.json": Errors,
+  "settings-resumed.json": Settings,
+  "settings.json": Settings,
+};
+const BETTER_AUTHS = ["sign-in-errors.json", "sign-in.json"]; // not the API's shape, so no schema of ours
+const read = (file: string): unknown => JSON.parse(readFileSync(new URL(file, FOLDER), "utf8"));
+
+/** What the schemas allow and no example shows, each with the reason. */
+const NOT_SHOWN = [
+  // Only Courses whose state is red are sent, and those always have marks.
+  ".attendance.red[].ratePercent: null",
+  ".attendance.red[].canMiss: null",
+  ".attendance.red[].state: none",
+  ".attendance.red[].state: ok",
+  ".attendance.red[].state: amber",
+  // Undo and the extra-class routes, which the app doesn't use yet; and a fault in the server (500).
+  "[].error.code: UNDO_BLOCKED",
+  "[].error.code: INTERNAL",
+  "[].error.existingId: there",
+  // Settings the app doesn't read: it takes only the time format and whether Auto Changes are paused.
+  ...["ai", "overflow", "recording", "whatsapp"].map((group) => `.alertsOff[]: ${group}`),
+  ".defaults.weekStart: sunday",
+  ".email.pending: a value",
+  ...["quietEnd", "quietStart", "secondReminderHours"].map((setting) => `.notify.${setting}: a value`),
+  ".setupStep: a value",
+];
+
+/**
+ * Walks a schema, with a value to note what it shows or without one to note what could be shown. Notes belong to the
+ * schema object, so an Assignment counts once wherever it appears; the first path to it is its name.
+ */
+function walk(schema: z.ZodType, path: string, notes: Map<z.ZodType, { path: string; facts: Set<string> }>, value?: { is: unknown }) {
+  const note = (...facts: string[]) => {
+    const n = notes.get(schema) ?? { path, facts: new Set() };
+    facts.forEach((f) => n.facts.add(f));
+    notes.set(schema, n);
+  };
+  const into = (s: unknown, at: string, is?: unknown) => walk(s as z.ZodType, at, notes, value && { is });
+  if (schema instanceof z.ZodNullable) {
+    if (value) note(value.is === null ? "null" : "a value");
+    else note("null", "a value");
+    if (!value || value.is !== null) into(schema.unwrap(), path, value?.is);
+  } else if (schema instanceof z.ZodOptional) {
+    if (value) note(value.is === undefined ? "left out" : "there");
+    else note("left out", "there");
+    if (!value || value.is !== undefined) into(schema.unwrap(), path, value?.is);
+  } else if (schema instanceof z.ZodEnum) {
+    note(...(value ? [String(value.is)] : schema.options.map(String)));
+  } else if (schema instanceof z.ZodDiscriminatedUnion) {
+    const key = schema.def.discriminator;
+    for (const option of schema.options as z.ZodObject[]) {
+      const kind = String((option.shape[key] as z.ZodLiteral).value);
+      if (value && (value.is as Record<string, unknown>)[key] !== kind) continue;
+      note(kind);
+      into(option, `${path}.${kind}`, value?.is);
+    }
+  } else if (schema instanceof z.ZodObject) {
+    for (const [name, field] of Object.entries(schema.shape)) into(field, `${path}.${name}`, (value?.is as Record<string, unknown> | undefined)?.[name]);
+  } else if (schema instanceof z.ZodArray || schema instanceof z.ZodRecord) {
+    const item = schema instanceof z.ZodArray ? schema.element : schema.valueType;
+    if (!value) into(item, `${path}[]`);
+    else for (const v of Object.values(value.is as object)) into(item, `${path}[]`, v);
+  }
+  return notes;
+}
+
+it("every example has its schema", () => {
+  expect(readdirSync(FOLDER).sort()).toEqual([...Object.keys(SCHEMAS), ...BETTER_AUTHS].sort());
+});
+
+it.each(Object.entries(SCHEMAS))("%s is what its schema says, with nothing more", (file, schema) => {
+  expect(schema.parse(read(file))).toEqual(read(file)); // parsing drops a field the schema doesn't know
+});
+
+it("the examples show every known value, and every field that can be null or missing both ways", () => {
+  const could = new Map(), shown = new Map();
+  for (const [file, schema] of Object.entries(SCHEMAS)) {
+    walk(schema, "", could);
+    walk(schema, "", shown, { is: read(file) });
+  }
+  const missing = [...could].flatMap(([schema, { path, facts }]) => [...facts].filter((f) => !shown.get(schema)?.facts.has(f)).map((f) => `${path}: ${f}`));
+  expect(missing.sort()).toEqual([...NOT_SHOWN].sort());
+});

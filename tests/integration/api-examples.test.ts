@@ -1,0 +1,134 @@
+// Seam: the replies in tests/api-examples/ are what the real routes send (#191). The Android app's tests read the same
+// files, and a phone may run an old version of the app: never remove or rename a field, or make one optional or null that
+// wasn't; that needs /api/v2. After adding something, write the files again with `-u` and read the difference:
+//   npx vitest run --project integration tests/integration/api-examples.test.ts -u
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import * as assignment from "@/app/api/v1/assignments/[id]/route";
+import * as status from "@/app/api/v1/assignments/[id]/status/route";
+import * as deleteAccount from "@/app/api/v1/account/delete/route";
+import * as dashboard from "@/app/api/v1/dashboard/route";
+import * as settings from "@/app/api/v1/settings/route";
+import { pool } from "@/server/db/client";
+import type { Banner } from "@/shared/schemas/dashboard";
+import { PASSWORD, resetData } from "./api";
+import { BANNERS, DELETED, EMAIL, NOW, REPORT, seedAccount, seedBreakWeek, seedDashboard, seedHealthy } from "./api-examples-seed";
+import { AppClient } from "./app-client";
+
+let app: AppClient;
+const example = (name: string) => `../api-examples/${name}.json`;
+const text = (json: unknown) => `${JSON.stringify(json, null, 2)}\n`;
+const home = async () => {
+  const res = await app.call(dashboard.GET, "GET", "/api/v1/dashboard");
+  expect(res.status).toBe(200);
+  return res.json;
+};
+const setStatus = (body: unknown, id = REPORT, origin?: string) => app.call(status.PUT, "PUT", `/api/v1/assignments/${id}/status`, { id, body, origin });
+
+beforeEach(async () => {
+  await resetData();
+  await pool.query("truncate health_signal");
+  vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+  app = new AppClient();
+});
+afterEach(async () => {
+  vi.useRealTimers();
+  await pool.query("truncate health_signal"); // hangs off no Student, so resetData leaves it
+});
+
+it("sign-in", async () => {
+  await seedAccount();
+  const { status, json } = await app.signIn(EMAIL, PASSWORD);
+  expect(status).toBe(200);
+  expect(json.token).toMatch(/^\w{32}$/); // random
+  await expect(text({ ...json, token: "made-up-token" })).toMatchFileSnapshot(example("sign-in"));
+});
+
+it("sign-in's errors, which are Better Auth's and not the API's shape", async () => {
+  await seedAccount();
+  const errors: Record<number, unknown> = {};
+  const keep = async (tried: ReturnType<AppClient["signIn"]>) => {
+    const { status, json } = await tried;
+    errors[status] = json;
+  };
+  await keep(app.signIn("not an email", PASSWORD));
+  for (let i = 0; i < 5; i++) await keep(app.signIn(EMAIL, "wrong password!!"));
+  expect(Object.keys(errors)).toEqual(["400", "401", "429"]);
+  await expect(text(errors)).toMatchFileSnapshot(example("sign-in-errors"));
+});
+
+it("a dashboard with every section, banner and kind of item", async () => {
+  await seedDashboard();
+  await app.signIn(EMAIL, PASSWORD);
+  // At most two banners come at once, so the example joins those of three states. Nothing else differs between them.
+  const banners: Banner[] = [];
+  let reply;
+  for (const raise of Object.values(BANNERS)) {
+    await raise();
+    const now = await home();
+    expect(now.banners.length).toBeLessThanOrEqual(2);
+    banners.push(...now.banners);
+    if (reply) expect({ ...now, banners: [] }).toEqual({ ...reply, banners: [] });
+    reply = now;
+  }
+  await expect(text({ ...reply, banners })).toMatchFileSnapshot(example("dashboard"));
+});
+
+it("an empty dashboard: a new Student's", async () => {
+  await seedAccount();
+  await seedHealthy();
+  await app.signIn(EMAIL, PASSWORD);
+  await expect(text(await home())).toMatchFileSnapshot(example("dashboard-empty"));
+});
+
+it("a dashboard in a Break Week, with sections hidden", async () => {
+  await seedBreakWeek();
+  await seedHealthy();
+  await app.signIn(EMAIL, PASSWORD);
+  await expect(text(await home())).toMatchFileSnapshot(example("dashboard-break-week"));
+});
+
+it("an Assignment ticked Submitted", async () => {
+  await seedDashboard();
+  await app.signIn(EMAIL, PASSWORD);
+  const { status, json } = await setStatus({ status: "submitted" });
+  expect(status).toBe(200);
+  await expect(text(json)).toMatchFileSnapshot(example("assignment-status"));
+});
+
+it("the Student's settings, and Resume on the paused banner", async () => {
+  await seedAccount();
+  await app.signIn(EMAIL, PASSWORD);
+  const patch = async (body: unknown) => {
+    const { status, json } = await app.call(settings.PATCH, "PATCH", "/api/v1/settings", { body });
+    expect(status).toBe(200);
+    return json;
+  };
+  await patch({ autoChangesPaused: true, defaults: { timeFormat: "12h" } });
+  const { status, json } = await app.call(settings.GET, "GET", "/api/v1/settings");
+  expect(status).toBe(200);
+  await expect(text(json)).toMatchFileSnapshot(example("settings"));
+  await patch({ defaults: { timeFormat: "24h" } });
+  await expect(text(await patch({ autoChangesPaused: false }))).toMatchFileSnapshot(example("settings-resumed"));
+});
+
+it("the API's errors, by status", async () => {
+  await seedDashboard();
+  const errors: Record<number, unknown> = {};
+  const keep = async (called: ReturnType<AppClient["call"]>) => {
+    const { status, json } = await called;
+    expect(json.error.requestId).toMatch(/^[0-9a-f-]{36}$/); // random
+    errors[status] = { error: { ...json.error, requestId: "00000000-0000-4000-8000-000000000000" } };
+  };
+  await keep(setStatus({ status: "submitted" }));
+  await app.signIn(EMAIL, PASSWORD);
+  await keep(setStatus({ status: "finished" }));
+  await keep(setStatus({ status: "submitted" }, REPORT, "https://another.example"));
+  await keep(setStatus({ status: "submitted" }, DELETED));
+  // The app's own routes don't answer 409 or 429 yet. These two do, in the shape every route uses.
+  await keep(app.call(assignment.PATCH, "PATCH", `/api/v1/assignments/${REPORT}`, { id: REPORT, body: { expectedVersion: 1, title: "Report" } }));
+  const wrongPassword = () => app.call(deleteAccount.POST, "POST", "/api/v1/account/delete", { body: { password: "wrong password!!" } });
+  for (let i = 0; i < 5; i++) await wrongPassword();
+  await keep(wrongPassword());
+  expect(Object.keys(errors)).toEqual(["400", "401", "403", "404", "409", "429"]);
+  await expect(text(errors)).toMatchFileSnapshot(example("error"));
+});

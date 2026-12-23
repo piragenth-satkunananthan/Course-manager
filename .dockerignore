@@ -16,3 +16,4 @@ docs
 playwright.config.ts
 vitest.config.ts
 scripts/assistant-eval.ts
+android

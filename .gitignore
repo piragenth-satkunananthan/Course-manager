@@ -11,3 +11,12 @@ spikes/m0/data/
 .claude/settings.local.json
 *.tsbuildinfo
 spikes/zoom/out/
+
+# Android (#191): build output, this laptop's SDK path, and never a signing key
+android/.gradle/
+android/.kotlin/
+android/**/build/
+android/local.properties
+*.jks
+*.keystore
+*.p12
