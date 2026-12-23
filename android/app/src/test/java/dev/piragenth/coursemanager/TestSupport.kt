@@ -1,6 +1,7 @@
 package dev.piragenth.coursemanager
 
 import dev.piragenth.coursemanager.api.ApiClient
+import dev.piragenth.coursemanager.session.SavedCopyStore
 import dev.piragenth.coursemanager.session.SessionKey
 import dev.piragenth.coursemanager.session.SessionState
 import dev.piragenth.coursemanager.session.SessionStore
@@ -68,11 +69,23 @@ class PretendServer : ExternalResource() {
     val ours = MockWebServer()
     val other = MockWebServer()
     val sessionFile get() = File(folder.root, "session")
+    val copyFile get() = File(folder.root, "copy")
+    val savedFiles get() = folder.root.walk().filter { it.isFile }.toList()
     val key = MemoryKey()
     val clock = TestClock()
 
-    /** What Home reads by itself, whenever it likes. Everything else is answered in the order of [answer]. */
-    val pages = ConcurrentHashMap(mapOf(DASHBOARD to page(200, example("dashboard-empty")), SETTINGS to page(200, example("settings-resumed"))))
+    /** What the screens read by themselves, whenever they like: a new Student's. Everything else is answered in the order of [answer]. */
+    val pages = ConcurrentHashMap(
+        mapOf(DASHBOARD to page(200, example("dashboard-empty")), SETTINGS to page(200, example("settings-resumed"))) +
+            LISTS.map { it to page(200, "[]") },
+    )
+
+    /** An account with every kind of thing in it. */
+    fun fullAccount(change: (String) -> String = { it }) {
+        pages[DASHBOARD] = page(200, change(example("dashboard")))
+        for (list in LISTS) pages[list] = page(200, change(example(list.substringAfterLast("/"))))
+    }
+
     val pagesRead = CopyOnWriteArrayList<String>()
     private val queue = QueueDispatcher()
     private val requests = LinkedBlockingQueue<RecordedRequest>()
@@ -108,7 +121,7 @@ class PretendServer : ExternalResource() {
 
     /** The app as it starts, with whatever is on the disk. */
     fun newParts(): AppParts {
-        val sessions = Sessions(SessionStore(sessionFile, key))
+        val sessions = Sessions(SessionStore(sessionFile, key), SavedCopyStore(copyFile))
         return AppParts(sessions, ApiClient(ours.url("/").newBuilder().host("localhost").build(), sessions, http), clock)
     }
 
@@ -144,6 +157,7 @@ class PretendServer : ExternalResource() {
     companion object {
         const val DASHBOARD = "/api/v1/dashboard"
         const val SETTINGS = "/api/v1/settings"
+        val LISTS = listOf("assignments", "exams", "courses", "semesters").map { "/api/v1/$it" }
     }
 }
 

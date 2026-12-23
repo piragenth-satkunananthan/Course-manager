@@ -18,12 +18,12 @@ class SessionsTest {
     val folder = TemporaryFolder()
     private val key = MemoryKey()
     private val file by lazy { File(folder.root, "session") }
-    private fun start() = Sessions(SessionStore(file, key)).apply { load() }
+    private fun start() = Sessions(SessionStore(file, key), SavedCopyStore(File(folder.root, "copy"))).apply { load() }
     private val first = mapOf("name" to "first")
 
     @Test
     fun `starts at Sign in when nothing is saved, and signed in when something is`() {
-        assertEquals(SessionState.Loading, Sessions(SessionStore(file, key)).state.value)
+        assertEquals(SessionState.Loading, Sessions(SessionStore(file, key), SavedCopyStore(File(folder.root, "copy"))).state.value)
         val sessions = start()
         assertEquals(SessionState.SignedOut(), sessions.state.value)
         sessions.signedIn(first)

@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasContentDescription
@@ -52,6 +53,7 @@ class HomeTest {
     }
 
     private fun openExample(change: (String) -> String = { it }) {
+        server.fullAccount()
         shows("dashboard", change)
         open()
         waitFor("Overdue (2)")
@@ -176,7 +178,7 @@ class HomeTest {
         server.disconnect()
         tick("Group report").performClick()
         waitFor("Couldn't reach the server, so nothing was changed. Try again.")
-        tick("Group report").assertIsOff()
+        tick("Group report").assertIsOff().assertIsNotEnabled()
     }
 
     @Test
@@ -225,8 +227,9 @@ class HomeTest {
 
         server.disconnect()
         refresh()
-        waitFor("Couldn't refresh. This is from 10:30.")
+        waitFor("Offline. Last updated 10:30. Changes are off until you're connected.")
         screen.onNodeWithText("Group report").assertExists() // what was loaded stays
+        tick("Group report").assertIsNotEnabled()
     }
 
     @Test
@@ -336,11 +339,15 @@ class HomeTest {
         server.disconnect()
         server.clock.now = EXAMPLE_NOW.plusSeconds(13 * 3600 + 29 * 60) // 23:59 in Colombo
         leaveFor(seconds = 0)
-        waitFor("Couldn't refresh. This is from 10:30.")
-        screen.onNodeWithText("Group report").assertExists()
+        waitFor("Offline. Last updated 10:30. Changes are off until you're connected.")
+        screen.onNodeWithText("Overdue (3)").assertExists() // the report's time has passed meanwhile
+        screen.onNodeWithText("EX2020 Tutorial").assertExists()
         leaveFor(seconds = 60) // midnight
-        waitFor("Couldn't reach the server. Check your connection and try again.")
-        screen.onNodeWithText("Group report").assertDoesNotExist()
+        waitFor("Offline. Last updated Thu 19 Nov, 10:30. Changes are off until you're connected.")
+        screen.onNodeWithText("Today · Fri 20 Nov").assertExists()
+        screen.onNodeWithText("Connect to see today's classes.").assertExists()
+        screen.onNodeWithText("EX2020 Tutorial").assertDoesNotExist()
+        assertEquals("Due today", sentence("Lab sheet 4").last())
     }
 
     @Test
@@ -350,7 +357,7 @@ class HomeTest {
         open()
         screen.waitUntil(WAIT) { server.pagesRead.contains(DASHBOARD) }
         server.clock.now = server.clock.now.plusSeconds(2)
-        waitFor("Overdue (2)")
+        waitFor("Overdue (3)")
         shows("dashboard-empty")
         leaveFor(seconds = 0)
         waitFor("No classes today.")

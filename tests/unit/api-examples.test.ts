@@ -6,6 +6,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import * as z from "zod";
 import { Assignment } from "@/shared/schemas/assignment";
+import { Course } from "@/shared/schemas/course";
+import { Exam } from "@/shared/schemas/exam";
+import { Semester } from "@/shared/schemas/semester";
 import { ErrorBody } from "@/shared/schemas/common";
 import { Dashboard } from "@/shared/schemas/dashboard";
 import { Settings } from "@/shared/schemas/settings";
@@ -14,10 +17,14 @@ const FOLDER = new URL("../api-examples/", import.meta.url);
 const Errors = z.record(z.string(), ErrorBody);
 const SCHEMAS: Record<string, z.ZodType> = {
   "assignment-status.json": Assignment,
+  "assignments.json": z.array(Assignment),
+  "courses.json": z.array(Course),
   "dashboard-break-week.json": Dashboard,
   "dashboard-empty.json": Dashboard,
   "dashboard.json": Dashboard,
   "error.json": Errors,
+  "exams.json": z.array(Exam),
+  "semesters.json": z.array(Semester),
   "settings-resumed.json": Settings,
   "settings.json": Settings,
 };
@@ -42,6 +49,8 @@ const NOT_SHOWN = [
   ".email.pending: a value",
   ...["quietEnd", "quietStart", "secondReminderHours"].map((setting) => `.notify.${setting}: a value`),
   ".setupStep: a value",
+  // Of a Course it takes only the code, the colour, its Semester and whether it is archived.
+  ...["lecturerName", "mySessionGroupId", "practicalOfCourseId"].map((field) => `[].${field}: a value`),
 ];
 
 /**

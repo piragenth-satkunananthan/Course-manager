@@ -7,11 +7,15 @@ import * as assignment from "@/app/api/v1/assignments/[id]/route";
 import * as status from "@/app/api/v1/assignments/[id]/status/route";
 import * as deleteAccount from "@/app/api/v1/account/delete/route";
 import * as dashboard from "@/app/api/v1/dashboard/route";
+import * as assignments from "@/app/api/v1/assignments/route";
+import * as courses from "@/app/api/v1/courses/route";
+import * as exams from "@/app/api/v1/exams/route";
+import * as semesters from "@/app/api/v1/semesters/route";
 import * as settings from "@/app/api/v1/settings/route";
 import { pool } from "@/server/db/client";
 import type { Banner } from "@/shared/schemas/dashboard";
 import { PASSWORD, resetData } from "./api";
-import { BANNERS, DELETED, EMAIL, NOW, REPORT, seedAccount, seedBreakWeek, seedDashboard, seedHealthy } from "./api-examples-seed";
+import { BANNERS, DELETED, EMAIL, NOW, REPORT, seedAccount, seedBreakWeek, seedDashboard, seedHealthy, seedLists } from "./api-examples-seed";
 import { AppClient } from "./app-client";
 
 let app: AppClient;
@@ -71,6 +75,16 @@ it("a dashboard with every section, banner and kind of item", async () => {
     reply = now;
   }
   await expect(text({ ...reply, banners })).toMatchFileSnapshot(example("dashboard"));
+});
+
+it("the lists behind Deadlines, archived Courses and Semesters included", async () => {
+  await seedLists();
+  await app.signIn(EMAIL, PASSWORD);
+  for (const [name, handler] of Object.entries({ assignments: assignments.GET, exams: exams.GET, courses: courses.GET, semesters: semesters.GET })) {
+    const { status, json } = await app.call(handler, "GET", `/api/v1/${name}`);
+    expect(status).toBe(200);
+    await expect(text(json)).toMatchFileSnapshot(example(name));
+  }
 });
 
 it("an empty dashboard: a new Student's", async () => {

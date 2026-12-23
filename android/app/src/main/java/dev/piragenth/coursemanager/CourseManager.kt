@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import dev.piragenth.coursemanager.api.ApiClient
 import dev.piragenth.coursemanager.session.KeystoreKey
+import dev.piragenth.coursemanager.session.SavedCopyStore
 import dev.piragenth.coursemanager.session.SessionStore
 import dev.piragenth.coursemanager.session.Sessions
 import java.io.File
@@ -28,6 +29,9 @@ class CourseManager : Application() {
 
     companion object {
         /** The no-backup folder is one Android never copies off the phone. */
-        internal fun sessions(context: Context) = Sessions(SessionStore(File(context.noBackupFilesDir, "session"), KeystoreKey))
+        internal fun sessions(context: Context) = Sessions(
+            SessionStore(File(context.noBackupFilesDir, "session"), KeystoreKey),
+            SavedCopyStore(File(context.noBackupFilesDir, "copy")),
+        )
     }
 }

@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { apiFetch, toastApiError } from "@/lib/api-fetch";
 import { COLOUR_BG } from "@/lib/course-colours";
+import { deadlineBadge } from "@/lib/deadline-date";
 import { dueLine, formatDate } from "@/lib/format";
 import { Assignment, ASSIGNMENT_STATUSES } from "@/shared/schemas/assignment";
 
@@ -29,7 +30,7 @@ import type { CourseOption } from "./form";
 import { usePrefs } from "./prefs";
 import { ResponsiveDialog } from "./responsive-dialog";
 import type { TimeFormat } from "@/server/domain/defaults";
-import { StatusBadge, type StatusKind } from "./status-badge";
+import { StatusBadge } from "./status-badge";
 
 const STATUS_LABEL = { todo: "To do", in_progress: "In progress", submitted: "Submitted" } as const;
 
@@ -38,20 +39,13 @@ function whenLine(d: Deadline, today: string, tf: TimeFormat) {
   return d.item.date ? dueLine(d.item.date, d.item.startTime, today, "On", "time TBA", tf) : "Date TBA";
 }
 
-function badgeFor(d: Deadline, overdue: boolean, today: string, tomorrow: string): StatusKind | null {
-  if (d.type === "exam") return d.item.date ? null : "tba";
-  if (d.item.status === "submitted") return "submitted";
-  if (overdue) return "overdue";
-  return d.item.dueDate === today ? "dueToday" : d.item.dueDate === tomorrow ? "dueTomorrow" : null;
-}
-
 type Props = { deadline: Deadline; overdue?: boolean; today: string; tomorrow: string; courses: CourseOption[] };
 
 export function DeadlineItem({ deadline: d, overdue = false, today, tomorrow, courses }: Props) {
   const { timeFormat } = usePrefs();
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const badge = badgeFor(d, overdue, today, tomorrow);
+  const badge = deadlineBadge(d, overdue, today, tomorrow);
   const submitted = d.type === "assignment" && d.item.status === "submitted";
 
   const [pending, setPending] = useState(false);

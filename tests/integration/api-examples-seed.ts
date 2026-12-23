@@ -129,6 +129,27 @@ export async function seedDashboard() {
   await db.insert(t.entityVersion).values({ ...s, entityType: "class_session", entityId: id(203), version: 3, op: "update", actor: "student" });
 }
 
+/** The dashboard's, and what only the lists send: a submitted Assignment, a held Exam, and Deadlines of an archived Course and an archived Semester. */
+export async function seedLists() {
+  await seedDashboard();
+  const s = { studentId: STUDENT };
+  const archivedAt = new Date("2026-10-30T09:00:00+05:30");
+  await db.insert(t.semester).values({ ...s, id: id(3), name: "Last Semester", startDate: "2026-02-02", endDate: "2026-06-26", archivedAt });
+  await db.insert(t.course).values([
+    { ...s, id: id(108), semesterId: id(1), code: "EX2080", name: "Example Course 8", colour: "blue", archivedAt },
+    { ...s, id: id(109), semesterId: id(3), code: "EX1090", name: "Example Course 9", colour: "pink" },
+  ]);
+  await db.insert(t.assignment).values([
+    { ...s, id: id(321), courseId: id(101), title: "Lab sheet 2", dueDate: "2026-11-10", dueTime: "16:30", status: "submitted", submittedAt: before(9 * DAY), submitWhere: "Office" },
+    { ...s, id: id(322), courseId: id(108), title: "Of an archived Course", dueDate: "2026-11-25" },
+    { ...s, id: id(323), courseId: id(109), title: "Of an archived Semester", dueDate: "2026-06-10" },
+  ]);
+  await db.insert(t.exam).values([
+    { ...s, id: id(331), courseId: id(102), title: "CA test 0", date: "2026-11-05", startTime: "09:00" },
+    { ...s, id: id(332), courseId: id(109), title: "Exam of an archived Semester" },
+  ]);
+}
+
 /** The states that raise each banner. The server sends at most two at once, the most severe first. */
 export const BANNERS = {
   whatsappAndWorker: async () => {

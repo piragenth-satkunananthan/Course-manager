@@ -1,6 +1,6 @@
 # Trying the Android app's test build on your phone
 
-For the product owner (#191). It takes about 10 minutes. The test build uses the real site and your real account, so a tick in it is a real tick. On the phone it is called **Course-manager (test)** and has an id of its own, so it never gets in the way of the real app later.
+For the product owner (#191, #195). It takes about 10 minutes. The test build uses the real site and your real account, so a tick in it is a real tick. On the phone it is called **Course-manager (test)** and has an id of its own, so it never gets in the way of the real app later.
 
 You need the phone (Android 13 or newer), a USB cable that carries data, and the laptop that has the project.
 
@@ -35,10 +35,12 @@ $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debu
 | 3 | Compare Home with the website's dashboard | have the same sections, in the same order, with the same Deadlines |
 | 4 | Tick an Assignment Submitted, then look at the website | be ticked there too. Tap again to take it back |
 | 5 | Turn on airplane mode and tick one | go back, and say that nothing was changed |
-| 6 | Turn on the phone's dark mode, then its largest text | stay easy to read, with nothing cut off |
-| 7 | Close the app, restart the phone, open the app | still be signed in |
-| 8 | Change your password on the website, then refresh Home | show "You were signed out. Sign in again." |
-| 9 | Sign in again, then App settings → **Sign out** | show Sign in |
+| 6 | Still in airplane mode, close the app, open it, and look at Deadlines too | show both, with "Offline. Last updated …" and the ticks off |
+| 7 | Turn airplane mode off and tap **Try again** | work as before |
+| 8 | Turn on the phone's dark mode, then its largest text | stay easy to read, with nothing cut off |
+| 9 | Close the app, restart the phone, open the app | still be signed in |
+| 10 | Change your password on the website, then refresh Home | show "You were signed out. Sign in again." |
+| 11 | Sign in again, then App settings → **Sign out** | show Sign in |
 
 Write down what is wrong or unclear, with a screenshot if you can. Your screenshots show your real Courses and messages: don't put them in a GitHub issue, because the repository is public.
 
