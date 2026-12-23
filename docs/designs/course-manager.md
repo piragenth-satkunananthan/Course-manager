@@ -31,7 +31,7 @@ The weak point of this design is the first part. It depends on an unofficial Wha
       - Assignments in the app whose `submitted_at` is empty or later than their due instant;
       - the student's own list of deadlines that never reached the app.
     - Baseline: last semester's count, provided by the student.
-*   **G2: Every Deadline is brought back in time, by email.**
+*   **G2: Every Deadline is brought back in time, by email**, and on the phone too with the Android app (M6, `android-app.md`).
     - **Digest:** a Deadline due within the next 2 days appears in that morning's Daily Digest, sent between 07:00 and 09:00 Asia/Colombo time, if it exists by then.
     - **Final Reminder:** every Deadline with a due instant gets one 4 hours before it's due. A Deadline created less than 4 hours before it's due gets its Final Reminder within a minute.
     - **Exceptions:**
@@ -57,7 +57,7 @@ The weak point of this design is the first part. It depends on an unofficial Wha
 *   **Reviewing AI changes before they apply.** The author decided to trust the AI. Undo and the Activity Log are the safety net.
 *   **Reading WhatsApp messages from before a group was linked.** The student types in Deadlines that are already open, once, at setup.
 *   **Creating Courses automatically.** A message about an Unknown Course is logged for the student to act on.
-*   **Push notifications, a phone-installable app (PWA), or sending anything through WhatsApp.** Email is the only reminder channel.
+*   **Push notifications, a phone-installable app (PWA), or sending anything through WhatsApp.** Email is v1's only reminder channel; the Android app adds phone reminders (M6, `android-app.md`).
 *   **Designing M2 and M3 in detail.** This covers the setup wizard, Break Weeks and Holidays, Session Groups, alternate-week sessions, Attendance, Notes and Attachments, search, dark mode, the Calendar Feed, export, and saving files posted in groups. This document reserves database space for them but does not design their screens or flows.
 *   **Images, voice notes, and Tamil or Sinhala script** in messages.
 *   **Grades; imports from the university's learning system or calendar files.** (Online class recording was a non-goal until spec #124 added it.)

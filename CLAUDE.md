@@ -6,6 +6,7 @@ The user is the product owner. Their approval gates the work.
 
 - **Never write app code before the product owner approves the spec and its tickets.** Specs, tickets, ADR drafts and design notes are fine before approval; application code is not.
 - **Ask first** before any architecture change, scope change, or production action (deploys, data migrations, changes to live infrastructure or production data).
+- **Android releases**: agents never approve an Android release; only the product owner does.
 - **Library docs**: use Context7 (`resolve-library-id` → `query-docs`) instead of relying on memory.
 
 ## Where things live

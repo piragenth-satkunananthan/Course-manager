@@ -109,8 +109,12 @@ The email a Student receives each day listing upcoming Deadlines and Deadlines t
 _Avoid_: Reminder, notification, newsletter, summary
 
 **Final Reminder**:
-The email a Student receives 4 hours before a Deadline.
+The email a Student receives before a Deadline (4 hours by default).
 _Avoid_: Alert, notification, last call, ping
+
+**Phone reminder**:
+A Final Reminder, second reminder or alert shown on the phone by the Android app, in addition to the email.
+_Avoid_: Push, notification
 
 **Calendar Feed**:
 A private calendar link that shows the Student's Class Sessions and Deadlines in their own calendar app.

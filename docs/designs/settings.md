@@ -45,7 +45,7 @@ Each section saves on its own with a Save button (U7 conflict rule) and shows "S
 
 ## Rules
 
-- **Quiet hours:** no email is sent inside them. A Final Reminder that would fall inside is sent just before quiet hours start; the digest time can't be set inside them. Alerts that need action now (WhatsApp logged out, AI key refused, a reminder that couldn't be sent) are still sent: missing them is how deadlines are missed.
+- **Quiet hours:** no email or phone reminder is sent inside them. A Final Reminder that would fall inside is sent just before quiet hours start; the digest time can't be set inside them. Alerts that need action now (WhatsApp logged out, AI key refused, a reminder that couldn't be sent) are still sent: missing them is how deadlines are missed.
 - **Too late to come before quiet hours:** a reminder whose time has already passed (a Deadline added at night, quiet hours turned on later, a missed tick) is sent at once, even inside quiet hours: a Deadline that close is urgent (product owner, 2026-11-26). A digest that hasn't gone out by the time quiet hours begin isn't sent that day.
 - **Second reminder:** it must come before the Final Reminder (a longer lead time). the same email as the Final Reminder ("Due in 1 day: …"), each logged once per Deadline and due time, as today.
 - **Alerts that can't be turned off:** the healthchecks.io emails (worker or backup stopped) come from outside the app, and "a reminder couldn't be sent", "Google Drive disconnected" (#126) and the recorder VM not starting or not shutting down (#129: it costs money) stay on. The Settings page says so for the reminder alert.
