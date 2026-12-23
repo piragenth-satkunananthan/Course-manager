@@ -18,6 +18,7 @@ import androidx.navigation.compose.rememberNavController
 import dev.piragenth.coursemanager.AppParts
 import dev.piragenth.coursemanager.session.SessionState
 import dev.piragenth.coursemanager.ui.home.HomeScreen
+import dev.piragenth.coursemanager.ui.home.HomeViewModel
 import dev.piragenth.coursemanager.ui.settings.AppSettingsScreen
 import dev.piragenth.coursemanager.ui.settings.AppSettingsViewModel
 import dev.piragenth.coursemanager.ui.signin.SignInScreen
@@ -50,7 +51,9 @@ fun App(parts: AppParts) {
 private fun SignedInApp(parts: AppParts) {
     val nav = rememberNavController()
     NavHost(nav, startDestination = Home) {
-        composable<Home> { HomeScreen(onAppSettings = { nav.navigate(AppSettings) { launchSingleTop = true } }) }
+        composable<Home> {
+            HomeScreen(viewModel { HomeViewModel(parts.api, parts.clock) }, onAppSettings = { nav.navigate(AppSettings) { launchSingleTop = true } })
+        }
         composable<AppSettings> {
             AppSettingsScreen(viewModel { AppSettingsViewModel(parts.api) }, onBack = { nav.popBackStack(Home, inclusive = false) })
         }

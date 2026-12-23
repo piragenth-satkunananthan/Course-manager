@@ -1,6 +1,5 @@
 package dev.piragenth.coursemanager.ui.signin
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -41,17 +40,16 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.piragenth.coursemanager.R
 import dev.piragenth.coursemanager.api.SignInResult
+import dev.piragenth.coursemanager.ui.Notice
 import dev.piragenth.coursemanager.ui.openWebsite
 import dev.piragenth.coursemanager.ui.theme.Colour
 
@@ -81,9 +79,9 @@ fun SignInScreen(model: SignInViewModel, ended: Boolean) {
             }
             val problem = model.problem
             if (problem != null) {
-                Message(message(problem), Colour.Destructive, Colour.DestructiveSubtle)
+                Notice(message(problem), Colour.Destructive, Colour.DestructiveSubtle)
             } else if (ended && !model.pending) {
-                Message(stringResource(R.string.sign_in_ended), Colour.MutedForeground, Colour.Muted)
+                Notice(stringResource(R.string.sign_in_ended), Colour.MutedForeground, Colour.Muted)
             }
             EmailField(model, Modifier.focusRequester(emailFocus))
             PasswordField(model, signIn, Modifier.focusRequester(passwordFocus))
@@ -163,22 +161,6 @@ private fun FieldError(text: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Icon(painterResource(R.drawable.ic_circle_alert), null, Modifier.size(16.dp))
         Text(text)
-    }
-}
-
-/** Read out by TalkBack as soon as it appears. */
-@Composable
-private fun Message(text: String, colour: Colour, background: Colour) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive }
-            .background(background.value, MaterialTheme.shapes.small)
-            .padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(painterResource(R.drawable.ic_circle_alert), null, Modifier.size(20.dp), tint = colour.value)
-        Text(text, color = colour.value, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

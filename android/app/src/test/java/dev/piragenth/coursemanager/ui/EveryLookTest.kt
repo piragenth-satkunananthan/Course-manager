@@ -8,18 +8,24 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import dev.piragenth.coursemanager.PretendServer
 import dev.piragenth.coursemanager.R
+import dev.piragenth.coursemanager.example
+import dev.piragenth.coursemanager.ui.home.HOME_LIST
 import dev.piragenth.coursemanager.ui.theme.AppTheme
 import dev.piragenth.coursemanager.ui.theme.Colour
 import java.io.File
@@ -72,9 +78,12 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         }
         val tappable = screen.onAllNodes(hasClickAction())
         repeat(tappable.fetchSemanticsNodes().size) {
-            val size = tappable[it].fetchSemanticsNode().touchBoundsInRoot
+            val node = tappable[it].fetchSemanticsNode()
+            // The part of a list's row that is scrolled away has no touch area, so its own size counts too.
+            val height = maxOf(node.touchBoundsInRoot.height, node.size.height.toFloat())
+            val width = maxOf(node.touchBoundsInRoot.width, node.size.width.toFloat())
             with(screen.density) {
-                assert(size.height.toDp() >= 47.9.dp && size.width.toDp() >= 47.9.dp) { "$name: ${tappable[it].fetchSemanticsNode().config} is $size" }
+                assertTrue("$name: ${node.config} is $width x $height", height.toDp() >= 47.9.dp && width.toDp() >= 47.9.dp)
             }
         }
     }
@@ -115,11 +124,40 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         check("sign-in-ended", "You were signed out. Sign in again.", "Sign in", "Forgot password?")
     }
 
+    /** Every text on the way down Home: nothing is cut off, whatever the size. */
+    private fun checkHome(name: String, last: String, vararg texts: String) {
+        waitFor("Home")
+        screen.waitUntil(10_000) { screen.onAllNodes(hasTestTag(HOME_LIST)).fetchSemanticsNodes().isNotEmpty() }
+        for ((n, text) in (texts.toList() + last).withIndex()) {
+            screen.onNodeWithTag(HOME_LIST).performScrollToNode(hasText(text))
+            check("$name-$n", text)
+        }
+    }
+
     @Test
     fun home() {
         server.signedIn()
+        server.pages[PretendServer.DASHBOARD] = server.page(200, example("dashboard"))
         open()
-        check("home", "Home", "You're signed in.")
+        checkHome(
+            "home", "Recent changes (48 h)",
+            "WhatsApp disconnected since 09:45. New announcements aren't being read.", "Resume", "Today · Thu 19 Nov", "EX2050 Lecture",
+            "EX2030 attendance: 44% (min 80%). You can't reach 80% even if you attend every class left.", "Overdue (2)", "Reading summary",
+            "Lab sheet 4", "Check these (4)", "Group report: due Wed 18 Nov → Thu 19 Nov, 16:30", "Exams with date TBA (1)",
+        )
+    }
+
+    @Test
+    fun `an empty home, and one that couldn't load`() {
+        server.signedIn()
+        server.pages[PretendServer.DASHBOARD] = server.page(500)
+        open()
+        waitFor("Try again")
+        check("home-failed", "Something went wrong. Try again.", "Try again", "Open the website")
+        server.pages[PretendServer.DASHBOARD] = server.page(200, example("dashboard-empty"))
+        screen.onNodeWithText("Try again").performClick()
+        waitFor("No classes today.")
+        checkHome("home-empty", "Nothing due in the next 14 days.", "No classes today.")
     }
 
     @Test

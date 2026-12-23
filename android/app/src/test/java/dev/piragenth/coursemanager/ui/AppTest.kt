@@ -77,7 +77,7 @@ class AppTest {
         openSignedOut()
         server.answer(200, "{}", "Set-Cookie" to SET_COOKIE)
         typeAndSignIn()
-        waitFor("You're signed in.")
+        waitFor("No classes today.")
         assertEquals("""{"email":"$EMAIL","password":"$PASSWORD"}""", server.request().body?.utf8())
         assertTrue(server.newParts().sessions.apply { load() }.isSignedIn)
     }
@@ -89,7 +89,7 @@ class AppTest {
         screen.onNodeWithText("Email (required)").performTextInput(EMAIL)
         screen.onNodeWithText("Password (required)").performTextInput(PASSWORD)
         screen.onNodeWithText("Password (required)").performImeAction()
-        waitFor("You're signed in.")
+        waitFor("No classes today.")
     }
 
     @Test
@@ -122,7 +122,7 @@ class AppTest {
     @Test
     fun `while signing in, the button waits`() {
         openSignedOut()
-        server.ours.enqueue(mockwebserver3.MockResponse.Builder().code(401).headersDelay(1, java.util.concurrent.TimeUnit.SECONDS).build())
+        server.answer(401, delayMs = 1000)
         typeAndSignIn()
         waitFor("Signing in…")
         screen.onNodeWithText("Signing in…").assertIsNotEnabled()
@@ -195,7 +195,7 @@ class AppTest {
         // And the next sign-in starts at Home, not where the last one ended.
         server.answer(200, "{}", "Set-Cookie" to SET_COOKIE)
         typeAndSignIn()
-        waitFor("You're signed in.")
+        waitFor("No classes today.")
     }
 
     @Test
@@ -203,7 +203,7 @@ class AppTest {
         openSignedOut()
         server.answer(200, "{}", "Set-Cookie" to SET_COOKIE)
         typeAndSignIn()
-        waitFor("You're signed in.")
+        waitFor("No classes today.")
         server.request()
         screen.onNodeWithContentDescription("App settings").performClick()
         server.answer(200, """{"success":true}""")
@@ -240,7 +240,7 @@ class AppTest {
         screen.onNodeWithText("Open the website").performClick()
         assertEquals(Intent.ACTION_VIEW to "https://course-manager.piragenth.dev/", openedInBrowser())
         screen.onNodeWithContentDescription("Back").performClick()
-        waitFor("You're signed in.")
+        waitFor("No classes today.")
     }
 
     private companion object {

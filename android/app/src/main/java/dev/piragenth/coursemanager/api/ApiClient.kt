@@ -35,6 +35,10 @@ class ApiClient(private val server: HttpUrl, private val sessions: Sessions, htt
     suspend inline fun <reified B, reified T> put(path: String, body: B): ApiResult<T> =
         call("PUT", path, ApiJson.encodeToString(body), serializer<T>())
 
+    /** Changes a part of what is at `/api/v1[path]`. */
+    suspend inline fun <reified B, reified T> patch(path: String, body: B): ApiResult<T> =
+        call("PATCH", path, ApiJson.encodeToString(body), serializer<T>())
+
     @PublishedApi
     internal suspend fun <T> call(method: String, path: String, body: String?, reader: KSerializer<T>): ApiResult<T> {
         val session = sessions.session ?: return ApiResult.SignedOut

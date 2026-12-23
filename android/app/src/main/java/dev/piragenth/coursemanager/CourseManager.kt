@@ -7,11 +7,12 @@ import dev.piragenth.coursemanager.session.KeystoreKey
 import dev.piragenth.coursemanager.session.SessionStore
 import dev.piragenth.coursemanager.session.Sessions
 import java.io.File
+import java.time.Clock
 import kotlin.concurrent.thread
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /** What the screens are built from. Tests make their own, with a pretend server. */
-class AppParts(val sessions: Sessions, val api: ApiClient)
+class AppParts(val sessions: Sessions, val api: ApiClient, val clock: Clock = Clock.systemUTC())
 
 class CourseManager : Application() {
     val parts by lazy {

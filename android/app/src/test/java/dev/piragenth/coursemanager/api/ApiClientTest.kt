@@ -183,7 +183,7 @@ class ApiClientTest {
     @Test
     fun `a 401 that belongs to an older session doesn't erase a newer one`() = runBlocking {
         server.signedIn()
-        server.ours.enqueue(MockResponse.Builder().code(401).headersDelay(1, java.util.concurrent.TimeUnit.SECONDS).build())
+        server.answer(MockResponse.Builder().code(401).headersDelay(1, java.util.concurrent.TimeUnit.SECONDS).build())
         val slow = async(kotlinx.coroutines.Dispatchers.IO) { parts.api.get<Thing>("/slow") }
         server.request() // it has left, with the old session
         parts.api.signOutHere()
@@ -223,7 +223,7 @@ class ApiClientTest {
     @Test
     fun `no connection, or one that breaks halfway, keeps the session`() {
         server.signedIn()
-        server.ours.enqueue(MockResponse.Builder().body("""{"name":"half"}""").onResponseBody(SocketEffect.CloseSocket()).build())
+        server.answer(MockResponse.Builder().body("""{"name":"half"}""").onResponseBody(SocketEffect.CloseSocket()).build())
         assertEquals(ApiResult.NoConnection, runBlocking { parts.api.get<Thing>("/thing") })
         server.disconnect()
         assertEquals(ApiResult.NoConnection, runBlocking { parts.api.get<Thing>("/thing") })

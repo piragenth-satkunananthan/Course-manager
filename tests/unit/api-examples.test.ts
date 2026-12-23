@@ -8,6 +8,7 @@ import * as z from "zod";
 import { Assignment } from "@/shared/schemas/assignment";
 import { ErrorBody } from "@/shared/schemas/common";
 import { Dashboard } from "@/shared/schemas/dashboard";
+import { Settings } from "@/shared/schemas/settings";
 
 const FOLDER = new URL("../api-examples/", import.meta.url);
 const Errors = z.record(z.string(), ErrorBody);
@@ -17,6 +18,8 @@ const SCHEMAS: Record<string, z.ZodType> = {
   "dashboard-empty.json": Dashboard,
   "dashboard.json": Dashboard,
   "error.json": Errors,
+  "settings-resumed.json": Settings,
+  "settings.json": Settings,
 };
 const BETTER_AUTHS = ["sign-in-errors.json", "sign-in.json"]; // not the API's shape, so no schema of ours
 const read = (file: string): unknown => JSON.parse(readFileSync(new URL(file, FOLDER), "utf8"));
@@ -33,6 +36,12 @@ const NOT_SHOWN = [
   "[].error.code: UNDO_BLOCKED",
   "[].error.code: INTERNAL",
   "[].error.existingId: there",
+  // Settings the app doesn't read: it takes only the time format and whether Auto Changes are paused.
+  ...["ai", "overflow", "recording", "whatsapp"].map((group) => `.alertsOff[]: ${group}`),
+  ".defaults.weekStart: sunday",
+  ".email.pending: a value",
+  ...["quietEnd", "quietStart", "secondReminderHours"].map((setting) => `.notify.${setting}: a value`),
+  ".setupStep: a value",
 ];
 
 /**

@@ -7,6 +7,7 @@ import * as assignment from "@/app/api/v1/assignments/[id]/route";
 import * as status from "@/app/api/v1/assignments/[id]/status/route";
 import * as deleteAccount from "@/app/api/v1/account/delete/route";
 import * as dashboard from "@/app/api/v1/dashboard/route";
+import * as settings from "@/app/api/v1/settings/route";
 import { pool } from "@/server/db/client";
 import type { Banner } from "@/shared/schemas/dashboard";
 import { PASSWORD, resetData } from "./api";
@@ -92,6 +93,22 @@ it("an Assignment ticked Submitted", async () => {
   const { status, json } = await setStatus({ status: "submitted" });
   expect(status).toBe(200);
   await expect(text(json)).toMatchFileSnapshot(example("assignment-status"));
+});
+
+it("the Student's settings, and Resume on the paused banner", async () => {
+  await seedAccount();
+  await app.signIn(EMAIL, PASSWORD);
+  const patch = async (body: unknown) => {
+    const { status, json } = await app.call(settings.PATCH, "PATCH", "/api/v1/settings", { body });
+    expect(status).toBe(200);
+    return json;
+  };
+  await patch({ autoChangesPaused: true, defaults: { timeFormat: "12h" } });
+  const { status, json } = await app.call(settings.GET, "GET", "/api/v1/settings");
+  expect(status).toBe(200);
+  await expect(text(json)).toMatchFileSnapshot(example("settings"));
+  await patch({ defaults: { timeFormat: "24h" } });
+  await expect(text(await patch({ autoChangesPaused: false }))).toMatchFileSnapshot(example("settings-resumed"));
 });
 
 it("the API's errors, by status", async () => {
