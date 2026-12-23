@@ -8,6 +8,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -110,6 +111,67 @@ describe("classify: Zoom's state, window titles first", () => {
       "in_meeting",
     );
     expect(await fn("classify", "", "Zoom Workplace")).toBe("unknown");
+  });
+});
+
+describe("the recording starts when the recorder is let in", () => {
+  // record_class itself, with Zoom's screens given one by one ("text;titles") and what it does written down.
+  const AGENT = LIB.replace(/lib\.sh$/, "agent.sh");
+  const AUDIO = "Meeting|Choose one of the audio conference options";
+  const play = async (startsInMin: number, joining: string[], recording: string[]) => {
+    const at = new Date(Date.now() + startsInMin * 60_000).toLocaleString("sv-SE", { timeZone: "Asia/Colombo" });
+    const dir = mkdtempSync(join(tmpdir(), "recorder-join-"));
+    const out = await script(
+      { REC_DIR: dir, CLASS: JSON.stringify({ id: "c1", date: at.slice(0, 10), startTime: at.slice(11, 16), endTime: null, link: "x", joinAs: "x" }) },
+      `eval "$(sed -n '/^record_class()/,/^}/p' ${AGENT})"
+      CLASS_TZ=Asia/Colombo SHOT=$REC_DIR/shot AREA="1920 1080 0 0" LOST="" clock=$(command date +%s)
+      joining=(${joining.map((s) => `'${s}'`).join(" ")}) recording=(${recording.map((s) => `'${s}'`).join(" ")}) phase=joining
+      date() { if [[ $1 == +%s ]]; then echo "$clock"; else command date "$@"; fi; }
+      sleep() { clock=$((clock + \${1%.*})); }
+      log() { :; }; drive_name() { echo x; }; sync() { :; }; ours() { :; }; join_meeting() { :; }; leave_meeting() { :; }
+      fullscreen() { :; }; screenshot() { :; }; desk() { :; }; split() { echo no; }; kill() { :; }
+      look() { local s=\${joining[0]}; ((\${#joining[@]} > 1)) && joining=("\${joining[@]:1}"); TEXT=\${s%%;*} TITLES=\${s#*;}; }
+      titles() { local n; n=$(cat "$REC_DIR/n" 2>/dev/null || echo 0); echo $((n + 1)) >"$REC_DIR/n"; echo "\${recording[n]:-Leave meeting}"; }
+      set_status() { echo "status $2"; }; fail() { echo "failed: $1"; }; press_audio() { echo "audio"; }
+      start_part() { PART=$((PART + 1)); echo "part $PART"; }; stop_part() { echo "stop"; }; drop_silent() { echo "drop before $2"; }
+      finish() { echo "finish"; }
+      record_class "$CLASS"`,
+    );
+    rmSync(dir, { recursive: true, force: true });
+    return out.trim().split("\n");
+  };
+
+  it("waits through a blank screen and one it can't read, and starts once Zoom's audio dialog has been there", async () => {
+    expect(await play(10, [";Meeting", "please wait;Meeting", "waiting room;Meeting", ";Meeting", `;${AUDIO}`, ";Meeting"], ["Meeting"])).toEqual(
+      ["status starting", "status waiting_room", "audio", "part 1", "status recording", "stop", "finish"],
+    );
+  });
+
+  it("never records before the class without that proof", async () => {
+    expect((await play(10, [...Array<string>(60).fill("please wait;Meeting"), "meeting has ended;Meeting"], [])).join()).toMatch(/^status starting,failed:/);
+  });
+
+  it("records without it once the class has begun and it has looked like the meeting for a minute", async () => {
+    expect(await play(-1, [";Meeting"], ["Meeting"])).toEqual(["status starting", "part 1", "status recording", "stop", "finish"]);
+  });
+
+  it("let in only after that: a new part, and the waiting goes; a later audio dialog changes nothing", async () => {
+    expect(await play(-1, [";Meeting"], ["Meeting", AUDIO, "Meeting", AUDIO, "Meeting"])).toEqual(
+      ["status starting", "part 1", "status recording", "audio", "stop", "part 2", "drop before 2", "audio", "stop", "finish"],
+    );
+  });
+
+  it.runIf(hasFfmpeg)("drops only earlier parts in which nothing was heard", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "recorder-silent-"));
+    const part = (n: number, sound: string) =>
+      execFileSync("ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=64x64:rate=5", "-f", "lavfi", "-i", sound, "-t", "1", "-c:a", "aac", join(dir, `part-00${n}.mp4`)]);
+    part(1, "anullsrc=r=48000:cl=stereo");
+    part(2, "sine");
+    part(3, "anullsrc=r=48000:cl=stereo"); // the one being recorded
+    writeFileSync(join(dir, "part-000.mp4"), "not a video");
+    await fn("drop_silent", dir, "3");
+    expect(readdirSync(dir).sort()).toEqual(["part-000.mp4", "part-002.mp4", "part-003.mp4"]);
+    rmSync(dir, { recursive: true, force: true });
   });
 });
 

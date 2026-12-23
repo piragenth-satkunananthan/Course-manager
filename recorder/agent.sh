@@ -76,7 +76,7 @@ fail() { send_final "$DIR" "$(final_body "$1")"; } # this class failed, with not
 
 # One class, from /api/recorder/next's JSON.
 record_class() {
-  local j=$1 id date start end leave give_up state last="" waited="" away=0 dead=0 now next cur prev
+  local j=$1 id date start end leave give_up begins state last="" waited="" let_in="" since="" away=0 dead=0 now next cur prev
   id=$(jq -r .id <<<"$j")
   DIR=$(class_dir "$REC_DIR" "$id") || { log "the app gave a class whose id can't name a folder"; sleep 60; return; }
   date=$(jq -r .date <<<"$j")
@@ -84,6 +84,7 @@ record_class() {
   end=$(jq -r '.endTime // empty' <<<"$j")
   leave=$(leave_at "$date" "$start" "$end")
   give_up=$(give_up_at "$date" "$start")
+  begins=$(epoch "$date" "$start")
   PART=0 PARTLY=""
   mkdir -p "$DIR"
   drive_name "$j" >"$DIR/unfinished" && sync "$DIR/unfinished"
@@ -107,9 +108,10 @@ record_class() {
     state=$(classify "$TEXT" "$TITLES")
     [[ $state != "$last" ]] && log "state: $state"
     last=$state
+    [[ $state == in_meeting ]] && since=${since:-$now} || since=""
+    may_record "$state" "$let_in" "$now" "$since" "$begins" && break
     case $state in
-      in_meeting) break ;;
-      audio_prompt) press_audio ;;
+      audio_prompt) let_in=1; press_audio ;;
       video_preview) press_preview ;;
       waiting_room | host_not_started) [[ -n $waited ]] || { set_status "$id" waiting_room; waited=1; } ;;
       # #125: a host who ends the meeting while the recorder waits sends Zoom back to its home screen with no message.
@@ -124,6 +126,7 @@ record_class() {
     sleep 3
   done
 
+  [[ -n $let_in ]] || log "recording without having seen the audio dialog"
   fullscreen
   sleep 3
   screenshot
@@ -147,7 +150,14 @@ record_class() {
     state=$(classify "" "$(titles)")
     case $state in
       in_meeting) away=0 ;;
-      audio_prompt) screenshot && press_audio ;;
+      audio_prompt)
+        screenshot && press_audio
+        if [[ -z $let_in ]]; then # only now let in: what was recorded so far was the waiting
+          let_in=1
+          stop_part && start_part "$cur"
+          drop_silent "$DIR" "$PART"
+        fi
+        ;;
       removed_by_host) log "removed by the host" && break ;;
       *)
         if ((++away >= 2)); then
