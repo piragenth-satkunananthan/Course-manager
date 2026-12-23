@@ -51,6 +51,13 @@ classify() {
   fi
 }
 
+# may_record STATE LET_IN NOW SINCE BEGINS: may the recording start? Zoom's window has the same title in the waiting room
+# and in the meeting, so a screen whose words aren't known, or not drawn yet, looks like the meeting: a test class was
+# recorded from the waiting room on. Zoom shows its audio dialog only to someone it has let in, so that is the proof
+# (LET_IN). Without it: once the class has begun and it has looked like the meeting for a minute (SINCE), as some waiting
+# in the recording is better than a class lost.
+may_record() { [[ $1 == in_meeting ]] && { [[ -n $2 ]] || (($3 >= $5 && $3 - $4 >= 60)); }; }
+
 # The ImageMagick -draw that blanks the shared screen (W H X Y from share-area.sh) before OCR, so text on the host's
 # slides is never read as Zoom's (#125: "waiting room" on a slide). Nothing when no share was found (the whole screen).
 mask_draw() {
@@ -382,6 +389,17 @@ stop_part() { # ffmpeg finishes the part on TERM (and exits 255); one that hangs
   for _ in {1..150}; do kill -0 "$FF" 2>/dev/null || break; sleep 0.2; done
   kill -KILL "$FF" 2>/dev/null
   wait "$FF" 2>/dev/null
+  return 0
+}
+
+# silent, with FILE on stdin: its sound is nothing at all, as in the waiting room. Not one without sound that can be read.
+silent() { reader ffmpeg -nostdin -hide_banner "${FROM_FD[@]}" -i fd: -vn -af volumedetect -f null - 2>&1 | grep -qE 'max_volume: -(9[0-9]|inf)'; }
+
+drop_silent() { # DIR N: its parts before part N in which nothing was heard
+  local p
+  for p in "$1"/part-*.mp4; do
+    [[ $p < "$1/$(printf 'part-%03d.mp4' "$2")" ]] && silent <"$p" && rm -f "$p" && log "dropped ${p##*/}: recorded before it was let in"
+  done
   return 0
 }
 
