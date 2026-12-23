@@ -9,7 +9,7 @@ The recorder VM (`cm-recorder`) is in the main VM's resource group and region, i
 ## Before you start
 
 1. **The image is on GHCR and public.** CI pushes `course-manager-recorder:<commit sha>` for every commit on `main`. A new GHCR package is **private**, even in a public repository, and the VM has no sign-in. Once, on GitHub: *Packages → course-manager-recorder → Package settings → Change visibility → Public*. This can't be undone. `create` and `set-image` stop before touching Azure if the image can't be pulled.
-2. **The size is chosen** from the second #125 test: `Standard_D2as_v4`, or `Standard_D4as_v4` if that test holds the CPU at 100%.
+2. **The size is `Standard_D4as_v4`**: the second #125 test held the CPU of a `Standard_D2as_v4` at 98–99% (`docs/zoom-test-run.md`).
 3. **The app is deployed** with the recorder API (#127), so the `recorder_token` table exists.
 4. **Nothing to register.** Everything here is in `Microsoft.Compute` and `Microsoft.Network`, which the main VM already uses, and `Microsoft.Authorization`, which Azure registers by default. (Only if `az` answers `MissingSubscriptionRegistration`: `az provider register -n <the provider it names> --wait`.)
 5. Your account must be **Owner** (or User Access Administrator) of the resource group, to make the role.
@@ -17,8 +17,8 @@ The recorder VM (`cm-recorder`) is in the main VM's resource group and region, i
 ## Create
 
 ```bash
-ops/recorder-vm.sh --dry-run create Standard_D2as_v4 <commit sha on main> https://<APP_HOST>   # read it first
-ops/recorder-vm.sh create Standard_D2as_v4 <commit sha on main> https://<APP_HOST>
+ops/recorder-vm.sh --dry-run create Standard_D4as_v4 <commit sha on main> https://<APP_HOST>   # read it first
+ops/recorder-vm.sh create Standard_D4as_v4 <commit sha on main> https://<APP_HOST>
 ```
 
 It takes about 15 minutes and ends with the VM deallocated. Then, in this order:
@@ -99,7 +99,7 @@ It also installs `recorder/recorder.service` from your checkout, so check out th
 ## Change the size
 
 ```bash
-ops/recorder-vm.sh resize Standard_D4as_v4      # no pause needed: the VM stays off
+ops/recorder-vm.sh resize Standard_D2as_v4      # no pause needed: the VM stays off
 ```
 
 The subscription allows 4 vCPUs of this family, so D4as_v4 leaves none for a second test VM.

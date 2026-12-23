@@ -31,12 +31,13 @@ log() { echo "$(date -u +%FT%TZ) $*"; }
 # --- Zoom's state ----------------------------------------------------------------------------------------------------
 
 # $1: OCR text of Zoom's own parts of the screen (lower case), $2: Zoom's window titles, |-separated. Titles first (#125:
-# Zoom 7.2.5's meeting window is "Meeting", its audio dialog "Choose one of the audio conference options", and the
-# window after the host removes it "Leave meeting"); OCR only for what has no title of its own.
+# Zoom 7.2.5's meeting window is "Meeting", its audio dialog "Choose one of the audio conference options", the
+# window after the host removes it "Leave meeting", and for 5 s after the host ends it "The host ended this meeting"); OCR only for what has no title of its own.
 classify() {
   local t=$1 w="|$2|"
   if [[ $w == "||" ]]; then echo no_zoom_window
   elif [[ $w == *"|Leave meeting|"* ]]; then echo removed_by_host
+  elif [[ $w == *"|The host ended this meeting|"* ]]; then echo ended_by_host
   elif [[ $w == *"|Choose one of the audio conference options|"* ]]; then echo audio_prompt
   elif [[ $t =~ (meeting\ has\ been\ ended|meeting\ has\ ended|ended\ by\ (the\ )?host) ]]; then echo ended_by_host
   elif [[ $t =~ (removed\ you|been\ removed|removed\ from\ (the|this)\ meeting) ]]; then echo removed_by_host
@@ -77,12 +78,19 @@ same_area() { # within 8 px on each number
   done
 }
 
+# A screenshot made ready for OCR on stdout: grey and twice the size, as Zoom's small text and its white-on-blue button are
+# misread at their own size (#125's second test). $2: what to -draw on it first, if anything.
+for_ocr() { look_at magick "png:$1" ${2:+-fill black -draw "$2"} -colorspace gray -resize 200% png:-; }
+
 # The words OCR reads on Zoom's own parts of a screenshot (lower case, one line): the shared screen (W H X Y) blanked.
-ocr_text() {
-  local img=$1 draw
-  draw=$(mask_draw "$2")
-  if [[ -n $draw ]]; then look_at magick "png:$img" -fill black -draw "$draw" png:- | look_at tesseract stdin - 2>/dev/null
-  else look_at tesseract "$img" - 2>/dev/null; fi | tr '[:upper:]\n' '[:lower:] '
+ocr_text() { for_ocr "$1" "$(mask_draw "$2")" | look_at tesseract stdin - 2>/dev/null | tr '[:upper:]\n' '[:lower:] '; }
+
+# The middle, on the screen, of the first place OCR finds these words in a row on a screenshot: "X Y", or nothing.
+find_text() {
+  for_ocr "$1" | look_at tesseract stdin - tsv 2>/dev/null | awk -F'\t' -v want="$2" 'BEGIN {n = split(want, w, " ")}
+    NR > 1 && $12 != "" {i++; word[i] = tolower($12); x[i] = $7; y[i] = $8; r[i] = $7 + $9; b[i] = $8 + $10}
+    END {for (s = 1; s + n - 1 <= i; s++) {ok = 1; for (k = 1; k <= n; k++) if (word[s+k-1] != w[k]) ok = 0
+      if (ok) {printf "%d %d", (x[s] + r[s+n-1]) / 4, (y[s] + b[s+n-1]) / 4; exit}}}'
 }
 
 # Zoom has gone when this returns: one that stays would be in the class after this one, and its window recorded as that one's.

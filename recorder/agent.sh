@@ -37,18 +37,21 @@ look() { # sets AREA, TEXT (Zoom's own words: OCR with the share blanked) and TI
   TITLES=$(titles)
 }
 
-# Click the middle of the first place OCR finds these words in a row on the whole screen (#125: "join with" on the
-# audio dialog, whose last word OCR reads as "audi").
-press_text() {
-  local xy
-  xy=$(look_at tesseract "$SHOT" - tsv 2>/dev/null | awk -F'\t' -v want="$1" 'BEGIN {n = split(want, w, " ")}
-    NR > 1 && $12 != "" {i++; word[i] = tolower($12); x[i] = $7; y[i] = $8; r[i] = $7 + $9; b[i] = $8 + $10}
-    END {for (s = 1; s + n - 1 <= i; s++) {ok = 1; for (k = 1; k <= n; k++) if (word[s+k-1] != w[k]) ok = 0
-      if (ok) {printf "%d %d", (x[s] + r[s+n-1]) / 2, (y[s] + b[s+n-1]) / 2; exit}}}')
-  [[ -n $xy ]] || return 1
-  # shellcheck disable=SC2086 # two numbers
-  desk xdotool mousemove $xy click 1
-  log "pressed \"$1\""
+# Zoom's audio dialog: until its button is pressed the recorder isn't in the meeting, so a class would be lost. By its text
+# ("join with": its last word was read as "audi" in #125) and by its place in the dialog in turn, so that neither a misread
+# button nor the same words on the shared screen can hold it up. The place is from #125's second test (Zoom 7.2.5).
+AUDIO_TRIES=0
+press_audio() {
+  local xy win w h
+  if ((AUDIO_TRIES++ % 2 == 0)) && xy=$(find_text "$SHOT" "join with") && [[ -n $xy ]]; then
+    # shellcheck disable=SC2086 # two numbers
+    desk xdotool mousemove $xy click 1 && log "pressed the audio button by its text"
+    return
+  fi
+  win=$(desk xdotool search --onlyvisible --name "^Choose one of the audio conference options$" 2>/dev/null | head -1)
+  read -r w h < <(desk xdotool getwindowgeometry --shell "$win" 2>/dev/null | awk -F= '$1 == "WIDTH" {w = $2} $1 == "HEIGHT" {h = $2} END {print w, h}')
+  [[ $win =~ ^[0-9]+$ && $w =~ ^[0-9]{1,4}$ && $h =~ ^[0-9]{1,4}$ ]] || return 1
+  desk xdotool mousemove --window "$win" $((10#$w / 2)) $((10#$h * 41 / 100)) click 1 && log "pressed the audio button by its place"
 }
 
 press_preview() { # the video preview's Join: Return on its window, as in the #74 spike
@@ -106,7 +109,7 @@ record_class() {
     last=$state
     case $state in
       in_meeting) break ;;
-      audio_prompt) press_text "join with" ;;
+      audio_prompt) press_audio ;;
       video_preview) press_preview ;;
       waiting_room | host_not_started) [[ -n $waited ]] || { set_status "$id" waiting_room; waited=1; } ;;
       # #125: a host who ends the meeting while the recorder waits sends Zoom back to its home screen with no message.
@@ -144,7 +147,7 @@ record_class() {
     state=$(classify "" "$(titles)")
     case $state in
       in_meeting) away=0 ;;
-      audio_prompt) screenshot && press_text "join with" ;;
+      audio_prompt) screenshot && press_audio ;;
       removed_by_host) log "removed by the host" && break ;;
       *)
         if ((++away >= 2)); then
@@ -193,6 +196,16 @@ self_check() {
   text=$(ocr_text "$shot" "$area")
   [[ $text == *participants* && $text != *waiting* ]] || { echo "FAIL: OCR read the share: $text"; return 1; }
   [[ $(classify "$text" "Zoom Workplace|Meeting") == in_meeting ]] || { echo "FAIL: not in_meeting"; return 1; }
+  # #125's second test: Zoom's white-on-blue audio button and its small grey text, at their real size.
+  magick -size 1920x1080 'xc:srgb(5,5,5)' -fill white -draw 'rectangle 675,353 1245,753' \
+    -fill 'srgb(14,113,235)' -draw 'roundrectangle 854,502 1066,532 6,6' -font Noto-Sans-Bold -pointsize 13 \
+    -fill white -annotate +874+522 'Join with Computer Audio' "png:$shot"
+  text=$(find_text "$shot" "join with")
+  [[ $text =~ ^(8[89]|9[0-2])[0-9]\ 5(0[2-9]|1[0-9]|2[0-9]|3[0-2])$ ]] || { echo "FAIL: the audio button: '$text'"; return 1; }
+  magick -size 1920x1080 xc:white -font Noto-Sans-Regular -pointsize 12 -fill 'srgb(110,118,128)' \
+    -annotate +560+273 'Waiting for the host to start the meeting.' "png:$shot"
+  text=$(ocr_text "$shot" "0 0 0 0")
+  [[ $(classify "$text" "Zoom Workplace") == host_not_started ]] || { echo "FAIL: not host_not_started: $text"; return 1; }
   # Two parts of different sizes into one file.
   for s in 640x360 320x240; do
     ffmpeg -nostdin -loglevel error -f lavfi -i "testsrc=size=$s:rate=15" -f lavfi -i sine -t 1 \
