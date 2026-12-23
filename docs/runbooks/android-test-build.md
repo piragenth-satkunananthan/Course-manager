@@ -1,6 +1,6 @@
 # Trying the Android app's test build on your phone
 
-For the product owner (#191, #195). It takes about 10 minutes. The test build uses the real site and your real account, so a tick in it is a real tick. On the phone it is called **Course-manager (test)** and has an id of its own, so it never gets in the way of the real app later.
+For the product owner (#191, #192, #195). It takes about 10 minutes, and part 4 needs a phone that is left alone for a while. The test build uses the real site and your real account, so a tick in it is a real tick. On the phone it is called **Course-manager (test)** and has an id of its own, so it never gets in the way of the real app later.
 
 You need the phone (Android 13 or newer), a USB cable that carries data, and the laptop that has the project.
 
@@ -31,7 +31,7 @@ $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debu
 | | Do this | It should |
 |---|---|---|
 | 1 | Open the app and type a wrong password | say "Email or password is incorrect" |
-| 2 | Sign in with your real password; try your password manager too | show Home |
+| 2 | Sign in with your real password; try your password manager too | show Home, and ask about reminders (part 4) |
 | 3 | Compare Home with the website's dashboard | have the same sections, in the same order, with the same Deadlines |
 | 4 | Tick an Assignment Submitted, then look at the website | be ticked there too. Tap again to take it back |
 | 5 | Tap **+**, add an Assignment without a time, then look at the website | be on the website too, as "time not announced" (or with your default due time) |
@@ -47,7 +47,31 @@ $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debu
 
 Write down what is wrong or unclear, with a screenshot if you can. Your screenshots show your real Courses and messages: don't put them in a GitHub issue, because the repository is public.
 
-## 4. Afterwards
+## 4. Phone reminders
+
+These work once the server has its Firebase key.
+
+**Set up the phone (once):**
+
+1. Open the app and sign in if you are signed out. It asks **Get reminders on this phone?** Tap **Continue**, then allow notifications.
+2. Put the app on Samsung's list of **Never sleeping apps**. Otherwise the phone may put it to sleep after a few days, and reminders stop: Settings → **Battery and device care** → **Battery** → **Background usage limits** → **Never sleeping apps** → **+** → **Course-manager (test)** → **Add**. This path is from Samsung's general help and isn't confirmed for the Galaxy A05. If it differs, search Settings for "Background usage limits", and write the real path here.
+3. After the phone restarts, unlock it once. Until then no reminder can be shown.
+
+**Then check:**
+
+| | Do this | It should |
+|---|---|---|
+| 15 | Add a test Assignment that is due a little more than 4 hours from now (or your own lead time), lock the phone and leave it | show the reminder within 10 minutes of its time. The email comes too |
+| 16 | Turn off "Show sensitive content" for the lock screen, and look at the reminder there | say only "An Assignment is due …", with no title or Course |
+| 17 | Tap **Mark submitted** on it | ask to unlock, open the app and say it is submitted. The website agrees, and the reminder is gone |
+| 18 | Tap another reminder | open that item |
+| 19 | Wait for an Exam's reminder | show its time and place, with no button |
+| 20 | Change your password on the website, sign in again on the phone and tap **Continue** | get the next reminder |
+| 21 | App settings → turn **Phone reminders** off, then on | get no reminders while it is off, and the next one after it is on |
+
+Delete the test items afterwards.
+
+## 5. Afterwards
 
 - **Turn USB debugging off**, and Auto Blocker on again. A test build is open to inspection: with USB debugging on, someone with your unlocked phone and a cable could copy your session out of it.
 - Remove the test build when you no longer need it. Signing out first ends its session on the server.

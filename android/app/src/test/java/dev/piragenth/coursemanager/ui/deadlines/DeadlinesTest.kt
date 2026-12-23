@@ -246,7 +246,7 @@ class DeadlinesTest {
     @Test
     fun `only the approved fields are saved`() {
         loadOnce { marked(Json.parseToJsonElement(it)).toString() }
-        assertEquals(setOf("session", "copy"), server.savedFiles.map { it.name }.toSet())
+        assertEquals(setOf("session", "copy", "phone"), server.savedFiles.map { it.name }.toSet())
         val copy = server.copyFile.readText()
         assertTrue("Group report" in copy && "Hall 2" in copy)
         for (file in server.savedFiles) assertFalse(file.name, MARKER in file.readText(Charsets.ISO_8859_1))

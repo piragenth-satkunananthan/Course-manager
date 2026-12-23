@@ -194,6 +194,25 @@
     <string name="resume">Resume</string>
     <string name="auto_changes_resumed">Auto Changes resumed</string>
 
+    <!-- Phone reminders -->
+    <string name="reminders_channel">Deadline reminders</string>
+    <string name="reminder_assignment">%1$s · due %2$s</string>
+    <string name="reminder_exam">%1$s · %2$s</string>
+    <string name="reminder_exam_place">%1$s · %2$s · %3$s</string>
+    <string name="reminder_assignment_private">An Assignment is due %s</string>
+    <string name="reminder_exam_private">An Exam is on %s</string>
+    <string name="reminder_unreadable">You have a reminder. Open the app.</string>
+    <string name="reminder_submit">Mark submitted</string>
+    <string name="reminder_gone">That Assignment or Exam isn\'t there any more.</string>
+    <string name="reminders_ask">Get reminders on this phone?</string>
+    <string name="reminders_ask_text">Course-manager can remind you before a Deadline, even when the app is closed. Android will ask whether it may send notifications. The emails come either way.</string>
+    <string name="reminders_continue">Continue</string>
+    <string name="not_now">Not now</string>
+    <string name="phone_reminders">Phone reminders</string>
+    <string name="phone_reminders_text">Before each Deadline, as well as the email</string>
+    <string name="reminders_blocked">Android blocks this app\'s notifications. Allow them in the phone\'s settings.</string>
+    <string name="open_phone_settings">Open the phone\'s settings</string>
+
     <!-- App settings -->
     <string name="app_settings">App settings</string>
     <string name="back">Back</string>

@@ -1,6 +1,8 @@
 package dev.piragenth.coursemanager
 
 import dev.piragenth.coursemanager.api.ApiClient
+import dev.piragenth.coursemanager.reminders.Phone
+import dev.piragenth.coursemanager.reminders.PhoneReminders
 import dev.piragenth.coursemanager.session.SavedCopyStore
 import dev.piragenth.coursemanager.session.SessionKey
 import dev.piragenth.coursemanager.session.SessionState
@@ -17,6 +19,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import kotlinx.coroutines.CompletableDeferred
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -63,6 +66,40 @@ class TestClock(var now: Instant = EXAMPLE_NOW) : Clock() {
     override fun withZone(zone: ZoneId) = this
 }
 
+/**
+ * This phone, without Google and Android. Until a test gives it an [address] it has none, so nothing about reminders reaches the
+ * pretend server by itself.
+ */
+class FakePhone : Phone {
+    lateinit var reminders: PhoneReminders
+    override var allowed = true
+    var address: String? = null
+    var registered = 0
+    var unregistered = 0
+
+    /** A test that puts an unfinished one here makes Google slow. */
+    var googleForgets: CompletableDeferred<Unit> = CompletableDeferred(Unit)
+    val cancelled = CopyOnWriteArrayList<String>()
+
+    override suspend fun register() {
+        registered++
+        address?.let { reminders.registered(it) }
+    }
+
+    override suspend fun unregister() {
+        unregistered++
+        googleForgets.await()
+    }
+
+    override fun cancel(type: String, id: String) {
+        cancelled += "$type $id"
+    }
+
+    override fun cancelAll() {
+        cancelled += "all"
+    }
+}
+
 /** Stands in for the website's server, over real https, and for any other host. */
 class PretendServer : ExternalResource() {
     private val folder = TemporaryFolder()
@@ -70,8 +107,11 @@ class PretendServer : ExternalResource() {
     val other = MockWebServer()
     val sessionFile get() = File(folder.root, "session")
     val copyFile get() = File(folder.root, "copy")
+    val phoneFile get() = File(folder.root, "phone")
     val savedFiles get() = folder.root.walk().filter { it.isFile }.toList()
     val key = MemoryKey()
+    val phoneKey = MemoryKey()
+    val phone = FakePhone()
     val clock = TestClock()
 
     /** What the screens read by themselves, whenever they like: a new Student's. Everything else is answered in the order of [answer]. */
@@ -123,14 +163,16 @@ class PretendServer : ExternalResource() {
 
     /** The app as it starts, with whatever is on the disk. */
     fun newParts(): AppParts {
-        val sessions = Sessions(SessionStore(sessionFile, key), SavedCopyStore(copyFile))
-        return AppParts(sessions, ApiClient(ours.url("/").newBuilder().host("localhost").build(), sessions, http), clock)
+        val sessions = Sessions(SessionStore(sessionFile, key), SavedCopyStore(copyFile), SessionStore(phoneFile, phoneKey))
+        val api = ApiClient(ours.url("/").newBuilder().host("localhost").build(), sessions, http)
+        return AppParts(sessions, api, PhoneReminders(sessions, api, phone).also { phone.reminders = it }, clock)
     }
 
-    /** The app of a Student who is already signed in. */
+    /** The app of a Student who is already signed in, and has answered whether to get reminders. */
     fun signedIn() {
         parts.sessions.load()
         parts.sessions.signedIn(mapOf(COOKIE.substringBefore("=") to COOKIE.substringAfter("=")))
+        parts.sessions.changePhone { it + (PhoneReminders.ASKED to "yes") }
     }
 
     fun page(status: Int, body: String = "{}", delayMs: Long = 0) = MockResponse.Builder().code(status).body(body).headersDelay(delayMs, TimeUnit.MILLISECONDS).build()
@@ -164,3 +206,12 @@ class PretendServer : ExternalResource() {
 }
 
 val Sessions.isSignedIn get() = state.value is SessionState.SignedIn
+
+/** For what happens on another thread. */
+fun waitUntil(what: String, done: () -> Boolean) {
+    val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+    while (!done()) {
+        check(System.nanoTime() < end) { "not yet: $what" }
+        Thread.sleep(10)
+    }
+}

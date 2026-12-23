@@ -6,9 +6,10 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.piragenth.coursemanager.api.ApiClient
+import dev.piragenth.coursemanager.reminders.PhoneReminders
 import kotlinx.coroutines.launch
 
-class AppSettingsViewModel(private val api: ApiClient) : ViewModel() {
+class AppSettingsViewModel(private val api: ApiClient, val reminders: PhoneReminders) : ViewModel() {
     var pending by mutableStateOf(false)
         private set
 
@@ -22,7 +23,9 @@ class AppSettingsViewModel(private val api: ApiClient) : ViewModel() {
         failed = false
         pending = true
         viewModelScope.launch {
+            reminders.signingOut()
             failed = !api.signOut()
+            if (failed) reminders.opened() // still signed in, so the reminders go on
             pending = false
         }
     }

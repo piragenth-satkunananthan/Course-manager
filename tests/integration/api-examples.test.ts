@@ -11,6 +11,7 @@ import * as dashboard from "@/app/api/v1/dashboard/route";
 import * as assignments from "@/app/api/v1/assignments/route";
 import * as courses from "@/app/api/v1/courses/route";
 import * as exams from "@/app/api/v1/exams/route";
+import * as phone from "@/app/api/v1/phone/route";
 import * as semesters from "@/app/api/v1/semesters/route";
 import * as settings from "@/app/api/v1/settings/route";
 import { pool } from "@/server/db/client";
@@ -21,6 +22,7 @@ import { AppClient } from "./app-client";
 
 let app: AppClient;
 const example = (name: string) => `../api-examples/${name}.json`;
+const request = (name: string) => JSON.parse(readFileSync(new URL(example(name), import.meta.url), "utf8"));
 const text = (json: unknown) => `${JSON.stringify(json, null, 2)}\n`;
 const home = async () => {
   const res = await app.call(dashboard.GET, "GET", "/api/v1/dashboard");
@@ -113,7 +115,6 @@ it("an Assignment ticked Submitted", async () => {
 it("an Assignment added, changed, refused and deleted, with the very bodies the app sends", async () => {
   await seedDashboard();
   await app.signIn(EMAIL, PASSWORD);
-  const request = (name: string) => JSON.parse(readFileSync(new URL(example(name), import.meta.url), "utf8"));
   const added = await app.call(assignments.POST, "POST", "/api/v1/assignments", { body: request("assignment-new-request") });
   expect(added.status).toBe(201);
   const newId = "00000000-0000-4000-8000-000000000399";
@@ -128,6 +129,19 @@ it("an Assignment added, changed, refused and deleted, with the very bodies the 
   await expect(text(empty.json)).toMatchFileSnapshot(example("assignment-empty"));
   const deleted = await app.call(assignment.DELETE, "DELETE", `${one(REPORT)}?expectedVersion=${changed.json.version}`, { id: REPORT });
   expect([deleted.status, deleted.json]).toEqual([204, null]);
+});
+
+it("a phone given, given again and taken back, with the very body the app sends", async () => {
+  await seedAccount();
+  await app.signIn(EMAIL, PASSWORD);
+  const give = () => app.call(phone.PUT, "PUT", "/api/v1/phone", { body: request("phone-request") });
+  expect(await give()).toMatchObject({ status: 204, json: null });
+  await pool.query("update phone set address_gone_at = now()");
+  const again = await give();
+  expect(again.status).toBe(200);
+  await expect(text(again.json)).toMatchFileSnapshot(example("phone-register-again"));
+  expect(await app.call(phone.DELETE, "DELETE", "/api/v1/phone")).toMatchObject({ status: 204, json: null });
+  expect((await pool.query("select id from phone")).rows).toEqual([]);
 });
 
 it("the Student's settings, and Resume on the paused banner", async () => {

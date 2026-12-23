@@ -2,7 +2,12 @@ package dev.piragenth.coursemanager
 
 import android.app.Application
 import android.content.Context
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
 import dev.piragenth.coursemanager.api.ApiClient
+import dev.piragenth.coursemanager.reminders.AndroidPhone
+import dev.piragenth.coursemanager.reminders.PhoneReminders
+import dev.piragenth.coursemanager.reminders.createRemindersChannel
 import dev.piragenth.coursemanager.session.KeystoreKey
 import dev.piragenth.coursemanager.session.SavedCopyStore
 import dev.piragenth.coursemanager.session.SessionStore
@@ -13,25 +18,48 @@ import kotlin.concurrent.thread
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /** What the screens are built from. Tests make their own, with a pretend server. */
-class AppParts(val sessions: Sessions, val api: ApiClient, val clock: Clock = Clock.systemUTC())
+class AppParts(val sessions: Sessions, val api: ApiClient, val reminders: PhoneReminders, val clock: Clock = Clock.systemUTC())
 
-class CourseManager : Application() {
+open class CourseManager : Application() {
+    /** Tests have another one, so that none of them reaches the live server. */
+    protected open val server get() = BuildConfig.SERVER.toHttpUrl()
+
     val parts by lazy {
         val sessions = sessions(this)
-        AppParts(sessions, ApiClient(BuildConfig.SERVER.toHttpUrl(), sessions))
+        val api = ApiClient(server, sessions)
+        AppParts(sessions, api, PhoneReminders(sessions, api, AndroidPhone(this)))
     }
 
     override fun onCreate() {
         super.onCreate()
         val sessions = parts.sessions
         thread(name = "session") { sessions.load() } // Keystore can be slow; the first screen waits for it without blocking
+        createRemindersChannel()
+        startFirebase()
+        parts.reminders.follow()
+    }
+
+    /** Only Cloud Messaging, and nothing reaches Google before the Student has agreed: see the flags in the manifest. */
+    private fun startFirebase() {
+        val options = FirebaseOptions.Builder()
+            .setApplicationId(BuildConfig.FIREBASE_APP_ID)
+            .setApiKey(BuildConfig.FIREBASE_API_KEY)
+            .setProjectId(BuildConfig.FIREBASE_PROJECT_ID)
+            .setGcmSenderId(BuildConfig.FIREBASE_SENDER_ID)
+            .build()
+        try {
+            FirebaseApp.initializeApp(this, options)
+        } catch (_: RuntimeException) {
+            // A phone Firebase can't run on: no reminders, and everything else works.
+        }
     }
 
     companion object {
         /** The no-backup folder is one Android never copies off the phone. */
         internal fun sessions(context: Context) = Sessions(
-            SessionStore(File(context.noBackupFilesDir, "session"), KeystoreKey),
+            SessionStore(File(context.noBackupFilesDir, "session"), KeystoreKey("session")),
             SavedCopyStore(File(context.noBackupFilesDir, "copy")),
+            SessionStore(File(context.noBackupFilesDir, "phone"), KeystoreKey("phone")),
         )
     }
 }

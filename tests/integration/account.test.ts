@@ -111,6 +111,8 @@ describe("account deletion (#17)", () => {
   it("emails a confirmation, asks the worker to unlink WhatsApp and waits for it, deletes every row, and signs out", async () => {
     await client(me.cookie)(semesters.POST, "POST", "/semesters", { body: { name: "S", startDate: "2026-08-03", endDate: "2026-12-18" } });
     await pool.query("insert into wa_session (student_id, status) values ($1, 'connected')", [me.id]);
+    await pool.query("with p as (insert into phone (student_id, session_id, address, key_enc) select user_id, id, 'address-1', 'x' from session returning id, student_id) insert into phone_message (student_id, phone_id, kind, status) select student_id, id, 'final_reminder', 'sent' from p");
+    expect(await count("phone_message")).toBe(1);
     // The worker: sees the request and unlinks a moment later.
     const worker = (async () => {
       await expect.poll(async () => (await pool.query("select unlink_requested_at from wa_session")).rows[0]?.unlink_requested_at, { timeout: 3000, interval: 25 }).not.toBeNull();
@@ -123,7 +125,7 @@ describe("account deletion (#17)", () => {
     expect(res.status).toBe(204);
     expect(Date.now() - started).toBeLessThan(5000); // didn't wait the full 10 seconds
     expect(emails).toMatchObject([{ to: [EMAIL], subject: "Your Course-manager account was deleted" }]);
-    for (const table of ['"user"', "session", "account", "semester", "wa_session"]) expect(await count(table)).toBe(0);
+    for (const table of ['"user"', "session", "account", "semester", "wa_session", "phone", "phone_message"]) expect(await count(table)).toBe(0);
     expect(await sessionOf(me.cookie)).toBeNull();
   });
 

@@ -1,5 +1,6 @@
 package dev.piragenth.coursemanager.ui
 
+import android.Manifest
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -22,9 +23,14 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
 import dev.piragenth.coursemanager.PretendServer
 import dev.piragenth.coursemanager.R
+import dev.piragenth.coursemanager.api.Deadline
 import dev.piragenth.coursemanager.example
+import dev.piragenth.coursemanager.reminders.PhoneReminders
+import dev.piragenth.coursemanager.reminders.ReminderTap
+import dev.piragenth.coursemanager.reminders.Taps
 import dev.piragenth.coursemanager.ui.deadlines.DEADLINES_LIST
 import dev.piragenth.coursemanager.ui.home.HOME_LIST
 import dev.piragenth.coursemanager.ui.theme.AppTheme
@@ -38,6 +44,7 @@ import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 
 /** Each screen and state, light and dark, at normal and 200% text, on a screen as small as the phone's. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -101,7 +108,8 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         }
     }
 
-    private fun SemanticsNode.canScroll() = generateSequence(this) { it.parent }.any { SemanticsActions.ScrollBy in it.config }
+    /** Inside something that scrolls. A dialog's text that scrolls by itself is all there already. */
+    private fun SemanticsNode.canScroll() = generateSequence(parent) { it.parent }.any { SemanticsActions.ScrollBy in it.config }
 
     /** The page has the scheme's background. With LOOKS set to a folder, the pictures are kept there to look at. */
     private fun picture(name: String) {
@@ -248,11 +256,51 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         open()
         screen.onNodeWithContentDescription("App settings").performClick()
         waitFor("Sign out")
-        check("app-settings", "App settings", "Open the website", "Sign out", "Version 0.1.0")
+        waitFor("Phone reminders")
+        check(
+            "app-settings", "App settings", "Phone reminders", "Before each Deadline, as well as the email", "Open the website", "Sign out",
+            "Version 0.1.0",
+        )
         server.disconnect()
         screen.onNodeWithText("Sign out").performScrollTo().performClick()
         waitFor("Couldn't sign out")
         check("sign-out-failed", "Couldn't sign out", "Try again", "Sign out on this phone only")
+    }
+
+    @Test
+    fun `why it asks for reminders, and what to do when Android blocks them`() {
+        server.signedIn()
+        server.parts.sessions.changePhone { it - PhoneReminders.ASKED }
+        server.phone.allowed = false
+        open()
+        waitFor("Get reminders on this phone?")
+        check(
+            "reminders-ask", "Get reminders on this phone?",
+            "Course-manager can remind you before a Deadline, even when the app is closed. Android will ask whether it may send notifications. " +
+                "The emails come either way.",
+            "Continue", "Not now",
+        )
+        screen.onNodeWithText("Not now").performClick()
+        screen.onNodeWithContentDescription("App settings").performClick()
+        waitFor("Phone reminders")
+        // Android has already been asked, so it answers by itself that the app has the permission. The reminders are still blocked.
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        screen.onNodeWithText("Phone reminders").performClick()
+        val blocked = "Android blocks this app's notifications. Allow them in the phone's settings."
+        waitFor(blocked)
+        check("reminders-blocked", "Phone reminders", blocked, "Open the phone's settings")
+    }
+
+    @Test
+    fun `a reminder of something that is gone`() {
+        server.signedIn()
+        open()
+        waitFor("No classes today.")
+        val tap = ReminderTap(Deadline.EXAM, "00000000-0000-4000-8000-000000000409", submit = false)
+        screen.runOnUiThread { ViewModelProvider(screen.activity)[Taps::class.java].add(tap) }
+        val gone = "That Assignment or Exam isn't there any more."
+        waitFor(gone)
+        check("reminder-gone", gone)
     }
 
     companion object {

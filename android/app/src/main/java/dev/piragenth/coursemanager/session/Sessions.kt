@@ -8,8 +8,11 @@ sealed interface SessionState {
     /** The saved session is still being read. */
     data object Loading : SessionState
 
-    /** [ended]: the server ended it, so Sign in says why it is showing. */
-    data class SignedOut(val ended: Boolean = false) : SessionState
+    /**
+     * [ended]: the server ended it, so Sign in says why it is showing. [unreadable]: there was one, and this phone can't read
+     * it any more, so nobody chose to sign out.
+     */
+    data class SignedOut(val ended: Boolean = false, val unreadable: Boolean = false) : SessionState
 
     data class SignedIn(val session: Session) : SessionState
 }
@@ -18,7 +21,7 @@ sealed interface SessionState {
  * The one place that knows whether the Student is signed in. The screens follow [state]. Everything else touches the
  * disk, so call it off the main thread.
  */
-class Sessions(private val store: SessionStore, private val copies: SavedCopyStore) {
+class Sessions(private val store: SessionStore, private val copies: SavedCopyStore, private val phone: SessionStore) {
     private val current = MutableStateFlow<SessionState>(SessionState.Loading)
     val state: StateFlow<SessionState> = current.asStateFlow()
 
@@ -28,14 +31,15 @@ class Sessions(private val store: SessionStore, private val copies: SavedCopySto
     @Synchronized
     fun load() {
         if (current.value != SessionState.Loading) return
+        val saved = store.exists
         val cookies = store.read()
-        if (cookies == null) copies.delete() // whose it is can't be known any more
-        current.value = if (cookies != null) SessionState.SignedIn(Session(cookies)) else SessionState.SignedOut()
+        if (cookies == null) forget() // whose it is can't be known any more
+        current.value = if (cookies != null) SessionState.SignedIn(Session(cookies)) else SessionState.SignedOut(unreadable = saved)
     }
 
     @Synchronized
     fun signedIn(cookies: Map<String, String>) {
-        copies.delete() // it may be another account's
+        forget() // it may be another account's
         store.write(cookies)
         current.value = SessionState.SignedIn(Session(cookies))
     }
@@ -71,7 +75,30 @@ class Sessions(private val store: SessionStore, private val copies: SavedCopySto
     private fun erase(used: Session, next: SessionState) {
         if (session?.id !== used.id) return // a newer sign-in: that one hasn't ended
         store.delete()
-        copies.delete()
+        forget()
         current.value = next
+    }
+
+    /** What the phone keeps for its reminders, by name. Null when signed out. */
+    @Synchronized
+    fun phone(): Map<String, String>? = if (session != null) phone.read().orEmpty() else null
+
+    /** Changes it, and returns it as it is now. Null when signed out: then nothing is kept. */
+    @Synchronized
+    fun changePhone(change: (Map<String, String>) -> Map<String, String>): Map<String, String>? {
+        val before = phone() ?: return null
+        return change(before).also { if (it != before) phone.write(it) }
+    }
+
+    /** The offline copy and the reminders' key. That reminders are switched off says nothing about the Student, so it stays. */
+    private fun forget() {
+        copies.delete()
+        val off = phone.read().orEmpty().filterKeys { it == REMINDERS_OFF }
+        if (off.isEmpty()) phone.delete() else phone.write(off)
+    }
+
+    companion object {
+        /** In [phone] when the Student switched phone reminders off. */
+        const val REMINDERS_OFF = "off"
     }
 }

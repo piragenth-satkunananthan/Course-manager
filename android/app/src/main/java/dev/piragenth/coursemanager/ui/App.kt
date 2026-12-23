@@ -8,7 +8,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
@@ -17,13 +22,17 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import dev.piragenth.coursemanager.AppParts
+import dev.piragenth.coursemanager.reminders.Taps
 import dev.piragenth.coursemanager.session.SessionState
 import dev.piragenth.coursemanager.ui.deadlines.AssignmentForm
+import dev.piragenth.coursemanager.ui.deadlines.DeadlineDetails
 import dev.piragenth.coursemanager.ui.deadlines.DeadlinesScreen
 import dev.piragenth.coursemanager.ui.deadlines.Drafts
+import dev.piragenth.coursemanager.ui.deadlines.rememberDetails
 import dev.piragenth.coursemanager.ui.home.HomeScreen
 import dev.piragenth.coursemanager.ui.settings.AppSettingsScreen
 import dev.piragenth.coursemanager.ui.settings.AppSettingsViewModel
+import dev.piragenth.coursemanager.ui.settings.ReminderQuestion
 import dev.piragenth.coursemanager.ui.signin.SignInScreen
 import dev.piragenth.coursemanager.ui.signin.SignInViewModel
 import kotlinx.serialization.Serializable
@@ -42,8 +51,15 @@ data object AppSettings
 fun App(parts: AppParts) {
     val state by parts.sessions.state.collectAsStateWithLifecycle()
     val drafts = viewModel { Drafts() } // the activity's: it outlives a session the server ends
+    val taps = viewModel { Taps() } // MainActivity puts them in
+    var wasSignedIn by remember { mutableStateOf(false) }
     LaunchedEffect(state) {
-        if ((state as? SessionState.SignedOut)?.ended == false) drafts.open = null // the Student chose to sign out
+        val now = state
+        if (wasSignedIn && now is SessionState.SignedOut && !now.ended) { // the Student chose to sign out
+            drafts.open = null
+            taps.clear()
+        }
+        wasSignedIn = now is SessionState.SignedIn
     }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (val now = state) {
@@ -51,16 +67,21 @@ fun App(parts: AppParts) {
             is SessionState.SignedOut -> OwnViewModels {
                 SignInScreen(viewModel { SignInViewModel(parts.api) }, ended = now.ended)
             }
-            is SessionState.SignedIn -> OwnViewModels { SignedInApp(parts, drafts) }
+            is SessionState.SignedIn -> OwnViewModels { SignedInApp(parts, drafts, taps) }
         }
     }
 }
 
 /** The screens behind the sign-in, over one set of loaded data. A new screen gets a route above and a `composable` here. */
 @Composable
-private fun SignedInApp(parts: AppParts, drafts: Drafts) {
+private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
     val nav = rememberNavController()
     val model = viewModel { StudentViewModel(parts, drafts) }
+    val details = rememberDetails()
+    LifecycleStartEffect(Unit) {
+        parts.reminders.opened()
+        onStopOrDispose {}
+    }
     fun frame(tab: Tab) = Frame(
         tab,
         onTab = {
@@ -73,15 +94,27 @@ private fun SignedInApp(parts: AppParts, drafts: Drafts) {
         onAppSettings = { nav.navigate(AppSettings) { launchSingleTop = true } },
     )
     NavHost(nav, startDestination = Home) {
-        composable<Home> { HomeScreen(model, frame(Tab.Home)) }
-        composable<Deadlines> { DeadlinesScreen(model, frame(Tab.Deadlines)) }
+        composable<Home> { HomeScreen(model, frame(Tab.Home), details) }
+        composable<Deadlines> { DeadlinesScreen(model, frame(Tab.Deadlines), details) }
         composable<AppSettings> {
-            AppSettingsScreen(viewModel { AppSettingsViewModel(parts.api) }, onBack = { nav.popBackStack<AppSettings>(inclusive = true) })
+            AppSettingsScreen(viewModel { AppSettingsViewModel(parts.api, parts.reminders) }, onBack = { nav.popBackStack<AppSettings>(inclusive = true) })
         }
     }
     val draft = model.draft
     val loaded = model.loaded
+    if (loaded != null) DeadlineDetails(details, loaded, model, DateWords(LocalResources.current, loaded.twelveHour))
     if (draft != null && loaded != null) AssignmentForm(draft, loaded, model)
+    ReminderQuestion(parts.reminders)
+
+    val tap = taps.open
+    val formOpen = draft != null
+    LaunchedEffect(tap, formOpen) {
+        if (tap == null || formOpen) return@LaunchedEffect // it waits until the form closes
+        details.close()
+        nav.popBackStack<Home>(inclusive = false)
+        if (model.follow(tap)) details.open(tap.type, tap.id)
+        taps.done(tap)
+    }
 }
 
 /**

@@ -17,15 +17,20 @@ import dev.piragenth.coursemanager.api.PauseChange
 import dev.piragenth.coursemanager.api.Semester
 import dev.piragenth.coursemanager.api.Settings
 import dev.piragenth.coursemanager.api.StatusChange
+import dev.piragenth.coursemanager.reminders.ReminderTap
 import dev.piragenth.coursemanager.ui.deadlines.AssignmentDraft
 import dev.piragenth.coursemanager.ui.deadlines.Drafts
 import dev.piragenth.coursemanager.ui.deadlines.FormNotice
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
@@ -42,6 +47,9 @@ sealed interface Message {
 
     data class Deleted(val title: String) : Message
 
+    /** What a reminder was about has been deleted, or its Course archived. */
+    data object ReminderGone : Message
+
     /** Nothing was changed: [reason] is the server's own sentence, or null when there was no answer to read. */
     data class NotSaved(val reason: String?, val noConnection: Boolean) : Message
 }
@@ -54,6 +62,7 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
     private val api = parts.api
     private val sessions = parts.sessions
     private val clock = parts.clock
+    private val reminders = parts.reminders
     private val session = sessions.session
 
     /** So the newest copy is the last one written. */
@@ -66,6 +75,11 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
         private set
     var loading by mutableStateOf(false)
         private set
+
+    private var loadJob: Job? = null
+
+    /** Counts the loads that worked. */
+    private val goodLoads = MutableStateFlow(0)
 
     /** Why the last load failed; null once one works. */
     var problem by mutableStateOf<ApiResult<Nothing>?>(null)
@@ -95,7 +109,7 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
     fun load() {
         if (loading) return
         loading = true
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             readingCopy.join()
             var changesBefore: Int
             var reply: ApiResult<Loaded>
@@ -108,6 +122,7 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
                 is ApiResult.Ok -> {
                     show(got.value)
                     problem = null
+                    goodLoads.value++
                 }
                 is ApiResult.Refused -> problem = got
                 ApiResult.NoConnection -> problem = ApiResult.NoConnection
@@ -178,16 +193,21 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
      * next load, so a wrong tap can be undone where it was made.
      */
     fun setStatus(item: DeadlineItem, status: String) {
-        if (isChanging(item) || !canChange) return
+        changeStatus(item, status)
+    }
+
+    private fun changeStatus(item: DeadlineItem, status: String): Job? {
+        if (isChanging(item) || !canChange) return null
         changing[item.id] = status == DeadlineItem.SUBMITTED
         changes++
-        viewModelScope.launch {
+        return viewModelScope.launch {
             val reply = api.put<StatusChange, DeadlineItem>("/assignments/${item.id}/status", StatusChange(status))
             changes++
             when (reply) {
                 is ApiResult.Ok -> {
                     loaded?.with(reply.value)?.let { show(it) }
                     message = Message.StatusSaved(item.title, status)
+                    if (status == DeadlineItem.SUBMITTED) reminders.submitted(item.id)
                 }
                 is ApiResult.Refused -> {
                     message = Message.NotSaved(reply.error?.message, noConnection = false)
@@ -198,6 +218,57 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
             }
             changing.remove(item.id)
         }
+    }
+
+    /** Does what a tapped reminder asks for. True when its details are to be opened; otherwise a message says what happened. */
+    suspend fun follow(tap: ReminderTap): Boolean {
+        readingCopy.join()
+        if (!tap.submit) {
+            // Without a connection it waits: Home says so meanwhile, and the item opens after the next load that works.
+            if (loaded?.find(tap.type, tap.id) == null) {
+                val before = goodLoads.value
+                loadNow()
+                goodLoads.first { it != before }
+            }
+            return (loaded?.find(tap.type, tap.id) != null).also { if (!it) message = Message.ReminderGone }
+        }
+        var item = loaded?.find(tap.type, tap.id)
+        if (item == null || item.submitted || !canChange) {
+            if (!loadNow()) {
+                stayIfSignedOut()
+                val refused = problem as? ApiResult.Refused
+                message = Message.NotSaved(refused?.error?.message, noConnection = refused == null)
+                return false
+            }
+            item = loaded?.find(tap.type, tap.id)
+        }
+        when {
+            item == null -> message = Message.ReminderGone
+            item.submitted -> message = Message.StatusSaved(item.title, DeadlineItem.SUBMITTED)
+            else -> {
+                val before = goodLoads.value
+                changeStatus(item, DeadlineItem.SUBMITTED)?.join()
+                stayIfSignedOut()
+                loadJob?.join() // when it was refused: the item may have been deleted elsewhere
+                if (goodLoads.value == before || loaded?.find(tap.type, tap.id) != null) return false
+                message = Message.ReminderGone
+            }
+        }
+        reminders.submitted(tap.id)
+        return false
+    }
+
+    /** True once what the server has now is shown. */
+    private suspend fun loadNow(): Boolean {
+        val before = goodLoads.value
+        load()
+        loadJob?.join()
+        return goodLoads.value != before
+    }
+
+    /** The server ended the session: the tap is kept for after the next sign-in, and this goes with the screen. */
+    private suspend fun stayIfSignedOut() {
+        if (sessions.session == null) awaitCancellation()
     }
 
     /** The open Assignment form, once it is known to be this Student's. */

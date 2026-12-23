@@ -42,7 +42,7 @@ class KeystoreKeyTest {
 
     @Test
     fun `asks for an AES-256-GCM key that works in the background`() {
-        KeystoreKey.get()
+        KeystoreKey("session").get()
         val asked = checkNotNull(PretendKeystore.asked)
         assertEquals(256, asked.keySize)
         assertArrayEquals(arrayOf(KeyProperties.BLOCK_MODE_GCM), asked.blockModes)
@@ -54,10 +54,20 @@ class KeystoreKeyTest {
 
     @Test
     fun `makes the key once, and a new one only after it is deleted`() {
-        val first = KeystoreKey.get()
-        assertEquals(first, KeystoreKey.get())
-        KeystoreKey.delete()
-        assertNotEquals(first, KeystoreKey.get())
+        val key = KeystoreKey("session")
+        val first = key.get()
+        assertEquals(first, KeystoreKey("session").get())
+        key.delete()
+        assertNotEquals(first, key.get())
+    }
+
+    @Test
+    fun `each use has its own key`() {
+        val session = KeystoreKey("session").get()
+        val phone = KeystoreKey("phone")
+        assertNotEquals(session, phone.get())
+        phone.delete()
+        assertEquals(session, KeystoreKey("session").get())
     }
 }
 

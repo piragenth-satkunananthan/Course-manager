@@ -46,14 +46,22 @@ class ApiClient(private val server: HttpUrl, private val sessions: Sessions, htt
         call("POST", path, ApiJson.encodeToString(body), serializer<T>())
 
     /** Deletes what is at `/api/v1[path]`. */
-    suspend fun delete(path: String): ApiResult<Unit> = call("DELETE", path, null, serializer<Unit>())
+    suspend fun delete(path: String, signingOut: Boolean = false): ApiResult<Unit> =
+        call("DELETE", path, null, serializer<Unit>(), signingOut)
 
+    /** [signingOut]: [signOut] comes next and ends the session, so a 401 doesn't: it was the Student who chose it. */
     @PublishedApi
-    internal suspend fun <T> call(method: String, path: String, body: String?, reader: KSerializer<T>): ApiResult<T> {
+    internal suspend fun <T> call(
+        method: String,
+        path: String,
+        body: String?,
+        reader: KSerializer<T>,
+        signingOut: Boolean = false,
+    ): ApiResult<T> {
         val session = sessions.session ?: return ApiResult.SignedOut
         val reply = send(method, "/api/v1$path", body, session) ?: return ApiResult.NoConnection
         if (reply.status == 401) {
-            withContext(Dispatchers.IO) { sessions.ended(session) }
+            if (!signingOut) withContext(Dispatchers.IO) { sessions.ended(session) }
             return ApiResult.SignedOut
         }
         if (reply.cookies.isNotEmpty()) withContext(Dispatchers.IO) { sessions.renewed(session, reply.cookies) }

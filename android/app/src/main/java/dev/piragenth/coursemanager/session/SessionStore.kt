@@ -17,11 +17,15 @@ interface SessionKey {
 }
 
 /**
- * The session's cookies in one file, encrypted with AES-256-GCM: 12 bytes of IV, then the text with its tag.
+ * The session's cookies in one file, encrypted with AES-256-GCM: 12 bytes of IV, then the text with its tag. What the phone
+ * keeps for its reminders is in another one.
  * Every function reads or writes a file and may ask Keystore, so none belongs on the main thread.
  */
 class SessionStore(file: File, private val key: SessionKey) {
     private val file = AtomicFile(file)
+
+    /** Whether something is saved, readable or not. */
+    val exists get() = file.baseFile.exists()
 
     /**
      * The saved cookies, or null when there are none or they can't be read. Unreadable ones are deleted (ADR-0009).

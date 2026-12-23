@@ -90,7 +90,7 @@ describe("the AI loop (#15)", () => {
     expect((await signal()).detail).toBe(`NIM_MODEL ${MODEL} isn't listed by NIM`);
     loop!.stop();
 
-    await pool.query("truncate activity_event");
+    await pool.query("delete from activity_event");
     models = [MODEL];
     chatStatus = 404;
     await queued();

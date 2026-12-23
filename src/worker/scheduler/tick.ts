@@ -6,11 +6,13 @@ import { evaluateHealth } from "@/server/domain/health";
 import { log } from "@/server/log";
 import { sendWaitingAlerts } from "@/server/data/alerts";
 import { runDigest, runDriveCheck, runFinalReminders } from "./jobs";
+import { runPhoneReminders } from "./phone";
 import { runRecorderVm } from "./recorder-vm";
 
 export async function tick(now = new Date()) {
+  const startedAt = Date.now();
   const failed: string[] = [];
-  for (const [name, job] of [["final reminders", runFinalReminders], ["digest", runDigest], ["drive check", runDriveCheck], ["recorder vm", runRecorderVm], ["waiting alerts", sendWaitingAlerts]] as const) {
+  for (const [name, job] of [["final reminders", runFinalReminders], ["phone reminders", (at: Date) => runPhoneReminders(at, startedAt)], ["digest", runDigest], ["drive check", runDriveCheck], ["recorder vm", runRecorderVm], ["waiting alerts", sendWaitingAlerts]] as const) {
     try {
       await job(now);
     } catch (e) {
