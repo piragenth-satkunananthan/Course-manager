@@ -258,7 +258,7 @@ class DeadlinesTest {
     @Test
     fun `sign out erases the copy`() {
         openDeadlines()
-        assertTrue(server.copyFile.exists())
+        screen.waitUntil(WAIT) { server.copyFile.exists() }
         screen.onNodeWithContentDescription("App settings").performClick()
         server.answer(200, """{"success":true}""")
         screen.onNodeWithText("Sign out").performClick()
@@ -269,6 +269,7 @@ class DeadlinesTest {
     @Test
     fun `a session the server ended erases the copy`() {
         openDeadlines()
+        screen.waitUntil(WAIT) { server.copyFile.exists() }
         server.pages[DASHBOARD] = server.page(401, example("error"))
         screen.onNodeWithContentDescription("Refresh").performClick()
         waitFor("You were signed out. Sign in again.")

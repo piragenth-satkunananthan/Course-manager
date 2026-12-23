@@ -45,6 +45,9 @@ class StudentViewModel(parts: AppParts) : ViewModel() {
     private val clock = parts.clock
     private val session = sessions.session
 
+    /** So the newest copy is the last one written. */
+    private val oneByOne = Dispatchers.IO.limitedParallelism(1)
+
     /** Moves on each minute, and when the app comes back to the front. */
     var now: Instant by mutableStateOf(clock.instant())
         private set
@@ -136,10 +139,10 @@ class StudentViewModel(parts: AppParts) : ViewModel() {
 
     private fun <T> ApiResult<T>.value() = (this as ApiResult.Ok).value
 
-    /** Shows it, and keeps it for when there is no connection. */
-    private suspend fun show(new: Loaded) {
+    /** Shows it, and keeps it for when there is no connection. Nothing waits for the disk: a refresh meanwhile must work. */
+    private fun show(new: Loaded) {
         loaded = new
-        if (session != null) withContext(Dispatchers.IO) { sessions.keep(session, new.toSaved()) }
+        if (session != null) viewModelScope.launch(oneByOne) { sessions.keep(session, new.toSaved()) }
     }
 
     /** The app is in front (again): what it shows may be old. */
