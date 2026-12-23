@@ -1,0 +1,124 @@
+[
+  {
+    "name": "a weekday morning: open and past is Overdue, today to Sunday is This week, after Sunday is Later",
+    "now": "2026-11-19T04:30:00Z",
+    "weekStart": "monday",
+    "deadlines": [
+      {"type": "assignment", "id": "next-monday", "date": "2026-11-23", "dueAt": "2026-11-23T18:29:00.000Z", "status": "todo"},
+      {"type": "assignment", "id": "sunday", "date": "2026-11-22", "dueAt": "2026-11-22T18:29:00.000Z", "status": "todo"},
+      {"type": "assignment", "id": "this-morning", "date": "2026-11-19", "dueAt": "2026-11-19T03:00:00.000Z", "status": "todo"},
+      {"type": "assignment", "id": "tonight", "date": "2026-11-19", "dueAt": "2026-11-19T18:29:00.000Z", "status": "in_progress"},
+      {"type": "assignment", "id": "tomorrow", "date": "2026-11-20", "dueAt": "2026-11-20T11:00:00.000Z", "status": "todo"},
+      {"type": "assignment", "id": "last-week", "date": "2026-11-12", "dueAt": "2026-11-12T18:29:00.000Z", "status": "todo"}
+    ],
+    "groups": {"overdue": ["last-week", "this-morning"], "thisWeek": ["tonight", "tomorrow", "sunday"], "later": ["next-monday"], "tba": [], "earlier": []},
+    "badges": {"last-week": "overdue", "this-morning": "overdue", "tonight": "dueToday", "tomorrow": "dueTomorrow"}
+  },
+  {
+    "name": "submitted Assignments and held Exams are Earlier, newest first; an Exam with no date is Date TBA",
+    "now": "2026-11-19T04:30:00Z",
+    "weekStart": "monday",
+    "deadlines": [
+      {"type": "assignment", "id": "done-old", "date": "2026-11-05", "dueAt": "2026-11-05T18:29:00.000Z", "status": "submitted"},
+      {"type": "assignment", "id": "done", "date": "2026-11-12", "dueAt": "2026-11-12T18:29:00.000Z", "status": "submitted"},
+      {"type": "assignment", "id": "done-today", "date": "2026-11-19", "dueAt": "2026-11-19T03:00:00.000Z", "status": "submitted"},
+      {"type": "exam", "id": "held", "date": "2026-11-18", "dueAt": "2026-11-18T03:30:00.000Z"},
+      {"type": "exam", "id": "no-date", "date": null, "dueAt": null},
+      {"type": "exam", "id": "exam-today", "date": "2026-11-19", "dueAt": "2026-11-19T03:30:00.000Z"}
+    ],
+    "groups": {"overdue": [], "thisWeek": ["done-today", "exam-today"], "later": [], "tba": ["no-date"], "earlier": ["held", "done", "done-old"]},
+    "badges": {"done-old": "submitted", "done": "submitted", "done-today": "submitted", "no-date": "tba"}
+  },
+  {
+    "name": "an Exam with no time sorts at 23:59 on its day, against the others by instant",
+    "now": "2026-11-19T04:30:00Z",
+    "weekStart": "monday",
+    "deadlines": [
+      {"type": "exam", "id": "next-morning", "date": "2026-11-21", "dueAt": "2026-11-20T21:30:00.000Z"},
+      {"type": "exam", "id": "no-time", "date": "2026-11-20", "dueAt": null},
+      {"type": "exam", "id": "same-day", "date": "2026-11-20", "dueAt": "2026-11-20T09:30:00.000Z"}
+    ],
+    "groups": {"overdue": [], "thisWeek": ["same-day", "no-time", "next-morning"], "later": [], "tba": [], "earlier": []},
+    "badges": {}
+  },
+  {
+    "name": "a week that starts on Sunday ends on Saturday",
+    "now": "2026-11-19T04:30:00Z",
+    "weekStart": "sunday",
+    "deadlines": [
+      {"type": "assignment", "id": "saturday", "date": "2026-11-21", "dueAt": "2026-11-21T18:29:00.000Z", "status": "todo"},
+      {"type": "assignment", "id": "sunday", "date": "2026-11-22", "dueAt": "2026-11-22T18:29:00.000Z", "status": "todo"}
+    ],
+    "groups": {"overdue": [], "thisWeek": ["saturday"], "later": ["sunday"], "tba": [], "earlier": []},
+    "badges": {}
+  },
+  {
+    "name": "on Sunday, a week from Monday ends today",
+    "now": "2026-11-22T04:30:00Z",
+    "weekStart": "monday",
+    "deadlines": [
+      {"type": "assignment", "id": "sunday", "date": "2026-11-22", "dueAt": "2026-11-22T18:29:00.000Z", "status": "todo"},
+      {"type": "assignment", "id": "monday", "date": "2026-11-23", "dueAt": "2026-11-23T18:29:00.000Z", "status": "todo"}
+    ],
+    "groups": {"overdue": [], "thisWeek": ["sunday"], "later": ["monday"], "tba": [], "earlier": []},
+    "badges": {"sunday": "dueToday", "monday": "dueTomorrow"}
+  },
+  {
+    "name": "on Sunday, a week from Sunday has just begun",
+    "now": "2026-11-22T04:30:00Z",
+    "weekStart": "sunday",
+    "deadlines": [
+      {"type": "assignment", "id": "next-saturday", "date": "2026-11-28", "dueAt": "2026-11-28T18:29:00.000Z", "status": "todo"},
+      {"type": "assignment", "id": "next-sunday", "date": "2026-11-29", "dueAt": "2026-11-29T18:29:00.000Z", "status": "todo"}
+    ],
+    "groups": {"overdue": [], "thisWeek": ["next-saturday"], "later": ["next-sunday"], "tba": [], "earlier": []},
+    "badges": {}
+  },
+  {
+    "name": "at 23:59:59 in Colombo it is still today, and a Deadline at 23:59 has just passed",
+    "now": "2026-11-19T18:29:59Z",
+    "weekStart": "monday",
+    "deadlines": [
+      {"type": "assignment", "id": "at-23-59", "date": "2026-11-19", "dueAt": "2026-11-19T18:29:00.000Z", "status": "todo"},
+      {"type": "assignment", "id": "next-day", "date": "2026-11-20", "dueAt": "2026-11-20T18:29:00.000Z", "status": "todo"},
+      {"type": "exam", "id": "exam", "date": "2026-11-19", "dueAt": "2026-11-19T03:30:00.000Z"}
+    ],
+    "groups": {"overdue": ["at-23-59"], "thisWeek": ["exam", "next-day"], "later": [], "tba": [], "earlier": []},
+    "badges": {"at-23-59": "overdue", "next-day": "dueTomorrow"}
+  },
+  {
+    "name": "at midnight in Colombo, though it is 18:30 the day before in UTC, the day changes",
+    "now": "2026-11-19T18:30:00Z",
+    "weekStart": "monday",
+    "deadlines": [
+      {"type": "assignment", "id": "next-day", "date": "2026-11-20", "dueAt": "2026-11-20T18:29:00.000Z", "status": "todo"},
+      {"type": "assignment", "id": "day-after", "date": "2026-11-21", "dueAt": "2026-11-21T18:29:00.000Z", "status": "todo"},
+      {"type": "exam", "id": "exam", "date": "2026-11-19", "dueAt": "2026-11-19T03:30:00.000Z"}
+    ],
+    "groups": {"overdue": [], "thisWeek": ["next-day", "day-after"], "later": [], "tba": [], "earlier": ["exam"]},
+    "badges": {"next-day": "dueToday", "day-after": "dueTomorrow"}
+  },
+  {
+    "name": "a Deadline is not Overdue at its own minute, only after it",
+    "now": "2026-11-19T11:00:00Z",
+    "weekStart": "monday",
+    "deadlines": [
+      {"type": "assignment", "id": "now", "date": "2026-11-19", "dueAt": "2026-11-19T11:00:00.000Z", "status": "todo"},
+      {"type": "assignment", "id": "a-minute-ago", "date": "2026-11-19", "dueAt": "2026-11-19T10:59:00.000Z", "status": "todo"}
+    ],
+    "groups": {"overdue": ["a-minute-ago"], "thisWeek": ["now"], "later": [], "tba": [], "earlier": []},
+    "badges": {"a-minute-ago": "overdue", "now": "dueToday"}
+  },
+  {
+    "name": "a week goes on into the new year",
+    "now": "2026-12-31T04:30:00Z",
+    "weekStart": "monday",
+    "deadlines": [
+      {"type": "assignment", "id": "sunday", "date": "2027-01-03", "dueAt": "2027-01-03T18:29:00.000Z", "status": "todo"},
+      {"type": "assignment", "id": "new-year", "date": "2027-01-01", "dueAt": "2027-01-01T18:29:00.000Z", "status": "todo"},
+      {"type": "assignment", "id": "monday", "date": "2027-01-04", "dueAt": "2027-01-04T18:29:00.000Z", "status": "todo"}
+    ],
+    "groups": {"overdue": [], "thisWeek": ["new-year", "sunday"], "later": ["monday"], "tba": [], "earlier": []},
+    "badges": {"new-year": "dueTomorrow"}
+  }
+]

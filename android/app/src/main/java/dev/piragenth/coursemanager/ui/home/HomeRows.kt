@@ -42,11 +42,13 @@ import dev.piragenth.coursemanager.R
 import dev.piragenth.coursemanager.api.AutoChange
 import dev.piragenth.coursemanager.api.ClassToday
 import dev.piragenth.coursemanager.api.Deadline
-import dev.piragenth.coursemanager.api.DeadlineItem
 import dev.piragenth.coursemanager.api.LowAttendance
 import dev.piragenth.coursemanager.api.SourceMessage
 import dev.piragenth.coursemanager.ui.COLOMBO
 import dev.piragenth.coursemanager.ui.DateWords
+import dev.piragenth.coursemanager.ui.deadlines.DeadlineBadge
+import dev.piragenth.coursemanager.ui.deadlines.badge
+import dev.piragenth.coursemanager.ui.deadlines.localDate
 import dev.piragenth.coursemanager.ui.inColombo
 import dev.piragenth.coursemanager.ui.theme.Colour
 import java.time.Instant
@@ -116,7 +118,8 @@ internal fun DeadlineRow(deadline: Deadline, submitted: Boolean, ticking: Boolea
                 }
                 Text(item.title, color = if (submitted) Colour.MutedForeground.value else Colour.CardForeground.value, style = MaterialTheme.typography.titleSmall)
                 Small(whenLine(deadline, today, words))
-                DeadlineBadge(deadline, submitted, now, today)
+                val badge = if (submitted) DeadlineBadge.Submitted else deadline.badge(now)
+                if (badge != null) Box(Modifier.padding(top = 4.dp)) { DeadlineBadge(badge) }
             }
             if (deadline.isAssignment) {
                 val label = stringResource(R.string.mark_submitted, item.title)
@@ -146,22 +149,13 @@ private fun whenLine(deadline: Deadline, today: LocalDate, words: DateWords): St
     else words.due(stringResource(R.string.on), date, item.startTime, stringResource(R.string.time_tba), today)
 }
 
-/** The day it falls on, in Colombo. */
-internal val DeadlineItem.localDate get() = dueDate ?: date
-
 @Composable
-private fun DeadlineBadge(deadline: Deadline, submitted: Boolean, now: Instant, today: LocalDate) {
-    val item = deadline.item
-    Column(Modifier.padding(top = 4.dp)) {
-        when {
-            !deadline.isAssignment ->
-                if (item.localDate == null) Badge(R.drawable.ic_calendar_clock, stringResource(R.string.tba), Colour.MutedForeground, Colour.Muted)
-            submitted -> Badge(R.drawable.ic_circle_check, stringResource(R.string.submitted), Colour.Success, Colour.SuccessSubtle)
-            item.dueAt != null && item.dueAt < now -> Badge(R.drawable.ic_circle_alert, stringResource(R.string.overdue), Colour.Destructive, Colour.DestructiveSubtle)
-            item.dueDate == today -> Badge(R.drawable.ic_clock, stringResource(R.string.due_today), Colour.Warning, Colour.WarningSubtle)
-            item.dueDate == today.plusDays(1) -> Badge(R.drawable.ic_clock, stringResource(R.string.due_tomorrow), Colour.Warning, Colour.WarningSubtle)
-        }
-    }
+private fun DeadlineBadge(badge: DeadlineBadge) = when (badge) {
+    DeadlineBadge.Submitted -> Badge(R.drawable.ic_circle_check, stringResource(R.string.submitted), Colour.Success, Colour.SuccessSubtle)
+    DeadlineBadge.Overdue -> Badge(R.drawable.ic_circle_alert, stringResource(R.string.overdue), Colour.Destructive, Colour.DestructiveSubtle)
+    DeadlineBadge.DueToday -> Badge(R.drawable.ic_clock, stringResource(R.string.due_today), Colour.Warning, Colour.WarningSubtle)
+    DeadlineBadge.DueTomorrow -> Badge(R.drawable.ic_clock, stringResource(R.string.due_tomorrow), Colour.Warning, Colour.WarningSubtle)
+    DeadlineBadge.Tba -> Badge(R.drawable.ic_calendar_clock, stringResource(R.string.tba), Colour.MutedForeground, Colour.Muted)
 }
 
 // --- Today's classes ---

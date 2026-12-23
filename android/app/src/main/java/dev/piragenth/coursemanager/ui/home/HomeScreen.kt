@@ -65,6 +65,7 @@ import dev.piragenth.coursemanager.api.OffDay
 import dev.piragenth.coursemanager.ui.DateWords
 import dev.piragenth.coursemanager.ui.Notice
 import dev.piragenth.coursemanager.ui.NoticeAction
+import dev.piragenth.coursemanager.ui.deadlines.localDate
 import dev.piragenth.coursemanager.ui.inColombo
 import dev.piragenth.coursemanager.ui.openWebsite
 import dev.piragenth.coursemanager.ui.theme.Colour
