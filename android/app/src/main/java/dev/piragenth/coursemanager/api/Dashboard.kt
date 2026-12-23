@@ -63,6 +63,8 @@ data class DeadlineItem(
     val description: String? = null,
     val submitWhere: String? = null,
     val isGroupWork: Boolean = false,
+    /** Sent back with a change, so one made on top of old values is refused. */
+    val version: Int = 0,
 ) {
     val submitted get() = status == SUBMITTED
 
@@ -141,11 +143,42 @@ data class Semester(val id: String, val archivedAt: String?)
 @Serializable
 data class StatusChange(val status: String)
 
-/** `GET /settings`: how to write times, and which day ends "This week". */
+/**
+ * The body of `POST /assignments`, and with [expectedVersion] of `PATCH /assignments/:id`. As typed: the server checks it and
+ * has the message for each field, so they are always the website's.
+ */
 @Serializable
-data class Settings(val defaults: Defaults) {
+data class AssignmentBody(
+    val courseId: String,
+    val title: String,
+    val dueDate: String,
+    val dueTime: String,
+    val submitWhere: String,
+    val isGroupWork: Boolean,
+    val description: String,
+    val expectedVersion: Int? = null,
+) {
+    /** Is [item] what the server made of this? It trims texts, and gives an empty time the Student's default. */
+    fun made(item: DeadlineItem) = item.courseId == courseId && item.title == title.trim() && item.dueDate.toString() == dueDate &&
+        (dueTime.isEmpty() || item.dueTime.toString() == dueTime) && item.submitWhere.orEmpty() == submitWhere.trim() &&
+        item.isGroupWork == isGroupWork && item.description.orEmpty() == description.trim()
+
+    override fun toString() = "AssignmentBody"
+}
+
+/** `GET /settings`: how to write times, which day ends "This week", and whose they are. */
+@Serializable
+data class Settings(val defaults: Defaults, val email: Email = Email()) {
     @Serializable
-    data class Defaults(val timeFormat: String, val weekStart: String)
+    data class Defaults(
+        val timeFormat: String,
+        val weekStart: String,
+        /** What an Assignment added without a time gets. */
+        @Serializable(TimeText::class) val dueTime: LocalTime = LocalTime.of(23, 59),
+    )
+
+    @Serializable
+    data class Email(val loginEmail: String = "")
 }
 
 /** `PATCH /settings` for Resume. */

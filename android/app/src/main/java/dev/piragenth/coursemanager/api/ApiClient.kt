@@ -21,8 +21,10 @@ import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.BufferedSink
 
 /** Our server: signing in and out, and `/api/v1`. The one place that talks to it. */
 class ApiClient(private val server: HttpUrl, private val sessions: Sessions, http: OkHttpClient = OkHttpClient()) {
@@ -39,6 +41,13 @@ class ApiClient(private val server: HttpUrl, private val sessions: Sessions, htt
     suspend inline fun <reified B, reified T> patch(path: String, body: B): ApiResult<T> =
         call("PATCH", path, ApiJson.encodeToString(body), serializer<T>())
 
+    /** Adds [body] to the list at `/api/v1[path]`. */
+    suspend inline fun <reified B, reified T> post(path: String, body: B): ApiResult<T> =
+        call("POST", path, ApiJson.encodeToString(body), serializer<T>())
+
+    /** Deletes what is at `/api/v1[path]`. */
+    suspend fun delete(path: String): ApiResult<Unit> = call("DELETE", path, null, serializer<Unit>())
+
     @PublishedApi
     internal suspend fun <T> call(method: String, path: String, body: String?, reader: KSerializer<T>): ApiResult<T> {
         val session = sessions.session ?: return ApiResult.SignedOut
@@ -49,7 +58,7 @@ class ApiClient(private val server: HttpUrl, private val sessions: Sessions, htt
         }
         if (reply.cookies.isNotEmpty()) withContext(Dispatchers.IO) { sessions.renewed(session, reply.cookies) }
         return try {
-            if (reply.ok) ApiResult.Ok(ApiJson.decodeFromString(reader, reply.body))
+            if (reply.ok) ApiResult.Ok(ApiJson.decodeFromString(reader, reply.body.ifEmpty { "{}" })) // 204 has no body
             else ApiResult.Refused(reply.status, ApiJson.decodeFromString<ErrorBody>(reply.body).error)
         } catch (_: SerializationException) {
             ApiResult.Refused(reply.status, null)
@@ -96,7 +105,7 @@ class ApiClient(private val server: HttpUrl, private val sessions: Sessions, htt
     private suspend fun send(method: String, path: String, body: String?, session: Session?): Reply? {
         val request = Request.Builder()
             .url(checkNotNull(server.resolve(path)))
-            .method(method, body?.toRequestBody(JSON_TYPE))
+            .method(method, body?.toRequestBody(JSON_TYPE)?.let { if (method == "POST") SentOnce(it) else it })
             .tag(Session::class.java, session)
             .build()
         return http.newCall(request).reply()
@@ -105,6 +114,20 @@ class ApiClient(private val server: HttpUrl, private val sessions: Sessions, htt
     private companion object {
         val JSON_TYPE = "application/json".toMediaType()
     }
+}
+
+/**
+ * OkHttp sends a request again by itself when the connection breaks before the answer. A POST adds something, and the first
+ * one may have arrived, so it would be added twice: here the caller hears that no answer came.
+ */
+private class SentOnce(private val body: RequestBody) : RequestBody() {
+    override fun contentType() = body.contentType()
+
+    override fun contentLength() = body.contentLength()
+
+    override fun writeTo(sink: BufferedSink) = body.writeTo(sink)
+
+    override fun isOneShot() = true
 }
 
 /** The server may add fields; an older app skips them. */

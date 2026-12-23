@@ -109,6 +109,8 @@ class PretendServer : ExternalResource() {
                 return queue.dispatch(request)
             }
 
+            override fun peek() = queue.peek()
+
             override fun close() = queue.close()
         }
         listOf(ours, other).forEach {

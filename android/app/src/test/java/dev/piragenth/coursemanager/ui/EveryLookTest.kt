@@ -60,6 +60,18 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
 
     private fun waitFor(text: String) = screen.waitUntil(10_000) { screen.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
+    /** The dialog on top of another one. */
+    private fun checkDialog(name: String, vararg texts: String) {
+        screen.waitForIdle()
+        System.getenv("LOOKS")?.let { folder ->
+            val dialogs = screen.onAllNodes(isDialog())
+            val bitmap = dialogs[dialogs.fetchSemanticsNodes().size - 1].captureToImage().asAndroidBitmap()
+            val look = "$name-${if (dark) "dark" else "light"}-${(textSize * 100).toInt()}-sdk${android.os.Build.VERSION.SDK_INT}"
+            File(folder, "$look.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        for (text in texts) screen.onNodeWithText(text).assertIsDisplayed()
+    }
+
     /** Everything can be reached and read, no text is cut off, and everything tappable is at least 48 dp. */
     private fun check(name: String, vararg texts: String) {
         screen.waitForIdle()
@@ -94,7 +106,7 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
     /** The page has the scheme's background. With LOOKS set to a folder, the pictures are kept there to look at. */
     private fun picture(name: String) {
         val dialog = screen.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty()
-        val bitmap = screen.onNode(if (dialog) isDialog() else isRoot()).captureToImage().asAndroidBitmap()
+        val bitmap = screen.onAllNodes(if (dialog) isDialog() else isRoot())[0].captureToImage().asAndroidBitmap()
         if (!dialog) assertEquals(Colour.Background.of(dark).toArgb(), bitmap.getPixel(2, 2))
         System.getenv("LOOKS")?.let { folder ->
             val look = "$name-${if (dark) "dark" else "light"}-${(textSize * 100).toInt()}-sdk${android.os.Build.VERSION.SDK_INT}"
@@ -188,7 +200,35 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         screen.onNodeWithTag(DEADLINES_LIST).performScrollToNode(hasText("Lab sheet 3"))
         screen.onNodeWithText("Lab sheet 3").performClick()
         waitFor("Questions 1 to 4")
-        check("details", "Where to submit", "The course page", "Questions 1 to 4", "In progress", "Edit on the website")
+        check("details", "Where to submit", "The course page", "Questions 1 to 4", "In progress", "Edit", "Delete")
+        screen.onNodeWithText("Delete").performScrollTo().performClick()
+        waitFor("Delete Lab sheet 3?")
+        checkDialog("delete", "Delete Lab sheet 3?", "Its reminders stop. This can't be undone.", "Cancel", "Delete Assignment")
+    }
+
+    @Test
+    fun `the Assignment form, its messages and its pickers`() {
+        server.signedIn()
+        server.fullAccount()
+        open()
+        waitFor("WhatsApp disconnected since 09:45. New announcements aren't being read.")
+        screen.onNodeWithContentDescription("Add Assignment").performClick()
+        waitFor("Course (required)")
+        check(
+            "form", "Add Assignment", "Course (required)", "Title (required)", "Due date (required)", "Due time",
+            "Leave empty if no time was announced (treated as 23:59)", "Where to submit", "Group work", "Save Assignment", "Description",
+        )
+        server.answer(400, example("assignment-empty"))
+        screen.onNodeWithText("Save Assignment").performScrollTo().performClick()
+        waitFor("Check the highlighted fields")
+        check("form-messages", "Check the highlighted fields", "Choose a Course", "Enter a title", "Use the format YYYY-MM-DD")
+        screen.onNodeWithText("Due date (required)").performScrollTo().performClick()
+        waitFor("Cancel")
+        checkDialog("form-date", "Cancel", "OK")
+        screen.onNodeWithText("Cancel").performClick()
+        screen.onNodeWithText("Due time").performScrollTo().performClick()
+        waitFor("Cancel")
+        checkDialog("form-time", "Cancel", "OK")
     }
 
     @Test

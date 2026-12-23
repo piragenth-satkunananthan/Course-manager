@@ -1,6 +1,8 @@
 package dev.piragenth.coursemanager.ui.deadlines
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -10,16 +12,23 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -37,6 +46,7 @@ import dev.piragenth.coursemanager.ui.Small
 import dev.piragenth.coursemanager.ui.StudentViewModel
 import dev.piragenth.coursemanager.ui.WebsiteLink
 import dev.piragenth.coursemanager.ui.openWebsite
+import dev.piragenth.coursemanager.ui.theme.Colour
 
 /** Which Deadline's details are open: its kind and id, never its text, because Android saves this to disk. */
 class Details(private val shown: MutableState<List<String>>) {
@@ -75,8 +85,12 @@ fun DeadlineDetails(details: Details, loaded: Loaded, model: StudentViewModel, w
             Part(R.string.topics, item.topics)
             Part(R.string.description, item.description)
             if (loaded.saved) Small(stringResource(R.string.details_not_saved), Modifier.padding(top = 12.dp))
-            if (deadline.isAssignment) Status(item, model)
-            EditOnWebsite(deadline)
+            if (deadline.isAssignment) {
+                Status(item, model)
+                EditOrDelete(item, model, details::close)
+            } else {
+                EditOnWebsite(item)
+            }
         }
     }
 }
@@ -117,13 +131,41 @@ private fun Status(item: DeadlineItem, model: StudentViewModel) {
 }
 
 @Composable
-private fun EditOnWebsite(deadline: Deadline) {
-    val context = LocalContext.current
-    val id = deadline.item.id
-    val page = when {
-        !deadline.isAssignment -> "/exams#exam-$id"
-        deadline.item.submitted -> "/assignments?status=submitted#assignment-$id"
-        else -> "/assignments#assignment-$id"
+private fun EditOrDelete(item: DeadlineItem, model: StudentViewModel, close: () -> Unit) {
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    val enabled = model.canChange && !model.isChanging(item)
+    FlowRow(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+        OutlinedButton({ deleting = true }, Modifier.heightIn(min = 48.dp), enabled) { Text(stringResource(R.string.delete)) }
+        Button(
+            onClick = {
+                close()
+                model.editAssignment(item)
+            },
+            Modifier.heightIn(min = 48.dp),
+            enabled,
+        ) { Text(stringResource(R.string.edit)) }
     }
-    WebsiteLink(stringResource(R.string.edit_on_website)) { context.openWebsite(page) }
+    if (!deleting) return
+    AlertDialog(
+        onDismissRequest = { deleting = false },
+        title = { Text(stringResource(R.string.delete_title, item.title)) },
+        text = { Text(stringResource(R.string.delete_text)) },
+        dismissButton = { TextButton({ deleting = false }) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    close() // or it covers the message
+                    model.delete(item)
+                },
+                enabled = enabled,
+                colors = ButtonDefaults.textButtonColors(contentColor = Colour.Destructive.value),
+            ) { Text(stringResource(R.string.delete_assignment)) }
+        },
+    )
+}
+
+@Composable
+private fun EditOnWebsite(exam: DeadlineItem) {
+    val context = LocalContext.current
+    WebsiteLink(stringResource(R.string.edit_on_website)) { context.openWebsite("/exams#exam-${exam.id}") }
 }

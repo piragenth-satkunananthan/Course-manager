@@ -7,7 +7,9 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.piragenth.coursemanager.AppParts
+import dev.piragenth.coursemanager.api.ApiJson
 import dev.piragenth.coursemanager.api.ApiResult
+import dev.piragenth.coursemanager.api.AssignmentBody
 import dev.piragenth.coursemanager.api.Course
 import dev.piragenth.coursemanager.api.Dashboard
 import dev.piragenth.coursemanager.api.DeadlineItem
@@ -15,6 +17,9 @@ import dev.piragenth.coursemanager.api.PauseChange
 import dev.piragenth.coursemanager.api.Semester
 import dev.piragenth.coursemanager.api.Settings
 import dev.piragenth.coursemanager.api.StatusChange
+import dev.piragenth.coursemanager.ui.deadlines.AssignmentDraft
+import dev.piragenth.coursemanager.ui.deadlines.Drafts
+import dev.piragenth.coursemanager.ui.deadlines.FormNotice
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +28,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.decodeFromJsonElement
 
 /** What the bar at the bottom says once. */
 sealed interface Message {
@@ -30,6 +37,10 @@ sealed interface Message {
     data class StatusSaved(val title: String, val asked: String) : Message
 
     data object Resumed : Message
+
+    data object Saved : Message
+
+    data class Deleted(val title: String) : Message
 
     /** Nothing was changed: [reason] is the server's own sentence, or null when there was no answer to read. */
     data class NotSaved(val reason: String?, val noConnection: Boolean) : Message
@@ -39,7 +50,7 @@ sealed interface Message {
  * What every screen behind the sign-in shows, loaded together so they always agree and are all there offline. It lives as
  * long as the sign-in.
  */
-class StudentViewModel(parts: AppParts) : ViewModel() {
+class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) : ViewModel() {
     private val api = parts.api
     private val sessions = parts.sessions
     private val clock = parts.clock
@@ -184,6 +195,118 @@ class StudentViewModel(parts: AppParts) : ViewModel() {
                 }
                 ApiResult.NoConnection -> notReached()
                 ApiResult.SignedOut -> Unit
+            }
+            changing.remove(item.id)
+        }
+    }
+
+    /** The open Assignment form, once it is known to be this Student's. */
+    val draft get() = drafts.open?.takeIf { loaded?.saved == false && it.owner == owner }
+
+    private val owner get() = loaded?.settings?.email?.loginEmail.orEmpty()
+
+    fun addAssignment() = openForm(null)
+
+    fun editAssignment(item: DeadlineItem) = openForm(item)
+
+    private fun openForm(item: DeadlineItem?) {
+        if (canChange) drafts.open = AssignmentDraft(owner, item, loaded?.assignments.orEmpty().map { it.id }.toSet())
+    }
+
+    fun closeForm() {
+        drafts.open = null
+    }
+
+    /** Saves the form. Whatever happens but a save, it stays open with what was typed. */
+    fun save(draft: AssignmentDraft) {
+        if (draft.saving) return
+        draft.saving = true
+        draft.notice = null
+        draft.errors = emptyMap()
+        changes++
+        viewModelScope.launch {
+            try {
+                val reply = send(draft)
+                changes++
+                when (reply) {
+                    is ApiResult.Ok -> {
+                        closeForm()
+                        loaded?.with(reply.value)?.let { show(it) }
+                        message = Message.Saved
+                        load()
+                    }
+                    is ApiResult.Refused -> refused(draft, reply)
+                    ApiResult.NoConnection -> draft.notice = FormNotice.NoConnection
+                    ApiResult.SignedOut -> Unit // the form is back after the next sign-in
+                }
+            } finally {
+                draft.saving = false
+            }
+        }
+    }
+
+    private suspend fun send(draft: AssignmentDraft): ApiResult<DeadlineItem> {
+        val body = draft.body
+        val before = draft.unanswered
+        if (before != null) {
+            // The last try may have been saved and only its answer lost. Sending it again would add it twice.
+            when (val now = api.get<List<DeadlineItem>>("/assignments")) {
+                is ApiResult.Ok -> now.value.find { it.id !in draft.known && before.made(it) }?.let {
+                    draft.existing = it
+                    draft.unanswered = null
+                    if (body == before) return ApiResult.Ok(it)
+                }
+                is ApiResult.Refused -> return now
+                ApiResult.NoConnection -> return ApiResult.NoConnection
+                ApiResult.SignedOut -> return ApiResult.SignedOut
+            }
+        }
+        draft.existing?.let { return api.patch("/assignments/${it.id}", body.copy(expectedVersion = it.version)) }
+        draft.unanswered = body
+        val reply = api.post<AssignmentBody, DeadlineItem>("/assignments", body)
+        if (reply is ApiResult.Ok || reply is ApiResult.Refused && reply.status < 500) draft.unanswered = null
+        return reply
+    }
+
+    private fun refused(draft: AssignmentDraft, reply: ApiResult.Refused) {
+        val latest = reply.latest()
+        if (latest != null) {
+            draft.reload(latest)
+            draft.notice = FormNotice.Reloaded(checkNotNull(reply.error).message)
+            loaded?.with(latest)?.let { show(it) }
+        } else {
+            draft.errors = reply.error?.fieldErrors.orEmpty()
+            draft.notice = FormNotice.Refused(reply.error?.message)
+        }
+        if (reply.status == 404) load() // deleted elsewhere
+    }
+
+    /** The item as it is now, when it changed meanwhile (409). */
+    private fun ApiResult.Refused.latest(): DeadlineItem? = try {
+        error?.current?.takeIf { status == 409 }?.let { ApiJson.decodeFromJsonElement<DeadlineItem>(it) }
+    } catch (_: SerializationException) {
+        null
+    }
+
+    fun delete(item: DeadlineItem) {
+        if (isChanging(item) || !canChange) return
+        changing[item.id] = item.submitted
+        changes++
+        viewModelScope.launch {
+            val reply = api.delete("/assignments/${item.id}?expectedVersion=${item.version}")
+            changes++
+            when {
+                // 404: it was deleted already, or an earlier try's answer was lost.
+                reply is ApiResult.Ok || reply is ApiResult.Refused && reply.status == 404 -> {
+                    loaded?.without(item.id)?.let { show(it) }
+                    message = Message.Deleted(item.title)
+                    load()
+                }
+                reply is ApiResult.Refused -> {
+                    message = Message.NotSaved(reply.error?.message, noConnection = false)
+                    load() // it may have changed: show what is true now
+                }
+                reply == ApiResult.NoConnection -> notReached()
             }
             changing.remove(item.id)
         }

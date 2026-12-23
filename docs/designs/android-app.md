@@ -113,7 +113,8 @@ The bottom bar has Home and Deadlines; Timetable and Activity join it in version
 | **Deadlines** | Assignments or Exams, filtered by To do/Submitted and Course, grouped as on the website (Overdue, This week, Later, Date TBA, Earlier). |
 | **App settings** | Phone reminders on or off, System/Light/Dark, app version, Open the website, Sign out. |
 
-- **Deadline details** (a sheet): the status; Edit and Delete for an Assignment; "Open the website" to edit an Exam. If the item changed meanwhile, the form reloads and says so.
+- **Deadline details** (a sheet): the status; Edit and Delete for an Assignment; "Open the website" to edit an Exam.
+- **Assignment form** (over the whole screen, so a swipe can't lose what was typed; Close asks first): the website's fields. The server checks them, so the messages are the website's. If the item changed meanwhile, the form reloads and says so. What was typed is kept in memory only. A save that got no answer is looked up before it is sent again, so nothing is added twice.
 - **Dates are always Asia/Colombo**, whatever the phone's time zone; 12 or 24-hour time follows Settings.
 - **Accessibility:** every screen works with TalkBack, in dark mode, and with text at 200%. Status is never shown by colour alone.
 

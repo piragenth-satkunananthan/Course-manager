@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import * as z from "zod";
-import { Assignment } from "@/shared/schemas/assignment";
+import { Assignment, AssignmentCreate, AssignmentUpdate } from "@/shared/schemas/assignment";
 import { Course } from "@/shared/schemas/course";
 import { Exam } from "@/shared/schemas/exam";
 import { Semester } from "@/shared/schemas/semester";
@@ -16,6 +16,8 @@ import { Settings } from "@/shared/schemas/settings";
 const FOLDER = new URL("../api-examples/", import.meta.url);
 const Errors = z.record(z.string(), ErrorBody);
 const SCHEMAS: Record<string, z.ZodType> = {
+  "assignment-edit.json": Assignment,
+  "assignment-new.json": Assignment,
   "assignment-status.json": Assignment,
   "assignments.json": z.array(Assignment),
   "courses.json": z.array(Course),
@@ -23,12 +25,19 @@ const SCHEMAS: Record<string, z.ZodType> = {
   "dashboard-empty.json": Dashboard,
   "dashboard.json": Dashboard,
   "error.json": Errors,
+  "assignment-empty.json": ErrorBody,
   "exams.json": z.array(Exam),
   "semesters.json": z.array(Semester),
   "settings-resumed.json": Settings,
   "settings.json": Settings,
 };
 const BETTER_AUTHS = ["sign-in-errors.json", "sign-in.json"]; // not the API's shape, so no schema of ours
+/** What the app sends (#196), and whether the API takes it. */
+const REQUESTS: Record<string, [z.ZodType, boolean]> = {
+  "assignment-edit-request.json": [AssignmentUpdate, true],
+  "assignment-empty-request.json": [AssignmentCreate, false],
+  "assignment-new-request.json": [AssignmentCreate, true],
+};
 const read = (file: string): unknown => JSON.parse(readFileSync(new URL(file, FOLDER), "utf8"));
 
 /** What the schemas allow and no example shows, each with the reason. */
@@ -93,11 +102,15 @@ function walk(schema: z.ZodType, path: string, notes: Map<z.ZodType, { path: str
 }
 
 it("every example has its schema", () => {
-  expect(readdirSync(FOLDER).sort()).toEqual([...Object.keys(SCHEMAS), ...BETTER_AUTHS].sort());
+  expect(readdirSync(FOLDER).sort()).toEqual([...Object.keys(SCHEMAS), ...Object.keys(REQUESTS), ...BETTER_AUTHS].sort());
 });
 
 it.each(Object.entries(SCHEMAS))("%s is what its schema says, with nothing more", (file, schema) => {
   expect(schema.parse(read(file))).toEqual(read(file)); // parsing drops a field the schema doesn't know
+});
+
+it.each(Object.entries(REQUESTS))("%s is a body the API knows", (file, [schema, taken]) => {
+  expect(schema.safeParse(read(file)).success).toBe(taken);
 });
 
 it("the examples show every known value, and every field that can be null or missing both ways", () => {

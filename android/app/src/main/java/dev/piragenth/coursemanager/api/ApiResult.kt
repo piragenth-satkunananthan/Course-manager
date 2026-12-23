@@ -1,6 +1,7 @@
 package dev.piragenth.coursemanager.api
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 /** What a call to `/api/v1` came back with. Never thrown, so a screen has to say what happened. */
 sealed interface ApiResult<out T> {
@@ -23,7 +24,12 @@ data class ApiError(
     val message: String,
     val requestId: String = "",
     val fieldErrors: Map<String, String> = emptyMap(),
-)
+    /** With `CONFLICT`: the item as it is now. */
+    val current: JsonElement? = null,
+) {
+    /** It can hold a description, which isn't for a log. */
+    override fun toString() = "ApiError($code)"
+}
 
 @Serializable
 internal data class ErrorBody(val error: ApiError)

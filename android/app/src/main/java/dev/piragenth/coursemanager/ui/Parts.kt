@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import dev.piragenth.coursemanager.R
 import dev.piragenth.coursemanager.ui.theme.Colour
 
 @Composable
@@ -47,6 +48,15 @@ internal fun Badge(@DrawableRes icon: Int, text: String, colour: Colour, backgro
 @Composable
 internal fun Small(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier, color = Colour.MutedForeground.value, style = MaterialTheme.typography.bodyMedium)
+
+/** Under its field: an icon and words, never the colour alone. */
+@Composable
+internal fun FieldError(text: String, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(painterResource(R.drawable.ic_circle_alert), null, Modifier.size(16.dp), tint = Colour.Destructive.value)
+        Text(text, color = Colour.Destructive.value, style = MaterialTheme.typography.bodyMedium)
+    }
+}
 
 /** The Course's colour; a colour this version doesn't know is slate. The Course code always stands beside it. */
 internal fun courseColour(name: String) = when (name) {

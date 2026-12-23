@@ -76,7 +76,7 @@ private fun Sections(loaded: Loaded, model: StudentViewModel) {
     var examsOpen by rememberSaveable { mutableStateOf(false) }
     LazyColumn(
         Modifier.fillMaxSize().testTag(HOME_LIST),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp) /* clear of the add button */,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(dashboard.banners, { "banner ${it.kind}" }) { BannerNotice(it, model, words) { page -> context.openWebsite(page) } }

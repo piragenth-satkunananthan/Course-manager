@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -17,7 +18,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import dev.piragenth.coursemanager.AppParts
 import dev.piragenth.coursemanager.session.SessionState
+import dev.piragenth.coursemanager.ui.deadlines.AssignmentForm
 import dev.piragenth.coursemanager.ui.deadlines.DeadlinesScreen
+import dev.piragenth.coursemanager.ui.deadlines.Drafts
 import dev.piragenth.coursemanager.ui.home.HomeScreen
 import dev.piragenth.coursemanager.ui.settings.AppSettingsScreen
 import dev.piragenth.coursemanager.ui.settings.AppSettingsViewModel
@@ -38,22 +41,26 @@ data object AppSettings
 @Composable
 fun App(parts: AppParts) {
     val state by parts.sessions.state.collectAsStateWithLifecycle()
+    val drafts = viewModel { Drafts() } // the activity's: it outlives a session the server ends
+    LaunchedEffect(state) {
+        if ((state as? SessionState.SignedOut)?.ended == false) drafts.open = null // the Student chose to sign out
+    }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (val now = state) {
             SessionState.Loading -> Box(Modifier)
             is SessionState.SignedOut -> OwnViewModels {
                 SignInScreen(viewModel { SignInViewModel(parts.api) }, ended = now.ended)
             }
-            is SessionState.SignedIn -> OwnViewModels { SignedInApp(parts) }
+            is SessionState.SignedIn -> OwnViewModels { SignedInApp(parts, drafts) }
         }
     }
 }
 
 /** The screens behind the sign-in, over one set of loaded data. A new screen gets a route above and a `composable` here. */
 @Composable
-private fun SignedInApp(parts: AppParts) {
+private fun SignedInApp(parts: AppParts, drafts: Drafts) {
     val nav = rememberNavController()
-    val model = viewModel { StudentViewModel(parts) }
+    val model = viewModel { StudentViewModel(parts, drafts) }
     fun frame(tab: Tab) = Frame(
         tab,
         onTab = {
@@ -72,6 +79,9 @@ private fun SignedInApp(parts: AppParts) {
             AppSettingsScreen(viewModel { AppSettingsViewModel(parts.api) }, onBack = { nav.popBackStack<AppSettings>(inclusive = true) })
         }
     }
+    val draft = model.draft
+    val loaded = model.loaded
+    if (draft != null && loaded != null) AssignmentForm(draft, loaded, model)
 }
 
 /**

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
@@ -97,6 +98,13 @@ fun MainScaffold(title: String, model: StudentViewModel, frame: Frame, content: 
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
+        floatingActionButton = {
+            if (model.canChange && model.loaded?.courses.orEmpty().isNotEmpty()) {
+                FloatingActionButton(onClick = model::addAssignment) {
+                    Icon(painterResource(R.drawable.ic_plus), stringResource(R.string.add_assignment))
+                }
+            }
+        },
     ) { bars ->
         val loaded = model.loaded
         when {
@@ -179,6 +187,8 @@ private fun text(message: Message): String = when (message) {
         message.title,
     )
     Message.Resumed -> stringResource(R.string.auto_changes_resumed)
+    Message.Saved -> stringResource(R.string.saved)
+    is Message.Deleted -> stringResource(R.string.deleted, message.title)
     is Message.NotSaved -> message.reason ?: stringResource(if (message.noConnection) R.string.not_saved_no_connection else R.string.something_wrong)
 }
 

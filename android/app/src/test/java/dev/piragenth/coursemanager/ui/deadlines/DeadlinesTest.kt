@@ -152,8 +152,6 @@ class DeadlinesTest {
             assertEquals("PUT /api/v1/assignments/$LAB_SHEET_3/status", "${it.method} ${it.target}")
             assertEquals("""{"status":"todo"}""", it.body?.utf8())
         }
-        screen.onNodeWithText("Edit on the website").performClick()
-        assertEquals("https://course-manager.piragenth.dev/assignments#assignment-$LAB_SHEET_3", shadowOf(screen.activity).nextStartedActivity.dataString)
     }
 
     @Test
@@ -164,6 +162,9 @@ class DeadlinesTest {
         screen.onNodeWithText("CA test 1").performClick()
         for (text in listOf("Hall 2", "Weeks 1 to 6", "CA test")) screen.onNodeWithText(text).assertExists()
         screen.onNodeWithText("Status").assertDoesNotExist()
+        screen.onNodeWithText("Delete").assertDoesNotExist()
+        screen.onNodeWithText("Edit on the website").performClick()
+        assertTrue(shadowOf(screen.activity).nextStartedActivity.dataString!!.startsWith("https://course-manager.piragenth.dev/exams#exam-"))
     }
 
     @Test
