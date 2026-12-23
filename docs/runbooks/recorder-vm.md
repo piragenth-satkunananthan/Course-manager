@@ -21,10 +21,13 @@ ops/recorder-vm.sh --dry-run create Standard_D4as_v4 <commit sha on main> https:
 ops/recorder-vm.sh create Standard_D4as_v4 <commit sha on main> https://<APP_HOST>
 ```
 
-It takes about 15 minutes and ends with the VM deallocated. Then, in this order:
+It takes 7 to 15 minutes and ends with the VM deallocated. Run it where nothing cuts it off: a killed script can't deallocate the VM, which then costs $4.40 a day. Whatever it says at the end, `ops/recorder-vm.sh status` must show `VM deallocated`. Don't deploy the app meanwhile.
+
+Then, at a time with no online class in the next hour, in this order:
 
 1. Run the SQL it prints on the main VM. It holds only the token's SHA-256. The token was made on the recorder VM and stays there.
-2. Put the `RECORDER_VM_ID=…` line it prints into `/opt/course-manager/.env` on the main VM, and run `cd /opt/course-manager && sudo docker compose up -d worker`. `compose.yaml` passes it to the worker. From now on the worker starts and deallocates the VM.
+2. Prove that it starts from cold and that the app takes its token: `az vm start -g course-manager-rg -n cm-recorder`, then on the main VM repeat `select last_used_at from recorder_token;` until it shows a time (about a minute; allow five). Leave the VM on.
+3. Put the `RECORDER_VM_ID=…` line it prints into `/opt/course-manager/.env` on the main VM, and run `cd /opt/course-manager && sudo docker compose up -d worker`. `compose.yaml` passes it to the worker. From now on the worker starts and deallocates the VM. With no class due it deallocates it within a minute or two, which proves the identity and the role: `status` shows `VM deallocated`, and the worker's log has `recorder vm` with `deallocate`. If it doesn't, run `az vm deallocate -g course-manager-rg -n cm-recorder` yourself.
 
 **If it stops halfway**, it deallocates the VM and says why. Run the same command again: it goes on from what is there. If it says Azure *may still be creating* the VM, stopping the script didn't stop Azure: wait a few minutes, run `ops/recorder-vm.sh status`, and if it says `VM running`, run the `az vm deallocate` line it printed (`ResourceNotFound` a few minutes later means no VM was made). If it says the VM *may be still running*, run the `az vm deallocate` line it prints first; until then the VM is billed by the hour. If `az` says `SkuNotAvailable`, Azure has none of that size free in the region: try later. If the VM itself is broken, `delete` and `create` again.
 
@@ -118,6 +121,8 @@ Prices from Azure's retail price API for the VM's region on 2026-12-22, in USD:
 | *NAT gateway (not used)* | *plus $0.045/GB* | *$0.045/hour: about $33, plus its public IP* |
 
 So 2–3 class hours a day is about $8–11 a month on D2as_v4, and about $14–19 on D4as_v4. A VM left on by mistake costs about $2.20 a day (D4as_v4: $4.40). Only `VM deallocated` stops the hourly charge; `VM stopped` doesn't.
+
+**Only the worker turns the VM off.** If the main VM or the worker stays down during a class, nothing else does. So when healthchecks.io says the reminders stopped, also run `ops/recorder-vm.sh status`, and if it says `VM running`, `az vm deallocate -g course-manager-rg -n cm-recorder`.
 
 **The disk** holds Ubuntu, one image (about 5.4 GB unpacked; two during an update) and the recordings not yet uploaded: about 10 GB or more is free for them. A recording whose upload failed stays for a week. They are in Docker volumes on this disk, not in the image or the container, so `rotate-token`, `set-image` and `resize` keep them. Never run `docker volume prune` or `docker system prune --volumes` on the VM. They go with the disk when the VM is deleted.
 
