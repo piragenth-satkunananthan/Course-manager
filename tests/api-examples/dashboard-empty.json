@@ -1,0 +1,23 @@
+{
+  "overdue": [],
+  "todaySessions": [],
+  "todayOffDay": null,
+  "attendance": {
+    "unmarked": 0,
+    "red": []
+  },
+  "upcoming": [],
+  "tbaExams": [],
+  "highlightedChanges": [],
+  "recentAutoChanges": [],
+  "banners": [],
+  "dueSoonDays": 14,
+  "sections": [
+    "overdue",
+    "today",
+    "dueSoon",
+    "tbaExams",
+    "checkThese",
+    "recent"
+  ]
+}
