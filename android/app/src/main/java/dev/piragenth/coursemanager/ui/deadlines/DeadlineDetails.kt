@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import dev.piragenth.coursemanager.R
 import dev.piragenth.coursemanager.api.Deadline
 import dev.piragenth.coursemanager.api.DeadlineItem
+import dev.piragenth.coursemanager.api.Occurrence
 import dev.piragenth.coursemanager.ui.DateWords
 import dev.piragenth.coursemanager.ui.Loaded
 import dev.piragenth.coursemanager.ui.Small
@@ -47,14 +48,17 @@ import dev.piragenth.coursemanager.ui.StudentViewModel
 import dev.piragenth.coursemanager.ui.WebsiteLink
 import dev.piragenth.coursemanager.ui.openWebsite
 import dev.piragenth.coursemanager.ui.theme.Colour
+import dev.piragenth.coursemanager.ui.timetable.key
 
-/** Which Deadline's details are open: its kind and id, never its text, because Android saves this to disk. */
+/** Which Deadline's or class's details are open: ids and a date, never a text or link, because Android saves this to disk. */
 class Details(private val shown: MutableState<List<String>>) {
     fun open(deadline: Deadline) = open(deadline.type, deadline.item.id)
 
     fun open(type: String, id: String) {
         shown.value = listOf(type, id)
     }
+
+    fun open(o: Occurrence) = open(CLASS, o.key.toString())
 
     fun close() {
         shown.value = emptyList()
@@ -64,6 +68,13 @@ class Details(private val shown: MutableState<List<String>>) {
     fun deadline(loaded: Loaded): Deadline? {
         val (type, id) = shown.value.takeIf { it.size == 2 } ?: return null
         return loaded.find(type, id)?.let { Deadline(type, it) }
+    }
+
+    /** The same for a class. */
+    fun occurrence(loaded: Loaded): Occurrence? = shown.value.takeIf { it.firstOrNull() == CLASS }?.let { loaded.occurrence(it[1]) }
+
+    private companion object {
+        const val CLASS = "class"
     }
 }
 
@@ -98,7 +109,7 @@ fun DeadlineDetails(details: Details, loaded: Loaded, model: StudentViewModel, w
 }
 
 @Composable
-private fun Part(label: Int, value: String?) {
+internal fun Part(label: Int, value: String?) {
     if (value.isNullOrBlank()) return
     Column(Modifier.padding(top = 12.dp).semantics(mergeDescendants = true) {}) {
         Small(stringResource(label))

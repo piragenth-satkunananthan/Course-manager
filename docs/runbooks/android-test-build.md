@@ -1,6 +1,6 @@
 # Trying the Android app's test build on your phone
 
-For the product owner (#191, #192, #193, #195). It takes about 10 minutes, and part 4 needs a phone that is left alone for a while. The test build uses the real site and your real account, so a tick in it is a real tick. On the phone it is called **Course-manager (test)** and has an id of its own, so it never gets in the way of the real app later.
+For the product owner (#191, #192, #193, #195, #198). It takes about 10 minutes, part 5 needs a day with classes, and part 4 needs a phone that is left alone for a while. The test build uses the real site and your real account, so a tick in it is a real tick. On the phone it is called **Course-manager (test)** and has an id of its own, so it never gets in the way of the real app later.
 
 You need the phone (Android 13 or newer), a USB cable that carries data, and the laptop that has the project.
 
@@ -74,7 +74,24 @@ These work once the server has its Firebase key. A test build from before #193 s
 
 Delete the test items afterwards.
 
-## 5. Afterwards
+## 5. Timetable and Attendance
+
+Marks are real too: take back the ones you only made to test. If you have no online class yet, leave 31 and 32 for the first real one.
+
+| | Do this | It should |
+|---|---|---|
+| 25 | Open **Timetable** and tap the arrows; go past the end of the month | show each day with the same classes, places and Deadlines as the website's day view. **Today** comes back to today |
+| 26 | Look at a day with a cancelled or moved class, a Holiday or a Break Week | say so, with the Holiday's or Break Week's name. A moved class is only on its new day |
+| 27 | On Home, mark a class that has started, then look at the website | have the same mark there |
+| 28 | Tap another mark, then tap that one again | change it, then clear it. The website agrees |
+| 29 | Look at a class that hasn't started, and at a cancelled one | have no buttons for marking |
+| 30 | If Home shows an Attendance warning, compare it with the website | show the same rate, next to the minimum |
+| 31 | Tap an online class, then **Open Zoom** | open the Zoom app, or the browser if Zoom isn't installed |
+| 32 | Tap a class that was recorded, then **Open the Recording** | open it in Google Drive, or in the browser |
+| 33 | Turn on airplane mode, close the app, open it and look at Timetable | show today, tomorrow and the rest of the month with "Offline. Last updated …", and no marks or links. A day it hasn't saved says "Connect to see this day." |
+| 34 | Turn on the phone's largest text and look at Timetable | stay easy to read, with the three names at the bottom each on one line |
+
+## 6. Afterwards
 
 - **Turn USB debugging off**, and Auto Blocker on again. A test build is open to inspection: with USB debugging on, someone with your unlocked phone and a cable could copy your session out of it.
 - Remove the test build when you no longer need it. Signing out first ends its session on the server.

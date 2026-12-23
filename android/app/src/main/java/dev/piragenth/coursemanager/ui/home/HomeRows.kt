@@ -1,6 +1,5 @@
 package dev.piragenth.coursemanager.ui.home
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,114 +22,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.piragenth.coursemanager.R
 import dev.piragenth.coursemanager.api.AutoChange
-import dev.piragenth.coursemanager.api.ClassToday
 import dev.piragenth.coursemanager.api.LowAttendance
 import dev.piragenth.coursemanager.api.SourceMessage
 import dev.piragenth.coursemanager.ui.Badge
-import dev.piragenth.coursemanager.ui.COLOMBO
 import dev.piragenth.coursemanager.ui.Card
 import dev.piragenth.coursemanager.ui.DateWords
 import dev.piragenth.coursemanager.ui.Small
-import dev.piragenth.coursemanager.ui.courseColour
 import dev.piragenth.coursemanager.ui.theme.Colour
-import dev.piragenth.coursemanager.ui.unknownWord
-import java.time.Instant
-
-// --- Today's classes ---
-
-@Composable
-internal fun ClassRow(session: ClassToday, now: Instant, words: DateWords) {
-    val starts = session.date.atTime(session.startTime).atZone(COLOMBO).toInstant()
-    val ends = session.date.atTime(session.endTime).atZone(COLOMBO).toInstant()
-    val started = !session.cancelled && starts <= now
-    Card {
-        Row(
-            Modifier.height(IntrinsicSize.Min).heightIn(min = 56.dp).semantics(mergeDescendants = true) {}.padding(12.dp, 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            val from = words.time(session.startTime)
-            val to = words.time(session.endTime)
-            val times = stringResource(R.string.from_to, from, to)
-            Column(Modifier.widthIn(min = 48.dp).clearAndSetSemantics { contentDescription = times }) {
-                Text(from, style = MaterialTheme.typography.labelLarge)
-                Small(to)
-            }
-            Box(Modifier.width(4.dp).fillMaxHeight().background(courseColour(session.colour).value, MaterialTheme.shapes.small))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val colour = if (session.cancelled) Colour.MutedForeground.value else Colour.CardForeground.value
-                    Icon(painterResource(kindIcon(session.kind)), null, Modifier.size(16.dp), tint = colour)
-                    Text(
-                        "${session.courseCode} ${classKind(session.kind)}",
-                        color = colour,
-                        textDecoration = if (session.cancelled) TextDecoration.LineThrough else null,
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                }
-                val place = listOfNotNull(session.location, session.sessionGroupName)
-                if (place.isNotEmpty()) Small(place.joinToString(" · "))
-                ClassBadges(session, started && now < ends, started, words)
-            }
-        }
-    }
-}
-
-@DrawableRes
-private fun kindIcon(kind: String) = when (kind) {
-    "tutorial" -> R.drawable.ic_users
-    "lab" -> R.drawable.ic_flask_conical
-    else -> R.drawable.ic_presentation
-}
-
-@Composable
-private fun classKind(kind: String) = when (kind) {
-    "lecture" -> stringResource(R.string.lecture)
-    "tutorial" -> stringResource(R.string.tutorial)
-    "lab" -> stringResource(R.string.lab)
-    else -> unknownWord(kind)
-}
-
-@Composable
-private fun ClassBadges(session: ClassToday, now: Boolean, started: Boolean, words: DateWords) {
-    FlowRow(
-        Modifier.padding(top = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        if (now) Badge(R.drawable.ic_circle_dot, stringResource(R.string.now), Colour.PrimaryForeground, Colour.Primary)
-        when (session.status) {
-            "cancelled" -> Badge(R.drawable.ic_ban, stringResource(R.string.cancelled), Colour.MutedForeground, Colour.Muted)
-            "rescheduled" -> {
-                val day = session.originalDate?.takeIf { it != session.date }?.let(words::day)
-                val was = listOfNotNull(day, session.originalStartTime?.let(words::time)).joinToString(", ")
-                Badge(R.drawable.ic_arrow_right_left, stringResource(R.string.moved_from, was), Colour.Warning, Colour.WarningSubtle)
-            }
-            "extra" -> Badge(R.drawable.ic_circle_plus, stringResource(R.string.extra_session), Colour.Primary, Colour.PrimarySubtle)
-        }
-        if (session.onlineLink != null && !session.cancelled) {
-            Badge(R.drawable.ic_video, stringResource(R.string.online), Colour.MutedForeground, Colour.Muted)
-        }
-        if (started) {
-            when (session.attendance) {
-                "present" -> Badge(R.drawable.ic_circle_check, stringResource(R.string.present), Colour.Success, Colour.SuccessSubtle)
-                "absent" -> Badge(R.drawable.ic_circle_x, stringResource(R.string.absent), Colour.Warning, Colour.WarningSubtle)
-                "excused" -> Badge(R.drawable.ic_circle_minus, stringResource(R.string.excused), Colour.MutedForeground, Colour.Muted)
-            }
-        }
-    }
-}
 
 @Composable
 internal fun AttendanceRow(course: LowAttendance) {
@@ -143,8 +49,6 @@ internal fun AttendanceRow(course: LowAttendance) {
         }
     }
 }
-
-// --- What the AI changed ---
 
 @Composable
 internal fun AutoChangeRow(change: AutoChange, words: DateWords) {
@@ -180,7 +84,7 @@ internal fun AutoChangeRow(change: AutoChange, words: DateWords) {
 
 /** The message a change came from: two lines of it, and the rest when asked. */
 @Composable
-private fun Source(message: SourceMessage, words: DateWords) {
+internal fun Source(message: SourceMessage, words: DateWords) {
     var whole by rememberSaveable { mutableStateOf(false) }
     var cut by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.padding(top = 8.dp)) {

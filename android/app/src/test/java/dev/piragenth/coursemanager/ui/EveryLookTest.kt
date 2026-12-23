@@ -8,7 +8,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -35,6 +37,7 @@ import dev.piragenth.coursemanager.ui.deadlines.DEADLINES_LIST
 import dev.piragenth.coursemanager.ui.home.HOME_LIST
 import dev.piragenth.coursemanager.ui.theme.AppTheme
 import dev.piragenth.coursemanager.ui.theme.Colour
+import dev.piragenth.coursemanager.ui.timetable.TIMETABLE_LIST
 import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
 import org.junit.Assert.assertEquals
@@ -213,6 +216,63 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         screen.onNodeWithText("Delete").performScrollTo().performClick()
         waitFor("Delete Lab sheet 3?")
         checkDialog("delete", "Delete Lab sheet 3?", "Its reminders stop. This can't be undone.", "Cancel", "Delete Assignment")
+    }
+
+    private fun openTimetable() {
+        screen.onNodeWithText("Timetable").performClick()
+        screen.waitUntil(10_000) { screen.onAllNodes(hasTestTag(TIMETABLE_LIST)).fetchSemanticsNodes().isNotEmpty() && screen.onAllNodes(hasTestTag(HOME_LIST)).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun `timetable, a day with nothing, one that failed, and offline`() {
+        server.signedIn()
+        server.fullAccount()
+        open()
+        waitFor("WhatsApp disconnected since 09:45. New announcements aren't being read.")
+        openTimetable()
+        for (tab in listOf("Home", "Deadlines")) check("timetable-tabs", tab)
+        checkList(TIMETABLE_LIST, "timetable", "EX2060 Lab", "EX2070 Tutorial", "EX2050 Lecture", "Example Holiday (Holiday). No classes.", "Due", "Group report")
+        repeat(2) { screen.onNodeWithContentDescription("Next day").performClick() }
+        check("timetable-empty", "Sat 21 Nov", "Today", "No classes on Sat 21 Nov.")
+        server.pages[PretendServer.calendar("2026-12")] = server.page(500)
+        repeat(16) { screen.onNodeWithContentDescription("Next day").performClick() }
+        waitFor("This day couldn't be loaded. Try again.")
+        check("timetable-failed", "Mon 7 Dec", "This day couldn't be loaded. Try again.", "Try again")
+        server.disconnect()
+        screen.onNodeWithText("Try again").performClick()
+        waitFor("Connect to see this day.")
+        check("timetable-offline", "Connect to see this day.", "Offline. Last updated 10:30. Changes are off until you're connected.")
+    }
+
+    @Test
+    fun `a class's details, with a mark that was refused`() {
+        server.signedIn()
+        server.fullAccount()
+        open()
+        waitFor("WhatsApp disconnected since 09:45. New announcements aren't being read.")
+        openTimetable()
+        screen.onNodeWithTag(TIMETABLE_LIST).performScrollToNode(hasText("EX2020 Tutorial"))
+        screen.onNodeWithText("EX2020 Tutorial").performClick()
+        waitFor("Open Zoom")
+        check("class", "Thu 19 Nov, 10:00 to 11:00", "Session Group", "Open Zoom", "Edit on the website")
+        server.answer(400, example("attendance-not-started"))
+        screen.onNode(hasContentDescription("Mark EX2020 Tutorial Present") and hasAnyAncestor(isDialog())).performScrollTo().performClick()
+        screen.waitUntil(10_000) { screen.onAllNodes(hasText("This class hasn't started yet") and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty() }
+        screen.onNode(hasText("This class hasn't started yet") and hasAnyAncestor(isDialog())).performScrollTo()
+        picture("class-refused")
+    }
+
+    @Test
+    fun `the details of a class that was recorded in part`() {
+        server.signedIn()
+        server.fullAccount { it.replace(Regex("null(,\\s+\"recordingError\": \"not recorded)"), "\"https://drive.example/part\"$1") }
+        open()
+        waitFor("WhatsApp disconnected since 09:45. New announcements aren't being read.")
+        openTimetable()
+        screen.onNodeWithTag(TIMETABLE_LIST).performScrollToNode(hasText("EX2060 Lab"))
+        screen.onNodeWithText("EX2060 Lab").performClick()
+        waitFor("Open the Recording")
+        check("class-recorded", "Open the Recording", "Not all recorded: overlapped", "Edit on the website")
     }
 
     @Test

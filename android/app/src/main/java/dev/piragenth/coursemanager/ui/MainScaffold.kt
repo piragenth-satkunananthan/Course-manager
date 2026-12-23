@@ -51,6 +51,7 @@ import dev.piragenth.coursemanager.ui.theme.Colour
 /** The screens of the bottom bar. */
 enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
     Home(R.string.home, R.drawable.ic_layout_dashboard),
+    Timetable(R.string.timetable, R.drawable.ic_calendar_days),
     Deadlines(R.string.deadlines, R.drawable.ic_list_checks),
 }
 
@@ -176,7 +177,7 @@ private fun problemText(problem: ApiResult<Nothing>?) =
     stringResource(if (problem == ApiResult.NoConnection) R.string.no_connection else R.string.something_wrong)
 
 @Composable
-private fun text(message: Message): String = when (message) {
+internal fun text(message: Message): String = when (message) {
     is Message.StatusSaved -> stringResource(
         when (message.asked) {
             DeadlineItem.SUBMITTED -> R.string.ticked
@@ -189,6 +190,7 @@ private fun text(message: Message): String = when (message) {
     Message.Resumed -> stringResource(R.string.auto_changes_resumed)
     Message.Saved -> stringResource(R.string.saved)
     is Message.Deleted -> stringResource(R.string.deleted, message.title)
+    Message.MarkUnsure -> stringResource(R.string.mark_unsure)
     Message.ReminderGone -> stringResource(R.string.reminder_gone)
     is Message.NotSaved -> message.reason ?: stringResource(if (message.noConnection) R.string.not_saved_no_connection else R.string.something_wrong)
 }

@@ -6,6 +6,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import * as z from "zod";
 import { Assignment, AssignmentCreate, AssignmentUpdate } from "@/shared/schemas/assignment";
+import { Attendance, AttendancePut } from "@/shared/schemas/attendance";
+import { CalendarMonth } from "@/shared/schemas/calendar";
 import { Course } from "@/shared/schemas/course";
 import { Exam } from "@/shared/schemas/exam";
 import { Semester } from "@/shared/schemas/semester";
@@ -27,6 +29,11 @@ const SCHEMAS: Record<string, z.ZodType> = {
   "dashboard.json": Dashboard,
   "error.json": Errors,
   "assignment-empty.json": ErrorBody,
+  "attendance-extra.json": Attendance,
+  "attendance-not-started.json": ErrorBody,
+  "attendance-weekly.json": Attendance,
+  "calendar-2026-11.json": CalendarMonth,
+  "calendar-2026-12.json": CalendarMonth,
   "exams.json": z.array(Exam),
   "phone-register-again.json": PhoneRegisterAgain,
   "semesters.json": z.array(Semester),
@@ -34,11 +41,13 @@ const SCHEMAS: Record<string, z.ZodType> = {
   "settings.json": Settings,
 };
 const BETTER_AUTHS = ["sign-in-errors.json", "sign-in.json"]; // not the API's shape, so no schema of ours
-/** What the app sends (#196), and whether the API takes it. */
+/** What the app sends (#196, #198), and whether the API takes it. */
 const REQUESTS: Record<string, [z.ZodType, boolean]> = {
   "assignment-edit-request.json": [AssignmentUpdate, true],
   "assignment-empty-request.json": [AssignmentCreate, false],
   "assignment-new-request.json": [AssignmentCreate, true],
+  "attendance-extra-request.json": [AttendancePut, true],
+  "attendance-weekly-request.json": [AttendancePut, true],
   "phone-request.json": [PhonePut, true],
 };
 const read = (file: string): unknown => JSON.parse(readFileSync(new URL(file, FOLDER), "utf8"));

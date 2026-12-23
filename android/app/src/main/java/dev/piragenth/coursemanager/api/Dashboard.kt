@@ -20,7 +20,7 @@ import kotlinx.serialization.encoding.Encoder
 @Serializable
 data class Dashboard(
     val overdue: List<Deadline>,
-    val todaySessions: List<ClassToday>,
+    val todaySessions: List<Occurrence>,
     val todayOffDay: OffDay?,
     val attendance: AttendanceToday,
     val upcoming: List<Deadline>,
@@ -78,8 +78,9 @@ data class DeadlineItem(
     }
 }
 
+/** One class on one day. Its Zoom link, and the message it came from, are shown and never saved or logged. */
 @Serializable
-data class ClassToday(
+data class Occurrence(
     val classSessionId: String?,
     val sessionChangeId: String?,
     val kind: String,
@@ -95,8 +96,14 @@ data class ClassToday(
     val sessionGroupName: String?,
     val attendance: String?,
     val onlineLink: String?,
+    val onlineLinkFrom: SourceMessage?,
+    val recordingLink: String?,
+    /** Why it wasn't recorded, or not all of it. */
+    val recordingError: String?,
 ) {
     val cancelled get() = status == "cancelled"
+
+    override fun toString() = "Occurrence"
 }
 
 @Serializable

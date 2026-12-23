@@ -1,0 +1,10 @@
+{
+  "error": {
+    "code": "VALIDATION",
+    "message": "This class hasn't started yet",
+    "requestId": "00000000-0000-4000-8000-000000000000",
+    "fieldErrors": {
+      "date": "This class hasn't started yet"
+    }
+  }
+}
