@@ -1,0 +1,27 @@
+# The Android app (#191): build, tests on the JVM and lint. It has no secrets and signs nothing for release.
+name: Android
+on:
+  push:
+    paths: ["android/**", "tests/api-examples/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["android/**", "tests/api-examples/**", ".github/workflows/android.yml"]
+
+permissions: { contents: read }
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run: { working-directory: android }
+    steps:
+      - uses: actions/checkout@v7
+      # The wrapper is a program in the repository, so it is checked against Gradle's published checksum before it runs.
+      - run: echo "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
+      - run: ./gradlew assembleDebug testDebugUnitTest lintDebug
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with: { name: android-reports, path: android/app/build/reports, retention-days: 7 }

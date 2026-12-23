@@ -34,6 +34,8 @@ To send real emails once, at a chosen time (for example inside the digest window
 | `npm run build && npm run e2e` | Playwright at phone and desktop sizes, on port 3100 |
 | `npm run audit` | `npm audit` at high severity, minus `audit-allowlist.json` entries that haven't passed their review date |
 
+The Android app has its own build and tests: [`android/README.md`](android/README.md).
+
 ## Deploying
 
 CI builds `ghcr.io/<owner>/course-manager-{web,worker}:<sha>` on every push to `main`. Deploying is manual: run the **Deploy** workflow with that SHA. It needs these secrets in the `production` environment: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` and `DEPLOY_KNOWN_HOSTS`. It copies `compose.yaml`, `Caddyfile` and `ops/` to `/opt/course-manager/` and runs `ops/deploy.sh <sha>`: an encrypted pre-deploy dump, pull, migrate, start, then a wait for `/api/health`. To roll back, deploy the previous SHA.

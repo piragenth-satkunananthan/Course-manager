@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Course-manager</string>
+
+    <!-- Sign in: the website's own words where it has them (login-form.tsx) -->
+    <string name="sign_in_intro">Sign in to see what\'s due.</string>
+    <string name="sign_in_ended">You were signed out. Sign in again.</string>
+    <string name="email">Email (required)</string>
+    <string name="email_missing">Enter your email</string>
+    <string name="password">Password (required)</string>
+    <string name="password_missing">Enter your password</string>
+    <string name="show_password">Show password</string>
+    <string name="hide_password">Hide password</string>
+    <string name="sign_in">Sign in</string>
+    <string name="signing_in">Signing in…</string>
+    <string name="forgot_password">Forgot password?</string>
+    <string name="wrong_password">Email or password is incorrect</string>
+    <string name="too_many_attempts">Too many attempts, try again in a minute</string>
+    <plurals name="too_many_attempts_seconds">
+        <item quantity="one">Too many attempts, try again in %d second</item>
+        <item quantity="other">Too many attempts, try again in %d seconds</item>
+    </plurals>
+    <plurals name="too_many_attempts_minutes">
+        <item quantity="one">Too many attempts, try again in %d minute</item>
+        <item quantity="other">Too many attempts, try again in %d minutes</item>
+    </plurals>
+    <string name="no_connection">Couldn\'t reach the server. Check your connection and try again.</string>
+    <string name="something_wrong">Something went wrong. Try again.</string>
+
+    <!-- Home -->
+    <string name="home">Home</string>
+    <string name="home_placeholder">You\'re signed in.</string>
+
+    <!-- App settings -->
+    <string name="app_settings">App settings</string>
+    <string name="back">Back</string>
+    <string name="open_website">Open the website</string>
+    <string name="no_browser">No browser to open the website with</string>
+    <string name="version">Version %s</string>
+    <string name="sign_out">Sign out</string>
+    <string name="signing_out">Signing out…</string>
+    <string name="sign_out_failed">Couldn\'t sign out</string>
+    <string name="sign_out_failed_text">The server didn\'t confirm it, so you\'re still signed in. Check your connection and try again.\n\nOr sign out on this phone only: your sign-in is erased here, but the server isn\'t told. Changing your password on the website ends it there too.</string>
+    <string name="try_again">Try again</string>
+    <string name="sign_out_here">Sign out on this phone only</string>
+</resources>

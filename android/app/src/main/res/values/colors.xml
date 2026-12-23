@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Only what Android draws before the app does. Every other colour is in ui/theme/Colour.kt. -->
+    <color name="window_background">#F8FAFC</color>
+    <color name="launcher_background">#0F766E</color>
+</resources>

@@ -1,0 +1,32 @@
+# Course-manager for Android
+
+The phone app: [`docs/designs/android-app.md`](../docs/designs/android-app.md), sign-in in [ADR-0009](../docs/adr/0009-android-app-sign-in-with-tokens.md).
+
+## Build and test
+
+Needs Java 21 and the Android SDK (`platforms;android-37.0`, `build-tools;37.0.0`, `platform-tools`).
+
+```bash
+export JAVA_HOME=~/Android/jdk-21 ANDROID_HOME=~/Android/Sdk
+./gradlew testDebugUnitTest lintDebug      # everything CI checks, without a phone or an emulator
+./gradlew installDebug                     # the test build, on a phone connected by USB
+./gradlew --stop                           # frees the memory
+```
+
+`LOOKS=/some/folder ./gradlew testDebugUnitTest --rerun` also saves a picture of each screen there: light, dark and 200% text.
+
+The test build is `dev.piragenth.coursemanager.test`. Don't install the final name (the release build) on any phone before it is registered with Google (#194).
+
+## Where things are
+
+| Folder | What |
+|---|---|
+| `api/` | `ApiClient`: the only code that talks to the server. `get` and `put` for `/api/v1`, signing in and out |
+| `session/` | `Sessions`: whether the Student is signed in. `SessionStore`: the encrypted file |
+| `ui/` | `App`: Sign in or the signed-in screens, and their routes. One folder per screen |
+| `ui/theme/` | `Colour`: the website's colours. `AppTheme`: Material's parts in them |
+
+- **A new screen** gets a route and a `composable` in `ui/App.kt`, a view model that takes `ApiClient`, and its states in `EveryLookTest`.
+- **A new API call** is `api.get<Reply>("/path")`. A 401 erases the session and shows Sign in by itself.
+- **The server's address** is in `app/build.gradle.kts` and nowhere else.
+- **Versions** are pinned in `gradle/libs.versions.toml`. Icons are [Lucide](https://lucide.dev) (ISC licence).
