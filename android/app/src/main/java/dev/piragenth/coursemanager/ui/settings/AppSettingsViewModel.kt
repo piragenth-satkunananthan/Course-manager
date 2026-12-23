@@ -7,7 +7,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.piragenth.coursemanager.api.ApiClient
 import dev.piragenth.coursemanager.reminders.PhoneReminders
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class AppSettingsViewModel(private val api: ApiClient, val reminders: PhoneReminders) : ViewModel() {
     var pending by mutableStateOf(false)
@@ -30,9 +34,21 @@ class AppSettingsViewModel(private val api: ApiClient, val reminders: PhoneRemin
         }
     }
 
+    /**
+     * The server may be back: then it takes this phone off, and doesn't email later that it gets no reminders. The Student
+     * has chosen, so leaving the screen meanwhile doesn't stop it.
+     */
     fun signOutHere() {
+        if (pending) return
         failed = false
-        viewModelScope.launch { api.signOutHere() }
+        pending = true
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                withTimeoutOrNull(5.seconds) { reminders.signingOut() }
+                api.signOutHere()
+            }
+            pending = false
+        }
     }
 
     fun staySignedIn() {

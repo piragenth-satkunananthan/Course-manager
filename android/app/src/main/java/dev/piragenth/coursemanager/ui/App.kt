@@ -94,7 +94,7 @@ private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
         onAppSettings = { nav.navigate(AppSettings) { launchSingleTop = true } },
     )
     NavHost(nav, startDestination = Home) {
-        composable<Home> { HomeScreen(model, frame(Tab.Home), details) }
+        composable<Home> { HomeScreen(model, parts.reminders, frame(Tab.Home), details) }
         composable<Deadlines> { DeadlinesScreen(model, frame(Tab.Deadlines), details) }
         composable<AppSettings> {
             AppSettingsScreen(viewModel { AppSettingsViewModel(parts.api, parts.reminders) }, onBack = { nav.popBackStack<AppSettings>(inclusive = true) })

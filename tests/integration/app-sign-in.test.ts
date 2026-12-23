@@ -6,6 +6,7 @@ import * as status from "@/app/api/v1/assignments/[id]/status/route";
 import * as assignments from "@/app/api/v1/assignments/route";
 import * as courses from "@/app/api/v1/courses/route";
 import * as dashboard from "@/app/api/v1/dashboard/route";
+import * as phoneRoute from "@/app/api/v1/phone/route";
 import * as semesters from "@/app/api/v1/semesters/route";
 import { auth } from "@/server/auth";
 import { pool } from "@/server/db/client";
@@ -102,6 +103,21 @@ describe("an ended session is 401, for reading and for writing", () => {
     expect(app.cookies.size).toBe(0); // the reply takes the cookie back
     await expectEnded(old);
     expect((await home(website)).status).toBe(200);
+  });
+
+  it("signing out removes the phone, and a password change keeps it", async () => {
+    const give = (c: AppClient, address: string) => c.call(phoneRoute.PUT, "PUT", "/api/v1/phone", { body: { address, key: Buffer.alloc(32, 1).toString("base64") } });
+    const phones = async () => (await pool.query("select address, session_id is null as signed_out from phone")).rows;
+    const other = new AppClient();
+    for (const [c, address] of [[app, "address-1"], [other, "address-2"]] as const) {
+      await c.signIn(EMAIL, PASSWORD);
+      expect((await give(c, address)).status).toBe(204);
+    }
+    expect((await app.post("/sign-out", {})).status).toBe(200);
+    expect(await phones()).toEqual([{ address: "address-2", signed_out: false }]);
+    await app.signIn(EMAIL, PASSWORD);
+    expect((await app.post("/change-password", { currentPassword: PASSWORD, newPassword: "a brand new password" })).status).toBe(200);
+    expect(await phones()).toEqual([{ address: "address-2", signed_out: true }]);
   });
 
   it("the password was changed on the website", async () => {

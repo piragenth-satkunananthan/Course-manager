@@ -39,6 +39,17 @@ fun message(vararg changes: Pair<String, String?>) = JsonObject(
         ).mapValues { (_, value) -> value?.let(::JsonPrimitive) ?: JsonNull },
 ).toString()
 
+/** An alert, with [changes]. */
+fun alert(vararg changes: Pair<String, String?>) = JsonObject(
+    (
+        mapOf(
+            "kind" to "alert", "cause" to "drive_disconnected", "title" to "Google Drive disconnected",
+            "text" to "Open Settings and connect Google Drive again.", "page" to "/settings#online-classes",
+            "raisedAt" to "2026-11-19T12:30:00.000Z",
+        ) + changes
+        ).mapValues { (_, value) -> value?.let(::JsonPrimitive) ?: JsonNull },
+).toString()
+
 /** As the server does it: a version byte, 12 bytes of nonce, then the text with its tag. */
 fun encrypted(text: String, key: String = SharedMessages.key): String {
     val cipher = Cipher.getInstance("AES/GCM/NoPadding")

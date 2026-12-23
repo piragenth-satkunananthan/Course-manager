@@ -3,6 +3,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
+import { deletePhone } from "@/server/data/phone";
 import { db } from "@/server/db/client";
 import * as schema from "@/server/db/schema";
 import { sendEmail } from "@/server/email/resend";
@@ -50,6 +51,16 @@ export const auth = betterAuth({
     before: createAuthMiddleware(async (ctx) => {
       if (ctx.path === "/change-password") return { context: { ...ctx, body: { ...ctx.body, revokeOtherSessions: true } } };
     }),
+  },
+  // A chosen sign-out takes the phone off, also when the app's own DELETE never arrived: no "no longer gets reminders" email (#193).
+  databaseHooks: {
+    session: {
+      delete: {
+        before: async (s, ctx) => {
+          if (ctx?.path === "/sign-out") await deletePhone(s.userId, s.id);
+        },
+      },
+    },
   },
   plugins: [nextCookies()],
 });

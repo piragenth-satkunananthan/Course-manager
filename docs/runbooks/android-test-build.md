@@ -1,6 +1,6 @@
 # Trying the Android app's test build on your phone
 
-For the product owner (#191, #192, #195). It takes about 10 minutes, and part 4 needs a phone that is left alone for a while. The test build uses the real site and your real account, so a tick in it is a real tick. On the phone it is called **Course-manager (test)** and has an id of its own, so it never gets in the way of the real app later.
+For the product owner (#191, #192, #193, #195). It takes about 10 minutes, and part 4 needs a phone that is left alone for a while. The test build uses the real site and your real account, so a tick in it is a real tick. On the phone it is called **Course-manager (test)** and has an id of its own, so it never gets in the way of the real app later.
 
 You need the phone (Android 13 or newer), a USB cable that carries data, and the laptop that has the project.
 
@@ -49,7 +49,7 @@ Write down what is wrong or unclear, with a screenshot if you can. Your screensh
 
 ## 4. Phone reminders
 
-These work once the server has its Firebase key.
+These work once the server has its Firebase key. A test build from before #193 shows an alert only as "You have a reminder. Open the app.", so install the new one over it (part 2). You stay signed in.
 
 **Set up the phone (once):**
 
@@ -62,12 +62,15 @@ These work once the server has its Firebase key.
 | | Do this | It should |
 |---|---|---|
 | 15 | Add a test Assignment that is due a little more than 4 hours from now (or your own lead time), lock the phone and leave it | show the reminder within 10 minutes of its time. The email comes too |
-| 16 | Turn off "Show sensitive content" for the lock screen, and look at the reminder there | say only "An Assignment is due …", with no title or Course |
+| 16 | Turn off "Show sensitive content" for the lock screen, and look at the reminder there | say only "An Assignment is due …", with no title or Course. If nothing shows there, that is fine: it isn't needed on the lock screen |
 | 17 | Tap **Mark submitted** on it | ask to unlock, open the app and say it is submitted. The website agrees, and the reminder is gone |
 | 18 | Tap another reminder | open that item |
 | 19 | Wait for an Exam's reminder | show its time and place, with no button |
 | 20 | Change your password on the website, sign in again on the phone and tap **Continue** | get the next reminder |
 | 21 | App settings → turn **Phone reminders** off, then on | get no reminders while it is off, and the next one after it is on |
+| 22 | Turn **Phone reminders** off again and look at Home | say "Phone reminders are off. Reminders come only by email." **Turn on** makes that go away |
+| 23 | Block the app's notifications in the phone's settings, then open the app | say on Home that Android blocks them. **Open the phone's settings** opens the right page, and once they are allowed the sentence is gone |
+| 24 | Wait for the next alert, for example "Google Drive disconnected" (the email comes too). Don't break anything for it | show what is wrong, what to do and when it was found. A tap opens the page of the website that fixes it |
 
 Delete the test items afterwards.
 

@@ -25,3 +25,14 @@ export const PhoneMessage = z.object({
   sentAt: z.string(), // when it was first sent, kept on a retry: an older message that arrives late never replaces a newer one
 });
 export type PhoneMessage = z.infer<typeof PhoneMessage>;
+
+/** An alert (#193). `cause` and `raisedAt` say which one it is; the app opens `page` without knowing the causes. */
+export const PhoneAlert = z.object({
+  kind: z.literal("alert"),
+  cause: z.string().regex(/^[a-z_]{1,60}$/),
+  title: z.string().max(200),
+  text: z.string().max(600),
+  page: z.string().startsWith("/"),
+  raisedAt: z.string(),
+});
+export type PhoneAlert = z.infer<typeof PhoneAlert>;

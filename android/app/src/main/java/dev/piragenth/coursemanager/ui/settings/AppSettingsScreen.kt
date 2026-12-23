@@ -127,7 +127,7 @@ private fun Reminders(reminders: PhoneReminders) {
 }
 
 /** Android's page for the app's notifications, or for the reminders alone when only those are blocked. */
-private fun Context.openReminderSettings() {
+internal fun Context.openReminderSettings() {
     val page = Intent(if (notifications.areNotificationsEnabled()) Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS else Settings.ACTION_APP_NOTIFICATION_SETTINGS)
         .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
         .putExtra(Settings.EXTRA_CHANNEL_ID, REMINDERS_CHANNEL)

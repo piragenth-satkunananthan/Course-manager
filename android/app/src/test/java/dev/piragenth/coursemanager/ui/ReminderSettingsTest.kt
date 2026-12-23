@@ -185,6 +185,30 @@ class ReminderSettingsTest {
     }
 
     @Test
+    fun `Sign out on this phone only tries to take the phone off first`() {
+        phone.address = "an-address"
+        server.answer(204, "")
+        openAppSettings()
+        assertEquals("PUT", server.request().method)
+        waitUntil("the key is kept") { server.parts.sessions.phone()?.containsKey(PhoneReminders.KEY) == true }
+        server.answer(204, "")
+        server.answer(500)
+        server.answer(204, "")
+        screen.onNodeWithText("Sign out").performClick()
+        waitFor("Sign out on this phone only")
+        // Still signed in for now, so the phone was given back.
+        assertEquals(listOf("DELETE", "POST", "PUT"), List(3) { server.request().method })
+        waitUntil("the key is kept") { server.parts.sessions.phone()?.containsKey(PhoneReminders.KEY) == true }
+        server.answer(204, "", delayMs = 500)
+        screen.onNodeWithText("Sign out on this phone only").performClick()
+        waitFor("Signing out…")
+        assertEquals("DELETE /api/v1/phone", server.request().let { "${it.method} ${it.target}" })
+        screen.onNodeWithContentDescription("Back").performClick() // the choice was made: leaving the screen doesn't undo it
+        waitFor("Sign in to see what's due.")
+        assertEquals(SessionState.SignedOut(), server.parts.sessions.state.value)
+    }
+
+    @Test
     fun `Sign out is still the Student's choice when the server had ended the session`() {
         phone.address = "an-address"
         server.answer(204, "")

@@ -19,6 +19,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import kotlin.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -81,8 +82,12 @@ class FakePhone : Phone {
     var googleForgets: CompletableDeferred<Unit> = CompletableDeferred(Unit)
     val cancelled = CopyOnWriteArrayList<String>()
 
+    /** The same for the next address. */
+    var googleAnswers: CompletableDeferred<Unit> = CompletableDeferred(Unit)
+
     override suspend fun register() {
         registered++
+        googleAnswers.await()
         address?.let { reminders.registered(it) }
     }
 
@@ -113,6 +118,9 @@ class PretendServer : ExternalResource() {
     val phoneKey = MemoryKey()
     val phone = FakePhone()
     val clock = TestClock()
+
+    /** Never, so that a slow test doesn't get the warning. A test that wants it sets this, then takes [newParts]. */
+    var patience = Duration.INFINITE
 
     /** What the screens read by themselves, whenever they like: a new Student's. Everything else is answered in the order of [answer]. */
     val pages = ConcurrentHashMap(
@@ -165,7 +173,7 @@ class PretendServer : ExternalResource() {
     fun newParts(): AppParts {
         val sessions = Sessions(SessionStore(sessionFile, key), SavedCopyStore(copyFile), SessionStore(phoneFile, phoneKey))
         val api = ApiClient(ours.url("/").newBuilder().host("localhost").build(), sessions, http)
-        return AppParts(sessions, api, PhoneReminders(sessions, api, phone).also { phone.reminders = it }, clock)
+        return AppParts(sessions, api, PhoneReminders(sessions, api, phone, patience).also { phone.reminders = it }, clock)
     }
 
     /** The app of a Student who is already signed in, and has answered whether to get reminders. */
