@@ -73,6 +73,14 @@ class NothingLeavesThePhoneTest {
     }
 
     @Test
+    fun `nothing is written to the phone's log`() {
+        val logs = Regex("""\bLog\.|\bprint(ln)?\(|printStackTrace|HttpLoggingInterceptor|java\.util\.logging""")
+        val sources = File("src/main/java").walk().filter { it.isFile }.toList()
+        assertTrue(sources.isNotEmpty())
+        assertEquals(emptyList<String>(), sources.filter { logs.containsMatchIn(it.readText()) }.map { it.name })
+    }
+
+    @Test
     fun `the session, the offline copy and the reminders' key are kept in the no-backup folder`() {
         val files = listOf("session", "copy", "phone").map { File(app.noBackupFilesDir, it) }
         files.forEach { it.writeText("damaged") } // unreadable ones are deleted, which shows where the app looks

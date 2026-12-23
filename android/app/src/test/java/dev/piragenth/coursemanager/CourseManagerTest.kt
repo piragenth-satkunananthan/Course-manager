@@ -59,6 +59,9 @@ class CourseManagerTest {
     @Test
     fun `what is shown goes when the server ends the session`() = goesAfter(Sessions::ended)
 
+    @Test
+    fun `the test build never asks for a newer version`() = assertNull(app.parts.updates)
+
     private fun goesAfter(end: Sessions.(Session) -> Unit) {
         val manager = app.getSystemService(NotificationManager::class.java)
         waitUntil("a reminder that showed is gone") {

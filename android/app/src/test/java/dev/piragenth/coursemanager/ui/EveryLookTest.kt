@@ -26,6 +26,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
+import dev.piragenth.coursemanager.BuildConfig
 import dev.piragenth.coursemanager.PretendServer
 import dev.piragenth.coursemanager.R
 import dev.piragenth.coursemanager.api.Deadline
@@ -320,7 +321,7 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         waitFor("Phone reminders")
         check(
             "app-settings", "App settings", "Phone reminders", "Before each Deadline and when something needs you, as well as the email",
-            "Open the website", "Sign out", "Version 0.1.0",
+            "Open the website", "Sign out", "Version ${BuildConfig.VERSION_NAME}",
         )
         server.disconnect()
         screen.onNodeWithText("Sign out").performScrollTo().performClick()
@@ -372,6 +373,16 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         val blocked = "Android blocks this app's notifications. Allow them in the phone's settings."
         waitFor(blocked)
         checkHome("home-reminders-blocked", blocked, "Open the phone's settings")
+    }
+
+    @Test
+    fun `home when there is a newer version`() {
+        server.signedIn()
+        server.parts.reminders.switch(false)
+        server.other.enqueue(server.page(200, """{"tag_name":"android-5"}"""))
+        screen.setContent { AppTheme { App(server.withUpdates()) } }
+        waitFor("Version 5 is available")
+        checkHome("home-update", "Version 5 is available", "Download", "Phone reminders are off. Reminders come only by email.")
     }
 
     @Test
