@@ -30,7 +30,7 @@ class DeadlineGroupsTest {
             val day = date?.let(LocalDate::parse)
             val exam = type == Deadline.EXAM
             val item = DeadlineItem(
-                id, "EX1010", "blue", id,
+                id, "course", "EX1010", "blue", id,
                 dueDate = day.takeIf { !exam }, date = day.takeIf { exam }, dueAt = dueAt?.let(Instant::parse), status = status,
             )
             return Deadline(type, item)

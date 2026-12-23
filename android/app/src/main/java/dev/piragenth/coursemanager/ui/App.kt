@@ -17,8 +17,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import dev.piragenth.coursemanager.AppParts
 import dev.piragenth.coursemanager.session.SessionState
+import dev.piragenth.coursemanager.ui.deadlines.DeadlinesScreen
 import dev.piragenth.coursemanager.ui.home.HomeScreen
-import dev.piragenth.coursemanager.ui.home.HomeViewModel
 import dev.piragenth.coursemanager.ui.settings.AppSettingsScreen
 import dev.piragenth.coursemanager.ui.settings.AppSettingsViewModel
 import dev.piragenth.coursemanager.ui.signin.SignInScreen
@@ -27,6 +27,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data object Home
+
+@Serializable
+data object Deadlines
 
 @Serializable
 data object AppSettings
@@ -46,16 +49,27 @@ fun App(parts: AppParts) {
     }
 }
 
-/** The screens behind the sign-in. A new screen gets a route above and a `composable` here. */
+/** The screens behind the sign-in, over one set of loaded data. A new screen gets a route above and a `composable` here. */
 @Composable
 private fun SignedInApp(parts: AppParts) {
     val nav = rememberNavController()
+    val model = viewModel { StudentViewModel(parts) }
+    fun frame(tab: Tab) = Frame(
+        tab,
+        onTab = {
+            nav.navigate(if (it == Tab.Home) Home else Deadlines) {
+                popUpTo<Home> { saveState = true } // Back from any tab goes to Home, then out
+                launchSingleTop = true
+                restoreState = true
+            }
+        },
+        onAppSettings = { nav.navigate(AppSettings) { launchSingleTop = true } },
+    )
     NavHost(nav, startDestination = Home) {
-        composable<Home> {
-            HomeScreen(viewModel { HomeViewModel(parts.api, parts.clock) }, onAppSettings = { nav.navigate(AppSettings) { launchSingleTop = true } })
-        }
+        composable<Home> { HomeScreen(model, frame(Tab.Home)) }
+        composable<Deadlines> { DeadlinesScreen(model, frame(Tab.Deadlines)) }
         composable<AppSettings> {
-            AppSettingsScreen(viewModel { AppSettingsViewModel(parts.api) }, onBack = { nav.popBackStack(Home, inclusive = false) })
+            AppSettingsScreen(viewModel { AppSettingsViewModel(parts.api) }, onBack = { nav.popBackStack<AppSettings>(inclusive = true) })
         }
     }
 }

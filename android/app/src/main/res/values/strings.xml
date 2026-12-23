@@ -31,7 +31,10 @@
     <string name="home">Home</string>
     <string name="refresh">Refresh</string>
     <string name="loading">Loading</string>
-    <string name="not_refreshed">Couldn\'t refresh. This is from %s.</string>
+    <string name="offline">Offline. Last updated %s. Changes are off until you\'re connected.</string>
+    <string name="not_refreshed">Couldn\'t refresh. Last updated %s.</string>
+    <string name="not_refreshed_copy">Couldn\'t refresh. Last updated %s. Changes are off until this works.</string>
+    <string name="classes_need_connection">Connect to see today\'s classes.</string>
     <string name="not_saved_no_connection">Couldn\'t reach the server, so nothing was changed. Try again.</string>
 
     <!-- Home: the website's words (src/app/(app)/page.tsx and its components) -->
@@ -80,6 +83,41 @@
     <string name="mark_submitted">Mark %s submitted</string>
     <string name="ticked">Marked %s submitted</string>
     <string name="unticked">%s is no longer submitted</string>
+
+    <!-- Deadlines, and a Deadline's details: the website's words (deadline-list.tsx, deadline-item.tsx) -->
+    <string name="deadlines">Deadlines</string>
+    <string name="assignments">Assignments</string>
+    <string name="exams">Exams</string>
+    <string name="to_do">To do</string>
+    <string name="status_in_progress">In progress</string>
+    <string name="now_to_do">%s is to do</string>
+    <string name="now_in_progress">%s is in progress</string>
+    <string name="all_courses">All Courses</string>
+    <string name="this_week">This week</string>
+    <string name="later">Later</string>
+    <string name="earlier">Earlier</string>
+    <string name="none">No %s.</string>
+    <string name="none_for_course">No %1$s for %2$s.</string>
+    <string name="none_to_do">Assignments to do</string>
+    <string name="none_submitted">submitted Assignments</string>
+    <string name="none_exams">Exams</string>
+    <string name="submitted_show_here">Assignments you mark Submitted show here.</string>
+    <string name="new_ones_show_here">New ones from your WhatsApp groups, or ones you add on the website, show here.</string>
+    <string name="no_courses">No Courses yet. Assignments and Exams belong to a Course, so add one first.</string>
+    <string name="add_course_on_website">Add a Course on the website</string>
+    <string name="see_details">see details</string>
+    <string name="when">When</string>
+    <string name="where_to_submit">Where to submit</string>
+    <string name="group_work">Group work</string>
+    <string name="yes">Yes</string>
+    <string name="kind">Kind</string>
+    <string name="location">Location</string>
+    <string name="topics">Topics</string>
+    <string name="description">Description</string>
+    <string name="status">Status</string>
+    <string name="details_not_saved">The description and other details aren\'t kept on this phone. Connect to see them.</string>
+    <string name="changes_need_connection">Changes are off until you\'re connected.</string>
+    <string name="edit_on_website">Edit on the website</string>
 
     <!-- Today's classes and Attendance -->
     <string name="no_classes_today">No classes today.</string>

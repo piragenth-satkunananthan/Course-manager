@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import dev.piragenth.coursemanager.PretendServer
 import dev.piragenth.coursemanager.R
 import dev.piragenth.coursemanager.example
+import dev.piragenth.coursemanager.ui.deadlines.DEADLINES_LIST
 import dev.piragenth.coursemanager.ui.home.HOME_LIST
 import dev.piragenth.coursemanager.ui.theme.AppTheme
 import dev.piragenth.coursemanager.ui.theme.Colour
@@ -79,9 +80,9 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         val tappable = screen.onAllNodes(hasClickAction())
         repeat(tappable.fetchSemanticsNodes().size) {
             val node = tappable[it].fetchSemanticsNode()
-            // The part of a list's row that is scrolled away has no touch area, so its own size counts too.
-            val height = maxOf(node.touchBoundsInRoot.height, node.size.height.toFloat())
-            val width = maxOf(node.touchBoundsInRoot.width, node.size.width.toFloat())
+            // Half scrolled away, it has half a touch area. It is measured in the picture that shows all of it.
+            if (node.boundsInRoot.height < node.size.height || node.boundsInRoot.width < node.size.width) return@repeat
+            val (width, height) = node.touchBoundsInRoot.size
             with(screen.density) {
                 assertTrue("$name: ${node.config} is $width x $height", height.toDp() >= 47.9.dp && width.toDp() >= 47.9.dp)
             }
@@ -94,7 +95,7 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
     private fun picture(name: String) {
         val dialog = screen.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty()
         val bitmap = screen.onNode(if (dialog) isDialog() else isRoot()).captureToImage().asAndroidBitmap()
-        if (!dialog) assertEquals(Colour.Background.of(dark).toArgb(), bitmap.getPixel(2, bitmap.height - 2))
+        if (!dialog) assertEquals(Colour.Background.of(dark).toArgb(), bitmap.getPixel(2, 2))
         System.getenv("LOOKS")?.let { folder ->
             val look = "$name-${if (dark) "dark" else "light"}-${(textSize * 100).toInt()}-sdk${android.os.Build.VERSION.SDK_INT}"
             File(folder, "$look.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
@@ -124,12 +125,13 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         check("sign-in-ended", "You were signed out. Sign in again.", "Sign in", "Forgot password?")
     }
 
-    /** Every text on the way down Home: nothing is cut off, whatever the size. */
-    private fun checkHome(name: String, last: String, vararg texts: String) {
-        waitFor("Home")
-        screen.waitUntil(10_000) { screen.onAllNodes(hasTestTag(HOME_LIST)).fetchSemanticsNodes().isNotEmpty() }
-        for ((n, text) in (texts.toList() + last).withIndex()) {
-            screen.onNodeWithTag(HOME_LIST).performScrollToNode(hasText(text))
+    private fun checkHome(name: String, vararg texts: String) = checkList(HOME_LIST, name, *texts)
+
+    /** Every text on the way down a list: nothing is cut off, whatever the size. */
+    private fun checkList(list: String, name: String, vararg texts: String) {
+        screen.waitUntil(10_000) { screen.onAllNodes(hasTestTag(list)).fetchSemanticsNodes().isNotEmpty() }
+        for ((n, text) in texts.withIndex()) {
+            screen.onNodeWithTag(list).performScrollToNode(hasText(text))
             check("$name-$n", text)
         }
     }
@@ -137,13 +139,14 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
     @Test
     fun home() {
         server.signedIn()
-        server.pages[PretendServer.DASHBOARD] = server.page(200, example("dashboard"))
+        server.fullAccount()
         open()
         checkHome(
-            "home", "Recent changes (48 h)",
+            "home",
             "WhatsApp disconnected since 09:45. New announcements aren't being read.", "Resume", "Today · Thu 19 Nov", "EX2050 Lecture",
             "EX2030 attendance: 44% (min 80%). You can't reach 80% even if you attend every class left.", "Overdue (2)", "Reading summary",
             "Lab sheet 4", "Check these (4)", "Group report: due Wed 18 Nov → Thu 19 Nov, 16:30", "Exams with date TBA (1)",
+            "Recent changes (48 h)",
         )
     }
 
@@ -157,7 +160,46 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         server.pages[PretendServer.DASHBOARD] = server.page(200, example("dashboard-empty"))
         screen.onNodeWithText("Try again").performClick()
         waitFor("No classes today.")
-        checkHome("home-empty", "Nothing due in the next 14 days.", "No classes today.")
+        checkHome("home-empty", "No classes today.", "Nothing due in the next 14 days.")
+    }
+
+    @Test
+    fun `offline, from the saved copy`() {
+        server.signedIn()
+        server.fullAccount()
+        open()
+        waitFor("WhatsApp disconnected since 09:45. New announcements aren't being read.")
+        server.disconnect()
+        screen.onNodeWithContentDescription("Refresh").performClick()
+        val offline = "Offline. Last updated 10:30. Changes are off until you're connected."
+        waitFor(offline)
+        check("offline", offline, "Try again")
+    }
+
+    @Test
+    fun `deadlines, their details, and an empty list`() {
+        server.signedIn()
+        server.fullAccount()
+        open()
+        waitFor("WhatsApp disconnected since 09:45. New announcements aren't being read.")
+        check("tabs", "Deadlines")
+        screen.onNodeWithText("Deadlines").performClick()
+        checkList(DEADLINES_LIST, "deadlines", "Assignments", "All Courses", "Overdue (2)", "Reading summary", "This week (2)", "Lab sheet 4")
+        screen.onNodeWithTag(DEADLINES_LIST).performScrollToNode(hasText("Lab sheet 3"))
+        screen.onNodeWithText("Lab sheet 3").performClick()
+        waitFor("Questions 1 to 4")
+        check("details", "Where to submit", "The course page", "Questions 1 to 4", "In progress", "Edit on the website")
+    }
+
+    @Test
+    fun `deadlines with nothing in it`() {
+        server.signedIn()
+        open()
+        waitFor("No classes today.")
+        screen.onNodeWithText("Deadlines").performClick()
+        val none = "No Courses yet. Assignments and Exams belong to a Course, so add one first."
+        waitFor(none)
+        check("deadlines-empty", none, "Add a Course on the website")
     }
 
     @Test

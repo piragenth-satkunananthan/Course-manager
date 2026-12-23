@@ -18,7 +18,7 @@ sealed interface SessionState {
  * The one place that knows whether the Student is signed in. The screens follow [state]. Everything else touches the
  * disk, so call it off the main thread.
  */
-class Sessions(private val store: SessionStore) {
+class Sessions(private val store: SessionStore, private val copies: SavedCopyStore) {
     private val current = MutableStateFlow<SessionState>(SessionState.Loading)
     val state: StateFlow<SessionState> = current.asStateFlow()
 
@@ -28,11 +28,14 @@ class Sessions(private val store: SessionStore) {
     @Synchronized
     fun load() {
         if (current.value != SessionState.Loading) return
-        current.value = store.read()?.let { SessionState.SignedIn(Session(it)) } ?: SessionState.SignedOut()
+        val cookies = store.read()
+        if (cookies == null) copies.delete() // whose it is can't be known any more
+        current.value = if (cookies != null) SessionState.SignedIn(Session(cookies)) else SessionState.SignedOut()
     }
 
     @Synchronized
     fun signedIn(cookies: Map<String, String>) {
+        copies.delete() // it may be another account's
         store.write(cookies)
         current.value = SessionState.SignedIn(Session(cookies))
     }
@@ -53,11 +56,22 @@ class Sessions(private val store: SessionStore) {
     /** The Student signed out of [used]. */
     fun signedOut(used: Session) = erase(used, SessionState.SignedOut())
 
-    /** Everything saved for the Student goes here, so a later offline copy is erased in this place too. */
+    /** What was last loaded, to read offline. */
+    @Synchronized
+    fun savedCopy(): SavedCopy? = if (session != null) copies.read() else null
+
+    /** Keeps [copy], unless [used] has ended since it was loaded. */
+    @Synchronized
+    fun keep(used: Session, copy: SavedCopy) {
+        if (session?.id === used.id) copies.write(copy)
+    }
+
+    /** Everything saved for the Student is erased here. */
     @Synchronized
     private fun erase(used: Session, next: SessionState) {
         if (session?.id !== used.id) return // a newer sign-in: that one hasn't ended
         store.delete()
+        copies.delete()
         current.value = next
     }
 }

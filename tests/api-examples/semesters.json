@@ -1,0 +1,29 @@
+[
+  {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "Short course",
+    "startDate": "2026-11-02",
+    "endDate": "2026-12-18",
+    "isCurrent": false,
+    "archivedAt": null,
+    "version": 1
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "name": "Semester 1",
+    "startDate": "2026-09-07",
+    "endDate": "2027-01-29",
+    "isCurrent": true,
+    "archivedAt": null,
+    "version": 2
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000003",
+    "name": "Last Semester",
+    "startDate": "2026-02-02",
+    "endDate": "2026-06-26",
+    "isCurrent": false,
+    "archivedAt": "2026-10-30T03:30:00.000Z",
+    "version": 1
+  }
+]

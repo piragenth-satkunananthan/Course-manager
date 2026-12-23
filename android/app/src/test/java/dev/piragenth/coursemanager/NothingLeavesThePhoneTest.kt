@@ -58,10 +58,10 @@ class NothingLeavesThePhoneTest {
     }
 
     @Test
-    fun `the session is kept in the no-backup folder`() {
-        val file = File(app.noBackupFilesDir, "session")
-        file.writeText("damaged") // an unreadable one is deleted, which shows where the app looks
+    fun `the session and the offline copy are kept in the no-backup folder`() {
+        val files = listOf("session", "copy").map { File(app.noBackupFilesDir, it) }
+        files.forEach { it.writeText("damaged") } // unreadable ones are deleted, which shows where the app looks
         CourseManager.sessions(app).load()
-        assertFalse(file.exists())
+        files.forEach { assertFalse(it.name, it.exists()) }
     }
 }

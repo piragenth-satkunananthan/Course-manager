@@ -1,0 +1,192 @@
+package dev.piragenth.coursemanager.ui
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleStartEffect
+import dev.piragenth.coursemanager.R
+import dev.piragenth.coursemanager.api.ApiResult
+import dev.piragenth.coursemanager.api.DeadlineItem
+import dev.piragenth.coursemanager.ui.theme.Colour
+
+/** The screens of the bottom bar. */
+enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
+    Home(R.string.home, R.drawable.ic_layout_dashboard),
+    Deadlines(R.string.deadlines, R.drawable.ic_list_checks),
+}
+
+/** Where a screen of the bottom bar stands, and the ways out of it. */
+class Frame(val tab: Tab, val onTab: (Tab) -> Unit, val onAppSettings: () -> Unit)
+
+/** What the screens of the bottom bar have in common. [content] is shown once there is something to show. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainScaffold(title: String, model: StudentViewModel, frame: Frame, content: @Composable (Loaded) -> Unit) {
+    val snackbar = remember { SnackbarHostState() }
+    WhileInFront(model::inFront, model::minute)
+    model.message?.let { message ->
+        val text = text(message)
+        LaunchedEffect(message) {
+            snackbar.showSnackbar(text)
+            model.shown(message)
+        }
+    }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(title, Modifier.semantics { heading() }) },
+                actions = {
+                    // Pulling down does the same, but not for everyone: TalkBack and a keyboard need a button.
+                    IconButton(onClick = model::load, enabled = !model.loading) {
+                        Icon(painterResource(R.drawable.ic_refresh_cw), stringResource(R.string.refresh))
+                    }
+                    IconButton(onClick = frame.onAppSettings) {
+                        Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.app_settings))
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            NavigationBar {
+                for (tab in Tab.entries) {
+                    NavigationBarItem(
+                        selected = tab == frame.tab,
+                        onClick = { if (tab != frame.tab) frame.onTab(tab) },
+                        icon = { Icon(painterResource(tab.icon), null) },
+                        label = { Text(stringResource(tab.label)) },
+                    )
+                }
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { bars ->
+        val loaded = model.loaded
+        when {
+            loaded != null -> Column(Modifier.padding(bars).fillMaxSize()) {
+                if (model.problem != null) OldNotice(loaded, model)
+                PullToRefreshBox(model.loading, model::load, Modifier.fillMaxWidth().weight(1f)) { content(loaded) }
+            }
+            model.problem != null && !model.loading -> CouldNotLoad(model, Modifier.padding(bars))
+            else -> Loading(Modifier.padding(bars))
+        }
+    }
+}
+
+/** Above the list, so it doesn't scroll away: this may be old, and why nothing can be changed. */
+@Composable
+private fun OldNotice(loaded: Loaded, model: StudentViewModel) {
+    val words = DateWords(LocalResources.current, loaded.twelveHour)
+    val updated = if (loaded.isFromToday(model.now)) words.time(loaded.at.inColombo().toLocalTime()) else words.moment(loaded.at)
+    val text = when {
+        model.problem == ApiResult.NoConnection -> R.string.offline
+        model.canChange -> R.string.not_refreshed
+        else -> R.string.not_refreshed_copy
+    }
+    Notice(
+        stringResource(text, updated),
+        Colour.Warning,
+        Colour.WarningSubtle,
+        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+        icon = R.drawable.ic_wifi_off,
+        urgent = false,
+        action = NoticeAction(stringResource(R.string.try_again), enabled = !model.loading, onClick = model::load),
+    )
+}
+
+/** [inFront] each time the app comes to the front, and [minute] as each minute passes while it is there. */
+@Composable
+private fun WhileInFront(inFront: () -> Unit, minute: () -> Unit) {
+    val context = LocalContext.current
+    LifecycleStartEffect(Unit) {
+        inFront()
+        val clock = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = minute()
+        }
+        val changes = IntentFilter(Intent.ACTION_TIME_TICK).apply { addAction(Intent.ACTION_TIME_CHANGED) }
+        ContextCompat.registerReceiver(context, clock, changes, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onStopOrDispose { context.unregisterReceiver(clock) }
+    }
+}
+
+@Composable
+private fun Loading(modifier: Modifier) {
+    val loading = stringResource(R.string.loading)
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(Modifier.semantics { contentDescription = loading })
+    }
+}
+
+@Composable
+private fun CouldNotLoad(model: StudentViewModel, modifier: Modifier) {
+    val context = LocalContext.current
+    Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Notice(problemText(model.problem), Colour.Destructive, Colour.DestructiveSubtle, action = NoticeAction(stringResource(R.string.try_again), onClick = model::load))
+        WebsiteLink(stringResource(R.string.open_website)) { context.openWebsite() }
+    }
+}
+
+@Composable
+private fun problemText(problem: ApiResult<Nothing>?) =
+    stringResource(if (problem == ApiResult.NoConnection) R.string.no_connection else R.string.something_wrong)
+
+@Composable
+private fun text(message: Message): String = when (message) {
+    is Message.StatusSaved -> stringResource(
+        when (message.asked) {
+            DeadlineItem.SUBMITTED -> R.string.ticked
+            DeadlineItem.TODO -> R.string.now_to_do
+            DeadlineItem.IN_PROGRESS -> R.string.now_in_progress
+            else -> R.string.unticked
+        },
+        message.title,
+    )
+    Message.Resumed -> stringResource(R.string.auto_changes_resumed)
+    is Message.NotSaved -> message.reason ?: stringResource(if (message.noConnection) R.string.not_saved_no_connection else R.string.something_wrong)
+}
+
+/** What the app can't do yet, on the website. */
+@Composable
+internal fun WebsiteLink(text: String, onClick: () -> Unit) {
+    TextButton(onClick, Modifier.heightIn(min = 48.dp)) {
+        Text(text, Modifier.weight(1f, fill = false))
+        Icon(painterResource(R.drawable.ic_external_link), null, Modifier.padding(start = 8.dp).size(16.dp))
+    }
+}

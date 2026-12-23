@@ -31,13 +31,7 @@ data class Dashboard(
     val dueSoonDays: Int,
     /** What to show, in the Student's order. */
     val sections: List<String>,
-) {
-    /** With [item] as the server has it now. */
-    fun with(item: DeadlineItem): Dashboard {
-        fun List<Deadline>.updated() = map { if (it.item.id == item.id) it.copy(item = item) else it }
-        return copy(overdue = overdue.updated(), upcoming = upcoming.updated())
-    }
-}
+)
 
 @Serializable
 data class Deadline(val type: String, val item: DeadlineItem) {
@@ -53,6 +47,7 @@ data class Deadline(val type: String, val item: DeadlineItem) {
 @Serializable
 data class DeadlineItem(
     val id: String,
+    val courseId: String,
     val courseCode: String,
     val courseColour: String,
     val title: String,
@@ -62,11 +57,22 @@ data class DeadlineItem(
     @Serializable(TimeText::class) val startTime: LocalTime? = null,
     @Serializable(InstantText::class) val dueAt: Instant? = null,
     val status: String? = null,
+    val location: String? = null,
+    val kindLabel: String? = null,
+    val topics: String? = null,
+    val description: String? = null,
+    val submitWhere: String? = null,
+    val isGroupWork: Boolean = false,
 ) {
     val submitted get() = status == SUBMITTED
 
     companion object {
+        const val TODO = "todo"
+        const val IN_PROGRESS = "in_progress"
         const val SUBMITTED = "submitted"
+
+        /** Only sent: gives back the status from before it was submitted. */
+        const val UNSUBMITTED = "unsubmitted"
     }
 }
 
@@ -123,15 +129,23 @@ data class SourceMessage(
 @Serializable
 data class Banner(val kind: String, @Serializable(InstantText::class) val since: Instant?)
 
-/** The body of `PUT /assignments/:id/status`. "unsubmitted" gives back the status from before it was submitted. */
+/** Of `GET /courses`, which sends archived ones too. */
+@Serializable
+data class Course(val id: String, val semesterId: String, val code: String, val colour: String, val archivedAt: String?)
+
+/** Of `GET /semesters`. A Course in an archived one counts as archived, though it doesn't say so itself. */
+@Serializable
+data class Semester(val id: String, val archivedAt: String?)
+
+/** The body of `PUT /assignments/:id/status`. */
 @Serializable
 data class StatusChange(val status: String)
 
-/** `GET /settings`: the one setting Home needs. */
+/** `GET /settings`: how to write times, and which day ends "This week". */
 @Serializable
 data class Settings(val defaults: Defaults) {
     @Serializable
-    data class Defaults(val timeFormat: String)
+    data class Defaults(val timeFormat: String, val weekStart: String)
 }
 
 /** `PATCH /settings` for Resume. */
