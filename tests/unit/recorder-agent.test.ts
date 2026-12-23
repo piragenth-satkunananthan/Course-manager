@@ -89,6 +89,9 @@ describe("classify: Zoom's state, window titles first", () => {
     expect(await fn("classify", "", "Zoom Workplace|Leave meeting")).toBe(
       "removed_by_host",
     );
+    expect(
+      await fn("classify", "", "Zoom Workplace|The host ended this meeting"),
+    ).toBe("ended_by_host"); // #125's second test: shown for 5 s
     expect(await fn("classify", "", "")).toBe("no_zoom_window");
   });
 

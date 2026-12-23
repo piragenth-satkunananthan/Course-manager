@@ -156,14 +156,21 @@ The area is found once, when `measure.sh` starts, so the product owner shares th
 
 | Measure | Value |
 |---|---|
-| VM size | |
-| Area recorded (from `measure.sh`) | |
-| File size, MB per hour | |
-| CPU, whole VM: average / peak | |
-| Memory, whole VM: in use at peak | |
-| Frames: duplicated / dropped | |
-| Playback: slides readable, small text included | |
-| Verdict: size for ADR-0008 | |
+| VM size | Standard_D2as_v4 (2 vCPU, 8 GB), 2026-12-23 |
+| Area recorded (from `measure.sh`) | 1432×806: only the shared screen, without Zoom's buttons or the participant strip |
+| File size, MB per hour | 14.8 MB for 10 minutes, 89 MB per hour (a coding tutorial, so little movement) |
+| CPU, whole VM: average / peak | 99% / 100%, steal 0%. 98% / 98% in a 2-minute run without `watch-state.sh`: Zoom alone takes nearly all of both cores, as it draws in software |
+| Memory, whole VM: in use at peak | 1.8 GB of 8 GB |
+| Frames: duplicated / dropped | 0 / 0 of 9,000 |
+| Playback: slides readable, small text included | Readable in still frames, small terminal text included. Sound recorded (peak -4.5 dB). Smoothness of movement and the sound's quality: for the product owner to judge |
+| Verdict: size for ADR-0008 | **Standard_D4as_v4.** ADR-0008 chooses it if this run still holds the CPU at 100%, and it does. Nothing was lost with 2 cores, but there is no room left, and dropped frames only show that ffmpeg kept up, not that Zoom drew every frame. #130's week of measuring shows whether 2 cores would do (`ops/recorder-vm.sh resize`) |
+
+What Zoom 7.2.5 showed, and what it changed in the recorder:
+
+- **The audio dialog wasn't pressed.** At its real size, OCR didn't read the white-on-blue "Join with Computer Audio". The recorder would have stayed at the dialog and lost the class. It now reads the screen at twice the size, and presses the button by its place in the dialog on every second try.
+- **"Waiting for the host to start the meeting." was read as `unknown`**, for the same reason, so the class's failure would have had the wrong reason. Fixed by the same change.
+- **When the host ends the meeting for all**, a window titled "The host ended this meeting" shows for 5 s, then Zoom's home window stays. Zoom doesn't close, so a normal ending isn't taken for "Zoom stopped during the class".
+- `watch-state.sh` took words on the shared screen for the audio dialog once. The recorder blanks the shared screen before it reads, and goes by window titles while it records.
 
 ### CPU credits
 
