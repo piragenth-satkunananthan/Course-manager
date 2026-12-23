@@ -49,12 +49,21 @@ data class Loaded(
     fun find(type: String, id: String): DeadlineItem? = (if (type == Deadline.ASSIGNMENT) assignments else exams).find { it.id == id }
         ?: (dashboard.overdue + dashboard.upcoming).find { it.type == type && it.item.id == id }?.item
 
-    /** With the Assignment [item] as the server has it now. */
+    /** With the Assignment [item] as the server has it now. A new one is on Home after the next load. */
     fun with(item: DeadlineItem): Loaded {
         fun List<Deadline>.updated() = map { if (it.isAssignment && it.item.id == item.id) it.copy(item = item) else it }
         return copy(
             dashboard = dashboard.copy(overdue = dashboard.overdue.updated(), upcoming = dashboard.upcoming.updated()),
-            assignments = assignments.map { if (it.id == item.id) item else it },
+            assignments = if (assignments.any { it.id == item.id }) assignments.map { if (it.id == item.id) item else it } else assignments + item,
+        )
+    }
+
+    /** Without the Assignment that was deleted. */
+    fun without(id: String): Loaded {
+        fun List<Deadline>.others() = filterNot { it.isAssignment && it.item.id == id }
+        return copy(
+            dashboard = dashboard.copy(overdue = dashboard.overdue.others(), upcoming = dashboard.upcoming.others()),
+            assignments = assignments.filterNot { it.id == id },
         )
     }
 

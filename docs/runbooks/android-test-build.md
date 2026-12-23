@@ -34,13 +34,16 @@ $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debu
 | 2 | Sign in with your real password; try your password manager too | show Home |
 | 3 | Compare Home with the website's dashboard | have the same sections, in the same order, with the same Deadlines |
 | 4 | Tick an Assignment Submitted, then look at the website | be ticked there too. Tap again to take it back |
-| 5 | Turn on airplane mode and tick one | go back, and say that nothing was changed |
-| 6 | Still in airplane mode, close the app, open it, and look at Deadlines too | show both, with "Offline. Last updated …" and the ticks off |
-| 7 | Turn airplane mode off and tap **Try again** | work as before |
-| 8 | Turn on the phone's dark mode, then its largest text | stay easy to read, with nothing cut off |
-| 9 | Close the app, restart the phone, open the app | still be signed in |
-| 10 | Change your password on the website, then refresh Home | show "You were signed out. Sign in again." |
-| 11 | Sign in again, then App settings → **Sign out** | show Sign in |
+| 5 | Tap **+**, add an Assignment without a time, then look at the website | be on the website too, as "time not announced" (or with your default due time) |
+| 6 | Add one on the website, refresh the app, tap it, then **Edit** and change its title | show the new title on the website |
+| 7 | Tap both, then **Delete** | ask first, then be gone from both |
+| 8 | Turn on airplane mode and tick one | go back, and say that nothing was changed |
+| 9 | Still in airplane mode, close the app, open it, and look at Deadlines too | show both, with "Offline. Last updated …" and the ticks off |
+| 10 | Turn airplane mode off and tap **Try again** | work as before |
+| 11 | Turn on the phone's dark mode, then its largest text | stay easy to read, with nothing cut off |
+| 12 | Close the app, restart the phone, open the app | still be signed in |
+| 13 | Change your password on the website, then refresh Home | show "You were signed out. Sign in again." |
+| 14 | Sign in again, then App settings → **Sign out** | show Sign in |
 
 Write down what is wrong or unclear, with a screenshot if you can. Your screenshots show your real Courses and messages: don't put them in a GitHub issue, because the repository is public.
 

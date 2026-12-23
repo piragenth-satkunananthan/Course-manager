@@ -70,7 +70,7 @@ private fun Lists(loaded: Loaded, model: StudentViewModel) {
 
     LazyColumn(
         Modifier.fillMaxSize().testTag(DEADLINES_LIST),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp) /* clear of the add button */,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item("filters") {

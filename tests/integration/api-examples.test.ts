@@ -2,6 +2,7 @@
 // files, and a phone may run an old version of the app: never remove or rename a field, or make one optional or null that
 // wasn't; that needs /api/v2. After adding something, write the files again with `-u` and read the difference:
 //   npx vitest run --project integration tests/integration/api-examples.test.ts -u
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as assignment from "@/app/api/v1/assignments/[id]/route";
 import * as status from "@/app/api/v1/assignments/[id]/status/route";
@@ -107,6 +108,26 @@ it("an Assignment ticked Submitted", async () => {
   const { status, json } = await setStatus({ status: "submitted" });
   expect(status).toBe(200);
   await expect(text(json)).toMatchFileSnapshot(example("assignment-status"));
+});
+
+it("an Assignment added, changed, refused and deleted, with the very bodies the app sends", async () => {
+  await seedDashboard();
+  await app.signIn(EMAIL, PASSWORD);
+  const request = (name: string) => JSON.parse(readFileSync(new URL(example(name), import.meta.url), "utf8"));
+  const added = await app.call(assignments.POST, "POST", "/api/v1/assignments", { body: request("assignment-new-request") });
+  expect(added.status).toBe(201);
+  const newId = "00000000-0000-4000-8000-000000000399";
+  await expect(text({ ...added.json, id: newId })).toMatchFileSnapshot(example("assignment-new")); // its id is random
+  const one = (id: string) => `/api/v1/assignments/${id}`;
+  const changed = await app.call(assignment.PATCH, "PATCH", one(REPORT), { id: REPORT, body: request("assignment-edit-request") });
+  expect(changed.status).toBe(200);
+  await expect(text(changed.json)).toMatchFileSnapshot(example("assignment-edit"));
+  const empty = await app.call(assignments.POST, "POST", "/api/v1/assignments", { body: request("assignment-empty-request") });
+  expect(empty.status).toBe(400);
+  empty.json.error.requestId = "00000000-0000-4000-8000-000000000000"; // random
+  await expect(text(empty.json)).toMatchFileSnapshot(example("assignment-empty"));
+  const deleted = await app.call(assignment.DELETE, "DELETE", `${one(REPORT)}?expectedVersion=${changed.json.version}`, { id: REPORT });
+  expect([deleted.status, deleted.json]).toEqual([204, null]);
 });
 
 it("the Student's settings, and Resume on the paused banner", async () => {

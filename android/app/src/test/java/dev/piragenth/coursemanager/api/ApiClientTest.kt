@@ -19,6 +19,8 @@ import mockwebserver3.MockResponse
 import mockwebserver3.SocketEffect
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -195,12 +197,23 @@ class ApiClientTest {
     }
 
     @Test
+    fun `an add that arrived but got no answer isn't sent again by itself`() {
+        server.signedIn()
+        runBlocking { parts.api.get<Thing>("/dashboard") } // OkHttp sends again on a connection that has worked before
+        server.answer(MockResponse.Builder().code(201).onRequestBody(SocketEffect.CloseSocket()).build())
+        server.answer(201, """{"name":"twice"}""")
+        assertEquals(ApiResult.NoConnection, runBlocking { parts.api.post<Thing, Thing>("/things", Thing("new")) })
+        server.request()
+        assertTrue("it was sent again", server.noMoreRequests())
+    }
+
+    @Test
     fun `other errors keep the session and carry the server's message`() {
         server.signedIn()
         for (status in listOf(400, 403, 404, 409, 429, 500)) {
             server.answer(status, """{"error":{"code":"NEW_CODE","message":"Why","requestId":"7","fieldErrors":{"status":"No"},"current":{"a":1}},"more":1}""")
             assertEquals(
-                ApiResult.Refused(status, ApiError("NEW_CODE", "Why", "7", mapOf("status" to "No"))),
+                ApiResult.Refused(status, ApiError("NEW_CODE", "Why", "7", mapOf("status" to "No"), buildJsonObject { put("a", 1) })),
                 runBlocking { parts.api.get<Thing>("/thing") },
             )
         }

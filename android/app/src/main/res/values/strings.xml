@@ -102,7 +102,7 @@
     <string name="none_submitted">submitted Assignments</string>
     <string name="none_exams">Exams</string>
     <string name="submitted_show_here">Assignments you mark Submitted show here.</string>
-    <string name="new_ones_show_here">New ones from your WhatsApp groups, or ones you add on the website, show here.</string>
+    <string name="new_ones_show_here">New ones from your WhatsApp groups, or ones you add, show here.</string>
     <string name="no_courses">No Courses yet. Assignments and Exams belong to a Course, so add one first.</string>
     <string name="add_course_on_website">Add a Course on the website</string>
     <string name="see_details">see details</string>
@@ -118,6 +118,36 @@
     <string name="details_not_saved">The description and other details aren\'t kept on this phone. Connect to see them.</string>
     <string name="changes_need_connection">Changes are off until you\'re connected.</string>
     <string name="edit_on_website">Edit on the website</string>
+
+    <!-- The Assignment form: the website's words (assessment-forms.tsx, deadline-item.tsx) -->
+    <string name="add_assignment">Add Assignment</string>
+    <string name="edit_assignment">Edit Assignment</string>
+    <string name="close">Close</string>
+    <string name="course_required">Course (required)</string>
+    <string name="title_required">Title (required)</string>
+    <string name="due_date_required">Due date (required)</string>
+    <string name="due_time">Due time</string>
+    <string name="due_time_help">Leave empty if no time was announced (treated as 23:59)</string>
+    <string name="due_time_help_default">Leave empty to use your default, %s</string>
+    <string name="where_to_submit_help">For example LMS or the lab office</string>
+    <string name="choose">Choose</string>
+    <string name="no_time">None</string>
+    <string name="remove_time">Remove the time</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="save_assignment">Save Assignment</string>
+    <string name="saving">Saving…</string>
+    <string name="saved">Saved</string>
+    <string name="deleted">Deleted %s</string>
+    <string name="form_no_connection">Couldn\'t reach the server. What you typed is still here. Check your connection and save again.</string>
+    <string name="discard">Discard what you typed?</string>
+    <string name="discard_confirm">Discard</string>
+    <string name="keep_editing">Keep editing</string>
+    <string name="edit">Edit</string>
+    <string name="delete">Delete</string>
+    <string name="delete_title">Delete %s?</string>
+    <string name="delete_text">Its reminders stop. This can\'t be undone.</string>
+    <string name="delete_assignment">Delete Assignment</string>
 
     <!-- Today's classes and Attendance -->
     <string name="no_classes_today">No classes today.</string>

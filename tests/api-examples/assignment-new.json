@@ -1,0 +1,18 @@
+{
+  "id": "00000000-0000-4000-8000-000000000399",
+  "courseId": "00000000-0000-4000-8000-000000000101",
+  "courseCode": "EX2010",
+  "courseColour": "blue",
+  "title": "Lab sheet 5",
+  "description": "Questions 5 to 8",
+  "dueDate": "2026-11-27",
+  "dueTime": null,
+  "timeAnnounced": false,
+  "dueAt": "2026-11-27T18:29:00.000Z",
+  "status": "todo",
+  "submittedAt": null,
+  "submitWhere": "The lab office",
+  "isGroupWork": true,
+  "source": "manual",
+  "version": 1
+}

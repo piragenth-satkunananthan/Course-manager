@@ -3,12 +3,10 @@ package dev.piragenth.coursemanager.ui.signin
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -49,6 +47,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.piragenth.coursemanager.R
 import dev.piragenth.coursemanager.api.SignInResult
+import dev.piragenth.coursemanager.ui.FieldError
 import dev.piragenth.coursemanager.ui.Notice
 import dev.piragenth.coursemanager.ui.openWebsite
 import dev.piragenth.coursemanager.ui.theme.Colour
@@ -153,15 +152,6 @@ private fun PasswordField(model: SignInViewModel, signIn: () -> Unit, modifier: 
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
         onKeyboardAction = { signIn() },
     )
-}
-
-/** Under its field: an icon and words, never the colour alone. */
-@Composable
-private fun FieldError(text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Icon(painterResource(R.drawable.ic_circle_alert), null, Modifier.size(16.dp))
-        Text(text)
-    }
 }
 
 @Composable
