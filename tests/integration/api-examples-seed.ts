@@ -150,6 +150,15 @@ export async function seedLists() {
   ]);
 }
 
+/** The lists', and what only the timetable shows: tomorrow, a class moved over a month's edge, and a named Break Week. */
+export async function seedTimetable() {
+  await seedLists();
+  const s = { studentId: STUDENT };
+  await db.insert(t.classSession).values({ ...s, id: id(207), courseId: id(101), kind: "tutorial", weekday: 5, effectiveFrom: "2026-11-20", startTime: "11:00", endTime: "12:00", location: "Hall 4" });
+  await db.insert(t.sessionChange).values({ ...s, id: id(224), courseId: id(103), classSessionId: id(206), kind: "reschedule", originalDate: "2026-11-30", newDate: "2026-12-08", newStartTime: "10:00", newEndTime: "12:00" });
+  await db.insert(t.semesterOffDay).values({ ...s, id: id(12), semesterId: id(1), kind: "break_week", date: "2026-12-14", name: "Study week" });
+}
+
 /** The states that raise each banner. The server sends at most two at once, the most severe first. */
 export const BANNERS = {
   whatsappAndWorker: async () => {

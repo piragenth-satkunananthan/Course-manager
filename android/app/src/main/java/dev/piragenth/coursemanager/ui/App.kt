@@ -10,6 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -35,10 +36,15 @@ import dev.piragenth.coursemanager.ui.settings.AppSettingsViewModel
 import dev.piragenth.coursemanager.ui.settings.ReminderQuestion
 import dev.piragenth.coursemanager.ui.signin.SignInScreen
 import dev.piragenth.coursemanager.ui.signin.SignInViewModel
+import dev.piragenth.coursemanager.ui.timetable.ClassDetails
+import dev.piragenth.coursemanager.ui.timetable.TimetableScreen
 import kotlinx.serialization.Serializable
 
 @Serializable
 data object Home
+
+@Serializable
+data object Timetable
 
 @Serializable
 data object Deadlines
@@ -76,7 +82,8 @@ fun App(parts: AppParts) {
 @Composable
 private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
     val nav = rememberNavController()
-    val model = viewModel { StudentViewModel(parts, drafts) }
+    val opened = viewModel { StudentViewModel(parts, drafts) }
+    val model = rememberSaveable(saver = opened.daySaver) { opened } // before the first load, so it asks for that day's month
     val details = rememberDetails()
     LifecycleStartEffect(Unit) {
         parts.reminders.opened()
@@ -85,7 +92,12 @@ private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
     fun frame(tab: Tab) = Frame(
         tab,
         onTab = {
-            nav.navigate(if (it == Tab.Home) Home else Deadlines) {
+            val route: Any = when (it) {
+                Tab.Home -> Home
+                Tab.Timetable -> Timetable
+                Tab.Deadlines -> Deadlines
+            }
+            nav.navigate(route) {
                 popUpTo<Home> { saveState = true } // Back from any tab goes to Home, then out
                 launchSingleTop = true
                 restoreState = true
@@ -95,6 +107,7 @@ private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
     )
     NavHost(nav, startDestination = Home) {
         composable<Home> { HomeScreen(model, parts.reminders, frame(Tab.Home), details) }
+        composable<Timetable> { TimetableScreen(model, frame(Tab.Timetable), details) }
         composable<Deadlines> { DeadlinesScreen(model, frame(Tab.Deadlines), details) }
         composable<AppSettings> {
             AppSettingsScreen(viewModel { AppSettingsViewModel(parts.api, parts.reminders) }, onBack = { nav.popBackStack<AppSettings>(inclusive = true) })
@@ -102,7 +115,11 @@ private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
     }
     val draft = model.draft
     val loaded = model.loaded
-    if (loaded != null) DeadlineDetails(details, loaded, model, DateWords(LocalResources.current, loaded.twelveHour))
+    if (loaded != null) {
+        val words = DateWords(LocalResources.current, loaded.twelveHour)
+        DeadlineDetails(details, loaded, model, words)
+        ClassDetails(details, loaded, model, words)
+    }
     if (draft != null && loaded != null) AssignmentForm(draft, loaded, model)
     ReminderQuestion(parts.reminders)
 

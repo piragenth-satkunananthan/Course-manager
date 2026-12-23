@@ -7,7 +7,7 @@ import { startTransition, useOptimistic } from "react";
 import { Button } from "@/components/ui/button";
 import { apiFetch, toastApiError } from "@/lib/api-fetch";
 import { formatDate, SESSION_KIND_LABEL } from "@/lib/format";
-import { attendanceKey } from "@/lib/occurrence-key";
+import { attendanceKey, nextMark } from "@/lib/occurrence-key";
 import { Attendance, type AttendanceStatus } from "@/shared/schemas/attendance";
 import type { Occurrence } from "@/shared/schemas/timetable";
 
@@ -23,7 +23,7 @@ export function AttendanceButtons({ o }: { o: Occurrence }) {
   const key = attendanceKey(o);
 
   function tap(status: AttendanceStatus) {
-    const next = mark === status ? null : status;
+    const next = nextMark(mark, status);
     startTransition(async () => {
       setMark(next);
       const res = next

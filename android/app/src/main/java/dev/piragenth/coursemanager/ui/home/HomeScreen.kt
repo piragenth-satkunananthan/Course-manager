@@ -59,6 +59,8 @@ import dev.piragenth.coursemanager.ui.openWebsite
 import dev.piragenth.coursemanager.ui.settings.openReminderSettings
 import dev.piragenth.coursemanager.ui.settings.rememberAskAndroid
 import dev.piragenth.coursemanager.ui.theme.Colour
+import dev.piragenth.coursemanager.ui.timetable.classes
+import dev.piragenth.coursemanager.ui.unknownWord
 
 /** The scrolling part of Home, for tests. */
 const val HOME_LIST = "home"
@@ -86,7 +88,7 @@ private fun Sections(loaded: Loaded, model: StudentViewModel, reminders: PhoneRe
         for (section in dashboard.sections.distinct()) {
             when (section) {
                 "overdue" -> overdue(loaded, model, words, details)
-                "today" -> today(loaded, model, words) { page -> context.openWebsite(page) }
+                "today" -> today(loaded, model, words, details) { page -> context.openWebsite(page) }
                 "dueSoon" -> dueSoon(loaded, model, words, details)
                 "tbaExams" -> tbaExams(loaded, model, words, details, examsOpen) { examsOpen = !examsOpen }
                 "checkThese" -> if (dashboard.highlightedChanges.isNotEmpty()) {
@@ -117,24 +119,18 @@ private fun LazyListScope.overdue(loaded: Loaded, model: StudentViewModel, words
     deadlines("overdue", overdue, model, words, details)
 }
 
-private fun LazyListScope.today(loaded: Loaded, model: StudentViewModel, words: DateWords, openWebsite: (String) -> Unit) {
-    val dashboard = loaded.dashboard
-    item("today") { Heading(stringResource(R.string.today_date, words.day(model.now.inColombo().toLocalDate()))) }
-    if (!loaded.isFromToday(model.now)) {
+private fun LazyListScope.today(loaded: Loaded, model: StudentViewModel, words: DateWords, details: Details, openWebsite: (String) -> Unit) {
+    item("today") { Heading(stringResource(R.string.today_date, words.day(model.today))) }
+    val today = loaded.today(model.now)
+    if (today == null) {
         item("not today's") { Text(stringResource(R.string.classes_need_connection), color = Colour.MutedForeground.value) }
         return
     }
-    items(dashboard.todaySessions, { "class ${it.classSessionId} ${it.sessionChangeId} ${it.date}" }) { ClassRow(it, model.now, words) }
-    val offDay = dashboard.todayOffDay
-    if (offDay != null) {
-        item("off day") { IconLine(R.drawable.ic_calendar_off, stringResource(R.string.no_classes_because, name(offDay))) }
-    } else if (dashboard.todaySessions.isEmpty()) {
+    classes(today, loaded, model, words, details)
+    if (today.classes.isEmpty() && today.offDay == null) {
         item("no classes") { Text(stringResource(R.string.no_classes_today), color = Colour.MutedForeground.value) }
     }
-    if (dashboard.todaySessions.isNotEmpty()) {
-        item("today link") { WebsiteLink(stringResource(R.string.open_timetable)) { openWebsite("/timetable") } }
-    }
-    val attendance = dashboard.attendance
+    val attendance = loaded.dashboard.attendance
     if (attendance.red.isEmpty() && attendance.unmarked == 0) return
     item("attendance") { Heading(stringResource(R.string.attendance)) }
     items(attendance.red, { "attendance ${it.courseId}" }) { AttendanceRow(it) }
@@ -147,8 +143,12 @@ private fun LazyListScope.today(loaded: Loaded, model: StudentViewModel, words: 
 }
 
 @Composable
-private fun name(offDay: OffDay): String {
-    val kind = stringResource(if (offDay.kind == "break_week") R.string.break_week else R.string.holiday)
+internal fun name(offDay: OffDay): String {
+    val kind = when (offDay.kind) {
+        "break_week" -> stringResource(R.string.break_week)
+        "holiday" -> stringResource(R.string.holiday)
+        else -> unknownWord(offDay.kind)
+    }
     return offDay.name?.let { "$it ($kind)" } ?: kind
 }
 
@@ -261,7 +261,7 @@ private fun BannerNotice(icon: Int, text: String, action: NoticeAction? = null) 
     Notice(text, Colour.Warning, Colour.WarningSubtle, icon = icon, urgent = false, action = action)
 
 @Composable
-private fun Heading(text: String, count: Int? = null, colour: Colour = Colour.Foreground) {
+internal fun Heading(text: String, count: Int? = null, colour: Colour = Colour.Foreground) {
     Text(
         buildAnnotatedString {
             append(text)
@@ -273,9 +273,9 @@ private fun Heading(text: String, count: Int? = null, colour: Colour = Colour.Fo
 }
 
 @Composable
-private fun IconLine(icon: Int, text: String) {
+internal fun IconLine(icon: Int, text: String, colour: Colour = Colour.MutedForeground) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(painterResource(icon), null, Modifier.size(20.dp), tint = Colour.MutedForeground.value)
-        Text(text, color = Colour.MutedForeground.value)
+        Icon(painterResource(icon), null, Modifier.size(20.dp), tint = colour.value)
+        Text(text, color = colour.value)
     }
 }

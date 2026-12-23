@@ -1,21 +1,29 @@
 package dev.piragenth.coursemanager.ui
 
+import dev.piragenth.coursemanager.api.AttendanceKey
 import dev.piragenth.coursemanager.api.AttendanceToday
-import dev.piragenth.coursemanager.api.ClassToday
 import dev.piragenth.coursemanager.api.Course
 import dev.piragenth.coursemanager.api.Dashboard
 import dev.piragenth.coursemanager.api.Deadline
 import dev.piragenth.coursemanager.api.DeadlineItem
+import dev.piragenth.coursemanager.api.Occurrence
 import dev.piragenth.coursemanager.api.OffDay
 import dev.piragenth.coursemanager.api.Settings
+import dev.piragenth.coursemanager.session.DeadlineRef
 import dev.piragenth.coursemanager.session.SavedClass
 import dev.piragenth.coursemanager.session.SavedCopy
 import dev.piragenth.coursemanager.session.SavedCourse
+import dev.piragenth.coursemanager.session.SavedDay
 import dev.piragenth.coursemanager.session.SavedDeadline
 import dev.piragenth.coursemanager.ui.deadlines.isOverdue
 import dev.piragenth.coursemanager.ui.deadlines.localDate
+import dev.piragenth.coursemanager.ui.timetable.key
 import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
+
+/** One day of the timetable. [due] only names the Deadlines: what is shown comes from the lists, so a change is seen here too. */
+data class Day(val classes: List<Occurrence>, val offDay: OffDay?, val due: List<DeadlineRef>)
 
 /**
  * All the screens show, asked for at one moment ([at]). [saved]: it is the phone's own copy, which has only the fields of
@@ -29,6 +37,8 @@ data class Loaded(
     val exams: List<DeadlineItem>,
     val courses: List<Course>,
     val settings: Settings,
+    /** The month of [at], and that of the day the timetable shows. */
+    val days: Map<LocalDate, Day>,
     val saved: Boolean = false,
 ) {
     val twelveHour get() = settings.defaults.timeFormat == "12h"
@@ -48,6 +58,30 @@ data class Loaded(
 
     fun find(type: String, id: String): DeadlineItem? = (if (type == Deadline.ASSIGNMENT) assignments else exams).find { it.id == id }
         ?: (dashboard.overdue + dashboard.upcoming).find { it.type == type && it.item.id == id }?.item
+
+    /** Today's classes: the dashboard's, or the timetable's once those are yesterday's. The saved copy has only the timetable's. Null when the day isn't there. */
+    fun today(now: Instant): Day? {
+        val day = days[now.inColombo().toLocalDate()]
+        return if (isFromToday(now) && !saved) Day(dashboard.todaySessions, dashboard.todayOffDay, day?.due.orEmpty()) else day
+    }
+
+    /** Without what has been deleted, or moved to another day, since. Those of an archived Course are nowhere in the app. */
+    fun due(date: LocalDate): List<Deadline> = days[date]?.due.orEmpty().mapNotNull { (type, id) ->
+        find(type, id)?.takeIf { it.localDate == date }?.let { Deadline(type, it) }
+    }
+
+    /** The class whose [key] is written like this. */
+    fun occurrence(key: String): Occurrence? =
+        days.values.firstNotNullOfOrNull { day -> day.classes.find { it.key.toString() == key } } ?: dashboard.todaySessions.find { it.key.toString() == key }
+
+    /** With the Attendance mark the server has now; null when it was cleared. */
+    fun marked(key: AttendanceKey, status: String?): Loaded {
+        fun List<Occurrence>.updated() = map { if (it.key == key) it.copy(attendance = status) else it }
+        return copy(
+            dashboard = dashboard.copy(todaySessions = dashboard.todaySessions.updated()),
+            days = days.mapValues { (_, day) -> day.copy(classes = day.classes.updated()) },
+        )
+    }
 
     /** With the Assignment [item] as the server has it now. A new one is on Home after the next load. */
     fun with(item: DeadlineItem): Loaded {
@@ -74,9 +108,8 @@ data class Loaded(
         weekStart = settings.defaults.weekStart,
         dueSoonDays = dashboard.dueSoonDays,
         sections = dashboard.sections,
-        offDayKind = dashboard.todayOffDay?.kind,
         courses = courses.map { SavedCourse(it.id, it.code, it.colour) },
-        classes = dashboard.todaySessions.map(::toSaved),
+        days = days.map { (date, day) -> SavedDay(date, day.offDay?.kind, day.classes.map(::toSaved), day.due) },
         overdue = dashboard.overdue.map { toSaved(it.type, it.item) },
         upcoming = dashboard.upcoming.map { toSaved(it.type, it.item) },
         tbaExams = dashboard.tbaExams.map { toSaved(Deadline.EXAM, it) },
@@ -88,7 +121,7 @@ data class Loaded(
 private fun toSaved(type: String, d: DeadlineItem) =
     SavedDeadline(type, d.id, d.courseId, d.courseCode, d.courseColour, d.title, d.dueDate, d.dueTime, d.date, d.startTime, d.dueAt, d.location, d.status)
 
-private fun toSaved(c: ClassToday) = SavedClass(
+private fun toSaved(c: Occurrence) = SavedClass(
     c.classSessionId, c.sessionChangeId, c.kind, c.date, c.startTime, c.endTime, c.location, c.originalDate, c.originalStartTime,
     c.status, c.courseCode, c.colour,
 )
@@ -97,8 +130,8 @@ fun SavedCopy.toLoaded() = Loaded(
     at = at,
     dashboard = Dashboard(
         overdue = overdue.map(::toDeadline),
-        todaySessions = classes.map(::toClass),
-        todayOffDay = offDayKind?.let { OffDay(it, name = null) },
+        todaySessions = emptyList(), // they are in [days]
+        todayOffDay = null,
         attendance = AttendanceToday(unmarked = 0, red = emptyList()),
         upcoming = upcoming.map(::toDeadline),
         tbaExams = tbaExams.map(::toItem),
@@ -112,6 +145,7 @@ fun SavedCopy.toLoaded() = Loaded(
     exams = exams.map(::toItem),
     courses = courses.map { Course(it.id, semesterId = "", it.code, it.colour, archivedAt = null) },
     settings = Settings(Settings.Defaults(timeFormat, weekStart)),
+    days = days.associate { day -> day.date to Day(day.classes.map(::toClass), day.offDayKind?.let { OffDay(it, name = null) }, day.due) },
     saved = true,
 )
 
@@ -120,7 +154,8 @@ private fun toDeadline(d: SavedDeadline) = Deadline(d.type, toItem(d))
 private fun toItem(d: SavedDeadline) =
     DeadlineItem(d.id, d.courseId, d.courseCode, d.courseColour, d.title, d.dueDate, d.dueTime, d.date, d.startTime, d.dueAt, d.status, d.location)
 
-private fun toClass(c: SavedClass) = ClassToday(
+private fun toClass(c: SavedClass) = Occurrence(
     c.classSessionId, c.sessionChangeId, c.kind, c.date, c.startTime, c.endTime, c.location, c.originalDate, c.originalStartTime,
-    c.status, c.courseCode, c.colour, sessionGroupName = null, attendance = null, onlineLink = null,
+    c.status, c.courseCode, c.colour, sessionGroupName = null, attendance = null, onlineLink = null, onlineLinkFrom = null, recordingLink = null,
+    recordingError = null,
 )

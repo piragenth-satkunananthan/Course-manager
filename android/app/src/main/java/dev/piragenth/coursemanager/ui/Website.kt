@@ -18,3 +18,14 @@ fun Context.openWebsite(path: String = "/") {
         Toast.makeText(this, R.string.no_browser, Toast.LENGTH_LONG).show()
     }
 }
+
+/** Opens a Zoom link or a Recording: Android picks the app that takes such links, or the browser. */
+fun Context.openLink(link: String) {
+    val opened = link.startsWith("https://") && try {
+        startActivity(Intent(Intent.ACTION_VIEW, link.toUri()))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    }
+    if (!opened) Toast.makeText(this, R.string.no_app_for_link, Toast.LENGTH_LONG).show()
+}

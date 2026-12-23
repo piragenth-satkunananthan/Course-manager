@@ -10,9 +10,12 @@ import dev.piragenth.coursemanager.session.SessionStore
 import dev.piragenth.coursemanager.session.Sessions
 import java.io.File
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.time.temporal.TemporalAdjusters
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
@@ -26,6 +29,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.QueueDispatcher
 import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
@@ -132,6 +136,7 @@ class PretendServer : ExternalResource() {
     fun fullAccount(change: (String) -> String = { it }) {
         pages[DASHBOARD] = page(200, change(example("dashboard")))
         for (list in LISTS) pages[list] = page(200, change(example(list.substringAfterLast("/"))))
+        for (month in listOf("2026-11", "2026-12")) pages[calendar(month)] = page(200, change(example("calendar-$month")))
     }
 
     val pagesRead = CopyOnWriteArrayList<String>()
@@ -151,7 +156,7 @@ class PretendServer : ExternalResource() {
         val phone = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
         ours.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
-                val page = pages[request.target].takeIf { request.method == "GET" }
+                val page = (pages[request.target] ?: emptyMonth(request.target)).takeIf { request.method == "GET" }
                 if (page != null) return page.also { pagesRead += request.target }
                 requests += request
                 return queue.dispatch(request)
@@ -169,6 +174,14 @@ class PretendServer : ExternalResource() {
         parts = newParts()
     }
 
+    /** A month no test has put in [pages], as the server sends it to a new Student. */
+    private fun emptyMonth(target: String): MockResponse? {
+        val month = target.substringAfter(calendar(""), "").ifEmpty { return null }
+        val first = LocalDate.parse("$month-01").with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val days = (0L..41).joinToString { """{"date":"${first.plusDays(it)}","occurrences":[],"deadlines":[],"offDay":null}""" }
+        return page(200, """{"month":"$month","days":[$days]}""")
+    }
+
     /** The app as it starts, with whatever is on the disk. */
     fun newParts(): AppParts {
         val sessions = Sessions(SessionStore(sessionFile, key), SavedCopyStore(copyFile), SessionStore(phoneFile, phoneKey))
@@ -184,6 +197,9 @@ class PretendServer : ExternalResource() {
     }
 
     fun page(status: Int, body: String = "{}", delayMs: Long = 0) = MockResponse.Builder().code(status).body(body).headersDelay(delayMs, TimeUnit.MILLISECONDS).build()
+
+    /** The request arrives, and the connection breaks halfway through the answer. */
+    fun lostConnection() = page(200).newBuilder().onResponseBody(SocketEffect.CloseSocket()).build()
 
     fun answer(status: Int, body: String = "{}", vararg headers: Pair<String, String>, delayMs: Long = 0) =
         answer(page(status, body, delayMs).newBuilder().apply { headers.forEach { (n, v) -> addHeader(n, v) } }.build())
@@ -209,6 +225,8 @@ class PretendServer : ExternalResource() {
     companion object {
         const val DASHBOARD = "/api/v1/dashboard"
         const val SETTINGS = "/api/v1/settings"
+        fun calendar(month: String) = "/api/v1/calendar?month=$month"
+
         val LISTS = listOf("assignments", "exams", "courses", "semesters").map { "/api/v1/$it" }
     }
 }

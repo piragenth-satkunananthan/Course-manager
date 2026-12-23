@@ -25,6 +25,7 @@ import dev.piragenth.coursemanager.example
 import dev.piragenth.coursemanager.ui.App
 import dev.piragenth.coursemanager.ui.theme.AppTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -193,6 +194,18 @@ class HomeTest {
     }
 
     @Test
+    fun `a mark brings the warning and the number to mark up to date`() {
+        openExample { it.replace("\"unmarked\": 3", "\"unmarked\": 4").replace("\"red\": [", "\"none\": [], \"red\": [], \"before\": [") }
+        screen.onNodeWithText("4 classes to mark on the website").assertExists()
+        assertFalse(there("EX2030 attendance"))
+        shows("dashboard")
+        server.answer(200, example("attendance-weekly").replace("\"present\"", "\"absent\""))
+        screen.onNodeWithContentDescription("Mark EX2020 Tutorial Absent").performClick()
+        waitFor("EX2030 attendance: 44% (min 80%). You can't reach 80% even if you attend every class left.")
+        screen.onNodeWithText("3 classes to mark on the website").assertExists()
+    }
+
+    @Test
     fun `a reply asked for before a tick doesn't take the tick away`() {
         openExample()
         server.pages[DASHBOARD] = server.page(200, example("dashboard"), delayMs = 1500)
@@ -295,7 +308,6 @@ class HomeTest {
         openExample()
         val links = mapOf(
             "Re-link on the website" to "/settings#whatsapp",
-            "Open the timetable on the website" to "/timetable",
             "3 classes to mark on the website" to "/attendance",
         )
         for ((text, page) in links) {
@@ -345,9 +357,12 @@ class HomeTest {
         leaveFor(seconds = 60) // midnight
         waitFor("Offline. Last updated Thu 19 Nov, 10:30. Changes are off until you're connected.")
         screen.onNodeWithText("Today · Fri 20 Nov").assertExists()
-        screen.onNodeWithText("Connect to see today's classes.").assertExists()
+        assertEquals(listOf("11:00 to 12:00", "EX2010 Tutorial", "Hall 4"), sentence("EX2010 Tutorial")) // the new day's
         screen.onNodeWithText("EX2020 Tutorial").assertDoesNotExist()
         assertEquals("Due today", sentence("Lab sheet 4").last())
+        leaveFor(seconds = 30 * 24 * 3600) // past what was loaded
+        waitFor("Connect to see today's classes.")
+        screen.onNodeWithText("EX2010 Tutorial").assertDoesNotExist()
     }
 
     @Test
@@ -360,7 +375,9 @@ class HomeTest {
         waitFor("Overdue (3)")
         shows("dashboard-empty")
         leaveFor(seconds = 0)
-        waitFor("No classes today.")
+        waitForLoads(2)
+        waitFor("Nothing due in the next 14 days.") // the second page's
+        screen.onNodeWithText("No classes today.").assertExists()
     }
 
     private companion object {

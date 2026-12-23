@@ -54,7 +54,6 @@
     <string name="check_these">Check these</string>
     <string name="recent_changes">Recent changes (48 h)</string>
     <string name="open_activity">Open Activity on the website</string>
-    <string name="open_timetable">Open the timetable on the website</string>
     <string name="open_attendance">Open Attendance on the website</string>
 
     <!-- A Deadline -->
@@ -174,6 +173,25 @@
         <item quantity="one">%d class to mark on the website</item>
         <item quantity="other">%d classes to mark on the website</item>
     </plurals>
+
+    <!-- Timetable, and a class's details: the website's words where it has them (day-items.tsx, occurrence.tsx) -->
+    <string name="timetable">Timetable</string>
+    <string name="previous_day">Previous day</string>
+    <string name="next_day">Next day</string>
+    <string name="no_classes_on">No classes on %s.</string>
+    <string name="day_needs_connection">Connect to see this day.</string>
+    <string name="day_not_loaded">This day couldn\'t be loaded. Try again.</string>
+    <string name="mark_class">Mark %1$s %2$s</string>
+    <string name="mark_unsure">No answer from the server, so this mark may not be saved. Check it once you\'re connected.</string>
+    <string name="session_group">Session Group</string>
+    <string name="online_class">Online class</string>
+    <string name="open_zoom">Open Zoom</string>
+    <string name="recording">Recording</string>
+    <string name="open_recording">Open the Recording</string>
+    <string name="not_recorded">Not recorded: %s</string>
+    <string name="not_all_recorded">Not all recorded: %s</string>
+    <string name="class_not_saved">Your Attendance, the Zoom link and the Recording aren\'t kept on this phone. Connect to see them.</string>
+    <string name="no_app_for_link">No app on this phone can open this link</string>
 
     <!-- What the AI changed -->
     <string name="moved_later">Moved later</string>

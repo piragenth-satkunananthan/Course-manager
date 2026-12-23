@@ -9,6 +9,8 @@ import * as status from "@/app/api/v1/assignments/[id]/status/route";
 import * as deleteAccount from "@/app/api/v1/account/delete/route";
 import * as dashboard from "@/app/api/v1/dashboard/route";
 import * as assignments from "@/app/api/v1/assignments/route";
+import * as attendance from "@/app/api/v1/attendance/route";
+import * as calendar from "@/app/api/v1/calendar/route";
 import * as courses from "@/app/api/v1/courses/route";
 import * as exams from "@/app/api/v1/exams/route";
 import * as phone from "@/app/api/v1/phone/route";
@@ -17,7 +19,7 @@ import * as settings from "@/app/api/v1/settings/route";
 import { pool } from "@/server/db/client";
 import type { Banner } from "@/shared/schemas/dashboard";
 import { PASSWORD, resetData } from "./api";
-import { BANNERS, DELETED, EMAIL, NOW, REPORT, seedAccount, seedBreakWeek, seedDashboard, seedHealthy, seedLists } from "./api-examples-seed";
+import { BANNERS, DELETED, EMAIL, NOW, REPORT, seedAccount, seedBreakWeek, seedDashboard, seedHealthy, seedLists, seedTimetable } from "./api-examples-seed";
 import { AppClient } from "./app-client";
 
 let app: AppClient;
@@ -90,6 +92,16 @@ it("the lists behind Deadlines, archived Courses and Semesters included", async 
   }
 });
 
+it("two months of the timetable, with everything a day can have", async () => {
+  await seedTimetable();
+  await app.signIn(EMAIL, PASSWORD);
+  for (const month of ["2026-11", "2026-12"]) {
+    const { status, json } = await app.call(calendar.GET, "GET", `/api/v1/calendar?month=${month}`);
+    expect(status).toBe(200);
+    await expect(text(json)).toMatchFileSnapshot(example(`calendar-${month}`));
+  }
+});
+
 it("an empty dashboard: a new Student's", async () => {
   await seedAccount();
   await seedHealthy();
@@ -129,6 +141,31 @@ it("an Assignment added, changed, refused and deleted, with the very bodies the 
   await expect(text(empty.json)).toMatchFileSnapshot(example("assignment-empty"));
   const deleted = await app.call(assignment.DELETE, "DELETE", `${one(REPORT)}?expectedVersion=${changed.json.version}`, { id: REPORT });
   expect([deleted.status, deleted.json]).toEqual([204, null]);
+});
+
+it("Attendance marked too early, marked and cleared, with the very bodies the app sends", async () => {
+  await seedDashboard();
+  await app.signIn(EMAIL, PASSWORD);
+  const mark = (body: unknown) => app.call(attendance.PUT, "PUT", "/api/v1/attendance", { body });
+  const moved = request("attendance-weekly-request"), extra = request("attendance-extra-request");
+  // The class moved from yesterday to 15:00 today hasn't started at 10:30.
+  const early = await mark(moved);
+  expect(early.status).toBe(400);
+  early.json.error.requestId = "00000000-0000-4000-8000-000000000000"; // random
+  await expect(text(early.json)).toMatchFileSnapshot(example("attendance-not-started"));
+  vi.setSystemTime(new Date("2026-11-19T15:30:00+05:30"));
+  for (const [name, body] of Object.entries({ weekly: moved, extra })) {
+    const { status, json } = await mark(body);
+    expect(status).toBe(200);
+    await expect(text(json)).toMatchFileSnapshot(example(`attendance-${name}`));
+  }
+  const marks = () => pool.query("select id from attendance where occurrence_date = '2026-11-18' or session_change_id is not null");
+  expect((await marks()).rowCount).toBe(2);
+  // Cleared, and cleared again: a phone that got no answer may ask twice.
+  for (const key of [`classSessionId=${moved.classSessionId}&date=${moved.date}`, `sessionChangeId=${extra.sessionChangeId}`].flatMap((k) => [k, k])) {
+    expect(await app.call(attendance.DELETE, "DELETE", `/api/v1/attendance?${key}`)).toMatchObject({ status: 204, json: null });
+  }
+  expect((await marks()).rowCount).toBe(0);
 });
 
 it("a phone given, given again and taken back, with the very body the app sends", async () => {

@@ -212,8 +212,17 @@ class DeadlinesTest {
         waitFor("Offline. Last updated Thu 19 Nov, 10:30.")
         screen.onNodeWithText("Overdue (3)").assertExists()
         screen.onNodeWithText("Due today").assertExists()
-        screen.onNodeWithText("Connect to see today's classes.").assertExists()
+        screen.onNodeWithText("EX2010 Tutorial").assertExists() // the new day's class
         assertFalse(there("EX2020 Tutorial"))
+        assertFalse(there("Connect to see today's classes."))
+    }
+
+    @Test
+    fun `offline weeks later, today's classes need a connection`() {
+        loadOnce()
+        server.clock.now = Instant.parse("2027-01-20T05:00:00Z")
+        openOffline()
+        screen.onNodeWithText("Connect to see today's classes.").assertExists()
     }
 
     @Test
@@ -228,13 +237,14 @@ class DeadlinesTest {
         screen.onNodeWithContentDescription("Mark Group report submitted").assertIsEnabled()
     }
 
-    /** Puts [MARKER] in every text the app may not save, whether the server sends it now or not. */
+    /** Puts [MARKER] in every text the app may not save, whether the server sends it now or not. An object that isn't there stays so. */
     private fun marked(json: JsonElement): JsonElement = when (json) {
         is JsonArray -> JsonArray(json.map(::marked))
         is JsonObject -> JsonObject(
             json.mapValues { (name, value) ->
                 when {
                     name in MAY_BE_SAVED || name in READ_AS_A_DATE -> value
+                    name in OBJECTS && value is JsonNull -> value
                     value is JsonPrimitive && (value.isString || value is JsonNull) -> JsonPrimitive(MARKER)
                     else -> marked(value)
                 }
@@ -249,6 +259,7 @@ class DeadlinesTest {
         assertEquals(setOf("session", "copy", "phone"), server.savedFiles.map { it.name }.toSet())
         val copy = server.copyFile.readText()
         assertTrue("Group report" in copy && "Hall 2" in copy)
+        assertTrue("2026-11-20" in copy && "Hall 4" in copy) // tomorrow's class, from the calendar
         for (file in server.savedFiles) assertFalse(file.name, MARKER in file.readText(Charsets.ISO_8859_1))
         // And the marker did reach the app: it shows it.
         show()
@@ -281,7 +292,7 @@ class DeadlinesTest {
     fun `a copy that can't be read, or is from another version, is dropped`() {
         loadOnce()
         val good = server.copyFile.readText()
-        for (bad in listOf("", "{", "{}", good.replaceFirst("\"version\":1", "\"version\":0"), good.replace("2026-11-19", "soon"))) {
+        for (bad in listOf("", "{", "{}", good.replaceFirst("\"version\":2", "\"version\":1"), good.replace("2026-11-19", "soon"))) {
             server.copyFile.writeText(bad)
             assertEquals(null, server.newParts().sessions.apply { load() }.savedCopy())
             assertFalse(server.copyFile.exists())
@@ -307,6 +318,7 @@ class DeadlinesTest {
             "courseCode", "courseColour", "code", "colour",
             "date", "dueDate", "dueTime", "dueAt", "startTime", "endTime", "originalDate", "originalStartTime",
         )
+        val OBJECTS = setOf("offDay", "onlineLinkFrom")
         val READ_AS_A_DATE = setOf("archivedAt", "undoneAt", "sentAt", "since")
     }
 }

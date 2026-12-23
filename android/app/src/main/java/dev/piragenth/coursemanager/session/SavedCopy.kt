@@ -26,9 +26,8 @@ class SavedCopy(
     val weekStart: String,
     val dueSoonDays: Int,
     val sections: List<String>,
-    val offDayKind: String?,
     val courses: List<SavedCourse>,
-    val classes: List<SavedClass>,
+    val days: List<SavedDay>,
     val overdue: List<SavedDeadline>,
     val upcoming: List<SavedDeadline>,
     val tbaExams: List<SavedDeadline>,
@@ -36,7 +35,7 @@ class SavedCopy(
     val exams: List<SavedDeadline>,
 ) {
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
     }
 }
 
@@ -58,6 +57,18 @@ class SavedDeadline(
     @Serializable(InstantText::class) val dueAt: Instant?,
     val location: String?,
     val status: String?,
+)
+
+/** Names a Deadline of the lists. */
+@Serializable
+data class DeadlineRef(val type: String, val id: String)
+
+@Serializable
+class SavedDay(
+    @Serializable(DateText::class) val date: LocalDate,
+    val offDayKind: String?,
+    val classes: List<SavedClass>,
+    val due: List<DeadlineRef>,
 )
 
 @Serializable

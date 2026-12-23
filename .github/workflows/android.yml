@@ -2,9 +2,9 @@
 name: Android
 on:
   push:
-    paths: ["android/**", "tests/api-examples/**", "tests/deadline-cases.json", "tests/phone-messages.json", ".github/workflows/android.yml"]
+    paths: ["android/**", "tests/api-examples/**", "tests/deadline-cases.json", "tests/attendance-cases.json", "tests/phone-messages.json", ".github/workflows/android.yml"]
   pull_request:
-    paths: ["android/**", "tests/api-examples/**", "tests/deadline-cases.json", "tests/phone-messages.json", ".github/workflows/android.yml"]
+    paths: ["android/**", "tests/api-examples/**", "tests/deadline-cases.json", "tests/attendance-cases.json", "tests/phone-messages.json", ".github/workflows/android.yml"]
 
 permissions: { contents: read }
 

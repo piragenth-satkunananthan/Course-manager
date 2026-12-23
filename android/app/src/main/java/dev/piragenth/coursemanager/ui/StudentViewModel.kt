@@ -3,6 +3,7 @@ package dev.piragenth.coursemanager.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -10,19 +11,29 @@ import dev.piragenth.coursemanager.AppParts
 import dev.piragenth.coursemanager.api.ApiJson
 import dev.piragenth.coursemanager.api.ApiResult
 import dev.piragenth.coursemanager.api.AssignmentBody
+import dev.piragenth.coursemanager.api.Attendance
+import dev.piragenth.coursemanager.api.AttendanceKey
+import dev.piragenth.coursemanager.api.AttendancePut
+import dev.piragenth.coursemanager.api.CalendarMonth
 import dev.piragenth.coursemanager.api.Course
 import dev.piragenth.coursemanager.api.Dashboard
 import dev.piragenth.coursemanager.api.DeadlineItem
+import dev.piragenth.coursemanager.api.Occurrence
 import dev.piragenth.coursemanager.api.PauseChange
 import dev.piragenth.coursemanager.api.Semester
 import dev.piragenth.coursemanager.api.Settings
 import dev.piragenth.coursemanager.api.StatusChange
 import dev.piragenth.coursemanager.reminders.ReminderTap
+import dev.piragenth.coursemanager.session.DeadlineRef
 import dev.piragenth.coursemanager.ui.deadlines.AssignmentDraft
 import dev.piragenth.coursemanager.ui.deadlines.Drafts
 import dev.piragenth.coursemanager.ui.deadlines.FormNotice
+import dev.piragenth.coursemanager.ui.timetable.key
+import dev.piragenth.coursemanager.ui.timetable.nextMark
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -52,6 +63,9 @@ sealed interface Message {
 
     /** Nothing was changed: [reason] is the server's own sentence, or null when there was no answer to read. */
     data class NotSaved(val reason: String?, val noConnection: Boolean) : Message
+
+    /** An Attendance mark was sent and no answer came: the server may have it all the same. */
+    data object MarkUnsure : Message
 }
 
 /**
@@ -76,6 +90,20 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
     var loading by mutableStateOf(false)
         private set
 
+    /** The day the timetable was moved to. Null is today, whatever day that becomes. */
+    private var chosenDay by mutableStateOf<LocalDate?>(null)
+    val today: LocalDate get() = now.inColombo().toLocalDate()
+    val day: LocalDate get() = chosenDay ?: today
+
+    /** Puts the chosen day back when Android ended the app in the background: open details may be of a class in its month. */
+    val daySaver = Saver<StudentViewModel, LocalDate>(
+        save = { chosenDay },
+        restore = {
+            chosenDay = it
+            this
+        },
+    )
+
     private var loadJob: Job? = null
 
     /** Counts the loads that worked. */
@@ -95,6 +123,9 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
     /** Statuses on their way to the server, by Assignment: whether each will be Submitted. */
     private val changing = mutableStateMapOf<String, Boolean>()
 
+    /** Attendance marks on their way to the server. Null is one being cleared, so ask with `in`. */
+    private val marking = mutableStateMapOf<AttendanceKey, String?>()
+
     /** Counts the start and the end of every change, so a reply asked for before one isn't shown after it. */
     private var changes = 0
 
@@ -112,11 +143,15 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
         loadJob = viewModelScope.launch {
             readingCopy.join()
             var changesBefore: Int
+            var dayBefore: LocalDate?
             var reply: ApiResult<Loaded>
             do {
                 changesBefore = changes
-                reply = ask()
-            } while (reply is ApiResult.Ok && changesBefore != changes)
+                dayBefore = chosenDay
+                reply = ask(dayBefore)
+                // Moved on meanwhile, to a day that wasn't asked for. A day the server leaves out isn't asked for again.
+                val missed = reply is ApiResult.Ok && chosenDay != dayBefore && day !in reply.value.days
+            } while (reply is ApiResult.Ok && (changesBefore != changes || missed))
             now = clock.instant()
             when (val got = reply) {
                 is ApiResult.Ok -> {
@@ -132,15 +167,18 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
         }
     }
 
-    private suspend fun ask(): ApiResult<Loaded> = coroutineScope {
+    /** Asks for everything, with the month of [day] too. */
+    private suspend fun ask(day: LocalDate?): ApiResult<Loaded> = coroutineScope {
         val at = clock.instant()
+        val months = setOfNotNull(at.inColombo().toLocalDate(), day).map(YearMonth::from).distinct()
+            .map { async { api.get<CalendarMonth>("/calendar?month=$it") } }
         val dashboard = async { api.get<Dashboard>("/dashboard") }
         val settings = async { api.get<Settings>("/settings") }
         val assignments = async { api.get<List<DeadlineItem>>("/assignments") }
         val exams = async { api.get<List<DeadlineItem>>("/exams") }
         val courses = async { api.get<List<Course>>("/courses") }
         val semesters = async { api.get<List<Semester>>("/semesters") }
-        for (reply in awaitAll(dashboard, settings, assignments, exams, courses, semesters)) {
+        for (reply in awaitAll(dashboard, settings, assignments, exams, courses, semesters, *months.toTypedArray())) {
             when (reply) {
                 is ApiResult.Ok -> Unit
                 is ApiResult.Refused -> return@coroutineScope reply
@@ -159,6 +197,9 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
                 exams.await().value().filter { it.courseId in ids },
                 active,
                 settings.await().value(),
+                months.awaitAll().flatMap { it.value().days }.associate { day ->
+                    day.date to Day(day.occurrences, day.offDay, day.deadlines.map { DeadlineRef(it.type, it.item.id) })
+                },
             ),
         )
     }
@@ -183,6 +224,12 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
         val newDay = loaded?.isFromToday(now) == true
         now = clock.instant()
         if (newDay && loaded?.isFromToday(now) == false) load()
+    }
+
+    /** Moves the timetable to [date]. */
+    fun goTo(date: LocalDate) {
+        chosenDay = date.takeIf { it != today }
+        if (loaded?.days?.containsKey(date) == false) load()
     }
 
     /** The Submitted tick. Unticking gives back the status from before. */
@@ -217,6 +264,35 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
                 ApiResult.SignedOut -> Unit
             }
             changing.remove(item.id)
+        }
+    }
+
+    fun isMarking(o: Occurrence) = o.key in marking
+
+    fun markOf(o: Occurrence) = if (isMarking(o)) marking[o.key] else o.attendance
+
+    /** Present, Absent or Excused shows at once, and goes back if the server doesn't agree. Tapping the chosen one clears it. */
+    fun mark(o: Occurrence, tapped: String) {
+        if (isMarking(o) || !canChange) return
+        val key = o.key
+        val next = nextMark(o.attendance, tapped)
+        marking[key] = next
+        changes++
+        viewModelScope.launch {
+            val reply = if (next == null) api.delete("/attendance?${key.query}")
+            else api.put<AttendancePut, Attendance>("/attendance", AttendancePut(next, key.classSessionId, key.date, key.sessionChangeId))
+            changes++
+            when (reply) {
+                is ApiResult.Ok -> loaded = loaded?.marked(key, (reply.value as? Attendance)?.status)
+                is ApiResult.Refused -> message = Message.NotSaved(reply.error?.message, noConnection = false)
+                ApiResult.NoConnection -> {
+                    message = Message.MarkUnsure
+                    problem = ApiResult.NoConnection
+                }
+                ApiResult.SignedOut -> Unit
+            }
+            if (reply != ApiResult.SignedOut) load() // the warning and the number to mark, or what the server really has
+            marking.remove(key)
         }
     }
 
