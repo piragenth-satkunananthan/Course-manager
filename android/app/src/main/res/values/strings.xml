@@ -236,6 +236,10 @@
     <string name="home_reminders_unreachable">This phone isn\'t getting reminders. They still come by email.</string>
     <string name="set_up_again">Set up again</string>
 
+    <!-- A newer version of the app -->
+    <string name="update_available">Version %d is available</string>
+    <string name="update_download">Download</string>
+
     <!-- App settings -->
     <string name="app_settings">App settings</string>
     <string name="back">Back</string>

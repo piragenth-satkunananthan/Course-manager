@@ -3,17 +3,22 @@ package dev.piragenth.coursemanager.ui
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.core.net.toUri
 import dev.piragenth.coursemanager.BuildConfig
 import dev.piragenth.coursemanager.R
 
-fun websitePage(path: String) = Intent(Intent.ACTION_VIEW, (BuildConfig.SERVER + path).toUri())
+private fun address(path: String) = (BuildConfig.SERVER + path).toUri()
+
+fun websitePage(path: String) = Intent(Intent.ACTION_VIEW, address(path))
 
 /** Opens a page of the website in the browser, which has its own sign-in. */
-fun Context.openWebsite(path: String = "/") {
+fun Context.openWebsite(path: String = "/") = openPage(address(path))
+
+fun Context.openPage(page: Uri) {
     try {
-        startActivity(websitePage(path))
+        startActivity(Intent(Intent.ACTION_VIEW, page))
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(this, R.string.no_browser, Toast.LENGTH_LONG).show()
     }

@@ -12,7 +12,7 @@ So it is first a **reminder app**, not a copy of the website. The website alread
 
 ## The phone
 
-A **Samsung Galaxy A05** (the product owner, 2026-12-23). It started on Android 13 and Samsung offers Android 15 for it, so **the oldest Android version we build for is 13** (`minSdk` 33). Not yet confirmed on the phone itself: its Android version, and that it has the Play Store (reminders need Google's services); ticket 1 checks both.
+A **Samsung Galaxy A06 on Android 16**, with the Play Store (the product owner, 2026-12-23; first noted as a Galaxy A05). **The oldest Android version we build for is 13** (`minSdk` 33).
 
 **Samsung puts apps that aren't opened to sleep, and their notifications then come late.** Ticket 2 adds the app to "Never sleeping apps" (Settings → Battery → Background usage limits; the names vary) as a step on the phone, and the week's test (ticket 7) shows whether that is enough.
 
@@ -185,6 +185,7 @@ Both tables are new, so the change is safe to deploy and to undo. They aren't in
    - **Make the signing key** with one command we give you. Keep two offline copies with the password.
    - **Open the free Google account** (A6). Register the app's final name with the key; the name can't be changed later. **Then add your phone:** scan the QR code in Google's console with it, confirm that you trust the developer, and type the code the phone shows into the console.
    - **Create the `android-release` environment on GitHub:** reviewer you, "Prevent self-review" **off** (you are the only account, so it would lock you out), administrator bypass **off**, branch `main` only. The key and password go only in there.
+   - **Switch on release immutability on GitHub** (Settings → Releases), before version 1: then nobody can swap a published APK.
 4. **For each release:** press Approve on GitHub, then download and install the APK. The first time, allow your browser to install apps; you can switch that off afterwards.
 
 ## Changes to the approved documents
@@ -214,7 +215,7 @@ Made on 2026-12-23, with the approval.
 | Google's install rules change again (they did during 2026) | Registered from the start; a USB cable always works | Some extra steps one day |
 | The same rules written twice drift apart, or a server change breaks the installed app | Shared test cases, example replies and recorded requests, all in CI | A case nobody wrote |
 | A lost, unlocked phone | A password change cuts it off at its next request; no WhatsApp text is saved | What was on the screen or saved until then |
-| The signing key leaks | The protected job (A7); a fake update would still have to be installed by hand | A new key, see below |
+| The signing key leaks | The protected job (A7); a fake update would still have to be installed by hand | A new key; Google allows several for one name |
 | **You lose the signing key** | Two offline copies. Your data is safe on the server | A new key has to be added in Google's console, or the app gets a new name; then you uninstall and install again |
 | The Firebase key leaks | It can only use Cloud Messaging. Without the phone's own key, a fake message shows only "You have a reminder" | False alarms until the key is replaced |
 
@@ -222,7 +223,7 @@ Made on 2026-12-23, with the approval.
 
 - **How strictly your phone stops background apps.** Only the week's test can show it.
 - **When Google's rules reach Sri Lanka**, and whether the free account can be opened from there. Google says "available for everyone", with no list of countries and no age rule that we found.
-- **Whether the free account allows a second key** for the same app (after a lost key), whether a reset phone must be added again, and whether a registered app installs from GitHub with no extra step.
+- **Whether a reset phone must be added again**, and whether a registered app installs from GitHub with no extra step.
 - **How long Firebase keeps today's message format.** Android's documentation already calls it deprecated; we found no end date. The new one is still a preview, and the server can switch to it before the app does. **Checked again on 2026-12-23, when the ticket started:** Google's page for the new format (`android_v2`) still says "This feature is a preview release", so we use today's: `message.android`, data only.
 - **What Firebase calls an address (found on 2026-12-23, not in the approved text).** Its "registration tokens" are now deprecated. The phone's "Firebase address" is the Firebase installation id (FID), sent as `message.fid`; the app gets it with `register()` and `onRegistered`.
 - **How much memory sending adds to the worker.** Measured in that ticket.

@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.activity.ComponentActivity
 import dev.piragenth.coursemanager.AppParts
+import dev.piragenth.coursemanager.BuildConfig
 import dev.piragenth.coursemanager.EMAIL
 import dev.piragenth.coursemanager.PASSWORD
 import dev.piragenth.coursemanager.PretendServer
@@ -236,7 +237,7 @@ class AppTest {
     @Test
     fun `app settings shows the version, opens the website, and goes back to Home`() {
         openAppSettings()
-        screen.onNodeWithText("Version 0.1.0").assertIsDisplayed()
+        screen.onNodeWithText("Version ${BuildConfig.VERSION_NAME}").assertIsDisplayed()
         screen.onNodeWithText("Open the website").performClick()
         assertEquals(Intent.ACTION_VIEW to "https://course-manager.piragenth.dev/", openedInBrowser())
         screen.onNodeWithContentDescription("Back").performClick()

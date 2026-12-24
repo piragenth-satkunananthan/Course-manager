@@ -27,10 +27,10 @@ android {
 
     defaultConfig {
         applicationId = "dev.piragenth.coursemanager"
-        minSdk = 33 // the phone is a Samsung Galaxy A05, which started on Android 13
+        minSdk = 33 // the oldest Android we support; the phone is a Galaxy A06 on Android 16
         targetSdk = 37
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "$versionCode"
         // The only place the server's address is written. The session is sent to this address and no other.
         buildConfigField("String", "SERVER", "\"https://course-manager.piragenth.dev\"")
     }
@@ -42,6 +42,7 @@ android {
             firebase("dev.piragenth.coursemanager.test")
         }
         release {
+            isMinifyEnabled = false // as in the test build, so what was tested is what is installed
             firebase("dev.piragenth.coursemanager")
         }
     }
@@ -70,6 +71,9 @@ android {
                 it.maxHeapSize = "1536m"
                 it.maxParallelForks = 2
                 it.systemProperty("robolectric.logging.enabled", "false")
+                // The tests read these, so a change in one of them runs the tests again.
+                it.inputs.files(fileTree("../../tests") { include("*.json", "api-examples/*", "app-requests/*") }, "../../.github/workflows/android-release.yml")
+                    .withPathSensitivity(PathSensitivity.RELATIVE)
             }
         }
     }

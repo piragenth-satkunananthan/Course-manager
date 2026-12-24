@@ -10,12 +10,20 @@ Needs Java 21 and the Android SDK (`platforms;android-37.0`, `build-tools;37.0.0
 export JAVA_HOME=~/Android/jdk-21 ANDROID_HOME=~/Android/Sdk
 ./gradlew testDebugUnitTest lintDebug      # everything CI checks, without a phone or an emulator
 ./gradlew installDebug                     # the test build, on a phone connected by USB
+./gradlew assembleRelease                  # the release build, unsigned
 ./gradlew --stop                           # frees the memory
 ```
 
 `LOOKS=/some/folder ./gradlew testDebugUnitTest --rerun` also saves a picture of each screen there: light, dark and 200% text.
 
-The test build is `dev.piragenth.coursemanager.test`. Don't install the final name (the release build) on any phone before it is registered with Google (#194).
+The test build is `dev.piragenth.coursemanager.test`. Only a release from GitHub is ever installed under the final name.
+
+## Release
+
+[`docs/runbooks/android-release.md`](../docs/runbooks/android-release.md). `.github/workflows/android-release.yml` is started by hand on `main`, builds the APK, waits for the product owner, then signs and publishes it with the scripts in `release/`. **Agents never approve a release.**
+
+- **`versionCode`** in `app/build.gradle.kts` is the whole version. The first release is 1. Raise it by hand for each later one, on a line of its own: the scripts read it.
+- **`RECORD=1 ./gradlew testDebugUnitTest --tests '*RecordedRequestsTest' --rerun`** writes everything the app sends to `tests/app-requests/<versionCode>.json`. Do it after a new `versionCode`, and after any change to a request. CI sends the requests of every version to the server again, so an old app keeps working. The file of a released version is never changed.
 
 ## Where things are
 
@@ -24,6 +32,7 @@ The test build is `dev.piragenth.coursemanager.test`. Don't install the final na
 | `api/` | `ApiClient`: the only code that talks to the server. `get` and `put` for `/api/v1`, signing in and out |
 | `session/` | `Sessions`: whether the Student is signed in. `SessionStore`: the encrypted file |
 | `reminders/` | `PhoneReminders`: whether the server may send this phone reminders. `ReminderNotifications`: shows one from its encrypted message, without calling the server. `ReminderService`: what Firebase calls |
+| `updates/` | `Updates`: asks GitHub at most once a day whether there is a newer version. Off in the test build |
 | `ui/` | `App`: Sign in or the signed-in screens, and their routes. One folder per screen |
 | `ui/theme/` | `Colour`: the website's colours. `AppTheme`: Material's parts in them |
 

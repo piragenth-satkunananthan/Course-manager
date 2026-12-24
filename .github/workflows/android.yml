@@ -1,17 +1,18 @@
-# The Android app (#191): build, tests on the JVM and lint. It has no secrets and signs nothing for release.
+# The Android app (#191): build, tests on the JVM and lint. It has no secrets. It builds the release too and signs it with a
+# key made for that run, so signing is tried before the first real release.
 name: Android
 on:
   push:
-    paths: ["android/**", "tests/api-examples/**", "tests/deadline-cases.json", "tests/attendance-cases.json", "tests/phone-messages.json", ".github/workflows/android.yml"]
+    paths: ["android/**", "tests/api-examples/**", "tests/app-requests/**", "tests/deadline-cases.json", "tests/attendance-cases.json", "tests/phone-messages.json", ".github/workflows/android.yml", ".github/workflows/android-release.yml"]
   pull_request:
-    paths: ["android/**", "tests/api-examples/**", "tests/deadline-cases.json", "tests/attendance-cases.json", "tests/phone-messages.json", ".github/workflows/android.yml"]
+    paths: ["android/**", "tests/api-examples/**", "tests/app-requests/**", "tests/deadline-cases.json", "tests/attendance-cases.json", "tests/phone-messages.json", ".github/workflows/android.yml", ".github/workflows/android-release.yml"]
 
 permissions: { contents: read }
 
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run: { working-directory: android }
     steps:
@@ -21,7 +22,30 @@ jobs:
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 21, cache: gradle }
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
-      - run: ./gradlew assembleDebug testDebugUnitTest lintDebug
+      - run: ./gradlew assembleDebug assembleRelease testDebugUnitTest lintDebug
+      - name: The release build is right, and can be signed (with a key made for this run)
+        run: |
+          built=app/build/outputs/apk/release/app-release-unsigned.apk
+          ./release/check-apk.sh "$built"
+          if ./release/check-apk.sh app/build/outputs/apk/debug/app-debug.apk; then echo "The test build passed as a release"; exit 1; fi
+          # A version comes from a machine that runs other people's code: nothing in it may be run.
+          if ./release/check-version.sh 'last[$(touch "$RUNNER_TEMP/ran")0]+9'; then exit 1; fi
+          [[ ! -e "$RUNNER_TEMP/ran" ]]
+          export ANDROID_KEYSTORE_PASSWORD=made-for-this-run
+          keytool -genkeypair -storetype PKCS12 -keystore "$RUNNER_TEMP/key.p12" -alias course-manager -keyalg RSA -keysize 4096 -validity 1 -dname CN=test -storepass:env ANDROID_KEYSTORE_PASSWORD
+          CERT_SHA256=$(keytool -exportcert -alias course-manager -keystore "$RUNNER_TEMP/key.p12" -storepass:env ANDROID_KEYSTORE_PASSWORD | sha256sum | cut -d' ' -f1)
+          ANDROID_KEYSTORE_BASE64=$(base64 -w0 "$RUNNER_TEMP/key.p12")
+          export CERT_SHA256 ANDROID_KEYSTORE_BASE64
+          ./release/sign-apk.sh "$built" "$RUNNER_TEMP/signed.apk"
+          ./release/check-apk.sh "$RUNNER_TEMP/signed.apk"
+      - name: What a released app sends is never rewritten
+        run: |
+          # Asked first, because git fails when it is told to fetch tags and there are none.
+          released=$(git ls-remote origin 'refs/tags/android-*')
+          [[ -z "$released" ]] || git fetch -q --depth=1 origin 'refs/tags/android-*:refs/tags/android-*'
+          for tag in $(git tag -l 'android-*'); do
+            git diff --exit-code "$tag" -- ":/tests/app-requests/${tag#android-}.json" || { echo "$tag is released. Raise versionCode and record a new file."; exit 1; }
+          done
       - if: failure()
         uses: actions/upload-artifact@v7
         with: { name: android-reports, path: android/app/build/reports, retention-days: 7 }

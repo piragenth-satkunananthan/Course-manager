@@ -2,6 +2,7 @@ package dev.piragenth.coursemanager.ui.home
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,18 +62,19 @@ import dev.piragenth.coursemanager.ui.settings.rememberAskAndroid
 import dev.piragenth.coursemanager.ui.theme.Colour
 import dev.piragenth.coursemanager.ui.timetable.classes
 import dev.piragenth.coursemanager.ui.unknownWord
+import dev.piragenth.coursemanager.updates.Updates
 
 /** The scrolling part of Home, for tests. */
 const val HOME_LIST = "home"
 
 /** The website's dashboard: what is due, today's classes, and what the AI changed. */
 @Composable
-fun HomeScreen(model: StudentViewModel, reminders: PhoneReminders, frame: Frame, details: Details) {
-    MainScaffold(stringResource(R.string.home), model, frame) { loaded -> Sections(loaded, model, reminders, details) }
+fun HomeScreen(model: StudentViewModel, reminders: PhoneReminders, updates: Updates?, frame: Frame, details: Details) {
+    MainScaffold(stringResource(R.string.home), model, frame) { loaded -> Sections(loaded, model, reminders, updates, details) }
 }
 
 @Composable
-private fun Sections(loaded: Loaded, model: StudentViewModel, reminders: PhoneReminders, details: Details) {
+private fun Sections(loaded: Loaded, model: StudentViewModel, reminders: PhoneReminders, updates: Updates?, details: Details) {
     val context = LocalContext.current
     val dashboard = loaded.dashboard
     val words = DateWords(LocalResources.current, loaded.twelveHour)
@@ -83,7 +85,12 @@ private fun Sections(loaded: Loaded, model: StudentViewModel, reminders: PhoneRe
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // Always there, though often empty: a list keeps its place, so an item that came above the first one would be out of sight.
-        item("reminders") { RemindersNotice(reminders) }
+        item("about the app") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (updates != null) UpdateNotice(updates)
+                RemindersNotice(reminders)
+            }
+        }
         items(dashboard.banners, { "banner ${it.kind}" }) { BannerNotice(it, model, words) { page -> context.openWebsite(page) } }
         for (section in dashboard.sections.distinct()) {
             when (section) {

@@ -12,13 +12,21 @@ import dev.piragenth.coursemanager.session.KeystoreKey
 import dev.piragenth.coursemanager.session.SavedCopyStore
 import dev.piragenth.coursemanager.session.SessionStore
 import dev.piragenth.coursemanager.session.Sessions
+import dev.piragenth.coursemanager.updates.Updates
 import java.io.File
 import java.time.Clock
 import kotlin.concurrent.thread
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /** What the screens are built from. Tests make their own, with a pretend server. */
-class AppParts(val sessions: Sessions, val api: ApiClient, val reminders: PhoneReminders, val clock: Clock = Clock.systemUTC())
+class AppParts(
+    val sessions: Sessions,
+    val api: ApiClient,
+    val reminders: PhoneReminders,
+    val clock: Clock = Clock.systemUTC(),
+    /** Null in the test build: it would offer the real app, which is a second app. */
+    val updates: Updates? = null,
+)
 
 open class CourseManager : Application() {
     /** Tests have another one, so that none of them reaches the live server. */
@@ -27,7 +35,9 @@ open class CourseManager : Application() {
     val parts by lazy {
         val sessions = sessions(this)
         val api = ApiClient(server, sessions)
-        AppParts(sessions, api, PhoneReminders(sessions, api, AndroidPhone(this)))
+        val clock = Clock.systemUTC()
+        val updates = if (BuildConfig.DEBUG) null else Updates(NEWEST_RELEASE.toHttpUrl(), File(noBackupFilesDir, "update"), clock)
+        AppParts(sessions, api, PhoneReminders(sessions, api, AndroidPhone(this)), clock, updates)
     }
 
     override fun onCreate() {
@@ -55,6 +65,8 @@ open class CourseManager : Application() {
     }
 
     companion object {
+        private const val NEWEST_RELEASE = "https://api.github.com/repos/piragenth-satkunananthan/Course-manager/releases/latest"
+
         /** The no-backup folder is one Android never copies off the phone. */
         internal fun sessions(context: Context) = Sessions(
             SessionStore(File(context.noBackupFilesDir, "session"), KeystoreKey("session")),

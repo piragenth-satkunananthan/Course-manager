@@ -8,6 +8,7 @@ import dev.piragenth.coursemanager.session.SessionKey
 import dev.piragenth.coursemanager.session.SessionState
 import dev.piragenth.coursemanager.session.SessionStore
 import dev.piragenth.coursemanager.session.Sessions
+import dev.piragenth.coursemanager.updates.Updates
 import java.io.File
 import java.time.Clock
 import java.time.DayOfWeek
@@ -117,6 +118,7 @@ class PretendServer : ExternalResource() {
     val sessionFile get() = File(folder.root, "session")
     val copyFile get() = File(folder.root, "copy")
     val phoneFile get() = File(folder.root, "phone")
+    val updateFile get() = File(folder.root, "update")
     val savedFiles get() = folder.root.walk().filter { it.isFile }.toList()
     val key = MemoryKey()
     val phoneKey = MemoryKey()
@@ -188,6 +190,9 @@ class PretendServer : ExternalResource() {
         val api = ApiClient(ours.url("/").newBuilder().host("localhost").build(), sessions, http)
         return AppParts(sessions, api, PhoneReminders(sessions, api, phone, patience).also { phone.reminders = it }, clock)
     }
+
+    /** The released app, version 1, with [other] as GitHub. */
+    fun withUpdates() = with(parts) { AppParts(sessions, api, reminders, clock, Updates(other.url("/releases/latest"), updateFile, clock, http, installed = 1)) }
 
     /** The app of a Student who is already signed in, and has answered whether to get reminders. */
     fun signedIn() {

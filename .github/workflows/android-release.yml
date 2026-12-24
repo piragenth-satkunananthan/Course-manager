@@ -1,0 +1,128 @@
+# A release of the Android app (#194, spec A7), started by hand on main. The first job builds and tests with no secrets. The
+# second waits until the product owner approves it, then signs that very APK and publishes it. Agents never approve.
+# How to release: docs/runbooks/android-release.md
+# Actions are named by commit here, unlike in the other workflows: a tag can be moved, and this one gets the signing key.
+name: Android release
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency: { group: android-release, cancel-in-progress: false }
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions: { contents: read, actions: read }
+    outputs:
+      version: ${{ steps.apk.outputs.version }}
+      sha256: ${{ steps.apk.outputs.sha256 }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    defaults:
+      run: { working-directory: android }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      # No bypass for administrators, one reviewer who may approve their own run, and main only (A7). This finds a mistake in
+      # the settings. It doesn't stop someone who can change them.
+      - name: The environment is as the product owner approved it
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          environment="repos/$GITHUB_REPOSITORY/environments/android-release"
+          rules=$(gh api "$environment" --jq '[.can_admins_bypass, .deployment_branch_policy.custom_branch_policies, (.protection_rules[] | select(.type == "required_reviewers") | .prevent_self_review, (.reviewers[] | .reviewer.login))] | map(tostring) | join(" ")')
+          branches=$(gh api "$environment/deployment-branch-policies" --jq '[.branch_policies[] | .type + " " + .name] | join(", ")')
+          echo "$rules / $branches"
+          [[ "$rules / $branches" == "false true false $GITHUB_REPOSITORY_OWNER / branch main" ]]
+      - name: The version is higher than every release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: ./release/check-version.sh "$(sed -nE 's/^ +versionCode = ([0-9]+)$/\1/p' app/build.gradle.kts)"
+      # The wrapper is a program in the repository, so it is checked against Gradle's published checksum before it runs.
+      - run: echo "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c
+      # No cache here: a release is built from the repository and nothing left behind by another run.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: 21 }
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
+      - run: ./gradlew testDebugUnitTest lintDebug assembleRelease
+      - name: The APK is a release, and which one
+        id: apk
+        run: |
+          built=app/build/outputs/apk/release/app-release-unsigned.apk
+          version=$(./release/check-apk.sh "$built")
+          sha256=$(sha256sum "$built" | cut -d' ' -f1)
+          mkdir "$RUNNER_TEMP/built"
+          cp "$built" "$RUNNER_TEMP/built/unsigned.apk"
+          { echo "version=$version"; echo "sha256=$sha256"; } >> "$GITHUB_OUTPUT"
+          {
+            echo "## Version $version waits for the product owner's approval"
+            echo "Last change in it: $(TZ=Asia/Colombo git log -1 --date=format-local:'%d %b %Y, %H:%M' --format='%s (%cd in Colombo)')"
+            echo
+            echo "Commit \`$GITHUB_SHA\`. Unsigned APK, SHA-256 \`$sha256\`."
+            echo
+            echo "Approve only a release you expected. What to look at first: docs/runbooks/android-release.md. Agents never approve."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-apk
+          path: ${{ runner.temp }}/built/unsigned.apk
+          if-no-files-found: error
+          retention-days: 35 # an approval may wait for 30
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: android-reports, path: android/app/build/reports, retention-days: 7 }
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: android-release # only here are the key and its password, and only after the approval
+    permissions: { contents: write }
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      BUILT_SHA256: ${{ needs.build.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { artifact-ids: "${{ needs.build.outputs.artifact }}", path: built }
+      # The build job runs other people's code (Gradle, its plugins, the libraries), so its outputs are only text until they
+      # are checked here, before the key is on this machine.
+      - name: It is the APK the first job built, and still the newest
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          [[ "$BUILT_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          ./android/release/check-version.sh "$VERSION"
+          echo "$BUILT_SHA256  built/unsigned.apk" | sha256sum -c
+          git fetch -q --depth=1 origin main
+          git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- android .github/workflows || { echo "::error::The app or a workflow has changed on main since this run began. Nothing is published. Start a new run."; exit 1; }
+      - name: Sign it, and prove that nothing else changed
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          # Public: the certificate registered in Google's Android Developer Console. With another key nothing is published.
+          CERT_SHA256: "REPLACE BEFORE THE MERGE: the SHA-256 shown in Google's console"
+        run: ./android/release/sign-apk.sh built/unsigned.apk "course-manager-$VERSION.apk"
+      - name: Publish
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: |
+          apk="course-manager-$VERSION.apk"
+          [[ "$(./android/release/check-apk.sh "$apk")" == "$VERSION" ]]
+          sha256=$(sha256sum "$apk" | cut -d' ' -f1)
+          {
+            echo "On the phone, download \`$apk\` and open it."
+            echo
+            echo "SHA-256: \`$sha256\`"
+            echo
+            echo "Built from $GITHUB_SHA by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Before signing its SHA-256 was \`$BUILT_SHA256\`."
+          } > notes.md
+          gh release create "android-$VERSION" "$apk" --target "$GITHUB_SHA" --title "Android app, version $VERSION" --notes-file notes.md --latest
+          # The question the app asks: is this now the newest release, with this very file? And can nobody swap the file any more?
+          for _ in 1 2 3 4 5 6; do
+            newest=$(gh api "repos/$GH_REPO/releases/latest" --jq '"\(.tag_name) \(.assets[0].digest) immutable=\(.immutable)"' || true)
+            [[ "$newest" != "android-$VERSION sha256:$sha256 immutable=true" ]] || exit 0
+            sleep 10
+          done
+          echo "::error::Don't install this release. GitHub says: $newest. With immutable=false, release immutability is off: see the runbook."
+          exit 1

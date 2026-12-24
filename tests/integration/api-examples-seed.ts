@@ -1,5 +1,6 @@
 // The made-up data behind tests/api-examples/ (#191): one row for every kind of thing GET /api/v1/dashboard can send, with
 // fixed ids and times, so the real route's reply is always the same. Everything here is invented: the repository is public.
+// Released apps' recordings (tests/app-requests/) use these ids and values: only add.
 import { encrypt, loadKey } from "@/server/crypto";
 import { auth } from "@/server/auth";
 import { db, pool } from "@/server/db/client";

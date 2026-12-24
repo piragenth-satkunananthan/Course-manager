@@ -1,6 +1,6 @@
 # Trying the Android app's test build on your phone
 
-For the product owner (#191, #192, #193, #195, #198). It takes about 10 minutes, part 5 needs a day with classes, and part 4 needs a phone that is left alone for a while. The test build uses the real site and your real account, so a tick in it is a real tick. On the phone it is called **Course-manager (test)** and has an id of its own, so it never gets in the way of the real app later.
+For the product owner (#191, #192, #193, #195, #198). It takes about 10 minutes, part 5 needs a day with classes, and part 4 needs a phone that is left alone for a while. The test build uses the real site and your real account, so a tick in it is a real tick. On the phone it is called **Course-manager (test)** and has an id of its own, so it can be installed beside the real app. **Once the real app is on the phone, tap Not now when the test build asks about reminders, or every reminder comes twice. When you have finished, sign out in it and remove it.**
 
 You need the phone (Android 13 or newer), a USB cable that carries data, and the laptop that has the project.
 
@@ -49,12 +49,14 @@ Write down what is wrong or unclear, with a screenshot if you can. Your screensh
 
 ## 4. Phone reminders
 
+Once the real app is on the phone, do this part only for a ticket that changes reminders. Turn **Phone reminders** off in the real app's App settings first, and on again afterwards.
+
 These work once the server has its Firebase key. A test build from before #193 shows an alert only as "You have a reminder. Open the app.", so install the new one over it (part 2). You stay signed in.
 
 **Set up the phone (once):**
 
 1. Open the app and sign in if you are signed out. It asks **Get reminders on this phone?** Tap **Continue**, then allow notifications.
-2. Put the app on Samsung's list of **Never sleeping apps**. Otherwise the phone may put it to sleep after a few days, and reminders stop: Settings → **Battery and device care** → **Battery** → **Background usage limits** → **Never sleeping apps** → **+** → **Course-manager (test)** → **Add**. This path is from Samsung's general help and isn't confirmed for the Galaxy A05. If it differs, search Settings for "Background usage limits", and write the real path here.
+2. Put the app on Samsung's list of **Never sleeping apps**. Otherwise the phone may put it to sleep after a few days, and reminders stop: Settings → **Battery and device care** → **Battery** → **Background usage limits** → **Never sleeping apps** → **+** → **Course-manager (test)** → **Add**. This path is from Samsung's general help and isn't confirmed for the Galaxy A06. If it differs, search Settings for "Background usage limits", and write the real path here.
 3. After the phone restarts, unlock it once. Until then no reminder can be shown.
 
 **Then check:**

@@ -403,6 +403,8 @@ There is one role: the Student. The risk being managed is a coding mistake that 
 
 **Transport (D3): REST over JSON, under `/api/v1`.** Pages are still rendered on the server: a page's first load reads through `src/server/data/` directly, with no HTTP round trip. Every write, and every read a script or future app could need, goes through these endpoints. Browser components call them with `fetch` and then `router.refresh()`. Each request and response body is a zod schema in `src/shared/schemas/`, imported by both the handlers and the browser code, so types aren't duplicated. That schema folder is the contract.
 
+**`/api/v1` only gains things (#194).** The Android app on a phone can be months old. A route, a field in a reply, or a value that a request may hold is never removed or renamed. A field in a reply never becomes null or missing if it wasn't. A request never needs something new. Anything else goes to `/api/v2`. CI replays what every released app sends (`tests/app-requests/`) and compares the replies.
+
 **Every handler is wrapped by `withStudent()`** (`src/server/http/`). The wrapper:
 
 1. Resolves the Better Auth session, and returns 401 if there is none.
