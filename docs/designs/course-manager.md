@@ -438,7 +438,7 @@ The main ones:
 |---|---|
 | `Semester` | `id, name, startDate, endDate, isCurrent, archivedAt, version` |
 | `Course` | `id, semesterId, code, name, lecturerName, colour, archivedAt, nicknames[{id, nickname}]` |
-| `ClassSession` | `id, courseId, kind, weekday, startTime, endTime, location` |
+| `ClassSession` | `id, courseId, kind, weekday, startTime, endTime, location, repeatEveryWeeks, startsWeek, sessionGroupId, effectiveFrom, effectiveUntil, version` |
 | `Occurrence` | `classSessionId, courseId, courseCode, colour, date, startTime, endTime, location, kind, status (normal\|cancelled\|rescheduled\|extra), sessionChangeId, sessionChangeVersion` |
 | `SessionChange` | `id, courseId, classSessionId, kind, originalDate, newDate, newStartTime, newEndTime, newLocation, version` |
 | `Assignment` | `id, courseId, courseCode, title, description, dueDate, dueTime, timeAnnounced, dueAt, status, submittedAt, submitWhere, isGroupWork, source, version` |
@@ -462,10 +462,11 @@ The main ones:
 | `POST /api/v1/semesters/:id/set-current` · `POST /api/v1/semesters/:id/archive` | none | Semester (archiving erases stored message text, as decided in D1) |
 | `GET /api/v1/semesters/:id/off-days` · `POST /api/v1/semesters/:id/off-days` · `DELETE /api/v1/off-days/:id` | POST: `{kind, date, name?}` (a Break Week by any day in it; stored by its Monday) | list by date · OffDay `{id, semesterId, kind, date, endDate, name}` (201) · 204. 400 on `date`: outside the Semester, a duplicate, or a Holiday inside a Break Week (#44) |
 | `GET /api/v1/courses` · `POST /api/v1/courses` | `{semesterId, code, name, lecturerName?, colour, practicalOfCourseId?}` | list · Course (with `practicalOfCourseId`) |
-| `GET /api/v1/courses/:id` | none | Course with Class Sessions, Assignments, Exams and Nicknames |
+| `GET /api/v1/courses/:id` | none | Course (with its Nicknames and Session Groups). Its Class Sessions, Assignments and Exams have their own endpoints below |
 | `PATCH /api/v1/courses/:id` | `{code?, name?, lecturerName?, colour?, practicalOfCourseId?, mySessionGroupId?}` (`null` clears either) | Course (the AI never writes Courses, so no version check) |
 | `POST /api/v1/courses/:id/archive` · `DELETE /api/v1/courses/:id?confirmCode=CS2010` | none | Course · 204 |
 | `POST /api/v1/courses/:id/nicknames` · `DELETE /api/v1/nicknames/:id` | `{nickname}` | Nickname · 204 |
+| `GET /api/v1/courses/:id/class-sessions` | none | list of the Course's weekly Class Sessions, by weekday, start time and `effectiveFrom`: each a Class Session (as from `PATCH` below) with `sessionGroupName` (null for everyone) and `otherSessionGroup` (true when it is for a group other than the Student's own, once they picked one) (#208) |
 | `POST /api/v1/courses/:id/class-sessions` | `{kind, weekday, startTime, endTime, location?, repeatEveryWeeks? (1 or 2), startsWeek? (1–30), sessionGroupId? (a group of this Course, else 400)}` | Class Session (with `repeatEveryWeeks`, `startsWeek`, `sessionGroupId`) |
 | `POST /api/v1/courses/:id/session-groups` · `PATCH /api/v1/session-groups/:id` · `DELETE /api/v1/session-groups/:id` | `{name}` | SessionGroup `{id, courseId, name}` (201) · SessionGroup · 204, or 409 `CONFLICT` "Group B has 2 classes. Change or delete them first." A taken name is 400 on `name` (#47). `PATCH /courses/:id` also takes `mySessionGroupId` (null clears it); a Course returns `sessionGroups` and `mySessionGroupId`. |
 | `PATCH /api/v1/class-sessions/:id` · `DELETE /api/v1/class-sessions/:id` | same fields, all optional, plus `expectedVersion` (#136) · `?expectedVersion=` | Class Session (with `effectiveFrom`, `effectiveUntil`, `version`) · 204 |
