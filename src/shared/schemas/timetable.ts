@@ -36,6 +36,9 @@ export const ClassSession = z.object({
   effectiveFrom: z.string().nullable(), effectiveUntil: z.string().nullable(), version: z.number().int(), // #136
 });
 export type ClassSession = z.infer<typeof ClassSession>;
+/** #208: a Course's weekly class with what its page also shows: its Session Group's name, and whether that isn't the Student's own group. */
+export const CourseClassSession = ClassSession.extend({ sessionGroupName: z.string().nullable(), otherSessionGroup: z.boolean() });
+export type CourseClassSession = z.infer<typeof CourseClassSession>;
 
 // ---- Session Changes (one occurrence) ----
 export const SessionChangeCreate = z.discriminatedUnion("kind", [
