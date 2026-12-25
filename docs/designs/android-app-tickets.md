@@ -219,7 +219,7 @@ A throwaway test, not a screen. Android's formatted text input is new, and its g
 
 Built the way ticket 15 tested: a field for each paragraph, with the Note's data as the only truth.
 
-- [ ] **First, 15 minutes on the real phone with the editor from `spikes/android-note/`:** type with suggestions on, swipe, dictate, press Enter and Backspace in a list in a list and at the last visible line, and undo. **If Backspace at the start of a line or typing straight after Enter can't be made reliable there, stop and ask:** writing Notes then stays on the website
+- [x] **First, 15 minutes on the real phone with the editor from `spikes/android-note/`:** (2026-12-25: the product owner reported no problems) type with suggestions on, swipe, dictate, press Enter and Backspace in a list in a list and at the last visible line, and undo. **If Backspace at the start of a line or typing straight after Enter can't be made reliable there, stop and ask:** writing Notes then stays on the website
 - [ ] The tests of ticket 15 pass against the app's own editor, on a phone-sized screen
 - [ ] Buttons for bold, italic, headings, lists, links and code change only the selected text or its block. They were not part of the test, so they get the same before-and-after check
 - [ ] Undo is the editor's own, never a text field's. The product owner decides whether Redo, a line break inside a paragraph and links from typed addresses are wanted

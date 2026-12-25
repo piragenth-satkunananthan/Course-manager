@@ -51,6 +51,7 @@ import dev.piragenth.coursemanager.ui.home.HOME_LIST
 import dev.piragenth.coursemanager.ui.notes.FilesApp
 import dev.piragenth.coursemanager.ui.notes.NOTE
 import dev.piragenth.coursemanager.ui.notes.choose
+import dev.piragenth.coursemanager.ui.notes.edit.WRITING
 import dev.piragenth.coursemanager.ui.search.SEARCH_LIST
 import dev.piragenth.coursemanager.ui.theme.AppTheme
 import dev.piragenth.coursemanager.ui.theme.Colour
@@ -421,6 +422,35 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         screen.onNodeWithContentDescription("Refresh").performClick()
         waitFor("Notes aren't kept on this phone. Connect to read them.")
         check("note-offline", "Notes aren't kept on this phone. Connect to read them.", "Try again")
+    }
+
+    @Test
+    fun `writing a Note`() {
+        openFull()
+        openNote()
+        screen.waitUntil(10_000) { screen.onAllNodes(hasTestTag(NOTE)).fetchSemanticsNodes().isNotEmpty() }
+        check("note-with-edit")
+        screen.onNodeWithContentDescription("Edit").performClick()
+        screen.waitUntil(10_000) { screen.onAllNodes(hasTestTag(WRITING)).fetchSemanticsNodes().isNotEmpty() }
+        check("writing-top")
+        screen.onNodeWithTag(WRITING).performScrollToNode(hasText("def depth", substring = true))
+        check("writing-code")
+        screen.onNodeWithTag(WRITING).performScrollToNode(hasText("What a tree is", substring = true))
+        screen.onNodeWithText("What a tree is", substring = true).performClick()
+        server.answer(409, example("note-changed"))
+        screen.onNodeWithContentDescription("Heading").performClick()
+        screen.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED) // saves at once
+        screen.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        waitFor("This Note was changed on another device.")
+        check("writing-changed", "This Note was changed on another device.", "Keep mine", "Load the other version", "Not saved")
+        screen.onNodeWithText("Load the other version").performClick()
+        checkDialog("writing-load", "Replace your text with the other version?", "Your unsaved text will be lost.", "Replace")
+        screen.onNodeWithText("Cancel").performClick()
+        screen.onNodeWithContentDescription("Link").performClick()
+        checkDialog("writing-link", "Leave the address empty to remove the link.", "Save link")
+        screen.onNodeWithText("Cancel").performClick()
+        screen.onNodeWithContentDescription("Back").performClick()
+        checkDialog("writing-leaving", "Discard what isn't saved?", "Your last changes to this Note aren't on the server yet.", "Keep editing", "Discard")
     }
 
     @Test

@@ -4,15 +4,20 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.piragenth.coursemanager.AppParts
 import dev.piragenth.coursemanager.api.AssignmentBody
 import dev.piragenth.coursemanager.api.Deadline
 import dev.piragenth.coursemanager.api.DeadlineBody
 import dev.piragenth.coursemanager.api.DeadlineItem
 import dev.piragenth.coursemanager.api.ExamBody
+import dev.piragenth.coursemanager.api.Note
 import dev.piragenth.coursemanager.ui.Form
 import dev.piragenth.coursemanager.ui.FormNotice
+import dev.piragenth.coursemanager.ui.notes.edit.NoteWriting
 import dev.piragenth.coursemanager.ui.timetable.ClassDraft
 import java.time.LocalDate
 import java.time.LocalTime
@@ -24,6 +29,22 @@ import java.time.LocalTime
 class Drafts : ViewModel() {
     var open by mutableStateOf<DeadlineDraft?>(null)
     var ofClass by mutableStateOf<ClassDraft?>(null)
+    var note by mutableStateOf<NoteWriting?>(null)
+
+    fun write(note: Note, owner: String, parts: AppParts) {
+        this.note = NoteWriting(note, owner, parts.api, viewModelScope, parts.clock)
+    }
+
+    fun closeNote() {
+        note?.saver?.stop()
+        note = null
+    }
+
+    /** An unsaved Note also outlives the app being closed by the phone, see [NoteWriting.kept]. */
+    fun keeper(parts: AppParts) = Saver<Drafts, String>(
+        save = { it.note?.kept() },
+        restore = { kept -> apply { if (note == null) note = NoteWriting.from(kept, parts.api, viewModelScope, parts.clock) } },
+    )
 }
 
 /**

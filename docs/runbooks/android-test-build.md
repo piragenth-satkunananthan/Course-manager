@@ -213,7 +213,22 @@ On a Note made for this, with files that may be deleted.
 | 108 | Go back while a file is on its way | ask first |
 | 109 | Delete one with ⋮ | ask first, and then it is gone on the website too |
 
-## 13. Afterwards
+## 13. Writing a Note
+
+On a Note made for this.
+
+| # | Do this | It should |
+|---|---|---|
+| 110 | Open the Note and tap the pencil. Type a few lines fast, with Enter between them | put every letter where it belongs, and say "Saved" with the time about 2 seconds after the last one |
+| 111 | Press Backspace at the start of a line, also in a list in a list | join it with the line above, or take it out of the inner list |
+| 112 | Select words and try each button above the keyboard, then Undo until it is grey | change only those words or that line, and end with the Note as it was |
+| 113 | Open the same Note on the website | show the same text and styles, and stay unchanged there |
+| 114 | Change the Note on the website while the writing page is open on the phone, then type on the phone | say that it was changed on another device. Try "Keep mine" once and "Load the other version" once |
+| 115 | Turn on airplane mode, type, and go back | say that the changes aren't on the server yet. Keep editing, turn airplane mode off: "Saved" |
+| 116 | Type something, turn the phone, and leave the app for a minute | still show all of it |
+| 117 | Type in Tamil or Sinhala, with suggestions, and by swiping or speaking if you use that | write the right words |
+
+## 14. Afterwards
 
 - **Turn USB debugging off**, and Auto Blocker on again. A test build is open to inspection: with USB debugging on, someone with your unlocked phone and a cable could copy your session out of it.
 - Remove the test build when you no longer need it. Signing out first ends its session on the server.

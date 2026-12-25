@@ -20,6 +20,7 @@ import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonElement
 
 /** One Note, in memory only (A9). */
 class NoteViewModel(private val api: ApiClient, private val files: StoredFiles, private val id: String, private val clock: Clock) : ViewModel() {
@@ -84,6 +85,13 @@ class NoteViewModel(private val api: ApiClient, private val files: StoredFiles, 
     private fun change(attachments: (List<Attachment>) -> List<Attachment>) {
         changes++
         shown = shown?.run { Shown(note.with(attachments(note.attachments)), rows, at) }
+    }
+
+    /** It was written here: that shows at once, and the rest is asked for again. */
+    fun wrote(title: String, body: JsonElement, version: Int) {
+        changes++
+        shown = shown?.run { Shown(note.with(title, body, version), noteRows(body), at) }
+        load()
     }
 
     fun delete(attachment: Attachment) {
