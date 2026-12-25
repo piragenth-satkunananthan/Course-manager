@@ -28,7 +28,7 @@ The product owner approved every recommendation below on 2026-12-23.
 | A2 | When may it start? You put the app after the Zoom work (#124), and four of its tickets are still open. The last ones need a real online class and a week on the live site. | **Start once the Zoom tickets are only waiting for real classes**, not when the last one is closed. | Both may need your attention in the same weeks. |
 | A3 | How does a reminder reach the phone? | **Our server sends it through Firebase, Google's free notification service, as well as the email.** The text is encrypted first, with a key only our server and your phone have. The phone can't do this alone: only the server knows about a Deadline that a group message added while the app was closed. | You make a free Firebase project (no payment card). Google sees that your phone got a message and when, not what it says. A phone can still hold a reminder back, so **the email always stays**. |
 | A4 | Which reminders go to the phone? | **The Final Reminder, the second reminder, and alerts that need action** (such as "WhatsApp logged the app out"), with the same times and settings as the emails. Not the Daily Digest or each Auto Change. **Also turn on the second reminder, 1 day before**, in the website's Settings → Notifications. It exists already and is off unless you turned it on. | Each reminder comes twice, by phone and email. Without the second one the phone speaks only 4 hours before, which is too late to start a lab report. |
-| A5 | Notes on the phone? | **Later: read them in version 3, write them in version 4**, and write only if a small test passes. The app must never damage a Note holding something it can't show. | Writing may be dropped. |
+| A5 | Notes on the phone? | **Later: read them in version 3, write them in version 4**, and write only if a small test passes (it did, see "Writing Notes: the test"). The app must never damage a Note holding something it can't show. | Writing may be dropped. |
 
 **The two choices for A1:**
 
@@ -154,6 +154,28 @@ The full design is in ADR-0009. What the Student notices: the same email and pas
 - Changes are switched off while offline. Nothing is queued: a Submitted tick that never reached the server would be worse than none.
 - **Only a fixed list of fields is saved** (A9), so a field added to the server later is left out by itself. Descriptions, Exam topics, `onlineLink`, `onlineLinkFrom`, `highlightedChanges` and `recentAutoChanges` are not on it: they can hold message text, sender names or Zoom links.
 
+## Writing Notes: the test (ticket 15)
+
+**Can the app edit a Note without losing anything? Yes, so ticket 16 stays. It starts with 15 minutes on the real phone.** Tested on 2026-12-24 on a laptop, with made-up Notes only, in `spikes/android-note/`.
+
+- **How it works:** each paragraph, heading, list item and code block is a text field of its own. The Note's data is changed only where the Student types, and a Note is never rebuilt from the fields.
+- **Result:** with nothing typed, a Note stays identical. Otherwise only the typed part differs, also for Enter, Backspace, pasted lines and Undo in lists in lists. In 1,180 of 1,184 comparisons the Note came out exactly as in the website's editor; in the other 4 a Backspace keeps every word but puts the line somewhere else.
+- **The next letter lands in the right paragraph** after Enter, Backspace, paste and Undo, on a phone-sized screen too, at its last line and far off it. The first version got this wrong; it is corrected and tested.
+- **One formatted text field for the whole Note doesn't work:** it loses link addresses, empty headings and code languages, and its Undo loses the styles.
+- **Compose version:** Foundation 1.12.1, the one the app already has. It is a stable release, and no new library is needed.
+
+**What the Student will notice:**
+
+- **Text can't be selected across two paragraphs**, so copying or deleting several at once is done on the website.
+- Unless ticket 16 adds them: no Redo, no line break inside a paragraph, and a typed web address doesn't become a link.
+- A Note with a shape the website's editor would never make opens read-only.
+
+**Not proven:**
+
+- **How the phone's own keyboard behaves:** suggestions, swipe, dictation, and Backspace at the start of a line, which relies on an invisible character in each field.
+- TalkBack, and speed on the phone with a long Note.
+- **Not built or tried:** the buttons for bold, headings, lists, links and code; Delete at the end of a line; turning the phone while writing; autosave; typing in Sinhala or Tamil.
+
 ## What the server needs
 
 | Change | Version |
@@ -241,4 +263,4 @@ Checked on 2026-12-23.
 - **Phone reminders:** [show it at once](https://firebase.google.com/docs/cloud-messaging/android-message-priority) · [encrypting the text](https://firebase.google.com/docs/cloud-messaging/encryption) · [the new format, preview](https://firebase.google.com/docs/cloud-messaging/send/v2-api) · [the old one is deprecated](https://developer.android.com/training/monitoring-device-state/doze-standby) · [when the address changes](https://firebase.google.com/docs/cloud-messaging/manage-tokens) · [installation ids instead of tokens](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids) · [the settings file](https://firebase.google.com/docs/android/setup) · [lock screen](https://developer.android.com/develop/ui/views/notifications/build-notification) · [permission](https://developer.android.com/develop/ui/views/notifications/notification-permission) · [price](https://firebase.google.com/pricing)
 - **Safety on the phone:** [Keystore](https://developer.android.com/privacy-and-security/keystore) · [backups](https://developer.android.com/identity/data/autobackup)
 - **Signing:** [app signing](https://developer.android.com/studio/publish/app-signing) · [GitHub environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) · [approving through the API](https://docs.github.com/en/rest/actions/workflow-runs)
-- **Building:** [Java for Robolectric](https://robolectric.org/compatibility_table/) · [Android Gradle Plugin 9.5](https://developer.android.com/build/releases/agp-9-5-0-release-notes) · [Android Studio's minimum](https://developer.android.com/studio/install) · [formatted text input](https://developer.android.com/develop/ui/compose/text/rich-text-input)
+- **Building:** [Java for Robolectric](https://robolectric.org/compatibility_table/) · [Android Gradle Plugin 9.5](https://developer.android.com/build/releases/agp-9-5-0-release-notes) · [Android Studio's minimum](https://developer.android.com/studio/install) · [formatted text input](https://developer.android.com/develop/ui/compose/text/rich-text-input) · [Compose Foundation versions](https://developer.android.com/jetpack/androidx/releases/compose-foundation)

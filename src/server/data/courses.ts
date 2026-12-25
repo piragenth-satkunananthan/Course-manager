@@ -5,7 +5,9 @@ import { eraseAttachmentBlobs, withFilesLock } from "@/server/data/attachments";
 import { course, courseNickname, semester, sessionGroup, waSession } from "@/server/db/schema";
 import { invalid, notFound } from "@/server/http/errors";
 import type { Course, CourseCreate, CourseUpdate, Nickname } from "@/shared/schemas/course";
+import type { CourseClassSession } from "@/shared/schemas/timetable";
 import { assertGroupOf } from "./session-groups";
+import { listClassSessions } from "./timetable";
 import { isUniqueViolation, iso } from "./util";
 
 type Row = typeof course.$inferSelect;
@@ -80,6 +82,16 @@ export async function getCourse(studentId: string, id: string) {
   const [row] = await db.select().from(course).where(mine(studentId, id));
   if (!row) throw notFound("Course");
   return toCourse(studentId, row);
+}
+
+/** The Course's weekly classes as its page shows them (#208), or 404. */
+export async function courseClassSessions(studentId: string, id: string): Promise<CourseClassSession[]> {
+  const { sessionGroups, mySessionGroupId } = await getCourse(studentId, id);
+  return (await listClassSessions(studentId, id)).map((s) => ({
+    ...s,
+    sessionGroupName: sessionGroups.find((g) => g.id === s.sessionGroupId)?.name ?? null,
+    otherSessionGroup: !!mySessionGroupId && !!s.sessionGroupId && s.sessionGroupId !== mySessionGroupId,
+  }));
 }
 
 export async function createCourse(studentId: string, input: CourseCreate) {

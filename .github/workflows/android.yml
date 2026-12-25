@@ -40,7 +40,9 @@ jobs:
           ./release/check-apk.sh "$RUNNER_TEMP/signed.apk"
       - name: What a released app sends is never rewritten
         run: |
-          git fetch -q --depth=1 origin 'refs/tags/android-*:refs/tags/android-*'
+          # Asked first, because git fails when it is told to fetch tags and there are none.
+          released=$(git ls-remote origin 'refs/tags/android-*')
+          [[ -z "$released" ]] || git fetch -q --depth=1 origin 'refs/tags/android-*:refs/tags/android-*'
           for tag in $(git tag -l 'android-*'); do
             git diff --exit-code "$tag" -- ":/tests/app-requests/${tag#android-}.json" || { echo "$tag is released. Raise versionCode and record a new file."; exit 1; }
           done
