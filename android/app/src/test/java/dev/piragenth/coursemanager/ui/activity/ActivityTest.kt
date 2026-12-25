@@ -230,8 +230,9 @@ class ActivityTest {
         open()
         for (item in listOf("5", "null", "[]", """{"type":{"a":1},"id":5}""", """{"type":"auto_change","id":"1"}""", """{}""")) {
             shows(item)
+            val before = server.pagesRead.count { it == activity("all") }
             if (item == "5") tab("Activity") else screen.onNodeWithText("Try again").performClick()
-            screen.waitUntil("it was read", WAIT) { server.pagesRead.last() == activity("all") }
+            screen.waitUntil("it was read", WAIT) { server.pagesRead.count { it == activity("all") } > before }
             waitFor("The Activity Log couldn't be loaded. Try again.")
         }
         tab("Home")
