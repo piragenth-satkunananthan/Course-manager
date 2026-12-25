@@ -1,0 +1,1462 @@
+{
+ "empty": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "paragraph"
+   }
+  ]
+ },
+ "styles": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "Plain, "
+     },
+     {
+      "type": "text",
+      "text": "bold",
+      "marks": [
+       {
+        "type": "bold"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": ", "
+     },
+     {
+      "type": "text",
+      "text": "italic",
+      "marks": [
+       {
+        "type": "italic"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": ", "
+     },
+     {
+      "type": "text",
+      "text": "struck",
+      "marks": [
+       {
+        "type": "strike"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": ", "
+     },
+     {
+      "type": "text",
+      "text": "underlined",
+      "marks": [
+       {
+        "type": "underline"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": " and "
+     },
+     {
+      "type": "text",
+      "text": "code()",
+      "marks": [
+       {
+        "type": "code"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": "."
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "bold first",
+      "marks": [
+       {
+        "type": "bold"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": "bold and italic",
+      "marks": [
+       {
+        "type": "bold"
+       },
+       {
+        "type": "italic"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": "four at once",
+      "marks": [
+       {
+        "type": "bold"
+       },
+       {
+        "type": "italic"
+       },
+       {
+        "type": "strike"
+       },
+       {
+        "type": "underline"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": "italic last",
+      "marks": [
+       {
+        "type": "italic"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "See "
+     },
+     {
+      "type": "text",
+      "text": "the made-up page",
+      "marks": [
+       {
+        "type": "link",
+        "attrs": {
+         "href": "https://example.com/a?b=1&c=2#d"
+        }
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": " or "
+     },
+     {
+      "type": "text",
+      "text": "bold link",
+      "marks": [
+       {
+        "type": "link",
+        "attrs": {
+         "href": "http://example.com/"
+        }
+       },
+       {
+        "type": "bold"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": "rest of it",
+      "marks": [
+       {
+        "type": "link",
+        "attrs": {
+         "href": "http://example.com/"
+        }
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": " or write to "
+     },
+     {
+      "type": "text",
+      "text": "a tutor",
+      "marks": [
+       {
+        "type": "link",
+        "attrs": {
+         "href": "mailto:tutor@example.com"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "one link",
+      "marks": [
+       {
+        "type": "link",
+        "attrs": {
+         "href": "https://example.com/1"
+        }
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": "next link",
+      "marks": [
+       {
+        "type": "link",
+        "attrs": {
+         "href": "https://example.com/2"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "Line one"
+     },
+     {
+      "type": "hardBreak"
+     },
+     {
+      "type": "text",
+      "text": "line two"
+     },
+     {
+      "type": "hardBreak",
+      "marks": [
+       {
+        "type": "bold"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": "bold line three",
+      "marks": [
+       {
+        "type": "bold"
+       }
+      ]
+     },
+     {
+      "type": "hardBreak"
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "hardBreak"
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "Ünïcödé 👩‍🔬 "
+     },
+     {
+      "type": "text",
+      "text": "👍🏽",
+      "marks": [
+       {
+        "type": "bold"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": " தமிழ் සිංහල עברית é  two spaces hard space "
+     }
+    ]
+   }
+  ]
+ },
+ "blocks": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "heading",
+    "attrs": {
+     "level": 2
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "Week 1: "
+     },
+     {
+      "type": "text",
+      "text": "graphs",
+      "marks": [
+       {
+        "type": "italic"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "paragraph"
+   },
+   {
+    "type": "heading",
+    "attrs": {
+     "level": 3
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "A smaller heading"
+     }
+    ]
+   },
+   {
+    "type": "heading",
+    "attrs": {
+     "level": 3
+    }
+   },
+   {
+    "type": "heading",
+    "attrs": {
+     "level": 2
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "Read "
+     },
+     {
+      "type": "text",
+      "text": "this",
+      "marks": [
+       {
+        "type": "link",
+        "attrs": {
+         "href": "https://example.com/h"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "codeBlock",
+    "attrs": {
+     "language": "sql"
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "select *\n\n  from t -- two spaces\n\twhere a < 1;\n"
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "After code"
+     }
+    ]
+   },
+   {
+    "type": "codeBlock",
+    "attrs": {
+     "language": null
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "no language"
+     }
+    ]
+   },
+   {
+    "type": "codeBlock",
+    "attrs": {
+     "language": "kotlin"
+    }
+   },
+   {
+    "type": "horizontalRule"
+   },
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "Between two lines"
+     }
+    ]
+   },
+   {
+    "type": "horizontalRule"
+   },
+   {
+    "type": "horizontalRule"
+   },
+   {
+    "type": "blockquote",
+    "content": [
+     {
+      "type": "paragraph",
+      "content": [
+       {
+        "type": "text",
+        "text": "Quoted"
+       }
+      ]
+     },
+     {
+      "type": "heading",
+      "attrs": {
+       "level": 3
+      },
+      "content": [
+       {
+        "type": "text",
+        "text": "Heading in a quote"
+       }
+      ]
+     },
+     {
+      "type": "blockquote",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "Quoted twice"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "codeBlock",
+      "attrs": {
+       "language": null
+      },
+      "content": [
+       {
+        "type": "text",
+        "text": "quoted code"
+       }
+      ]
+     },
+     {
+      "type": "horizontalRule"
+     },
+     {
+      "type": "paragraph"
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "Last"
+     }
+    ]
+   }
+  ]
+ },
+ "lists": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "Before"
+     }
+    ]
+   },
+   {
+    "type": "bulletList",
+    "content": [
+     {
+      "type": "listItem",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "one"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "listItem",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "two "
+         },
+         {
+          "type": "text",
+          "text": "bold",
+          "marks": [
+           {
+            "type": "bold"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "bulletList",
+        "content": [
+         {
+          "type": "listItem",
+          "content": [
+           {
+            "type": "paragraph",
+            "content": [
+             {
+              "type": "text",
+              "text": "two one"
+             }
+            ]
+           },
+           {
+            "type": "orderedList",
+            "content": [
+             {
+              "type": "listItem",
+              "content": [
+               {
+                "type": "paragraph",
+                "content": [
+                 {
+                  "type": "text",
+                  "text": "two one a"
+                 }
+                ]
+               }
+              ]
+             },
+             {
+              "type": "listItem",
+              "content": [
+               {
+                "type": "paragraph",
+                "content": [
+                 {
+                  "type": "text",
+                  "text": "two one b"
+                 }
+                ]
+               },
+               {
+                "type": "bulletList",
+                "content": [
+                 {
+                  "type": "listItem",
+                  "content": [
+                   {
+                    "type": "paragraph",
+                    "content": [
+                     {
+                      "type": "text",
+                      "text": "deep "
+                     },
+                     {
+                      "type": "text",
+                      "text": "link",
+                      "marks": [
+                       {
+                        "type": "link",
+                        "attrs": {
+                         "href": "https://example.com/deep"
+                        }
+                       }
+                      ]
+                     }
+                    ]
+                   }
+                  ]
+                 },
+                 {
+                  "type": "listItem",
+                  "content": [
+                   {
+                    "type": "paragraph"
+                   }
+                  ]
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "listItem",
+          "content": [
+           {
+            "type": "paragraph",
+            "content": [
+             {
+              "type": "text",
+              "text": "two two"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "listItem",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "three"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "Between"
+     }
+    ]
+   },
+   {
+    "type": "orderedList",
+    "content": [
+     {
+      "type": "listItem",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "first"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "second paragraph of first"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "listItem",
+      "content": [
+       {
+        "type": "paragraph"
+       }
+      ]
+     },
+     {
+      "type": "listItem",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "third"
+         }
+        ]
+       },
+       {
+        "type": "bulletList",
+        "content": [
+         {
+          "type": "listItem",
+          "content": [
+           {
+            "type": "paragraph",
+            "content": [
+             {
+              "type": "text",
+              "text": "bullet in a number"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "after the inner list"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "bulletList",
+    "content": [
+     {
+      "type": "listItem",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "everything:"
+         }
+        ]
+       },
+       {
+        "type": "heading",
+        "attrs": {
+         "level": 2
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "a heading"
+         }
+        ]
+       },
+       {
+        "type": "codeBlock",
+        "attrs": {
+         "language": "js"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "if (a) {\n  b();\n}"
+         }
+        ]
+       },
+       {
+        "type": "blockquote",
+        "content": [
+         {
+          "type": "paragraph",
+          "content": [
+           {
+            "type": "text",
+            "text": "a quote"
+           }
+          ]
+         },
+         {
+          "type": "bulletList",
+          "content": [
+           {
+            "type": "listItem",
+            "content": [
+             {
+              "type": "paragraph",
+              "content": [
+               {
+                "type": "text",
+                "text": "a list in the quote"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "type": "listItem",
+            "content": [
+             {
+              "type": "paragraph",
+              "content": [
+               {
+                "type": "text",
+                "text": "its second"
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "orderedList",
+          "content": [
+           {
+            "type": "listItem",
+            "content": [
+             {
+              "type": "paragraph"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "paragraph",
+          "content": [
+           {
+            "type": "text",
+            "text": "quote end"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "horizontalRule"
+       },
+       {
+        "type": "orderedList",
+        "content": [
+         {
+          "type": "listItem",
+          "content": [
+           {
+            "type": "paragraph",
+            "content": [
+             {
+              "type": "text",
+              "text": "n1"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "listItem",
+          "content": [
+           {
+            "type": "paragraph",
+            "content": [
+             {
+              "type": "text",
+              "text": "n2"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "bulletList",
+        "content": [
+         {
+          "type": "listItem",
+          "content": [
+           {
+            "type": "paragraph",
+            "content": [
+             {
+              "type": "text",
+              "text": "b1"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "blockquote",
+    "content": [
+     {
+      "type": "bulletList",
+      "content": [
+       {
+        "type": "listItem",
+        "content": [
+         {
+          "type": "paragraph",
+          "content": [
+           {
+            "type": "text",
+            "text": "list in a quote"
+           }
+          ]
+         },
+         {
+          "type": "orderedList",
+          "content": [
+           {
+            "type": "listItem",
+            "content": [
+             {
+              "type": "paragraph",
+              "content": [
+               {
+                "type": "text",
+                "text": "and in that"
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "paragraph",
+      "content": [
+       {
+        "type": "text",
+        "text": "end of quote"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "bulletList",
+    "content": [
+     {
+      "type": "listItem",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "item"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "listItem",
+      "content": [
+       {
+        "type": "paragraph"
+       },
+       {
+        "type": "bulletList",
+        "content": [
+         {
+          "type": "listItem",
+          "content": [
+           {
+            "type": "paragraph",
+            "content": [
+             {
+              "type": "text",
+              "text": "under an empty item"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "After"
+     }
+    ]
+   }
+  ]
+ },
+ "deepest": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "bulletList",
+    "content": [
+     {
+      "type": "listItem",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "level 1"
+         }
+        ]
+       },
+       {
+        "type": "bulletList",
+        "content": [
+         {
+          "type": "listItem",
+          "content": [
+           {
+            "type": "paragraph",
+            "content": [
+             {
+              "type": "text",
+              "text": "level 2"
+             }
+            ]
+           },
+           {
+            "type": "bulletList",
+            "content": [
+             {
+              "type": "listItem",
+              "content": [
+               {
+                "type": "paragraph",
+                "content": [
+                 {
+                  "type": "text",
+                  "text": "level 3"
+                 }
+                ]
+               },
+               {
+                "type": "bulletList",
+                "content": [
+                 {
+                  "type": "listItem",
+                  "content": [
+                   {
+                    "type": "paragraph",
+                    "content": [
+                     {
+                      "type": "text",
+                      "text": "level 4"
+                     }
+                    ]
+                   },
+                   {
+                    "type": "bulletList",
+                    "content": [
+                     {
+                      "type": "listItem",
+                      "content": [
+                       {
+                        "type": "paragraph",
+                        "content": [
+                         {
+                          "type": "text",
+                          "text": "level 5"
+                         }
+                        ]
+                       },
+                       {
+                        "type": "bulletList",
+                        "content": [
+                         {
+                          "type": "listItem",
+                          "content": [
+                           {
+                            "type": "paragraph",
+                            "content": [
+                             {
+                              "type": "text",
+                              "text": "level 6"
+                             }
+                            ]
+                           },
+                           {
+                            "type": "bulletList",
+                            "content": [
+                             {
+                              "type": "listItem",
+                              "content": [
+                               {
+                                "type": "paragraph",
+                                "content": [
+                                 {
+                                  "type": "text",
+                                  "text": "level 7"
+                                 }
+                                ]
+                               },
+                               {
+                                "type": "bulletList",
+                                "content": [
+                                 {
+                                  "type": "listItem",
+                                  "content": [
+                                   {
+                                    "type": "paragraph",
+                                    "content": [
+                                     {
+                                      "type": "text",
+                                      "text": "level 8"
+                                     }
+                                    ]
+                                   },
+                                   {
+                                    "type": "blockquote",
+                                    "content": [
+                                     {
+                                      "type": "paragraph",
+                                      "content": [
+                                       {
+                                        "type": "text",
+                                        "text": "as deep as a Note may be"
+                                       }
+                                      ]
+                                     }
+                                    ]
+                                   }
+                                  ]
+                                 }
+                                ]
+                               }
+                              ]
+                             }
+                            ]
+                           }
+                          ]
+                         }
+                        ]
+                       }
+                      ]
+                     }
+                    ]
+                   }
+                  ]
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "paragraph"
+   }
+  ]
+ },
+ "untidy": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "paragraph",
+    "content": []
+   },
+   {
+    "type": "paragraph",
+    "attrs": {},
+    "content": [
+     {
+      "type": "text",
+      "text": "split "
+     },
+     {
+      "type": "text",
+      "text": "in two"
+     },
+     {
+      "type": "text",
+      "text": "no styles",
+      "marks": []
+     }
+    ]
+   },
+   {
+    "content": [
+     {
+      "marks": [
+       {
+        "type": "italic"
+       },
+       {
+        "type": "bold"
+       }
+      ],
+      "text": "keys and styles in another order",
+      "type": "text"
+     }
+    ],
+    "type": "paragraph"
+   },
+   {
+    "type": "codeBlock",
+    "content": [
+     {
+      "type": "text",
+      "text": "no language setting"
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "last"
+     }
+    ]
+   }
+  ]
+ },
+ "item outside a list": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "listItem",
+    "content": [
+     {
+      "type": "paragraph",
+      "content": [
+       {
+        "type": "text",
+        "text": "lost"
+       }
+      ]
+     },
+     {
+      "type": "paragraph"
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "last"
+     }
+    ]
+   }
+  ]
+ },
+ "loose text in an item": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "bulletList",
+    "content": [
+     {
+      "type": "listItem",
+      "content": [
+       {
+        "type": "text",
+        "text": "loose"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "listItem",
+    "content": [
+     {
+      "type": "text",
+      "text": "a block in the wrong place"
+     }
+    ]
+   },
+   {
+    "type": "paragraph"
+   }
+  ]
+ },
+ "paragraph in a paragraph": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "paragraph",
+      "content": [
+       {
+        "type": "text",
+        "text": "inner"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "last"
+     }
+    ]
+   }
+  ]
+ },
+ "loose text in a quote": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "blockquote",
+    "content": [
+     {
+      "type": "text",
+      "text": "loose"
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "last"
+     }
+    ]
+   }
+  ]
+ },
+ "item starting with a list": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "bulletList",
+    "content": [
+     {
+      "type": "listItem",
+      "content": [
+       {
+        "type": "bulletList",
+        "content": [
+         {
+          "type": "listItem",
+          "content": [
+           {
+            "type": "paragraph",
+            "content": [
+             {
+              "type": "text",
+              "text": "inner"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "empty list": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "bulletList"
+   },
+   {
+    "type": "blockquote"
+   },
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "last"
+     }
+    ]
+   }
+  ]
+ },
+ "text in a list": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "orderedList",
+    "content": [
+     {
+      "type": "paragraph",
+      "content": [
+       {
+        "type": "text",
+        "text": "no item"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "paragraph"
+   }
+  ]
+ }
+}
