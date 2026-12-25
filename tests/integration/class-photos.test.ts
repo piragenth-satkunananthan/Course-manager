@@ -18,6 +18,7 @@ import { PhotoRefused, type PhotoText } from "../../src/worker/files/read-photo"
 import { saveNext, storePhotos } from "../../src/worker/files/saver";
 import { Ingest } from "../../src/worker/whatsapp/ingest";
 import { AZURITE_ENV, workerSas } from "../test-db";
+import { makePdf } from "../fixtures/pdf";
 import { client, resetData, seedStudent } from "./api";
 
 const GROUP = "120363000000000002@g.us";
@@ -217,6 +218,49 @@ describe("what is found (P3, P4)", () => {
     const [f] = await files();
     expect(f).toMatchObject({ status: "skipped", text: false, photo: false });
     expect(await stored(f.id)).toBe(false);
+  });
+});
+
+describe("a scanned PDF", () => {
+  const pdf = makePdf([[]]) as Uint8Array<ArrayBuffer>;
+  const postPdf = (caption?: string) => ingest.handle("messages.upsert", { type: "notify", messages: [{ key: from("S1"), messageTimestamp: Math.floor(Date.now() / 1000), pushName: "Kavin", message: { documentMessage: { fileName: "exams.pdf", fileLength: pdf.length, mediaKey: new Uint8Array([9]), fileSha256: createHash("sha256").update(pdf).digest(), directPath: "/v/S1", caption } } }] });
+  const savePdf = () => saveNext(studentId, { key, storage, download: async () => pdf, readPhoto: read });
+
+  it("isn't sent while the group is off: couldn't read, as before", async () => {
+    await postPdf();
+    expect(await savePdf()).toBe("saved");
+    expect(read).not.toHaveBeenCalled();
+    expect(await items()).toMatchObject([{ type: "event", kind: "file_unread" }]);
+  });
+
+  it("is read when it is on: listed to check, and says when only 2 pages were read", async () => {
+    await on(true);
+    read.mockResolvedValue({ text: EXAM, pages: 2, truncated: true, unsure: [] });
+    await postPdf();
+    await savePdf();
+    const [f] = await files();
+    expect(await stored(f.id)).toBe(true);
+    await aiTick(exam, key);
+    expect((await a(exams.GET, "GET", "/exams")).json).toEqual([]);
+    expect(await items()).toMatchObject([{ type: "possibly_missed", fileId: f.id, reason: expect.stringContaining("Only its first 2 pages were read.") }]);
+  });
+
+  it("with nothing in it is listed as read, and kept", async () => {
+    await on(true);
+    await postPdf();
+    await savePdf();
+    await aiTick(ai(() => ({ decision: "ignored", reason: "chatter" })), key);
+    expect(await items()).toMatchObject([{ type: "class_file", fileName: "exams.pdf" }]);
+    expect(await files()).toMatchObject([{ status: "saved" }]);
+  });
+
+  it("its caption is applied by itself, straight away", async () => {
+    await on(true);
+    await postPdf("CS2010 final exam 14 December 9am");
+    await savePdf();
+    await aiTick(exam, key, later(6));
+    expect(asked[0]!.messages[0]).not.toHaveProperty("file");
+    expect((await a(exams.GET, "GET", "/exams")).json).toHaveLength(1);
   });
 });
 

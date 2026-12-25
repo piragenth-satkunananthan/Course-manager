@@ -1,6 +1,6 @@
 # Class photos: reading photos and scanned PDFs from a Class Group
 
-> **Status: approved by the product owner on 2026-12-25, P1–P6 as recommended.** Not built yet. It replaces "Photos and scanned PDFs (second step)" in [class-files.md](class-files.md), and is built as #140. Decision record: [ADR-0010](../adr/0010-azure-reads-class-photos.md).
+> **Status: approved by the product owner on 2026-12-25, P1–P6 as recommended.** Built as described here, with every group off. It replaces "Photos and scanned PDFs (second step)" in [class-files.md](class-files.md), and was built as #140. Decision record: [ADR-0010](../adr/0010-azure-reads-class-photos.md).
 
 NVIDIA has refused every image since at least 2026-12-19. In the test of 2026-12-25 ([class-photo-test.md](../class-photo-test.md)) Azure's text reader and the app's own AI got every dated item right. Weekly timetable grids failed.
 
@@ -32,7 +32,7 @@ a photo in a Class Group that is switched on (P2), or a PDF without text
 
 ## Limits of the free plan
 
-500 pages a month, 4 MB a file, one request a second, and only the first 2 pages of a PDF. A larger photo is made smaller first. For a longer scan, Activity says that only 2 pages were read.
+500 pages a month, 4 MB a file, one request a second, and only the first 2 pages of a PDF. A photo over 4 MB is listed as "Couldn't read", not made smaller: WhatsApp's own photos are far below that, and the server has little memory (decided while building). For a longer scan, Activity says that only 2 pages were read.
 
 ## Access
 

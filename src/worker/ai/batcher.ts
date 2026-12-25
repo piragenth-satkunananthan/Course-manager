@@ -1,6 +1,7 @@
 // The AI processor (design §8, file 64): picks batches per group, builds the context, calls the AI, validates, and
 // applies everything in one transaction. Message text is decrypted only in memory and never logged.
 import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, notInArray, or, sql } from "drizzle-orm";
+import { extensionOf } from "@/shared/attachment-kinds";
 import { applyOperations } from "@/server/ai/apply-operations";
 import { type AiContext, buildContext } from "@/server/ai/context";
 import { pgAdapter } from "@/server/data/ai-context";
@@ -276,13 +277,16 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
       const r = rows[0]!;
       const missed = [...valid, ...overflow];
       const decided = decisions.get(r.id);
-      const reason = missed.length ? photoFound(missed, ctx) : decided?.decision === "possibly_missed" || flagged.size ? `${FROM_PHOTO}: ${decided?.reason ?? "something could not be read"}` : null;
+      const reason = missed.length ? photoFound(missed, ctx) + (file.truncated ? " Only its first 2 pages were read." : "") : decided?.decision === "possibly_missed" || flagged.size ? `${FROM_PHOTO}: ${decided?.reason ?? "something could not be read"}` : null;
       await db.transaction(async (tx) => {
         const [kept] = await tx.select({ id: waFile.id }).from(waFile).where(and(eq(waFile.id, file.id), eq(waFile.status, "saved"))).for("update");
         if (reason && kept) await tx.update(inboxMessage).set({ status: "done", decision: "possibly_missed", decisionReason: reason.slice(0, 1_000), possiblyMissed: true, possiblyMissedAt: new Date(), processingStartedAt: null }).where(eq(inboxMessage.id, r.id));
         else {
           await tx.update(inboxMessage).set({ status: "done", processingStartedAt: null }).where(eq(inboxMessage.id, r.id));
           if (kept && file.photoEnc) await tx.update(waFile).set({ status: "skipped", textEnc: null, photoEnc: null, unsureEnc: null }).where(eq(waFile.id, file.id));
+          // A scanned PDF with nothing in it is listed like any file that changed nothing.
+          if (kept && extensionOf(file.fileName) === "pdf")
+            await tx.insert(activityEvent).values({ studentId: batch!.studentId, kind: "file_read", payload: { fileId: file.id, fileName: file.fileName, batchId, otherRows: 0, truncated: file.truncated } satisfies FileRead });
         }
         await reportRereads(tx, rows, null);
         await tx.update(aiBatch).set({ ...finished, status: "applied" }).where(eq(aiBatch.id, batchId));
