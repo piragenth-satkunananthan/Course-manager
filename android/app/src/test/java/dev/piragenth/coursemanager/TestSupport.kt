@@ -170,7 +170,10 @@ class PretendServer(private val opened: File? = null) : ExternalResource() {
     }
 
     val pagesRead = CopyOnWriteArrayList<String>()
-    private val queue = QueueDispatcher()
+    private val queue = object : QueueDispatcher() {
+        /** The next answer, if a test has given one already. */
+        fun ready(): MockResponse? = responseQueue.poll()
+    }
     private val requests = LinkedBlockingQueue<RecordedRequest>()
 
     /** Trusts the pretend servers' certificate, and is otherwise the app's own client. */
@@ -188,8 +191,9 @@ class PretendServer(private val opened: File? = null) : ExternalResource() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val page = (pages[request.target] ?: emptyMonth(request.target) ?: emptyList(request.target)).takeIf { request.method == "GET" }
                 if (page != null) return page.also { pagesRead += request.target }
+                val reply = queue.ready() // before [request] tells the test: the test's next request may not take it
                 requests += request
-                return queue.dispatch(request)
+                return reply ?: queue.dispatch(request)
             }
 
             override fun peek() = queue.peek()
