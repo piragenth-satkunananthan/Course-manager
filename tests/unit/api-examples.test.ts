@@ -11,7 +11,7 @@ import { Attendance, AttendanceBulk, AttendancePut, AttendanceSummary } from "@/
 import { CalendarMonth } from "@/shared/schemas/calendar";
 import { Course } from "@/shared/schemas/course";
 import { Exam, ExamCreate, ExamUpdate } from "@/shared/schemas/exam";
-import { NoteSummary } from "@/shared/schemas/note";
+import { Note, NOTE_MARKS, NOTE_NODES, NoteSummary } from "@/shared/schemas/note";
 import { Semester } from "@/shared/schemas/semester";
 import { ErrorBody } from "@/shared/schemas/common";
 import { Dashboard } from "@/shared/schemas/dashboard";
@@ -58,6 +58,7 @@ const SCHEMAS: Record<string, z.ZodType> = {
   "exam-new.json": Exam,
   "exam-no-date.json": ErrorBody,
   "message-already-added.json": ErrorBody,
+  "note.json": Note,
   "undo-blocked.json": ErrorBody,
 };
 const BETTER_AUTHS = ["sign-in-errors.json", "sign-in.json"]; // not the API's shape, so no schema of ours
@@ -151,4 +152,16 @@ it("the examples show every known value, and every field that can be null or mis
   }
   const missing = [...could].flatMap(([schema, { path, facts }]) => [...facts].filter((f) => !shown.get(schema)?.facts.has(f)).map((f) => `${path}: ${f}`));
   expect(missing.sort()).toEqual([...NOT_SHOWN].sort());
+});
+
+it("the example Note holds every block and style a Note can", () => {
+  const blocks = new Set<string>(), styles = new Set<string>();
+  const look = (n: { type: string; content?: []; marks?: { type: string }[] }) => {
+    blocks.add(n.type);
+    n.marks?.forEach((m) => styles.add(m.type));
+    n.content?.forEach(look);
+  };
+  look((read("note.json") as { body: Parameters<typeof look>[0] }).body);
+  expect([...blocks].sort()).toEqual([...NOTE_NODES].sort()); // a new one needs its look in the app: ui/notes/NoteRows.kt
+  expect([...styles].sort()).toEqual([...NOTE_MARKS].sort());
 });

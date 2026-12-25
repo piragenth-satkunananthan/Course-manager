@@ -5,6 +5,8 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as activity from "@/app/api/v1/activity/route";
+import * as attachmentFile from "@/app/api/v1/attachments/[id]/file/route";
+import * as classFile from "@/app/api/v1/class-files/[id]/file/route";
 import * as assignment from "@/app/api/v1/assignments/[id]/route";
 import * as status from "@/app/api/v1/assignments/[id]/status/route";
 import * as deleteAccount from "@/app/api/v1/account/delete/route";
@@ -17,6 +19,7 @@ import * as calendar from "@/app/api/v1/calendar/route";
 import * as courses from "@/app/api/v1/courses/route";
 import * as classSessions from "@/app/api/v1/courses/[id]/class-sessions/route";
 import * as notes from "@/app/api/v1/courses/[id]/notes/route";
+import * as note from "@/app/api/v1/notes/[id]/route";
 import * as exams from "@/app/api/v1/exams/route";
 import * as exam from "@/app/api/v1/exams/[id]/route";
 import * as phone from "@/app/api/v1/phone/route";
@@ -26,7 +29,7 @@ import * as settings from "@/app/api/v1/settings/route";
 import { pool } from "@/server/db/client";
 import type { Banner } from "@/shared/schemas/dashboard";
 import { PASSWORD, resetData } from "./api";
-import { BANNERS, CA_TEST, DELETED, EMAIL, isFiller, KEPT, LECTURES, MOVED, NOTHING_MUCH, NOW, PRACTICAL, REPORT, seedAccount, seedActivity, seedBreakWeek, seedDashboard, seedHealthy, seedLists, seedTimetable } from "./api-examples-seed";
+import { BANNERS, CA_TEST, CLASS_FILE, DELETED, EMAIL, isFiller, KEPT, LECTURES, MOVED, NOTE, NOTHING_MUCH, NOW, PDF, PRACTICAL, REPORT, seedAccount, seedActivity, seedBreakWeek, seedDashboard, seedHealthy, seedLists, seedTimetable } from "./api-examples-seed";
 import { AppClient } from "./app-client";
 
 let app: AppClient;
@@ -274,6 +277,25 @@ it("what Attendance and a Course's page read, and Mark all shown as Present, wit
   const after = await marks();
   expect(after).toEqual(expect.arrayContaining(before));
   expect(after).toHaveLength(before.length + marked.json.marked);
+});
+
+it("a Note with every block and style, and where its files and a Class File can be read", async () => {
+  await seedActivity();
+  await app.signIn(EMAIL, PASSWORD);
+  const { status, json } = await app.call(note.GET, "GET", `/api/v1/notes/${NOTE}`, { id: NOTE });
+  expect(status).toBe(200);
+  await expect(text(json)).toMatchFileSnapshot(example("note"));
+
+  // No example file: the reply is a 302 without a body, and its link is new every time. The app reads only the link.
+  for (const [handler, path, id] of [[attachmentFile.GET, "attachments", PDF], [classFile.GET, "class-files", CLASS_FILE]] as const) {
+    const res = await app.call(handler, "GET", `/api/v1/${path}/${id}/file`, { id });
+    expect(res.status).toBe(302);
+    const link = new URL(res.headers.get("location")!);
+    expect(link.searchParams.get("sp")).toBe("r"); // read, and nothing else
+    expect(link.searchParams.get("sig")).toBeTruthy();
+    expect(link.searchParams.get("se")).toBe("2026-11-19T05:05:00Z"); // 5 minutes from "now"
+    expect((await app.call(handler, "GET", `/api/v1/${path}/${DELETED}/file`, { id: DELETED })).status).toBe(404);
+  }
 });
 
 it("a phone given, given again and taken back, with the very body the app sends", async () => {
