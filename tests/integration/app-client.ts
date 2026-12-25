@@ -26,7 +26,9 @@ export class AppClient {
       else this.cookies.delete(name!); // how a server takes a cookie back
     }
     const reply = await res.text();
-    return { status: res.status, headers: res.headers, json: reply ? JSON.parse(reply) : null };
+    // The chat answers in pieces (#210): here, a list of them.
+    const json = res.headers.get("content-type") === "text/event-stream" ? reply.trim().split("\n\n").map((piece) => JSON.parse(piece.slice("data: ".length))) : reply ? JSON.parse(reply) : null;
+    return { status: res.status, headers: res.headers, json };
   }
 
   post = (path: string, body: unknown, opts: Options = {}) => this.call(authRoute.POST, "POST", `/api/auth${path}`, { body, ...opts });

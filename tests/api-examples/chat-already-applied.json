@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "CONFLICT",
+    "message": "This was already applied.",
+    "requestId": "00000000-0000-4000-8000-000000000000"
+  }
+}

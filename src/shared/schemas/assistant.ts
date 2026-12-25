@@ -24,6 +24,12 @@ export const AssistantMessage = z.object({
 });
 export type AssistantMessage = z.infer<typeof AssistantMessage>;
 
+export const AssistantChat = z.object({ answering: z.boolean(), messages: z.array(AssistantMessage) });
+export type AssistantChat = z.infer<typeof AssistantChat>;
+
+/** What Apply and Cancel answer: the message it belongs to, and what stopped it halfway. */
+export const AssistantDecided = z.object({ message: AssistantMessage.nullable(), problem: z.string().nullable() });
+
 /** What the server sends while it answers: what it is doing, then the saved question and answer, or why there is none. */
 export const AssistantEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("doing"), text: z.string() }),

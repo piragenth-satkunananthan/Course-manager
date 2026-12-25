@@ -1,0 +1,208 @@
+{
+  "answering": false,
+  "messages": [
+    {
+      "id": "00000000-0000-4000-8000-000000000709",
+      "role": "student",
+      "text": "Move Lab sheet 4 to Friday, delete EX2090 and mark today's lecture",
+      "links": [],
+      "createdAt": "2026-11-19T04:09:00.000Z",
+      "choices": [],
+      "actions": [],
+      "proposal": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000710",
+      "role": "assistant",
+      "text": "Done. I also read this morning's message again.",
+      "links": [],
+      "createdAt": "2026-11-19T04:10:00.000Z",
+      "choices": [],
+      "actions": [
+        {
+          "result": "Read again: nothing to change.",
+          "waiting": false,
+          "id": "00000000-0000-4000-8000-000000000704",
+          "summary": "Read the message of Thu 19 Nov 09:45 in Example class group again",
+          "undoneAt": null,
+          "canUndo": false,
+          "undoBlockedReason": "Undo what it changed in the Activity Log",
+          "createdAt": "2026-11-19T04:21:00.000Z"
+        },
+        {
+          "result": null,
+          "waiting": false,
+          "id": "00000000-0000-4000-8000-000000000703",
+          "summary": "EX2010 Lecture on Thu 19 Nov: Present",
+          "undoneAt": "2026-11-19T04:55:00.000Z",
+          "canUndo": false,
+          "undoBlockedReason": "Already undone",
+          "createdAt": "2026-11-19T04:22:00.000Z"
+        },
+        {
+          "result": null,
+          "waiting": false,
+          "id": "00000000-0000-4000-8000-000000000702",
+          "summary": "Deleted the Course EX2090",
+          "undoneAt": null,
+          "canUndo": false,
+          "undoBlockedReason": "This can't be undone",
+          "createdAt": "2026-11-19T04:23:00.000Z"
+        },
+        {
+          "result": null,
+          "waiting": false,
+          "id": "00000000-0000-4000-8000-000000000701",
+          "summary": "Lab sheet 4: due Thu 19 Nov → Fri 20 Nov",
+          "undoneAt": null,
+          "canUndo": true,
+          "undoBlockedReason": null,
+          "createdAt": "2026-11-19T04:24:00.000Z"
+        }
+      ],
+      "proposal": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000711",
+      "role": "student",
+      "text": "What's due this week?",
+      "links": [],
+      "createdAt": "2026-11-19T04:11:00.000Z",
+      "choices": [],
+      "actions": [],
+      "proposal": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000712",
+      "role": "assistant",
+      "text": "Two things are due:\n• Group report\n• CA test 1",
+      "links": [
+        {
+          "label": "Group report",
+          "href": "/assignments?status=todo&course=00000000-0000-4000-8000-000000000102#assignment-00000000-0000-4000-8000-000000000303"
+        },
+        {
+          "label": "CA test 1",
+          "href": "/exams?course=00000000-0000-4000-8000-000000000101#exam-00000000-0000-4000-8000-000000000311"
+        },
+        {
+          "label": "Timetable",
+          "href": "/timetable?date=2026-11-20"
+        },
+        {
+          "label": "Week 5: Trees",
+          "href": "/courses/00000000-0000-4000-8000-000000000110/notes/00000000-0000-4000-8000-000000000612"
+        },
+        {
+          "label": "Settings",
+          "href": "/settings"
+        }
+      ],
+      "createdAt": "2026-11-19T04:12:00.000Z",
+      "choices": [],
+      "actions": [],
+      "proposal": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000713",
+      "role": "student",
+      "text": "Delete the report",
+      "links": [],
+      "createdAt": "2026-11-19T04:13:00.000Z",
+      "choices": [],
+      "actions": [],
+      "proposal": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000714",
+      "role": "assistant",
+      "text": "Which one?",
+      "links": [],
+      "createdAt": "2026-11-19T04:14:00.000Z",
+      "choices": [
+        "Group report",
+        "Lab report 3"
+      ],
+      "actions": [],
+      "proposal": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000715",
+      "role": "student",
+      "text": "Lab report 3",
+      "links": [],
+      "createdAt": "2026-11-19T04:15:00.000Z",
+      "choices": [],
+      "actions": [],
+      "proposal": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000716",
+      "role": "assistant",
+      "text": "This is what I would do.",
+      "links": [],
+      "createdAt": "2026-11-19T04:16:00.000Z",
+      "choices": [],
+      "actions": [],
+      "proposal": {
+        "id": "00000000-0000-4000-8000-000000000723",
+        "status": "cancelled",
+        "changes": [
+          "Delete EX2010 Lab report 3"
+        ]
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000717",
+      "role": "student",
+      "text": "And what the group said about the exam?",
+      "links": [],
+      "createdAt": "2026-11-19T04:17:00.000Z",
+      "choices": [],
+      "actions": [],
+      "proposal": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000718",
+      "role": "assistant",
+      "text": "A message in the group says it has moved.",
+      "links": [],
+      "createdAt": "2026-11-19T04:18:00.000Z",
+      "choices": [],
+      "actions": [],
+      "proposal": {
+        "id": "00000000-0000-4000-8000-000000000722",
+        "status": "open",
+        "changes": [
+          "EX2010 Group report: in progress"
+        ]
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000719",
+      "role": "student",
+      "text": "Delete the lab sheet",
+      "links": [],
+      "createdAt": "2026-11-19T04:19:00.000Z",
+      "choices": [],
+      "actions": [],
+      "proposal": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000720",
+      "role": "assistant",
+      "text": "This is what I would do.",
+      "links": [],
+      "createdAt": "2026-11-19T04:20:00.000Z",
+      "choices": [],
+      "actions": [],
+      "proposal": {
+        "id": "00000000-0000-4000-8000-000000000721",
+        "status": "open",
+        "changes": [
+          "EX2010 Group report: submitted"
+        ]
+      }
+    }
+  ]
+}

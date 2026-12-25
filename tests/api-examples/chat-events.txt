@@ -1,0 +1,6 @@
+data: {"type":"doing","text":"Thinking…"}
+
+data: {"type":"doing","text":"Looking at your Deadlines…"}
+
+data: {"type":"done","messages":[{"id":"00000000-0000-4000-8000-000000000730","role":"student","text":"What's due this week?","links":[],"createdAt":"2026-11-19T05:00:00.000Z","choices":[],"actions":[],"proposal":null},{"id":"00000000-0000-4000-8000-000000000731","role":"assistant","text":"The Group report is due today.","links":[{"label":"Group report","href":"/assignments?course=00000000-0000-4000-8000-000000000102#assignment-00000000-0000-4000-8000-000000000303"},{"label":"Deadlines","href":"/assignments"}],"createdAt":"2026-11-19T05:00:00.000Z","choices":[],"actions":[],"proposal":null}]}
+

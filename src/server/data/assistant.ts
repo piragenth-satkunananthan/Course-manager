@@ -10,7 +10,7 @@ import { db } from "@/server/db/client";
 import { assistantAction, assistantMessage, assistantProposal, semester } from "@/server/db/schema";
 import { AppError } from "@/server/http/errors";
 import { log } from "@/server/log";
-import type { AssistantEvent, AssistantLink, AssistantMessage } from "@/shared/schemas/assistant";
+import type { AssistantChat, AssistantEvent, AssistantLink, AssistantMessage } from "@/shared/schemas/assistant";
 import { applyProposal, cancelProposal, cardsFor, runChanges, saveProposal } from "./assistant-changes";
 import { getNimConfig } from "./nim";
 
@@ -20,7 +20,8 @@ const PER_MINUTE = 10;
 
 // shortcut: both counted in this web process's memory (one container, v1); move to the rate_limit table if it scales out.
 const sent = new Map<string, number[]>();
-const busy = new Set<string>();
+// On globalThis: Next.js may give each route its own copy of this module, and two routes read it.
+const busy = ((globalThis as { assistantBusy?: Set<string> }).assistantBusy ??= new Set<string>());
 
 type Row = typeof assistantMessage.$inferSelect;
 async function toDtos(studentId: string, rows: Row[]): Promise<AssistantMessage[]> {
@@ -37,6 +38,12 @@ async function toDtos(studentId: string, rows: Row[]): Promise<AssistantMessage[
 export async function listChat(studentId: string, limit = SHOWN): Promise<AssistantMessage[]> {
   const rows = await db.select().from(assistantMessage).where(eq(assistantMessage.studentId, studentId)).orderBy(desc(assistantMessage.createdAt)).limit(limit);
   return toDtos(studentId, rows.reverse());
+}
+
+/** The chat, and whether an answer is still on its way: for the app, whose connection may have dropped meanwhile (#210). */
+export async function readChat(studentId: string): Promise<AssistantChat> {
+  const answering = busy.has(studentId); // before the list: once this is false, the answer is in it or never comes
+  return { answering, messages: await listChat(studentId) };
 }
 
 /** Apply or Cancel on a proposal: the answer it belongs to, as it stands now, and what stopped it halfway. */

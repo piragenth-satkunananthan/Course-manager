@@ -1,0 +1,15 @@
+{
+  "undone": [
+    {
+      "autoChangeId": "00000000-0000-4000-8000-000000000421",
+      "summary": "Presentation: on Thu 26 Nov"
+    }
+  ],
+  "skipped": [
+    {
+      "autoChangeId": "00000000-0000-4000-8000-000000000422",
+      "summary": "Viva: date TBA",
+      "reason": "A later message changed this"
+    }
+  ]
+}

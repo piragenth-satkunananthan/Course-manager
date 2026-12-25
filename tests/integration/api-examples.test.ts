@@ -14,6 +14,12 @@ import * as dashboard from "@/app/api/v1/dashboard/route";
 import * as assignments from "@/app/api/v1/assignments/route";
 import * as attendance from "@/app/api/v1/attendance/route";
 import * as attendanceBulk from "@/app/api/v1/attendance/bulk/route";
+import * as undoBatch from "@/app/api/v1/ai-batches/[id]/undo/route";
+import * as undoInChat from "@/app/api/v1/assistant/actions/[id]/undo/route";
+import * as assistantChat from "@/app/api/v1/assistant/chat/route";
+import * as messages from "@/app/api/v1/assistant/messages/route";
+import * as apply from "@/app/api/v1/assistant/proposals/[id]/apply/route";
+import * as cancel from "@/app/api/v1/assistant/proposals/[id]/cancel/route";
 import * as undo from "@/app/api/v1/auto-changes/[id]/undo/route";
 import * as calendar from "@/app/api/v1/calendar/route";
 import * as courses from "@/app/api/v1/courses/route";
@@ -24,13 +30,16 @@ import * as exams from "@/app/api/v1/exams/route";
 import * as exam from "@/app/api/v1/exams/[id]/route";
 import * as phone from "@/app/api/v1/phone/route";
 import * as dismiss from "@/app/api/v1/possibly-missed/[id]/dismiss/route";
+import * as search from "@/app/api/v1/search/route";
 import * as semesters from "@/app/api/v1/semesters/route";
 import * as settings from "@/app/api/v1/settings/route";
+import * as unknown from "@/app/api/v1/unknown-courses/[id]/resolve/route";
 import { pool } from "@/server/db/client";
 import type { Banner } from "@/shared/schemas/dashboard";
-import { PASSWORD, resetData } from "./api";
-import { BANNERS, CA_TEST, CLASS_FILE, DELETED, EMAIL, isFiller, KEPT, LECTURES, MOVED, NOTE, NOTHING_MUCH, NOW, PDF, PRACTICAL, REPORT, seedAccount, seedActivity, seedBreakWeek, seedDashboard, seedHealthy, seedLists, seedTimetable } from "./api-examples-seed";
+import { ORIGIN, PASSWORD, resetData } from "./api";
+import { BANNERS, CA_TEST, CLASS_FILE, DELETED, EMAIL, EXTRA, FILE_BATCH, IN_CHAT, KEPT, LECTURES, MOVED, NOTE, NOTHING_MUCH, NOW, PDF, PRACTICAL, REPORT, TO_APPLY, TO_CANCEL, isFiller, seedAccount, seedActivity, seedBreakWeek, seedChat, seedDashboard, seedHealthy, seedLists, seedTimetable } from "./api-examples-seed";
 import { AppClient } from "./app-client";
+import { startFakeNim } from "./fake-nim";
 
 let app: AppClient;
 const example = (name: string) => `../api-examples/${name}.json`;
@@ -296,6 +305,83 @@ it("a Note with every block and style, and where its files and a Class File can 
     expect(link.searchParams.get("se")).toBe("2026-11-19T05:05:00Z"); // 5 minutes from "now"
     expect((await app.call(handler, "GET", `/api/v1/${path}/${DELETED}/file`, { id: DELETED })).status).toBe(404);
   }
+});
+
+it("what Search finds, and nothing", async () => {
+  await seedActivity();
+  await app.signIn(EMAIL, PASSWORD);
+  const find = async (q: string) => (await app.call(search.GET, "GET", `/api/v1/search?q=${q}`)).json;
+  const found = await find("se");
+  for (const kind of ["courses", "assignments", "exams", "notes"]) expect(found[kind], kind).not.toEqual([]);
+  await expect(text(found)).toMatchFileSnapshot(example("search"));
+  await expect(text(await find("nothing%20has%20this"))).toMatchFileSnapshot(example("search-none"));
+  const short = await app.call(search.GET, "GET", "/api/v1/search?q=e");
+  expect(short.status).toBe(400);
+});
+
+it("the chat with every kind of card, and what its buttons answer", async () => {
+  await seedActivity();
+  await seedChat();
+  await app.signIn(EMAIL, PASSWORD);
+  const chat = async () => (await app.call(assistantChat.GET, "GET", "/api/v1/assistant/chat")).json;
+  await expect(text(await chat())).toMatchFileSnapshot(example("chat"));
+  const undone = await app.call(undoInChat.POST, "POST", `/api/v1/assistant/actions/${IN_CHAT}/undo`, { id: IN_CHAT, body: {} });
+  expect(undone.status).toBe(200);
+  await expect(text(undone.json)).toMatchFileSnapshot(example("chat-undone"));
+  const cancelled = await app.call(cancel.POST, "POST", `/api/v1/assistant/proposals/${TO_CANCEL}/cancel`, { id: TO_CANCEL, body: {} });
+  await expect(text(cancelled.json)).toMatchFileSnapshot(example("chat-cancelled"));
+  const press = () => app.call(apply.POST, "POST", `/api/v1/assistant/proposals/${TO_APPLY}/apply`, { id: TO_APPLY, body: {} });
+  const applied = await press();
+  expect(applied.status).toBe(200);
+  const action = applied.json.message.actions[0];
+  await expect(text(applied.json).replaceAll(action.id, NEW_ID).replaceAll(action.createdAt, NOW.toISOString())).toMatchFileSnapshot(example("chat-applied"));
+  const again = await press();
+  expect(again.status).toBe(409);
+  await expect(errorText(again.json)).toMatchFileSnapshot(example("chat-already-applied"));
+  expect((await app.call(messages.DELETE, "DELETE", "/api/v1/assistant/messages")).status).toBe(204);
+  expect(await chat()).toEqual({ answering: false, messages: [] });
+});
+
+it("a question in the chat, with the very body the app sends: what comes while it answers", async () => {
+  await seedLists();
+  await app.signIn(EMAIL, PASSWORD);
+  const stop = await startFakeNim();
+  try {
+    const cookie = [...app.cookies].map(([name, value]) => `${name}=${value}`).join("; ");
+    const headers = { cookie, origin: ORIGIN, "content-type": "application/json" };
+    const res = await messages.POST(new Request(`${ORIGIN}/api/v1/assistant/messages`, { method: "POST", headers, body: JSON.stringify(request("chat-request")) }), {});
+    expect(res.headers.get("content-type")).toBe("text/event-stream");
+    let n = 0;
+    const events = (await res.text()).replace(/"id":"[0-9a-f-]{36}"/g, () => `"id":"00000000-0000-4000-8000-00000000073${n++}"`).replace(/"createdAt":"[^"]+"/g, `"createdAt":"${NOW.toISOString()}"`);
+    expect(events).toMatch(/^data: \{"type":"doing".*\n\ndata: \{"type":"done"/s);
+    await expect(events).toMatchFileSnapshot("../api-examples/chat-events.txt");
+  } finally {
+    stop();
+  }
+});
+
+it("an Unknown Course that is a Nickname, twice, and one ignored, with the very bodies the app sends", async () => {
+  await seedActivity();
+  await app.signIn(EMAIL, PASSWORD);
+  const resolve = (body: unknown) => app.call(unknown.POST, "POST", `/api/v1/unknown-courses/${EXTRA}/resolve`, { id: EXTRA, body });
+  const linked = await resolve(request("unknown-nickname-request"));
+  expect(linked.status).toBe(200);
+  await expect(text(linked.json).replace(linked.json.course.nicknames[0].id, NEW_ID)).toMatchFileSnapshot(example("unknown-nickname"));
+  const again = await resolve(request("unknown-ignore-request"));
+  expect(again.status).toBe(409);
+  await expect(errorText(again.json)).toMatchFileSnapshot(example("unknown-resolved"));
+  await pool.query("update unknown_course_mention set status = 'open' where id = $1", [EXTRA]);
+  await expect(text((await resolve(request("unknown-ignore-request"))).json)).toMatchFileSnapshot(example("unknown-ignore"));
+});
+
+it("the changes of one file undone together, but for one that can't be", async () => {
+  await seedActivity();
+  await pool.query("update exam set version = 2 where title = 'Viva'"); // edited since
+  await app.signIn(EMAIL, PASSWORD);
+  const { status, json } = await app.call(undoBatch.POST, "POST", `/api/v1/ai-batches/${FILE_BATCH}/undo`, { id: FILE_BATCH, body: {} });
+  expect(status).toBe(200);
+  expect([json.undone.length, json.skipped.length]).toEqual([1, 1]);
+  await expect(text(json)).toMatchFileSnapshot(example("batch-undone"));
 });
 
 it("a phone given, given again and taken back, with the very body the app sends", async () => {

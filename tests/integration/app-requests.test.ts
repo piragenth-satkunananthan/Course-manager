@@ -3,7 +3,7 @@
 // have an old version for months. When a test fails here, don't change the recording of a released version: change the
 // server so that the old app can read it again, or make the new thing /api/v2.
 import { readdirSync, readFileSync } from "node:fs";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import * as auth from "@/app/api/auth/[...all]/route";
 import * as activity from "@/app/api/v1/activity/route";
 import * as attachmentFile from "@/app/api/v1/attachments/[id]/file/route";
@@ -14,6 +14,12 @@ import * as assignment from "@/app/api/v1/assignments/[id]/route";
 import * as status from "@/app/api/v1/assignments/[id]/status/route";
 import * as attendance from "@/app/api/v1/attendance/route";
 import * as attendanceBulk from "@/app/api/v1/attendance/bulk/route";
+import * as undoBatch from "@/app/api/v1/ai-batches/[id]/undo/route";
+import * as undoInChat from "@/app/api/v1/assistant/actions/[id]/undo/route";
+import * as chat from "@/app/api/v1/assistant/chat/route";
+import * as messages from "@/app/api/v1/assistant/messages/route";
+import * as apply from "@/app/api/v1/assistant/proposals/[id]/apply/route";
+import * as cancel from "@/app/api/v1/assistant/proposals/[id]/cancel/route";
 import * as undo from "@/app/api/v1/auto-changes/[id]/undo/route";
 import * as calendar from "@/app/api/v1/calendar/route";
 import * as courses from "@/app/api/v1/courses/route";
@@ -24,12 +30,15 @@ import * as exams from "@/app/api/v1/exams/route";
 import * as exam from "@/app/api/v1/exams/[id]/route";
 import * as phone from "@/app/api/v1/phone/route";
 import * as dismiss from "@/app/api/v1/possibly-missed/[id]/dismiss/route";
+import * as search from "@/app/api/v1/search/route";
 import * as semesters from "@/app/api/v1/semesters/route";
 import * as settings from "@/app/api/v1/settings/route";
+import * as unknown from "@/app/api/v1/unknown-courses/[id]/resolve/route";
 import { pool } from "@/server/db/client";
 import { PASSWORD, resetData } from "./api";
-import { BANNERS, EMAIL, NOW, seedActivity } from "./api-examples-seed";
+import { BANNERS, EMAIL, NOW, seedActivity, seedChat } from "./api-examples-seed";
 import { AppClient } from "./app-client";
+import { startFakeNim } from "./fake-nim";
 
 type Sent = { method: string; path: string; contentType: string | null; body: string | null; status: number; reply: unknown };
 
@@ -39,6 +48,12 @@ const ID = "([0-9a-f-]{36})";
 const ROUTES: [string, Partial<Record<string, Parameters<AppClient["call"]>[0]>>][] = [
   ["/api/auth/.+", { POST: auth.POST }],
   ["/api/v1/activity", { GET: activity.GET }],
+  [`/api/v1/ai-batches/${ID}/undo`, { POST: undoBatch.POST }],
+  [`/api/v1/assistant/actions/${ID}/undo`, { POST: undoInChat.POST }],
+  ["/api/v1/assistant/chat", { GET: chat.GET }],
+  ["/api/v1/assistant/messages", { POST: messages.POST, DELETE: messages.DELETE }],
+  [`/api/v1/assistant/proposals/${ID}/apply`, { POST: apply.POST }],
+  [`/api/v1/assistant/proposals/${ID}/cancel`, { POST: cancel.POST }],
   ["/api/v1/assignments", { GET: assignments.GET, POST: assignments.POST }],
   [`/api/v1/assignments/${ID}`, { PATCH: assignment.PATCH, DELETE: assignment.DELETE }],
   [`/api/v1/assignments/${ID}/status`, { PUT: status.PUT }],
@@ -57,8 +72,10 @@ const ROUTES: [string, Partial<Record<string, Parameters<AppClient["call"]>[0]>>
   [`/api/v1/notes/${ID}`, { GET: note.GET }],
   ["/api/v1/phone", { PUT: phone.PUT, DELETE: phone.DELETE }],
   [`/api/v1/possibly-missed/${ID}/dismiss`, { POST: dismiss.POST }],
+  ["/api/v1/search", { GET: search.GET }],
   ["/api/v1/semesters", { GET: semesters.GET }],
   ["/api/v1/settings", { GET: settings.GET, PATCH: settings.PATCH }],
+  [`/api/v1/unknown-courses/${ID}/resolve`, { POST: unknown.POST }],
 ];
 
 /** What a value is to an app that reads it: dates and times have a form it knows. */
@@ -102,6 +119,11 @@ function lost(was: unknown, now: unknown, at = ""): string[] {
   return Object.entries(was).flatMap(([name, value]) => lost(value, (now as Record<string, unknown>)[name], `${at}.${name}`));
 }
 
+let stopNim: () => void;
+beforeAll(async () => {
+  stopNim = await startFakeNim();
+});
+afterAll(() => stopNim());
 beforeEach(async () => {
   await resetData();
   await pool.query("truncate health_signal");
@@ -125,6 +147,7 @@ for (const [key, versions] of requests) {
   const sent = JSON.parse(key) as Sent;
   it(`app ${versions.join(", ")}: ${sent.method} ${sent.path} ${sent.body?.slice(0, 60) ?? ""}`, async () => {
     await seedActivity();
+    await seedChat();
     await BANNERS.whatsappAndWorker();
     const app = new AppClient();
     if (sent.path !== SIGN_IN) expect((await app.signIn(EMAIL, PASSWORD)).status).toBe(200);

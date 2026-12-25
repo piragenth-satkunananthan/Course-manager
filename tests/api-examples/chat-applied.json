@@ -1,0 +1,30 @@
+{
+  "message": {
+    "id": "00000000-0000-4000-8000-000000000720",
+    "role": "assistant",
+    "text": "This is what I would do.",
+    "links": [],
+    "createdAt": "2026-11-19T04:20:00.000Z",
+    "choices": [],
+    "actions": [
+      {
+        "result": null,
+        "waiting": false,
+        "id": "00000000-0000-4000-8000-000000000399",
+        "summary": "EX2010 Group report: submitted",
+        "undoneAt": null,
+        "canUndo": true,
+        "undoBlockedReason": null,
+        "createdAt": "2026-11-19T05:00:00.000Z"
+      }
+    ],
+    "proposal": {
+      "id": "00000000-0000-4000-8000-000000000721",
+      "status": "applied",
+      "changes": [
+        "EX2010 Group report: submitted"
+      ]
+    }
+  },
+  "problem": null
+}

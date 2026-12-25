@@ -1,0 +1,142 @@
+{
+  "courses": [
+    {
+      "id": "00000000-0000-4000-8000-000000000109",
+      "code": "EX1090",
+      "name": "Example Course 9",
+      "colour": "pink",
+      "archived": true,
+      "semesterName": "Last Semester"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000101",
+      "code": "EX2010",
+      "name": "Example Course 1",
+      "colour": "blue",
+      "archived": false,
+      "semesterName": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000110",
+      "code": "EX2011",
+      "name": "Example Course 1 Practical",
+      "colour": "cyan",
+      "archived": false,
+      "semesterName": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000102",
+      "code": "EX2020",
+      "name": "Example Course 2",
+      "colour": "violet",
+      "archived": false,
+      "semesterName": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000103",
+      "code": "EX2030",
+      "name": "Example Course 3",
+      "colour": "pink",
+      "archived": false,
+      "semesterName": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000104",
+      "code": "EX2040",
+      "name": "Example Course 4",
+      "colour": "orange",
+      "archived": false,
+      "semesterName": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000105",
+      "code": "EX2050",
+      "name": "Example Course 5",
+      "colour": "cyan",
+      "archived": false,
+      "semesterName": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000106",
+      "code": "EX2060",
+      "name": "Example Course 6",
+      "colour": "olive",
+      "archived": false,
+      "semesterName": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000107",
+      "code": "EX2070",
+      "name": "Example Course 7",
+      "colour": "slate",
+      "archived": false,
+      "semesterName": "Short course"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000108",
+      "code": "EX2080",
+      "name": "Example Course 8",
+      "colour": "blue",
+      "archived": true,
+      "semesterName": null
+    }
+  ],
+  "assignments": [
+    {
+      "id": "00000000-0000-4000-8000-000000000323",
+      "title": "Of an archived Semester",
+      "dueDate": "2026-06-10",
+      "status": "todo",
+      "courseId": "00000000-0000-4000-8000-000000000109",
+      "courseCode": "EX1090",
+      "colour": "pink",
+      "semesterName": "Last Semester",
+      "href": "/courses/00000000-0000-4000-8000-000000000109"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000322",
+      "title": "Of an archived Course",
+      "dueDate": "2026-11-25",
+      "status": "todo",
+      "courseId": "00000000-0000-4000-8000-000000000108",
+      "courseCode": "EX2080",
+      "colour": "blue",
+      "semesterName": null,
+      "href": "/courses/00000000-0000-4000-8000-000000000108"
+    }
+  ],
+  "exams": [
+    {
+      "id": "00000000-0000-4000-8000-000000000332",
+      "title": "Exam of an archived Semester",
+      "date": null,
+      "courseId": "00000000-0000-4000-8000-000000000109",
+      "courseCode": "EX1090",
+      "colour": "pink",
+      "semesterName": "Last Semester",
+      "href": "/courses/00000000-0000-4000-8000-000000000109"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000312",
+      "title": "Presentation",
+      "date": "2026-11-26",
+      "courseId": "00000000-0000-4000-8000-000000000107",
+      "courseCode": "EX2070",
+      "colour": "slate",
+      "semesterName": "Short course",
+      "href": "/exams?course=00000000-0000-4000-8000-000000000107#exam-00000000-0000-4000-8000-000000000312"
+    }
+  ],
+  "notes": [
+    {
+      "id": "00000000-0000-4000-8000-000000000612",
+      "courseId": "00000000-0000-4000-8000-000000000110",
+      "courseCode": "EX2011",
+      "colour": "cyan",
+      "title": "Week 5: Trees",
+      "semesterName": null,
+      "snippet": "…l Complete Filled from the left B-tree Used by most databases. Remember: Height Depth def depth(node): return 0 if node…",
+      "updatedAt": "2026-11-18T05:00:00.000Z"
+    }
+  ]
+}
