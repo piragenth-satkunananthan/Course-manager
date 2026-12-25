@@ -6,6 +6,7 @@ import { encrypt, loadKey } from "@/server/crypto";
 import { auth } from "@/server/auth";
 import { db, pool } from "@/server/db/client";
 import * as t from "@/server/db/schema";
+import { noteText } from "@/shared/schemas/note";
 import { PASSWORD } from "./api";
 
 /** "Now" in every example: Thursday 19 November 2026, 10:30 in Colombo. */
@@ -30,6 +31,11 @@ export const PRACTICAL = id(110); // the Course whose page is opened
 export const NOTE = id(612); // the Note that is read: it has every block and style, and five Attachments
 export const PDF = id(621); // the Attachment that is opened
 export const CLASS_FILE = id(801); // the Class File that is opened
+export const EXTRA = id(601); // the Unknown Course that is resolved
+export const FILE_BATCH = id(403); // the Class File's changes, undone together
+export const IN_CHAT = id(701); // the change made in the chat that is undone
+export const TO_APPLY = id(721); // the proposal that is applied
+export const TO_CANCEL = id(722); // the one that is cancelled
 export const LECTURES = id(103); // the Course that has classes to mark
 /** Only there so that a first page of the Activity Log is full: `activity.json` leaves them out. */
 export const isFiller = (item: { id?: string }) => !!item.id && item.id > id(550) && item.id < id(600);
@@ -205,7 +211,7 @@ export async function seedLists() {
   await db.insert(t.attendance).values([[208, "2026-09-15"], [208, "2026-09-29"], [210, "2026-09-07"]].map(([n, occurrenceDate]) => ({ ...s, classSessionId: id(n as number), occurrenceDate: occurrenceDate as string, status: "excused" as const })));
   await db.insert(t.note).values([
     { ...s, id: id(611), courseId: PRACTICAL, kind: "from_whatsapp", title: "From WhatsApp", createdAt: before(10 * DAY), updatedAt: before(10 * DAY) },
-    { ...s, id: NOTE, courseId: PRACTICAL, title: "Week 5: Trees", body: EVERY_BLOCK, createdAt: before(DAY), updatedAt: before(DAY) },
+    { ...s, id: NOTE, courseId: PRACTICAL, title: "Week 5: Trees", body: EVERY_BLOCK, bodyText: noteText(EVERY_BLOCK), createdAt: before(DAY), updatedAt: before(DAY) },
   ]);
   const file = { ...s, noteId: NOTE, status: "ready" as const, contentType: "application/pdf" };
   const office = "application/vnd.openxmlformats-officedocument";
@@ -233,6 +239,11 @@ export async function seedActivity() {
   const s = { studentId: STUDENT };
   // What the AI changed the Group report from, so that its Undo works.
   await db.insert(t.entityVersion).values({ ...s, entityType: "assignment", entityId: REPORT, version: 2, op: "update", actor: "ai", autoChangeId: MOVED, before: { dueDate: "2026-11-18" }, beforeFieldSetAt: {} });
+  // And for the change made in the chat, and an Exam from the Class File (#210).
+  await db.insert(t.entityVersion).values([
+    { ...s, entityType: "assignment", entityId: id(304), version: 1, op: "update", actor: "student", before: { dueDate: "2026-11-19" }, beforeFieldSetAt: {} },
+    { ...s, entityType: "exam", entityId: id(312), version: 1, op: "create", actor: "ai", autoChangeId: id(421), before: null, after: { courseId: id(107), title: "Presentation", date: "2026-11-26" }, beforeFieldSetAt: {} },
+  ]);
 
   const message = { ...s, kind: "text" as const, status: "done" as const };
   await db.insert(t.inboxMessage).values([
@@ -295,6 +306,42 @@ export async function seedActivity() {
 }
 
 /** The states that raise each banner. The server sends at most two at once, the most severe first. */
+/** The chat (#210): an answer with every kind of card, one with links to every kind of page, and proposals. After seedActivity. */
+export async function seedChat() {
+  const s = { studentId: STUDENT };
+  const said = (n: number, role: "student" | "assistant", text: string, more: { links?: { label: string; href: string }[]; choices?: string[] } = {}) => ({
+    ...s, id: id(n), role, textEnc: secret(text), linksEnc: secret(JSON.stringify(more.links ?? [])), choicesEnc: secret(JSON.stringify(more.choices ?? [])), createdAt: before(760 - n),
+  });
+  await db.insert(t.assistantMessage).values([
+    said(709, "student", "Move Lab sheet 4 to Friday, delete EX2090 and mark today's lecture"),
+    said(710, "assistant", "Done. I also read this morning's message again."),
+    said(711, "student", "What's due this week?"),
+    said(712, "assistant", "Two things are due:\n• Group report\n• CA test 1", {
+      links: [
+        { label: "Group report", href: `/assignments?status=todo&course=${id(102)}#assignment-${REPORT}` },
+        { label: "CA test 1", href: `/exams?course=${id(101)}#exam-${CA_TEST}` },
+        { label: "Timetable", href: "/timetable?date=2026-11-20" },
+        { label: "Week 5: Trees", href: `/courses/${PRACTICAL}/notes/${NOTE}` },
+        { label: "Settings", href: "/settings" },
+      ],
+    }),
+    said(713, "student", "Delete the report"),
+    said(714, "assistant", "Which one?", { choices: ["Group report", "Lab report 3"] }),
+    said(715, "student", "Lab report 3"),
+    said(716, "assistant", "This is what I would do."),
+    said(717, "student", "And what the group said about the exam?"),
+    said(718, "assistant", "A message in the group says it has moved."),
+    said(719, "student", "Delete the lab sheet"),
+    said(720, "assistant", "This is what I would do."),
+  ]);
+  const changes = (step: object, says: string) => secret(JSON.stringify([{ step, says }]));
+  await db.insert(t.assistantProposal).values([
+    { ...s, id: id(723), messageId: id(716), changesEnc: changes({ do: "delete", type: "assignment", id: REPORT, version: 1 }, "Deleted EX2010 Lab report 3"), status: "cancelled", createdAt: before(44) },
+    { ...s, id: TO_CANCEL, messageId: id(718), changesEnc: changes({ do: "set_status", id: REPORT, from: "todo", to: "in_progress" }, "EX2010 Group report: in progress"), createdAt: before(4) },
+    { ...s, id: TO_APPLY, messageId: id(720), changesEnc: changes({ do: "set_status", id: REPORT, from: "todo", to: "submitted" }, "EX2010 Group report: submitted"), createdAt: before(3) },
+  ]);
+}
+
 export const BANNERS = {
   whatsappAndWorker: async () => {
     await pool.query("delete from health_signal");

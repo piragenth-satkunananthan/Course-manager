@@ -340,9 +340,21 @@
     <string name="activity_needs_connection">The Activity Log isn\'t kept on this phone. Connect to see it.</string>
     <string name="activity_not_loaded">The Activity Log couldn\'t be loaded. Try again.</string>
     <string name="show_older">Show older</string>
-    <string name="undo_batch">Undo batch (%d) on the website</string>
-    <string name="undo_all">Undo all (%d) on the website</string>
-    <string name="undo_on_website">Undo on the website</string>
+    <string name="undo_batch">Undo batch (%d)</string>
+    <string name="undo_all">Undo all (%d)</string>
+    <string name="undo_batch_title" tools:ignore="PluralsCandidate">Undo all %d changes from this batch?</string>
+    <string name="undo_file_title" tools:ignore="PluralsCandidate">Undo all %d changes from this file?</string>
+    <string name="undo_batch_text">They came from the same messages. Newest first, each is undone unless something changed it since. Those keep the reason under their own Undo.</string>
+    <string name="undo_file_text">They came from the same file. Newest first, each is undone unless something changed it since. Those keep the reason under their own Undo.</string>
+    <plurals name="undo_changes">
+        <item quantity="one">Undo %d change</item>
+        <item quantity="other">Undo %d changes</item>
+    </plurals>
+    <plurals name="batch_undone">
+        <item quantity="one">Undid %d change</item>
+        <item quantity="other">Undid %d changes</item>
+    </plurals>
+    <string name="batch_skipped">%1$s; skipped %2$d</string>
     <string name="you_in_chat">You, in chat · %s</string>
     <string name="file_read">Read %1$s: %2$s</string>
     <plurals name="file_changes">
@@ -359,6 +371,18 @@
     <string name="dismiss">Dismiss</string>
     <string name="dismissed">Dismissed</string>
     <string name="unknown_course">Message mentions %s, which isn\'t one of your Courses</string>
+    <string name="add_course_there">Add it as a Course on the website</string>
+    <string name="nickname_of">Nickname of…</string>
+    <string name="ignore">Ignore</string>
+    <string name="which_course">Which Course is “%s”?</string>
+    <string name="nickname_help">“%s” becomes a Nickname of that Course, so the next message using it is understood.</string>
+    <string name="save">Save</string>
+    <plurals name="changes_applied">
+        <item quantity="one">%d change applied.</item>
+        <item quantity="other">%d changes applied.</item>
+    </plurals>
+    <string name="flagged_to_check" tools:ignore="PluralsCandidate">%1$s %2$d flagged to check.</string>
+    <string name="will_be_ignored">“%s” will be ignored</string>
     <plurals name="changes_waiting">
         <item quantity="one">%d change waiting</item>
         <item quantity="other">%d changes waiting</item>
@@ -417,4 +441,45 @@
     <string name="sign_out_failed_text">The server didn\'t confirm it, so you\'re still signed in. Check your connection and try again.\n\nOr sign out on this phone only: your sign-in is erased here, but the server isn\'t told, so an email may later say that this phone gets no reminders. Changing your password on the website ends it there too.</string>
     <string name="try_again">Try again</string>
     <string name="sign_out_here">Sign out on this phone only</string>
+
+    <!-- Search -->
+    <string name="search">Search</string>
+    <string name="search_placeholder">Courses, Assignments, Exams, Notes</string>
+    <string name="search_short">Type at least 2 characters.</string>
+    <string name="searching">Searching…</string>
+    <string name="search_none">No results for “%s”. Search looks at titles and Note text, not inside Attachments.</string>
+    <string name="search_needs_connection">Search needs a connection.</string>
+    <string name="clear">Clear</string>
+    <string name="group_count">%1$s (%2$d)</string>
+    <string name="due_on">Due %s</string>
+
+    <!-- Ask -->
+    <string name="ask">Ask</string>
+    <string name="ask_about">Ask about your timetable, Deadlines, Attendance and Notes, or say what to change.</string>
+    <string name="ask_examples">Try one of these:</string>
+    <string name="ask_example_due">What\'s due this week?</string>
+    <string name="ask_example_miss">How many more classes can I miss?</string>
+    <string name="ask_example_mark">Mark today\'s classes as present</string>
+    <string name="ask_placeholder">Ask, or say what to change</string>
+    <string name="your_message">Your message</string>
+    <string name="send">Send</string>
+    <string name="sent_to_nvidia">Sent to NVIDIA\'s AI. Check important dates.</string>
+    <string name="ask_needs_connection">The chat isn\'t kept on this phone. Connect to see it.</string>
+    <string name="chat_not_loaded">Couldn\'t load the chat.</string>
+    <string name="you_said">You: %s</string>
+    <string name="answer_said">Answer: %s</string>
+    <string name="thinking">Thinking…</string>
+    <string name="still_answering">Still answering. The connection dropped for a moment, so the answer comes all at once.</string>
+    <string name="answer_no_connection">No connection. Your question isn\'t sent again: the answer shows here once you are connected.</string>
+    <string name="answer_never_came">No answer came. Send it again if you still need it.</string>
+    <string name="apply_this">Nothing has changed yet. Apply this?</string>
+    <string name="nothing_changed">Cancelled: nothing was changed</string>
+    <string name="not_applied">Not applied: ask again</string>
+    <string name="apply">Apply</string>
+    <string name="list_item">• %s</string>
+    <string name="see_activity">See Activity</string>
+    <string name="clear_chat">Clear chat</string>
+    <string name="clear_chat_title">Clear this chat?</string>
+    <string name="clear_chat_text">Every question and answer is erased. Changes it made stay, but can no longer be undone from the chat or from Activity.</string>
+    <string name="chat_cleared">Chat cleared</string>
 </resources>

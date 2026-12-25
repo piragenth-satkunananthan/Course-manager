@@ -3,6 +3,7 @@ package dev.piragenth.coursemanager.api
 import dev.piragenth.coursemanager.session.Session
 import dev.piragenth.coursemanager.session.Sessions
 import java.io.IOException
+import java.time.Duration
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -26,10 +27,14 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okio.BufferedSink
+import okio.BufferedSource
 
 /** Our server: signing in and out, and `/api/v1`. The one place that talks to it. */
 class ApiClient(private val server: HttpUrl, private val sessions: Sessions, http: OkHttpClient = OkHttpClient()) {
     private val http = http.forOurServer(server)
+
+    /** For an answer that comes in pieces, with minutes between them. Half a minute of silence counts as a dropped connection. */
+    private val patient = this.http.newBuilder().callTimeout(Duration.ofMinutes(5)).readTimeout(Duration.ofSeconds(30)).build()
 
     /** Reads `/api/v1[path]`. */
     suspend inline fun <reified T> get(path: String): ApiResult<T> = call("GET", path, null, serializer<T>())
@@ -45,6 +50,17 @@ class ApiClient(private val server: HttpUrl, private val sessions: Sessions, htt
     /** Adds [body] to the list at `/api/v1[path]`. */
     suspend inline fun <reified B, reified T> post(path: String, body: B): ApiResult<T> =
         call("POST", path, ApiJson.encodeToString(body), serializer<T>())
+
+    /**
+     * Sends [body] once to `/api/v1[path]`, which answers in pieces: each is given to [onPiece] as it comes, on another thread.
+     * "Ok" means only that the answer has ended.
+     */
+    suspend inline fun <reified B> stream(path: String, body: B, noinline onPiece: (String) -> Unit): ApiResult<Unit> =
+        streamed(path, ApiJson.encodeToString(body), onPiece)
+
+    @PublishedApi
+    internal suspend fun streamed(path: String, body: String, onPiece: (String) -> Unit): ApiResult<Unit> =
+        ask("POST", path, body, onPiece = onPiece) { if (it.ok) ApiResult.Ok(Unit) else null }
 
     /** Deletes what is at `/api/v1[path]`. */
     suspend fun delete(path: String, signingOut: Boolean = false): ApiResult<Unit> =
@@ -75,10 +91,11 @@ class ApiClient(private val server: HttpUrl, private val sessions: Sessions, htt
         path: String,
         body: String?,
         signingOut: Boolean = false,
+        onPiece: ((String) -> Unit)? = null,
         read: (Reply) -> ApiResult.Ok<T>?,
     ): ApiResult<T> {
         val session = sessions.session ?: return ApiResult.SignedOut
-        val reply = send(method, "/api/v1$path", body, session) ?: return ApiResult.NoConnection
+        val reply = send(method, "/api/v1$path", body, session, onPiece) ?: return ApiResult.NoConnection
         if (reply.status == 401) {
             if (!signingOut) withContext(Dispatchers.IO) { sessions.ended(session) }
             return ApiResult.SignedOut
@@ -128,13 +145,13 @@ class ApiClient(private val server: HttpUrl, private val sessions: Sessions, htt
         withContext(Dispatchers.IO) { sessions.signedOut(session) }
     }
 
-    private suspend fun send(method: String, path: String, body: String?, session: Session?): Reply? {
+    private suspend fun send(method: String, path: String, body: String?, session: Session?, onPiece: ((String) -> Unit)? = null): Reply? {
         val request = Request.Builder()
             .url(checkNotNull(server.resolve(path)))
             .method(method, body?.toRequestBody(JSON_TYPE)?.let { if (method == "POST") SentOnce(it) else it })
             .tag(Session::class.java, session)
             .build()
-        return http.newCall(request).reply()
+        return (if (onPiece == null) http else patient).newCall(request).reply(onPiece)
     }
 
     private companion object {
@@ -174,8 +191,8 @@ private class Reply(val status: Int, headers: Headers, url: HttpUrl, val body: S
     val retryAfter = (headers["X-Retry-After"] ?: headers["Retry-After"])?.toIntOrNull()?.takeIf { it > 0 }
 }
 
-/** The whole reply, or null when none came. */
-private suspend fun Call.reply(): Reply? = suspendCancellableCoroutine { waiting ->
+/** The whole reply, or null when none came. With [onPiece] a good reply's text goes there, piece by piece, and isn't kept. */
+private suspend fun Call.reply(onPiece: ((String) -> Unit)?): Reply? = suspendCancellableCoroutine { waiting ->
     waiting.invokeOnCancellation { cancel() }
     enqueue(
         object : Callback {
@@ -183,7 +200,11 @@ private suspend fun Call.reply(): Reply? = suspendCancellableCoroutine { waiting
 
             override fun onResponse(call: Call, response: Response) {
                 val reply = try {
-                    response.use { Reply(it.code, it.headers, it.request.url, it.body.string()) }
+                    response.use {
+                        val pieces = onPiece != null && it.isSuccessful
+                        if (pieces) it.body.source().eachPiece(onPiece)
+                        Reply(it.code, it.headers, it.request.url, if (pieces) "" else it.body.string())
+                    }
                 } catch (_: IOException) {
                     null // the connection broke halfway
                 }
@@ -192,3 +213,13 @@ private suspend fun Call.reply(): Reply? = suspendCancellableCoroutine { waiting
         },
     )
 }
+
+/** Server-sent events: each piece is a line that begins with "data: ". */
+private fun BufferedSource.eachPiece(onPiece: (String) -> Unit) {
+    while (true) {
+        val line = readUtf8Line() ?: return
+        if (line.startsWith(PIECE)) onPiece(line.substring(PIECE.length))
+    }
+}
+
+private const val PIECE = "data: "

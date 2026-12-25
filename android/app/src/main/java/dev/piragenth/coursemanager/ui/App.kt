@@ -27,6 +27,7 @@ import dev.piragenth.coursemanager.AppParts
 import dev.piragenth.coursemanager.reminders.Taps
 import dev.piragenth.coursemanager.session.SessionState
 import dev.piragenth.coursemanager.ui.activity.ActivityScreen
+import dev.piragenth.coursemanager.ui.ask.AskScreen
 import dev.piragenth.coursemanager.ui.attendance.AttendanceScreen
 import dev.piragenth.coursemanager.ui.courses.CourseScreen
 import dev.piragenth.coursemanager.ui.courses.CoursesScreen
@@ -38,6 +39,7 @@ import dev.piragenth.coursemanager.ui.deadlines.rememberDetails
 import dev.piragenth.coursemanager.ui.home.HomeScreen
 import dev.piragenth.coursemanager.ui.notes.NoteScreen
 import dev.piragenth.coursemanager.ui.notes.NoteViewModel
+import dev.piragenth.coursemanager.ui.search.SearchScreen
 import dev.piragenth.coursemanager.ui.settings.AppSettingsScreen
 import dev.piragenth.coursemanager.ui.settings.AppSettingsViewModel
 import dev.piragenth.coursemanager.ui.settings.ReminderQuestion
@@ -67,6 +69,12 @@ data object AttendanceRoute
 
 @Serializable
 data object Courses
+
+@Serializable
+data object SearchRoute
+
+@Serializable
+data object AskRoute
 
 /** Only the id: Android saves routes to disk. */
 @Serializable
@@ -137,6 +145,8 @@ private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
         composable<Deadlines> { DeadlinesScreen(model, frame(Tab.Deadlines), details) }
         composable<Activity> { ActivityScreen(model, frame(Tab.Activity)) }
         composable<AttendanceRoute> { AttendanceScreen(model, frame(null) { nav.popBackStack<AttendanceRoute>(inclusive = true) }, details) }
+        composable<SearchRoute> { SearchScreen(model, frame(null) { nav.popBackStack<SearchRoute>(inclusive = true) }, details) }
+        composable<AskRoute> { AskScreen(model, frame(null) { nav.popBackStack<AskRoute>(inclusive = true) }, details) }
         composable<Courses> { CoursesScreen(model, frame(null) { nav.popBackStack<Courses>(inclusive = true) }) }
         composable<CourseRoute> { entry ->
             val route = entry.toRoute<CourseRoute>()

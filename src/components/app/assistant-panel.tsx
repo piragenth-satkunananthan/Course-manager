@@ -13,11 +13,10 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { apiFetch, toastApiError } from "@/lib/api-fetch";
-import { ASSISTANT_MAX_CHARS, AssistantEvent, AssistantMessage, type AssistantProposal } from "@/shared/schemas/assistant";
+import { ASSISTANT_MAX_CHARS, AssistantDecided, AssistantEvent, AssistantMessage, type AssistantProposal } from "@/shared/schemas/assistant";
 import { ErrorBody } from "@/shared/schemas/common";
 
 const EXAMPLES = ["What's due this week?", "How many more classes can I miss?", "Mark today's classes as present"];
-const Decided = z.object({ message: AssistantMessage.nullable(), problem: z.string().nullable() });
 const NO_ANSWER = "Couldn't reach the server. Check your connection and try again.";
 
 /** Sends a message and reads the server's events as they come. Resolves to the saved messages, or why there are none. */
@@ -47,7 +46,7 @@ function Proposal({ item, onDecided }: { item: AssistantProposal; onDecided: (m:
   const [pending, setPending] = useState(false);
   async function decide(what: "apply" | "cancel") {
     setPending(true);
-    const res = await apiFetch(`/assistant/proposals/${item.id}/${what}`, { method: "POST", schema: Decided });
+    const res = await apiFetch(`/assistant/proposals/${item.id}/${what}`, { method: "POST", schema: AssistantDecided });
     setPending(false);
     if (!res.ok) {
       toast.error(res.error.message);

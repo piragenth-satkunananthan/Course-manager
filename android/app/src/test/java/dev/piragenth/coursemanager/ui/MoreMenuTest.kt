@@ -27,13 +27,13 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "w360dp-h3000dp-mdpi")
 class MoreMenuTest : OpenedApp() {
     @Test
-    fun `More has Courses, Attendance and App settings in words, on every tab`() {
+    fun `More has the other screens in words, on every tab`() {
         openHome()
         for (name in listOf("Home", "Timetable", "Deadlines", "Activity")) {
             if (name != "Home") tab(name)
             screen.waitUntil(WAIT) { headings().first() == name }
             screen.onNodeWithContentDescription("More").performClick()
-            for (item in listOf("Courses", "Attendance", "App settings")) screen.onNode(hasText(item) and hasAnyAncestor(isPopup())).assertExists()
+            for (item in listOf("Ask", "Search", "Courses", "Attendance", "App settings")) screen.onNode(hasText(item) and hasAnyAncestor(isPopup())).assertExists()
             back()
         }
     }
@@ -43,7 +43,7 @@ class MoreMenuTest : OpenedApp() {
         openHome()
         tab("Deadlines")
         screen.waitUntil(WAIT) { headings().first() == "Deadlines" }
-        for (name in listOf("Courses", "Attendance", "App settings")) {
+        for (name in listOf("Ask", "Search", "Courses", "Attendance", "App settings")) {
             screen.openFromMore(name)
             screen.waitUntil(WAIT) { headings().first() == name }
             screen.onNodeWithContentDescription("Back").performClick()

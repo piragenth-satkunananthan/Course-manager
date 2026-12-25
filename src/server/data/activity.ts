@@ -73,7 +73,7 @@ async function toItems(changes: Change[]): Promise<AutoChangeItem[]> {
 }
 
 export const listAutoChanges = async (studentId: string, where?: SQL) =>
-  toItems(await db.select().from(autoChange).where(and(eq(autoChange.studentId, studentId), where)).orderBy(desc(autoChange.createdAt)));
+  toItems(await db.select().from(autoChange).where(and(eq(autoChange.studentId, studentId), where)).orderBy(desc(autoChange.createdAt), autoChange.id)); // those of one batch can have the same moment
 
 /** The dashboard's Check these (risky, not undone, 7 days; U3) and Recent changes (48 hours). */
 export async function dashboardChanges(studentId: string, now: Date) {

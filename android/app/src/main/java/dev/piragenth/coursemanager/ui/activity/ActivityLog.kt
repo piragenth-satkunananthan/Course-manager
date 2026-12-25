@@ -10,6 +10,7 @@ import dev.piragenth.coursemanager.api.ActivityPage
 import dev.piragenth.coursemanager.api.ApiClient
 import dev.piragenth.coursemanager.api.ApiResult
 import dev.piragenth.coursemanager.api.AutoChange
+import dev.piragenth.coursemanager.api.ChatChange
 import dev.piragenth.coursemanager.api.ClassFile
 import java.net.URLEncoder
 import kotlinx.coroutines.CoroutineScope
@@ -148,6 +149,10 @@ class ActivityLog(private val api: ApiClient, private val scope: CoroutineScope)
                 else -> it
             }
         }
+    }
+
+    fun replace(change: ChatChange) {
+        items = items?.map { if (it is ChatChange && it.id == change.id) change else it }
     }
 
     /** Without the Possibly Missed message that was dealt with. */

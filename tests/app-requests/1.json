@@ -960,6 +960,28 @@
         }
     },
     {
+        "method": "POST",
+        "path": "/api/v1/ai-batches/00000000-0000-4000-8000-000000000403/undo",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{}",
+        "status": 200,
+        "reply": {
+            "undone": [
+                {
+                    "autoChangeId": "00000000-0000-4000-8000-000000000421",
+                    "summary": "Presentation: on Thu 26 Nov"
+                }
+            ],
+            "skipped": [
+                {
+                    "autoChangeId": "00000000-0000-4000-8000-000000000422",
+                    "summary": "Viva: date TBA",
+                    "reason": "A later message changed this"
+                }
+            ]
+        }
+    },
+    {
         "method": "GET",
         "path": "/api/v1/assignments",
         "contentType": null,
@@ -1251,6 +1273,360 @@
         "body": null,
         "status": 204,
         "reply": null
+    },
+    {
+        "method": "POST",
+        "path": "/api/v1/assistant/actions/00000000-0000-4000-8000-000000000701/undo",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{}",
+        "status": 200,
+        "reply": {
+            "result": null,
+            "waiting": false,
+            "id": "00000000-0000-4000-8000-000000000701",
+            "summary": "Lab sheet 4: due Thu 19 Nov → Fri 20 Nov",
+            "undoneAt": "2026-11-19T05:00:00.000Z",
+            "canUndo": false,
+            "undoBlockedReason": "Already undone",
+            "createdAt": "2026-11-19T04:24:00.000Z"
+        }
+    },
+    {
+        "method": "GET",
+        "path": "/api/v1/assistant/chat",
+        "contentType": null,
+        "body": null,
+        "status": 200,
+        "reply": {
+            "answering": false,
+            "messages": [
+                {
+                    "id": "00000000-0000-4000-8000-000000000709",
+                    "role": "student",
+                    "text": "Move Lab sheet 4 to Friday, delete EX2090 and mark today's lecture",
+                    "links": [],
+                    "createdAt": "2026-11-19T04:09:00.000Z",
+                    "choices": [],
+                    "actions": [],
+                    "proposal": null
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000710",
+                    "role": "assistant",
+                    "text": "Done. I also read this morning's message again.",
+                    "links": [],
+                    "createdAt": "2026-11-19T04:10:00.000Z",
+                    "choices": [],
+                    "actions": [
+                        {
+                            "result": "Read again: nothing to change.",
+                            "waiting": false,
+                            "id": "00000000-0000-4000-8000-000000000704",
+                            "summary": "Read the message of Thu 19 Nov 09:45 in Example class group again",
+                            "undoneAt": null,
+                            "canUndo": false,
+                            "undoBlockedReason": "Undo what it changed in the Activity Log",
+                            "createdAt": "2026-11-19T04:21:00.000Z"
+                        },
+                        {
+                            "result": null,
+                            "waiting": false,
+                            "id": "00000000-0000-4000-8000-000000000703",
+                            "summary": "EX2010 Lecture on Thu 19 Nov: Present",
+                            "undoneAt": "2026-11-19T04:55:00.000Z",
+                            "canUndo": false,
+                            "undoBlockedReason": "Already undone",
+                            "createdAt": "2026-11-19T04:22:00.000Z"
+                        },
+                        {
+                            "result": null,
+                            "waiting": false,
+                            "id": "00000000-0000-4000-8000-000000000702",
+                            "summary": "Deleted the Course EX2090",
+                            "undoneAt": null,
+                            "canUndo": false,
+                            "undoBlockedReason": "This can't be undone",
+                            "createdAt": "2026-11-19T04:23:00.000Z"
+                        },
+                        {
+                            "result": null,
+                            "waiting": false,
+                            "id": "00000000-0000-4000-8000-000000000701",
+                            "summary": "Lab sheet 4: due Thu 19 Nov → Fri 20 Nov",
+                            "undoneAt": null,
+                            "canUndo": true,
+                            "undoBlockedReason": null,
+                            "createdAt": "2026-11-19T04:24:00.000Z"
+                        }
+                    ],
+                    "proposal": null
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000711",
+                    "role": "student",
+                    "text": "What's due this week?",
+                    "links": [],
+                    "createdAt": "2026-11-19T04:11:00.000Z",
+                    "choices": [],
+                    "actions": [],
+                    "proposal": null
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000712",
+                    "role": "assistant",
+                    "text": "Two things are due:\n• Group report\n• CA test 1",
+                    "links": [
+                        {
+                            "label": "Group report",
+                            "href": "/assignments?status=todo&course=00000000-0000-4000-8000-000000000102#assignment-00000000-0000-4000-8000-000000000303"
+                        },
+                        {
+                            "label": "CA test 1",
+                            "href": "/exams?course=00000000-0000-4000-8000-000000000101#exam-00000000-0000-4000-8000-000000000311"
+                        },
+                        {
+                            "label": "Timetable",
+                            "href": "/timetable?date=2026-11-20"
+                        },
+                        {
+                            "label": "Week 5: Trees",
+                            "href": "/courses/00000000-0000-4000-8000-000000000110/notes/00000000-0000-4000-8000-000000000612"
+                        },
+                        {
+                            "label": "Settings",
+                            "href": "/settings"
+                        }
+                    ],
+                    "createdAt": "2026-11-19T04:12:00.000Z",
+                    "choices": [],
+                    "actions": [],
+                    "proposal": null
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000713",
+                    "role": "student",
+                    "text": "Delete the report",
+                    "links": [],
+                    "createdAt": "2026-11-19T04:13:00.000Z",
+                    "choices": [],
+                    "actions": [],
+                    "proposal": null
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000714",
+                    "role": "assistant",
+                    "text": "Which one?",
+                    "links": [],
+                    "createdAt": "2026-11-19T04:14:00.000Z",
+                    "choices": [
+                        "Group report",
+                        "Lab report 3"
+                    ],
+                    "actions": [],
+                    "proposal": null
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000715",
+                    "role": "student",
+                    "text": "Lab report 3",
+                    "links": [],
+                    "createdAt": "2026-11-19T04:15:00.000Z",
+                    "choices": [],
+                    "actions": [],
+                    "proposal": null
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000716",
+                    "role": "assistant",
+                    "text": "This is what I would do.",
+                    "links": [],
+                    "createdAt": "2026-11-19T04:16:00.000Z",
+                    "choices": [],
+                    "actions": [],
+                    "proposal": {
+                        "id": "00000000-0000-4000-8000-000000000723",
+                        "status": "cancelled",
+                        "changes": [
+                            "Delete EX2010 Lab report 3"
+                        ]
+                    }
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000717",
+                    "role": "student",
+                    "text": "And what the group said about the exam?",
+                    "links": [],
+                    "createdAt": "2026-11-19T04:17:00.000Z",
+                    "choices": [],
+                    "actions": [],
+                    "proposal": null
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000718",
+                    "role": "assistant",
+                    "text": "A message in the group says it has moved.",
+                    "links": [],
+                    "createdAt": "2026-11-19T04:18:00.000Z",
+                    "choices": [],
+                    "actions": [],
+                    "proposal": {
+                        "id": "00000000-0000-4000-8000-000000000722",
+                        "status": "open",
+                        "changes": [
+                            "EX2010 Group report: in progress"
+                        ]
+                    }
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000719",
+                    "role": "student",
+                    "text": "Delete the lab sheet",
+                    "links": [],
+                    "createdAt": "2026-11-19T04:19:00.000Z",
+                    "choices": [],
+                    "actions": [],
+                    "proposal": null
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000720",
+                    "role": "assistant",
+                    "text": "This is what I would do.",
+                    "links": [],
+                    "createdAt": "2026-11-19T04:20:00.000Z",
+                    "choices": [],
+                    "actions": [],
+                    "proposal": {
+                        "id": "00000000-0000-4000-8000-000000000721",
+                        "status": "open",
+                        "changes": [
+                            "EX2010 Group report: submitted"
+                        ]
+                    }
+                }
+            ]
+        }
+    },
+    {
+        "method": "DELETE",
+        "path": "/api/v1/assistant/messages",
+        "contentType": null,
+        "body": null,
+        "status": 204,
+        "reply": null
+    },
+    {
+        "method": "POST",
+        "path": "/api/v1/assistant/messages",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{\"text\":\"What's due this week?\"}",
+        "status": 200,
+        "reply": [
+            {
+                "type": "doing",
+                "text": "Thinking…"
+            },
+            {
+                "type": "doing",
+                "text": "Looking at your Deadlines…"
+            },
+            {
+                "type": "done",
+                "messages": [
+                    {
+                        "id": "00000000-0000-4000-8000-000000000730",
+                        "role": "student",
+                        "text": "What's due this week?",
+                        "links": [],
+                        "createdAt": "2026-11-19T05:00:00.000Z",
+                        "choices": [],
+                        "actions": [],
+                        "proposal": null
+                    },
+                    {
+                        "id": "00000000-0000-4000-8000-000000000731",
+                        "role": "assistant",
+                        "text": "The Group report is due today.",
+                        "links": [
+                            {
+                                "label": "Group report",
+                                "href": "/assignments?course=00000000-0000-4000-8000-000000000102#assignment-00000000-0000-4000-8000-000000000303"
+                            },
+                            {
+                                "label": "Deadlines",
+                                "href": "/assignments"
+                            }
+                        ],
+                        "createdAt": "2026-11-19T05:00:00.000Z",
+                        "choices": [],
+                        "actions": [],
+                        "proposal": null
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "method": "POST",
+        "path": "/api/v1/assistant/proposals/00000000-0000-4000-8000-000000000721/apply",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{}",
+        "status": 200,
+        "reply": {
+            "message": {
+                "id": "00000000-0000-4000-8000-000000000720",
+                "role": "assistant",
+                "text": "This is what I would do.",
+                "links": [],
+                "createdAt": "2026-11-19T04:20:00.000Z",
+                "choices": [],
+                "actions": [
+                    {
+                        "result": null,
+                        "waiting": false,
+                        "id": "00000000-0000-4000-8000-000000000399",
+                        "summary": "EX2010 Group report: submitted",
+                        "undoneAt": null,
+                        "canUndo": true,
+                        "undoBlockedReason": null,
+                        "createdAt": "2026-11-19T05:00:00.000Z"
+                    }
+                ],
+                "proposal": {
+                    "id": "00000000-0000-4000-8000-000000000721",
+                    "status": "applied",
+                    "changes": [
+                        "EX2010 Group report: submitted"
+                    ]
+                }
+            },
+            "problem": null
+        }
+    },
+    {
+        "method": "POST",
+        "path": "/api/v1/assistant/proposals/00000000-0000-4000-8000-000000000722/cancel",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{}",
+        "status": 200,
+        "reply": {
+            "message": {
+                "id": "00000000-0000-4000-8000-000000000718",
+                "role": "assistant",
+                "text": "A message in the group says it has moved.",
+                "links": [],
+                "createdAt": "2026-11-19T04:18:00.000Z",
+                "choices": [],
+                "actions": [],
+                "proposal": {
+                    "id": "00000000-0000-4000-8000-000000000722",
+                    "status": "cancelled",
+                    "changes": [
+                        "EX2010 Group report: in progress"
+                    ]
+                }
+            },
+            "problem": null
+        }
     },
     {
         "method": "GET",
@@ -4344,6 +4720,155 @@
     },
     {
         "method": "GET",
+        "path": "/api/v1/search?q=se",
+        "contentType": null,
+        "body": null,
+        "status": 200,
+        "reply": {
+            "courses": [
+                {
+                    "id": "00000000-0000-4000-8000-000000000109",
+                    "code": "EX1090",
+                    "name": "Example Course 9",
+                    "colour": "pink",
+                    "archived": true,
+                    "semesterName": "Last Semester"
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000101",
+                    "code": "EX2010",
+                    "name": "Example Course 1",
+                    "colour": "blue",
+                    "archived": false,
+                    "semesterName": null
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000110",
+                    "code": "EX2011",
+                    "name": "Example Course 1 Practical",
+                    "colour": "cyan",
+                    "archived": false,
+                    "semesterName": null
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000102",
+                    "code": "EX2020",
+                    "name": "Example Course 2",
+                    "colour": "violet",
+                    "archived": false,
+                    "semesterName": null
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000103",
+                    "code": "EX2030",
+                    "name": "Example Course 3",
+                    "colour": "pink",
+                    "archived": false,
+                    "semesterName": null
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000104",
+                    "code": "EX2040",
+                    "name": "Example Course 4",
+                    "colour": "orange",
+                    "archived": false,
+                    "semesterName": null
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000105",
+                    "code": "EX2050",
+                    "name": "Example Course 5",
+                    "colour": "cyan",
+                    "archived": false,
+                    "semesterName": null
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000106",
+                    "code": "EX2060",
+                    "name": "Example Course 6",
+                    "colour": "olive",
+                    "archived": false,
+                    "semesterName": null
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000107",
+                    "code": "EX2070",
+                    "name": "Example Course 7",
+                    "colour": "slate",
+                    "archived": false,
+                    "semesterName": "Short course"
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000108",
+                    "code": "EX2080",
+                    "name": "Example Course 8",
+                    "colour": "blue",
+                    "archived": true,
+                    "semesterName": null
+                }
+            ],
+            "assignments": [
+                {
+                    "id": "00000000-0000-4000-8000-000000000323",
+                    "title": "Of an archived Semester",
+                    "dueDate": "2026-06-10",
+                    "status": "todo",
+                    "courseId": "00000000-0000-4000-8000-000000000109",
+                    "courseCode": "EX1090",
+                    "colour": "pink",
+                    "semesterName": "Last Semester",
+                    "href": "/courses/00000000-0000-4000-8000-000000000109"
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000322",
+                    "title": "Of an archived Course",
+                    "dueDate": "2026-11-25",
+                    "status": "todo",
+                    "courseId": "00000000-0000-4000-8000-000000000108",
+                    "courseCode": "EX2080",
+                    "colour": "blue",
+                    "semesterName": null,
+                    "href": "/courses/00000000-0000-4000-8000-000000000108"
+                }
+            ],
+            "exams": [
+                {
+                    "id": "00000000-0000-4000-8000-000000000332",
+                    "title": "Exam of an archived Semester",
+                    "date": null,
+                    "courseId": "00000000-0000-4000-8000-000000000109",
+                    "courseCode": "EX1090",
+                    "colour": "pink",
+                    "semesterName": "Last Semester",
+                    "href": "/courses/00000000-0000-4000-8000-000000000109"
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000312",
+                    "title": "Presentation",
+                    "date": "2026-11-26",
+                    "courseId": "00000000-0000-4000-8000-000000000107",
+                    "courseCode": "EX2070",
+                    "colour": "slate",
+                    "semesterName": "Short course",
+                    "href": "/exams?course=00000000-0000-4000-8000-000000000107#exam-00000000-0000-4000-8000-000000000312"
+                }
+            ],
+            "notes": [
+                {
+                    "id": "00000000-0000-4000-8000-000000000612",
+                    "courseId": "00000000-0000-4000-8000-000000000110",
+                    "courseCode": "EX2011",
+                    "colour": "cyan",
+                    "title": "Week 5: Trees",
+                    "semesterName": null,
+                    "snippet": "…l Complete Filled from the left B-tree Used by most databases. Remember: Height Depth def depth(node): return 0 if node…",
+                    "updatedAt": "2026-11-18T05:00:00.000Z"
+                }
+            ]
+        }
+    },
+    {
+        "method": "GET",
         "path": "/api/v1/semesters",
         "contentType": null,
         "body": null,
@@ -4464,6 +4989,55 @@
                 "timeFormat": "24h"
             },
             "setupStep": null
+        }
+    },
+    {
+        "method": "POST",
+        "path": "/api/v1/unknown-courses/00000000-0000-4000-8000-000000000601/resolve",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{\"action\":\"ignore\"}",
+        "status": 200,
+        "reply": {
+            "applied": 0,
+            "possiblyMissed": 0,
+            "course": null
+        }
+    },
+    {
+        "method": "POST",
+        "path": "/api/v1/unknown-courses/00000000-0000-4000-8000-000000000601/resolve",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{\"action\":\"nickname\",\"courseId\":\"00000000-0000-4000-8000-000000000102\"}",
+        "status": 200,
+        "reply": {
+            "applied": 0,
+            "possiblyMissed": 0,
+            "course": {
+                "id": "00000000-0000-4000-8000-000000000102",
+                "semesterId": "00000000-0000-4000-8000-000000000001",
+                "code": "EX2020",
+                "name": "Example Course 2",
+                "lecturerName": null,
+                "colour": "violet",
+                "practicalOfCourseId": null,
+                "archivedAt": null,
+                "nicknames": [
+                    {
+                        "id": "00000000-0000-4000-8000-000000000399",
+                        "nickname": "extra"
+                    }
+                ],
+                "sessionGroups": [
+                    {
+                        "id": "00000000-0000-4000-8000-000000000021",
+                        "courseId": "00000000-0000-4000-8000-000000000102",
+                        "name": "Group B"
+                    }
+                ],
+                "mySessionGroupId": null,
+                "attendanceMinPercent": 80,
+                "recordOnline": false
+            }
         }
     }
 ]

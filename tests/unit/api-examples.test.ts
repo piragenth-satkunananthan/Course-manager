@@ -5,8 +5,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import * as z from "zod";
-import { ActivityPage, AutoChangeItem } from "@/shared/schemas/activity";
+import { ActivityPage, AutoChangeItem, BatchUndoResult, ResolveResult, UnknownCourseResolve } from "@/shared/schemas/activity";
 import { Assignment, AssignmentCreate, AssignmentUpdate } from "@/shared/schemas/assignment";
+import { AssistantAction, AssistantChat, AssistantDecided, AssistantEvent, AssistantSend } from "@/shared/schemas/assistant";
 import { Attendance, AttendanceBulk, AttendancePut, AttendanceSummary } from "@/shared/schemas/attendance";
 import { CalendarMonth } from "@/shared/schemas/calendar";
 import { Course } from "@/shared/schemas/course";
@@ -16,6 +17,7 @@ import { Semester } from "@/shared/schemas/semester";
 import { ErrorBody } from "@/shared/schemas/common";
 import { Dashboard } from "@/shared/schemas/dashboard";
 import { PhonePut, PhoneRegisterAgain } from "@/shared/schemas/phone";
+import { SearchResults } from "@/shared/schemas/search";
 import { Settings } from "@/shared/schemas/settings";
 import { CourseClassSession, Occurrence } from "@/shared/schemas/timetable";
 
@@ -51,6 +53,12 @@ const SCHEMAS: Record<string, z.ZodType> = {
   "attendance-all.json": z.object({ courses: z.array(AttendanceSummary), occurrences: z.array(Occurrence) }),
   "attendance-bulk.json": z.object({ marked: z.number().int() }),
   "auto-change-undone.json": AutoChangeItem,
+  "batch-undone.json": BatchUndoResult,
+  "chat-already-applied.json": ErrorBody,
+  "chat-applied.json": AssistantDecided,
+  "chat-cancelled.json": AssistantDecided,
+  "chat-undone.json": AssistantAction,
+  "chat.json": AssistantChat,
   "course-classes.json": z.array(CourseClassSession),
   "course-notes.json": z.array(NoteSummary),
   "exam-changed.json": ErrorBody,
@@ -59,10 +67,16 @@ const SCHEMAS: Record<string, z.ZodType> = {
   "exam-no-date.json": ErrorBody,
   "message-already-added.json": ErrorBody,
   "note.json": Note,
+  "search-none.json": SearchResults,
+  "search.json": SearchResults,
   "undo-blocked.json": ErrorBody,
+  "unknown-ignore.json": ResolveResult,
+  "unknown-nickname.json": ResolveResult,
+  "unknown-resolved.json": ErrorBody,
 };
+const EVENTS = "chat-events.txt"; // an answer in pieces
 const BETTER_AUTHS = ["sign-in-errors.json", "sign-in.json"]; // not the API's shape, so no schema of ours
-/** What the app sends (#196, #198, #199, #208), and whether the API takes it. */
+/** What the app sends (#196, #198, #199, #208, #210), and whether the API takes it. */
 const REQUESTS: Record<string, [z.ZodType, boolean]> = {
   "assignment-edit-request.json": [AssignmentUpdate, true],
   "assignment-empty-request.json": [AssignmentCreate, false],
@@ -71,10 +85,13 @@ const REQUESTS: Record<string, [z.ZodType, boolean]> = {
   "attendance-bulk-request.json": [AttendanceBulk, true],
   "attendance-extra-request.json": [AttendancePut, true],
   "attendance-weekly-request.json": [AttendancePut, true],
+  "chat-request.json": [AssistantSend, true],
   "exam-edit-request.json": [ExamUpdate, true],
   "exam-new-request.json": [ExamCreate, true],
   "exam-no-date-request.json": [ExamUpdate, false],
   "phone-request.json": [PhonePut, true],
+  "unknown-ignore-request.json": [UnknownCourseResolve, true],
+  "unknown-nickname-request.json": [UnknownCourseResolve, true],
 };
 const read = (file: string): unknown => JSON.parse(readFileSync(new URL(file, FOLDER), "utf8"));
 
@@ -83,6 +100,10 @@ const NOT_SHOWN = [
   // A fault in the server (500), and the extra-class route, which the app doesn't use yet.
   "[].error.code: INTERNAL",
   "[].error.existingId: there",
+  // The app's own tests change an example to show these: ui/ask/AskTest.kt.
+  ".message.proposal.status: expired",
+  ".message: null",
+  ".problem: a value",
   // The server always writes it; optional for the contract.
   ".items[].event.text: left out",
   // Settings the app doesn't read: it takes only the time format and whether Auto Changes are paused.
@@ -133,11 +154,16 @@ function walk(schema: z.ZodType, path: string, notes: Map<z.ZodType, { path: str
 }
 
 it("every example has its schema", () => {
-  expect(readdirSync(FOLDER).sort()).toEqual([...Object.keys(SCHEMAS), ...Object.keys(REQUESTS), ...BETTER_AUTHS].sort());
+  expect(readdirSync(FOLDER).sort()).toEqual([...Object.keys(SCHEMAS), ...Object.keys(REQUESTS), ...BETTER_AUTHS, EVENTS].sort());
 });
 
 it.each(Object.entries(SCHEMAS))("%s is what its schema says, with nothing more", (file, schema) => {
   expect(schema.parse(read(file))).toEqual(read(file)); // parsing drops a field the schema doesn't know
+});
+
+it("the pieces of an answer are what their schema says", () => {
+  const pieces = readFileSync(new URL(EVENTS, FOLDER), "utf8").trim().split("\n\n").map((p) => JSON.parse(p.replace("data: ", "")));
+  expect(z.array(AssistantEvent).parse(pieces)).toEqual(pieces);
 });
 
 it.each(Object.entries(REQUESTS))("%s is a body the API knows", (file, [schema, taken]) => {

@@ -1,0 +1,19 @@
+{
+  "message": {
+    "id": "00000000-0000-4000-8000-000000000718",
+    "role": "assistant",
+    "text": "A message in the group says it has moved.",
+    "links": [],
+    "createdAt": "2026-11-19T04:18:00.000Z",
+    "choices": [],
+    "actions": [],
+    "proposal": {
+      "id": "00000000-0000-4000-8000-000000000722",
+      "status": "cancelled",
+      "changes": [
+        "EX2010 Group report: in progress"
+      ]
+    }
+  },
+  "problem": null
+}

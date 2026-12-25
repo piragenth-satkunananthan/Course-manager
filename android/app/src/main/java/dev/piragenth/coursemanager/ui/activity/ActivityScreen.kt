@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -12,12 +13,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -25,6 +36,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.piragenth.coursemanager.R
 import dev.piragenth.coursemanager.api.ActivityEvent
@@ -33,6 +45,7 @@ import dev.piragenth.coursemanager.api.ApiResult
 import dev.piragenth.coursemanager.api.AutoChange
 import dev.piragenth.coursemanager.api.ChatChange
 import dev.piragenth.coursemanager.api.ClassFile
+import dev.piragenth.coursemanager.api.Course
 import dev.piragenth.coursemanager.api.Deadline
 import dev.piragenth.coursemanager.api.OtherEntry
 import dev.piragenth.coursemanager.api.PossiblyMissed
@@ -54,8 +67,10 @@ import dev.piragenth.coursemanager.ui.MainScaffold
 import dev.piragenth.coursemanager.ui.Small
 import dev.piragenth.coursemanager.ui.StudentViewModel
 import dev.piragenth.coursemanager.ui.WebsiteLink
+import dev.piragenth.coursemanager.ui.ask.ChatChangeCard
 import dev.piragenth.coursemanager.ui.home.AutoChangeRow
 import dev.piragenth.coursemanager.ui.home.Source
+import dev.piragenth.coursemanager.ui.home.UndoBatch
 import dev.piragenth.coursemanager.ui.openWebsite
 import dev.piragenth.coursemanager.ui.theme.Colour
 import dev.piragenth.coursemanager.ui.unknownWord
@@ -86,7 +101,7 @@ private fun Entries(loaded: Loaded, model: StudentViewModel) {
         if (log.problem != null) item("problem") { Problem(loaded, model) }
         else if (items == null) item("loading") { Loading(Modifier.fillMaxWidth().padding(top = 16.dp)) }
         else if (items.isEmpty()) item("none") { Text(stringResource(log.filter.empty), Modifier.padding(top = 8.dp), color = Colour.MutedForeground.value) }
-        items(items.orEmpty(), { it.key }) { Entry(it, words, model) }
+        items(items.orEmpty(), { it.key }) { Entry(it, words, loaded, model) }
         if (log.hasOlder) item("older") { Older(log) }
     }
 }
@@ -121,12 +136,12 @@ private fun Older(log: ActivityLog) {
 }
 
 @Composable
-private fun Entry(item: ActivityItem, words: DateWords, model: StudentViewModel) = when (item) {
+private fun Entry(item: ActivityItem, words: DateWords, loaded: Loaded, model: StudentViewModel) = when (item) {
     is AutoChange -> AutoChangeRow(item, words, model, inActivity = true)
     is ClassFile -> ClassFileRow(item, words, model)
-    is ChatChange -> ChatChangeRow(item, words, model)
+    is ChatChange -> ChatChangeCard(item, words, model)
     is PossiblyMissed -> PossiblyMissedRow(item, words, model)
-    is UnknownCourse -> UnknownCourseRow(item, words, model)
+    is UnknownCourse -> UnknownCourseRow(item, words, loaded, model)
     is ActivityEvent -> Told(item.text ?: unknownWord(item.kind), quiet = item.kind in QUIET)
     is OtherEntry -> Told(item.text ?: unknownWord(item.type), quiet = false)
 }
@@ -173,24 +188,10 @@ private fun ClassFileRow(file: ClassFile, words: DateWords, model: StudentViewMo
         OpeningLine(model.opener, stored)
     }
     val open = file.changes.count { it.undoneAt == null }
-    if (open > 1) OnWebsite(stringResource(R.string.undo_all, open), "/activity?filter=changes", model)
+    if (open > 1) UndoBatch(file.changes.first().batchId, open, fromFile = true, model)
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (change in file.changes) AutoChangeRow(change, words, model, inActivity = true, inFile = true)
     }
-}
-
-@Composable
-private fun ChatChangeRow(change: ChatChange, words: DateWords, model: StudentViewModel) = Entry {
-    val undone = change.undoneAt != null
-    Headline(R.drawable.ic_message_circle_question_mark, Colour.Primary, change.summary, undone) {
-        Small(stringResource(R.string.you_in_chat, words.moment(change.createdAt)), Modifier.padding(top = 4.dp))
-        when {
-            change.result != null -> Small(change.result, Modifier.padding(top = 4.dp))
-            undone -> Badge(R.drawable.ic_circle_check, stringResource(R.string.undone), Colour.MutedForeground, Colour.Muted)
-            !change.canUndo && change.undoBlockedReason != null -> Small(change.undoBlockedReason, Modifier.padding(top = 4.dp))
-        }
-    }
-    if (change.canUndo && !undone && change.result == null) OnWebsite(stringResource(R.string.undo_on_website), "/activity?filter=changes", model)
 }
 
 @Composable
@@ -209,7 +210,7 @@ private fun PossiblyMissedRow(missed: PossiblyMissed, words: DateWords, model: S
 }
 
 @Composable
-private fun UnknownCourseRow(course: UnknownCourse, words: DateWords, model: StudentViewModel) = Entry {
+private fun UnknownCourseRow(course: UnknownCourse, words: DateWords, loaded: Loaded, model: StudentViewModel) = Entry {
     val open = course.status == "open"
     Headline(R.drawable.ic_circle_question_mark, Colour.Warning, stringResource(R.string.unknown_course, course.name)) {
         if (open) {
@@ -225,5 +226,54 @@ private fun UnknownCourseRow(course: UnknownCourse, words: DateWords, model: Stu
         }
     }
     course.firstMessage?.let { Source(it, words) }
-    if (open) OnWebsite(stringResource(R.string.open_website), "/activity?filter=attention", model)
+    if (!open) return@Entry
+    val semester = loaded.semesters.find { it.isCurrent && it.archivedAt == null }
+    if (semester != null) OnWebsite(stringResource(R.string.add_course_there), "/activity?filter=attention", model)
+    ResolveButtons(course, loaded.courses.filter { it.semesterId == semester?.id }, model)
+}
+
+@Composable
+private fun ResolveButtons(unknown: UnknownCourse, courses: List<Course>, model: StudentViewModel) {
+    var choosing by remember { mutableStateOf(false) }
+    val enabled = model.canChange && !model.isPressed(unknown.id)
+    val size = Modifier.heightIn(min = 48.dp)
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+        if (courses.isNotEmpty()) OutlinedButton({ choosing = true }, size, enabled) { Text(stringResource(R.string.nickname_of)) }
+        TextButton({ model.ignore(unknown) }, size, enabled) { Text(stringResource(R.string.ignore)) }
+    }
+    if (choosing) WhichCourse(unknown.name, courses, onClose = { choosing = false }) { model.nicknameOf(unknown, it) }
+}
+
+@Composable
+private fun WhichCourse(name: String, courses: List<Course>, onClose: () -> Unit, onChoose: (Course) -> Unit) {
+    var chosen by remember { mutableStateOf<Course?>(null) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.which_course, name)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
+                Small(stringResource(R.string.nickname_help, name), Modifier.padding(bottom = 8.dp))
+                for (course in courses) {
+                    Row(
+                        Modifier.fillMaxWidth().selectable(course == chosen, role = Role.RadioButton) { chosen = course }.heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RadioButton(course == chosen, onClick = null)
+                        Text("${course.code} ${course.name}")
+                    }
+                }
+            }
+        },
+        dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = {
+            TextButton(
+                {
+                    onClose()
+                    chosen?.let(onChoose)
+                },
+                enabled = chosen != null,
+            ) { Text(stringResource(R.string.save)) }
+        },
+    )
 }

@@ -1,6 +1,6 @@
 # Trying the Android app's test build on your phone
 
-For the product owner (#191, #192, #193, #195, #198, #199, #208, #209). It takes about 10 minutes, part 5 needs a day with classes, part 6 needs changes the AI made, and part 4 needs a phone that is left alone for a while. The test build uses the real site and your real account, so a tick in it is a real tick. On the phone it is called **Course-manager (test)** and has an id of its own, so it can be installed beside the real app. **Once the real app is on the phone, tap Not now when the test build asks about reminders, or every reminder comes twice. When you have finished, sign out in it and remove it.**
+For the product owner (#191, #192, #193, #195, #198, #199, #208, #209, #210). It takes about 10 minutes, part 5 needs a day with classes, part 6 needs changes the AI made, and part 4 needs a phone that is left alone for a while. The test build uses the real site and your real account, so a tick in it is a real tick. On the phone it is called **Course-manager (test)** and has an id of its own, so it can be installed beside the real app. **Once the real app is on the phone, tap Not now when the test build asks about reminders, or every reminder comes twice. When you have finished, sign out in it and remove it.**
 
 You need the phone (Android 13 or newer), a USB cable that carries data, and the laptop that has the project.
 
@@ -147,7 +147,24 @@ An Undo here is real: use it on a change that really is wrong, or on one the AI 
 
 A full phone isn't tried by hand: the tests cover it.
 
-## 9. Afterwards
+## 9. Search and Ask
+
+| | Do this | It should |
+|---|---|---|
+| 70 | **⋮** → **Search**, type part of a Course's name, then a word from inside a Note | show results by kind while you type, with the words in bold |
+| 71 | Tap one result of each kind, and go Back each time | open the Course, the Note, and the details of the Assignment or Exam. Back shows the results again |
+| 72 | **⋮** → **Ask**. Tap "What's due this week?" | say what it is doing, then answer. Check the answer against Deadlines |
+| 73 | Tap a link under the answer | open it in the app |
+| 74 | Ask it to add an Assignment called "Test" for tomorrow, look at Deadlines, then tap **Undo** in the chat | add it, then take it away again |
+| 75 | Ask it to delete an Assignment you made for this, and tap **Cancel**. Ask again and tap **Apply** | change nothing the first time, and delete it the second |
+| 76 | Ask something and turn on airplane mode at once. Wait 10 seconds, turn it off | say that there is no connection, then show the answer. The question is in the chat once |
+| 77 | Ask something and go to the home screen. Come back after a minute | show the answer |
+| 78 | Close the app completely and open **Ask** again; then do the same in airplane mode | show the same chat; without a connection it says that the chat isn't kept on the phone |
+| 79 | Open the chat on the website | be the same chat |
+| 80 | If Activity shows an Unknown Course: **Nickname of…** or **Ignore** | do that, and say how many changes were made |
+| 81 | If Activity shows **Undo batch** or **Undo all**, tap it, read the question and tap **Cancel** | change nothing |
+
+## 10. Afterwards
 
 - **Turn USB debugging off**, and Auto Blocker on again. A test build is open to inspection: with USB debugging on, someone with your unlocked phone and a cable could copy your session out of it.
 - Remove the test build when you no longer need it. Signing out first ends its session on the server.

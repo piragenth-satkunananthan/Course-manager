@@ -118,7 +118,7 @@ class UndoTest {
         openActivity()
         server.answer(200, example("auto-change-undone").replace(REPORT_CHANGE, "00000000-0000-4000-8000-000000000422").replace(REPORT, "Viva: date TBA"))
         for (page in listOf(DASHBOARD, activity("all"))) server.pages[page] = server.page(500)
-        waitFor("Undo all (2) on the website")
+        waitFor("Undo all (2)")
         undo("Viva: date TBA").performClick()
         waitFor("Undone: Viva: date TBA")
         undo("Viva: date TBA").assertDoesNotExist()

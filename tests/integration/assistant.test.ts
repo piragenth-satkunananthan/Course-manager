@@ -1,6 +1,7 @@
 // Seam: the Assistant's chat API (M5, #144) with a fake AI: look-ups, what it is told, history, limits and failures.
 import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import * as chatRoute from "@/app/api/v1/assistant/chat/route";
 import * as messages from "@/app/api/v1/assistant/messages/route";
 import * as assignments from "@/app/api/v1/assignments/route";
 import * as courses from "@/app/api/v1/courses/route";
@@ -146,6 +147,22 @@ describe("answering", () => {
     script = [{ calls: [["courses", {}]] }, { status: 503 }, { status: 429 }, { content: "You have CS2010." }];
     expect((await say("my courses?")).at(-1)).toMatchObject({ type: "done", messages: [{}, { text: "You have CS2010." }] });
     expect(asked).toHaveLength(4);
+  });
+
+  it("says while an answer is on its way, so an app that lost it can wait for it instead of asking again (#210)", async () => {
+    const chat = async (who = a) => (await client(who.cookie)(chatRoute.GET, "GET", "/assistant/chat")).json;
+    let letGo: (done: null) => void = () => {};
+    script = [{ content: "You have CS2010.", hold: new Promise((ok) => (letGo = ok)) }];
+    const reply = await post("my courses?");
+    await reply.body!.cancel(); // the connection drops
+    expect(await chat()).toEqual({ answering: true, messages: [] });
+    expect(await chat(b)).toEqual({ answering: false, messages: [] });
+    letGo(null);
+    await vi.waitFor(async () => expect(await chat()).toMatchObject({ answering: false, messages: [{ text: "my courses?" }, { text: "You have CS2010." }] }));
+    expect(asked).toHaveLength(1);
+    script = [{ status: 401 }];
+    await say("and next week?");
+    expect(await chat()).toMatchObject({ answering: false, messages: [{}, {}] });
   });
 
   it("logs no question, answer or title", async () => {

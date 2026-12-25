@@ -1,0 +1,30 @@
+{
+  "applied": 0,
+  "possiblyMissed": 0,
+  "course": {
+    "id": "00000000-0000-4000-8000-000000000102",
+    "semesterId": "00000000-0000-4000-8000-000000000001",
+    "code": "EX2020",
+    "name": "Example Course 2",
+    "lecturerName": null,
+    "colour": "violet",
+    "practicalOfCourseId": null,
+    "archivedAt": null,
+    "nicknames": [
+      {
+        "id": "00000000-0000-4000-8000-000000000399",
+        "nickname": "extra"
+      }
+    ],
+    "sessionGroups": [
+      {
+        "id": "00000000-0000-4000-8000-000000000021",
+        "courseId": "00000000-0000-4000-8000-000000000102",
+        "name": "Group B"
+      }
+    ],
+    "mySessionGroupId": null,
+    "attendanceMinPercent": 80,
+    "recordOnline": false
+  }
+}

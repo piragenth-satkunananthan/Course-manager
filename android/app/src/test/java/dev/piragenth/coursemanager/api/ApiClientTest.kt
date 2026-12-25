@@ -9,18 +9,19 @@ import dev.piragenth.coursemanager.SET_COOKIE
 import dev.piragenth.coursemanager.isSignedIn
 import dev.piragenth.coursemanager.session.Session
 import dev.piragenth.coursemanager.session.SessionState
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import mockwebserver3.MockResponse
 import mockwebserver3.SocketEffect
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -43,6 +44,42 @@ class ApiClientTest {
     private val origin get() = "https://localhost:${server.ours.port}"
 
     private fun signIn() = runBlocking { parts.api.signIn(EMAIL, PASSWORD) }
+
+    // An answer in pieces
+
+    private fun stream(reply: MockResponse): Pair<ApiResult<Unit>, List<String>> {
+        parts.sessions.load()
+        server.signedIn()
+        server.answer(reply)
+        val pieces = CopyOnWriteArrayList<String>()
+        return runBlocking { parts.api.stream("/assistant/messages", Question("?")) { pieces += it } } to pieces
+    }
+
+    @Test
+    fun `an answer comes piece by piece`() {
+        val (end, pieces) = stream(server.pieces("data: one\n\n: a comment\n\ndata: two மரம்\n\n"))
+        assertEquals(ApiResult.Ok(Unit), end)
+        assertEquals(listOf("one", "two மரம்"), pieces)
+        val sent = server.request()
+        assertEquals("POST /api/v1/assistant/messages", "${sent.method} ${sent.target}")
+        assertEquals(COOKIE, sent.headers["Cookie"])
+    }
+
+    @Test
+    fun `an answer that breaks off keeps what came, and isn't asked for again`() {
+        val (end, pieces) = stream(server.pieces("data: one\n\n" + "data: two\n\n".repeat(20_000)).newBuilder().onResponseBody(SocketEffect.CloseSocket()).build())
+        assertEquals(ApiResult.NoConnection, end)
+        assertEquals("one", pieces.first())
+        server.request()
+        assertTrue(server.noMoreRequests())
+    }
+
+    @Test
+    fun `a refusal is read as any other`() {
+        val (end, pieces) = stream(server.page(429, """{"error":{"code":"RATE_LIMITED","message":"Wait."}}"""))
+        assertEquals("Wait.", (end as ApiResult.Refused).error?.message)
+        assertEquals(emptyList<String>(), pieces)
+    }
 
     // Signing in
 

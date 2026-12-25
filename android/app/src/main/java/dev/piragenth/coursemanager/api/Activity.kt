@@ -21,7 +21,7 @@ sealed interface ActivityItem {
     val key: String
 }
 
-/** A change the Student made in the website's chat. [result]: of reading a message again. */
+/** A change the Student made in the chat. [result]: of reading a message again, which is still to come while [waiting]. */
 @Serializable
 class ChatChange(
     val id: String,
@@ -31,6 +31,7 @@ class ChatChange(
     val undoBlockedReason: String?,
     @Serializable(InstantText::class) val createdAt: Instant,
     val result: String?,
+    val waiting: Boolean,
 ) : ActivityItem {
     override val key get() = id
 }
@@ -54,6 +55,20 @@ class PossiblyMissed(
 class UnknownCourse(val id: String, val name: String, val status: String, val operations: Int, val firstMessage: SourceMessage?) : ActivityItem {
     override val key get() = id
 }
+
+/** What came of an Unknown Course: how many of its waiting changes were made, and how many are to be checked. */
+@Serializable
+class Resolved(val applied: Int, val possiblyMissed: Int)
+
+@Serializable
+class Resolve(val action: String, val courseId: String? = null)
+
+/** What was undone of a batch, and what couldn't be. */
+@Serializable
+class BatchUndone(val undone: List<UndoneChange>, val skipped: List<UndoneChange>)
+
+@Serializable
+class UndoneChange(val autoChangeId: String)
 
 /** A file from the Class Group that the AI read, with what it changed. [fileId] is null once the file is erased. */
 @Serializable

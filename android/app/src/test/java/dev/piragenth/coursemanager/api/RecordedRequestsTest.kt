@@ -8,6 +8,7 @@ import dev.piragenth.coursemanager.PASSWORD
 import dev.piragenth.coursemanager.PretendServer
 import dev.piragenth.coursemanager.SET_COOKIE
 import dev.piragenth.coursemanager.example
+import dev.piragenth.coursemanager.exampleText
 import dev.piragenth.coursemanager.files.Fetched
 import dev.piragenth.coursemanager.files.FileKind
 import dev.piragenth.coursemanager.files.StoredFile
@@ -24,6 +25,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mockwebserver3.Dispatcher
@@ -68,6 +70,7 @@ class RecordedRequestsTest {
             requests += request
             sent += answered
             val signsIn = request.target == SIGN_IN
+            if (request.target == ASK && answered.status == 200) return server.pieces(checkNotNull(answered.reply).jsonArray.joinToString("") { "data: $it\n\n" })
             return server.page(answered.status, answered.reply?.toString().orEmpty()).newBuilder().apply {
                 if (signsIn) addHeader("Set-Cookie", SET_COOKIE)
                 if (answered.status == 302) addHeader("Location", checkNotNull(server.link().headers["Location"])) // it isn't recorded: it is new every time
@@ -84,6 +87,13 @@ class RecordedRequestsTest {
             path == PretendServer.OLDER -> 200 to example("activity-older")
             path == PretendServer.activity("all") -> 200 to example("activity")
             path.startsWith(PretendServer.activity("")) -> 200 to example("activity-${path.substringAfter("=")}")
+            path == ASK && method == "POST" -> 200 to exampleText("chat-events.txt").trim().split("\n\n").joinToString(prefix = "[", postfix = "]") { it.removePrefix("data: ") }
+            path == PretendServer.search("se") -> 200 to example("search")
+            path.startsWith("/api/v1/ai-batches/") -> 200 to example("batch-undone")
+            path.startsWith("/api/v1/assistant/actions/") -> 200 to example("chat-undone")
+            path.endsWith("/apply") -> 200 to example("chat-applied")
+            path.endsWith("/cancel") -> 200 to example("chat-cancelled")
+            path.endsWith("/resolve") -> 200 to example(if (field(body, "action") == "ignore") "unknown-ignore" else "unknown-nickname")
             path == PretendServer.ATTENDANCE -> 200 to example("attendance-all")
             path == PretendServer.classes(PretendServer.PRACTICAL) -> 200 to example("course-classes")
             path == PretendServer.notes(PretendServer.PRACTICAL) -> 200 to example("course-notes")
@@ -165,6 +175,33 @@ class RecordedRequestsTest {
         }
     }
 
+    /** The chat with every button on its cards, Search, and what Activity does with an Unknown Course and a whole batch. */
+    private fun askAndSearch(activity: List<ActivityItem>) {
+        val model = StudentViewModel(server.parts)
+        model.load()
+        model.chat.front(true)
+        fun press(what: String, action: StudentViewModel.() -> Unit) {
+            wait("ready for $what") { model.canChange && !model.loading && model.chat.asking == null && !model.chat.messages.isNullOrEmpty() }
+            val before = writes()
+            model.action()
+            wait(what) { writes() > before }
+        }
+        press("ask") { chat.ask(checkNotNull(field(example("chat-request"), "text"))) }
+        val cards = ApiJson.decodeFromString<AssistantChat>(example("chat")).messages
+        press("undo in the chat") { undo(cards.flatMap { it.actions }.first { it.canUndo }) }
+        val (cancelled, applied) = cards.mapNotNull { it.proposal }.filter { it.status == "open" }
+        press("cancel") { cancel(cancelled) }
+        press("apply") { apply(applied) }
+        val unknown = activity.filterIsInstance<UnknownCourse>().single { it.status == "open" }
+        press("nickname") { nicknameOf(unknown, checkNotNull(loaded).courses.single { it.id == field(example("unknown-nickname-request"), "courseId") }) }
+        press("ignore") { ignore(unknown) }
+        press("undo a batch") { undoBatch(activity.filterIsInstance<ClassFile>().first { it.changes.isNotEmpty() }.changes.first().batchId) }
+        press("clear the chat") { clearChat() }
+        model.search.look("se")
+        model.search.again()
+        wait("results") { model.search.found != null }
+    }
+
     /** One of today's classes that have begun, because the server takes no mark before that. */
     private fun StudentViewModel.classWith(id: String) =
         checkNotNull(loaded).days.getValue(today).classes.single { it.classSessionId == id || it.sessionChangeId == id }
@@ -234,6 +271,7 @@ class RecordedRequestsTest {
         act("clear extra class") { mark(classWith(EXTRA_EXCUSED), "excused") }
         openScreens()
         openFiles()
+        askAndSearch(activity)
         act("mark all") { markAllPresent(null) }
         act("mark all of a Course") { markAllPresent(checkNotNull(loaded).courses.single { it.code == "EX2030" }.id) }
         val phone = example("phone-request")
@@ -266,9 +304,9 @@ class RecordedRequestsTest {
     fun `every request in the app's code is recorded`() {
         assumeFalse(recording)
         val code = File("src/main/java").walk().filter { it.isFile }.joinToString("\n") { it.readText() }
-        val calls = Regex("""\bapi\s*\.(get|link|put|patch|post|delete)\b(?:<[^(]*>)?\(\s*"(/[^"]*)"""").findAll(code)
-            .map { it.groupValues[1].uppercase().replace("LINK", "GET") to "/api/v1${it.groupValues[2]}" }.toList()
-        assertEquals("a path isn't written in its call", Regex("""\bapi\s*\.(get|link|put|patch|post|delete)\b""").findAll(code).count(), calls.size)
+        val calls = Regex("""\bapi\s*\.(get|link|put|patch|post|stream|delete)\b(?:<[^(]*>)?\(\s*"(/[^"]*)"""").findAll(code)
+            .map { it.groupValues[1].uppercase().replace("LINK", "GET").replace("STREAM", "POST") to "/api/v1${it.groupValues[2]}" }.toList()
+        assertEquals("a path isn't written in its call", Regex("""\bapi\s*\.(get|link|put|patch|post|stream|delete)\b""").findAll(code).count(), calls.size)
         val signInAndOut = Regex("""\bsend\("([A-Z]+)", "(/[^"]*)"""").findAll(code).map { it.groupValues[1] to it.groupValues[2] }.toList()
         assertEquals(2, signInAndOut.size)
         for ((method, path) in calls + signInAndOut) {
@@ -279,6 +317,7 @@ class RecordedRequestsTest {
 
     private companion object {
         const val SIGN_IN = "/api/auth/sign-in/email"
+        const val ASK = "/api/v1/assistant/messages"
         const val REPORT = "00000000-0000-4000-8000-000000000303"
         const val CA_TEST = "00000000-0000-4000-8000-000000000311"
         const val MARKED_ABSENT = "00000000-0000-4000-8000-000000000201"
