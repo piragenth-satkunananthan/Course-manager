@@ -1,6 +1,6 @@
 # Trying the Android app's test build on your phone
 
-For the product owner (#191, #192, #193, #195, #198, #199, #208, #209, #210). It takes about 10 minutes, part 5 needs a day with classes, part 6 needs changes the AI made, and part 4 needs a phone that is left alone for a while. The test build uses the real site and your real account, so a tick in it is a real tick. On the phone it is called **Course-manager (test)** and has an id of its own, so it can be installed beside the real app. **Once the real app is on the phone, tap Not now when the test build asks about reminders, or every reminder comes twice. When you have finished, sign out in it and remove it.**
+For the product owner (#191, #192, #193, #195, #198, #199, #208, #209, #210, #211). It takes about 10 minutes, part 5 needs a day with classes, part 6 needs changes the AI made, and part 4 needs a phone that is left alone for a while. The test build uses the real site and your real account, so a tick in it is a real tick. On the phone it is called **Course-manager (test)** and has an id of its own, so it can be installed beside the real app. **Once the real app is on the phone, tap Not now when the test build asks about reminders, or every reminder comes twice. When you have finished, sign out in it and remove it.**
 
 You need the phone (Android 13 or newer), a USB cable that carries data, and the laptop that has the project.
 
@@ -164,7 +164,25 @@ A full phone isn't tried by hand: the tests cover it.
 | 80 | If Activity shows an Unknown Course: **Nickname of…** or **Ignore** | do that, and say how many changes were made |
 | 81 | If Activity shows **Undo batch** or **Undo all**, tap it, read the question and tap **Cancel** | change nothing |
 
-## 10. Afterwards
+## 10. Changing one class
+
+These change your real timetable and your real Zoom links. Use a class that is weeks ahead, and put each one back.
+
+| | Do this | It should |
+|---|---|---|
+| 82 | In Timetable tap a class that is weeks ahead, then **Cancel this class** | say that it is cancelled, and show Cancelled. The website shows the same |
+| 83 | Tap it again, then **Restore class** | be as before on both |
+| 84 | Tap it, **Reschedule** to another day with another place, then look at both days on the website | be only on the new day, with "Moved from …" |
+| 85 | **Change new time**, then **Restore usual time** | follow each time, on the website too |
+| 86 | At the end of a day's list tap **Add extra class**, fill it in and save. Then tap it and **Remove extra session** | be on the website, then gone from both |
+| 87 | Open **Reschedule** on the phone; meanwhile cancel the same class on the website; save on the phone | say that the class already has a change, show Cancelled, and change nothing until you save again |
+| 88 | Restore that class. Tap a class without a link, **Add link**, and paste `https://example.com/j/1234567890` | say "Paste a Zoom meeting link, like …" |
+| 89 | Add the made-up link `https://zoom.us/j/1234567890` for that class only, look at the website, then **Remove link** | be on that one day only, then gone. Never leave a made-up link on a real class: the recorder would try to join it |
+| 90 | While a real online class is being recorded, **Change link** for that class only | say that the recorder already has this class |
+| 91 | With a form open and something typed, turn on airplane mode and save. Turn it off and save again | keep what you typed, then save it. The class is there once |
+| 92 | Go through one form with TalkBack, and with the largest text | read each field with its message, with nothing cut off |
+
+## 11. Afterwards
 
 - **Turn USB debugging off**, and Auto Blocker on again. A test build is open to inspection: with USB debugging on, someone with your unlocked phone and a cable could copy your session out of it.
 - Remove the test build when you no longer need it. Signing out first ends its session on the server.

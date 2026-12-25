@@ -482,4 +482,44 @@
     <string name="clear_chat_title">Clear this chat?</string>
     <string name="clear_chat_text">Every question and answer is erased. Changes it made stay, but can no longer be undone from the chat or from Activity.</string>
     <string name="chat_cleared">Chat cleared</string>
+
+    <!-- Changing one class: the website's words (occurrence.tsx) -->
+    <string name="cancel_class">Cancel this class</string>
+    <string name="reschedule">Reschedule</string>
+    <string name="restore_class">Restore class</string>
+    <string name="reschedule_instead">Reschedule instead</string>
+    <string name="restore_time">Restore usual time</string>
+    <string name="change_time">Change new time</string>
+    <string name="remove_extra">Remove extra session</string>
+    <string name="reschedule_title">Reschedule %s</string>
+    <string name="class_cancelled">%1$s cancelled on %2$s</string>
+    <string name="class_restored">%s is back on</string>
+    <string name="class_usual_time">%s is back at its usual time</string>
+    <string name="extra_removed">Extra session removed</string>
+    <string name="add_extra_class">Add extra class</string>
+    <string name="kind_required">Kind (required)</string>
+    <string name="date_required">Date (required)</string>
+    <string name="start_required">Start (required)</string>
+    <string name="end_required">End (required)</string>
+    <string name="no_online_link">No online class link</string>
+    <string name="every_week">Every week</string>
+    <string name="add_link">Add link</string>
+    <string name="change_link">Change link</string>
+    <string name="remove_link">Remove link</string>
+    <string name="add_link_title">Add Zoom link</string>
+    <string name="change_link_title">Change Zoom link</string>
+    <string name="remove_link_title">Remove Zoom link</string>
+    <string name="zoom_link_required">Zoom link (required)</string>
+    <string name="zoom_link_help">A meeting link, like https://zoom.us/j/1234567890</string>
+    <string name="every_class">Every %s</string>
+    <string name="this_class_only">This class only</string>
+    <string name="save_link">Save link</string>
+    <string name="link_saved">Link saved</string>
+    <string name="link_removed">Link removed from this class</string>
+    <string name="link_removed_every">Link removed from every %s</string>
+    <string name="class_changed">This class just changed, so nothing was saved. Look at it again.</string>
+    <string name="class_changed_form">This class just changed. Check it, then save again.</string>
+    <string name="class_not_there">This class isn\'t on %s any more.</string>
+    <string name="extra_was_added">The extra class was added the first time you saved. Change it here if you need to.</string>
+    <string name="class_unsure">No answer from the server, so this class may not have changed. Check it once you\'re connected.</string>
 </resources>

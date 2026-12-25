@@ -4695,6 +4695,30 @@
         }
     },
     {
+        "method": "PUT",
+        "path": "/api/v1/online-classes",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{\"courseId\":\"00000000-0000-4000-8000-000000000102\",\"classSessionId\":\"00000000-0000-4000-8000-000000000203\",\"date\":\"2026-11-19\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"every\":false,\"link\":\"https://zoom.us/j/1234567890\"}",
+        "status": 204,
+        "reply": null
+    },
+    {
+        "method": "PUT",
+        "path": "/api/v1/online-classes",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{\"courseId\":\"00000000-0000-4000-8000-000000000102\",\"classSessionId\":\"00000000-0000-4000-8000-000000000203\",\"date\":\"2026-11-19\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"every\":false,\"link\":null}",
+        "status": 204,
+        "reply": null
+    },
+    {
+        "method": "PUT",
+        "path": "/api/v1/online-classes",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{\"courseId\":\"00000000-0000-4000-8000-000000000102\",\"classSessionId\":\"00000000-0000-4000-8000-000000000203\",\"date\":\"2026-11-19\",\"startTime\":\"10:00\",\"endTime\":\"11:00\",\"every\":true,\"link\":\"https://zoom.us/j/1234567891\"}",
+        "status": 204,
+        "reply": null
+    },
+    {
         "method": "DELETE",
         "path": "/api/v1/phone",
         "contentType": null,
@@ -4902,6 +4926,94 @@
                 "version": 1
             }
         ]
+    },
+    {
+        "method": "POST",
+        "path": "/api/v1/session-changes",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{\"kind\":\"cancel\",\"classSessionId\":\"00000000-0000-4000-8000-000000000202\",\"date\":\"2026-11-19\"}",
+        "status": 201,
+        "reply": {
+            "id": "00000000-0000-4000-8000-000000000399",
+            "courseId": "00000000-0000-4000-8000-000000000101",
+            "classSessionId": "00000000-0000-4000-8000-000000000207",
+            "kind": "cancel",
+            "sessionKind": null,
+            "originalDate": "2026-11-20",
+            "newDate": null,
+            "newStartTime": null,
+            "newEndTime": null,
+            "newLocation": null,
+            "version": 1
+        }
+    },
+    {
+        "method": "POST",
+        "path": "/api/v1/session-changes",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{\"kind\":\"extra\",\"date\":\"2026-11-21\",\"courseId\":\"00000000-0000-4000-8000-000000000101\",\"sessionKind\":\"lab\",\"start\":\"10:00\",\"end\":\"12:00\",\"location\":\"Lab 3\"}",
+        "status": 201,
+        "reply": {
+            "id": "00000000-0000-4000-8000-000000000399",
+            "courseId": "00000000-0000-4000-8000-000000000101",
+            "classSessionId": null,
+            "kind": "extra",
+            "sessionKind": "lab",
+            "originalDate": null,
+            "newDate": "2026-11-21",
+            "newStartTime": "10:00",
+            "newEndTime": "12:00",
+            "newLocation": "Lab 3",
+            "version": 1
+        }
+    },
+    {
+        "method": "POST",
+        "path": "/api/v1/session-changes",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{\"kind\":\"reschedule\",\"classSessionId\":\"00000000-0000-4000-8000-000000000201\",\"date\":\"2026-11-19\",\"newDate\":\"2026-11-21\",\"newStart\":\"14:00\",\"newEnd\":\"15:00\",\"newLocation\":\"Hall 5\"}",
+        "status": 201,
+        "reply": {
+            "id": "00000000-0000-4000-8000-000000000399",
+            "courseId": "00000000-0000-4000-8000-000000000101",
+            "classSessionId": "00000000-0000-4000-8000-000000000207",
+            "kind": "reschedule",
+            "sessionKind": null,
+            "originalDate": "2026-11-20",
+            "newDate": "2026-11-21",
+            "newStartTime": "14:00",
+            "newEndTime": "15:00",
+            "newLocation": "Hall 5",
+            "version": 1
+        }
+    },
+    {
+        "method": "DELETE",
+        "path": "/api/v1/session-changes/00000000-0000-4000-8000-000000000221?expectedVersion=1",
+        "contentType": null,
+        "body": null,
+        "status": 204,
+        "reply": null
+    },
+    {
+        "method": "PATCH",
+        "path": "/api/v1/session-changes/00000000-0000-4000-8000-000000000222",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{\"kind\":\"reschedule\",\"newDate\":\"2026-11-19\",\"newStart\":\"15:00\",\"newEnd\":\"17:00\",\"newLocation\":\"\",\"expectedVersion\":1}",
+        "status": 200,
+        "reply": {
+            "id": "00000000-0000-4000-8000-000000000399",
+            "courseId": "00000000-0000-4000-8000-000000000101",
+            "classSessionId": "00000000-0000-4000-8000-000000000207",
+            "kind": "reschedule",
+            "sessionKind": null,
+            "originalDate": "2026-11-20",
+            "newDate": "2026-11-20",
+            "newStartTime": "16:00",
+            "newEndTime": "17:30",
+            "newLocation": null,
+            "version": 2
+        }
     },
     {
         "method": "GET",

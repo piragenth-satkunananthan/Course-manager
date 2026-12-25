@@ -16,6 +16,8 @@ import dev.piragenth.coursemanager.reminders.PhoneReminders
 import dev.piragenth.coursemanager.ui.StudentViewModel
 import dev.piragenth.coursemanager.ui.activity.ActivityFilter
 import dev.piragenth.coursemanager.ui.notes.NoteViewModel
+import dev.piragenth.coursemanager.ui.timetable.LinkDraft
+import dev.piragenth.coursemanager.ui.timetable.TimesDraft
 import dev.piragenth.coursemanager.waitUntil
 import java.io.File
 import java.time.LocalDate
@@ -100,6 +102,10 @@ class RecordedRequestsTest {
             path == PretendServer.note(PretendServer.NOTE) -> 200 to example("note")
             path.endsWith("/file") -> 302 to null
             method == "GET" -> 200 to example(path.substringAfterLast("/"))
+            path == "/api/v1/online-classes" -> 204 to null
+            path == "/api/v1/session-changes" && field(body, "kind") == "cancel" -> 201 to example("class-cancel")
+            path == "/api/v1/session-changes" -> 201 to example(if (field(body, "kind") == "extra") "class-extra" else "class-move")
+            method == "PATCH" && path.startsWith("/api/v1/session-changes/") -> 200 to example("class-move-edit")
             method == "DELETE" || path == "/api/v1/phone" || path.endsWith("/dismiss") -> 204 to null
             path.endsWith("/status") -> 200 to when (val asked = field(body, "status")) {
                 DeadlineItem.SUBMITTED -> example("assignment-status")
@@ -202,6 +208,42 @@ class RecordedRequestsTest {
         wait("results") { model.search.found != null }
     }
 
+    /** Every change to one class, each on a class that no other one of them changes. */
+    private fun changeClasses() {
+        fun move(what: String, open: StudentViewModel.() -> Unit, fill: TimesDraft.() -> Unit) = act(what) {
+            open()
+            save((classDraft as TimesDraft).apply(fill))
+        }
+        fun link(what: String, link: String, every: Boolean) = act(what) {
+            editLink(classWith(WITH_LINK))
+            save((classDraft as LinkDraft).apply {
+                this.link.setTextAndPlaceCursorAtEnd(link)
+                this.every = every
+            })
+        }
+        act("cancel a class") { cancelClass(classWith(MARKED_PRESENT)) }
+        act("restore a class") { restoreClass(classWith(CANCELLED)) }
+        val saturday = LocalDate.parse("2026-11-21")
+        move("move a class", { reschedule(classWith(MARKED_ABSENT)) }) {
+            date = saturday
+            start = LocalTime.parse("14:00")
+            end = LocalTime.parse("15:00")
+            location.setTextAndPlaceCursorAtEnd("Hall 5")
+        }
+        move("move it again", { reschedule(classWith(MOVED)) }) { location.setTextAndPlaceCursorAtEnd("") }
+        move("add an extra class", { addExtraClass() }) {
+            courseId = "00000000-0000-4000-8000-000000000101"
+            kind = "lab"
+            date = saturday
+            start = LocalTime.parse("10:00")
+            end = LocalTime.parse("12:00")
+            location.setTextAndPlaceCursorAtEnd("Lab 3")
+        }
+        link("a link for one class", "https://zoom.us/j/1234567890", every = false)
+        link("a link for every week", "https://zoom.us/j/1234567891", every = true)
+        act("remove a link") { removeLink(classWith(WITH_LINK), every = false) }
+    }
+
     /** One of today's classes that have begun, because the server takes no mark before that. */
     private fun StudentViewModel.classWith(id: String) =
         checkNotNull(loaded).days.getValue(today).classes.single { it.classSessionId == id || it.sessionChangeId == id }
@@ -272,6 +314,7 @@ class RecordedRequestsTest {
         openScreens()
         openFiles()
         askAndSearch(activity)
+        changeClasses()
         act("mark all") { markAllPresent(null) }
         act("mark all of a Course") { markAllPresent(checkNotNull(loaded).courses.single { it.code == "EX2030" }.id) }
         val phone = example("phone-request")
@@ -322,6 +365,9 @@ class RecordedRequestsTest {
         const val CA_TEST = "00000000-0000-4000-8000-000000000311"
         const val MARKED_ABSENT = "00000000-0000-4000-8000-000000000201"
         const val MARKED_PRESENT = "00000000-0000-4000-8000-000000000202"
+        const val WITH_LINK = "00000000-0000-4000-8000-000000000203"
+        const val CANCELLED = "00000000-0000-4000-8000-000000000204"
+        const val MOVED = "00000000-0000-4000-8000-000000000205"
         const val EXTRA_EXCUSED = "00000000-0000-4000-8000-000000000223"
         const val AGAIN = "Record again with RECORD=1. If this version is released, raise versionCode first."
         val PRETTY = Json { prettyPrint = true }

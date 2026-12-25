@@ -28,10 +28,13 @@ import * as notes from "@/app/api/v1/courses/[id]/notes/route";
 import * as note from "@/app/api/v1/notes/[id]/route";
 import * as exams from "@/app/api/v1/exams/route";
 import * as exam from "@/app/api/v1/exams/[id]/route";
+import * as onlineClasses from "@/app/api/v1/online-classes/route";
 import * as phone from "@/app/api/v1/phone/route";
 import * as dismiss from "@/app/api/v1/possibly-missed/[id]/dismiss/route";
 import * as search from "@/app/api/v1/search/route";
 import * as semesters from "@/app/api/v1/semesters/route";
+import * as sessionChanges from "@/app/api/v1/session-changes/route";
+import * as sessionChange from "@/app/api/v1/session-changes/[id]/route";
 import * as settings from "@/app/api/v1/settings/route";
 import * as unknown from "@/app/api/v1/unknown-courses/[id]/resolve/route";
 import { pool } from "@/server/db/client";
@@ -258,6 +261,91 @@ it("Attendance marked too early, marked and cleared, with the very bodies the ap
     expect(await app.call(attendance.DELETE, "DELETE", `/api/v1/attendance?${key}`)).toMatchObject({ status: 204, json: null });
   }
   expect((await marks()).rowCount).toBe(0);
+});
+
+/** The class of a weekly class or a change, as the calendar has it now: the website's Timetable is made by the same code. */
+async function classOf(id: string, on: string) {
+  const { json } = await app.call(calendar.GET, "GET", "/api/v1/calendar?month=2026-11");
+  type Day = { occurrences: { classSessionId: string | null; sessionChangeId: string | null; originalDate: string | null; date: string }[] };
+  return (json.days as Day[]).flatMap((d) => d.occurrences).find((o) => o.sessionChangeId === id || (o.classSessionId === id && (o.originalDate ?? o.date) === on));
+}
+
+it("one class cancelled, moved, moved again and restored, with the very bodies the app sends, and the calendar shows each", async () => {
+  await seedTimetable();
+  await app.signIn(EMAIL, PASSWORD);
+  const cancelled = request("class-cancel-request"), moved = request("class-move-request"), again = request("class-move-edit-request");
+  const change = (body: unknown) => app.call(sessionChanges.POST, "POST", "/api/v1/session-changes", { body });
+  const takeAway = (id: string, version: number) => app.call(sessionChange.DELETE, "DELETE", `/api/v1/session-changes/${id}?expectedVersion=${version}`, { id });
+  const shown = () => classOf(cancelled.classSessionId, cancelled.date);
+
+  const first = await change(cancelled);
+  expect(first).toMatchObject({ status: 201 });
+  await expect(text({ ...first.json, id: NEW_ID })).toMatchFileSnapshot(example("class-cancel"));
+  expect(await shown()).toMatchObject({ status: "cancelled", date: "2026-11-20" });
+  const taken = await change(moved);
+  expect(taken.status).toBe(409);
+  expect(taken.json.error).toMatchObject({ existingId: first.json.id, current: { id: first.json.id } });
+  const { error } = taken.json;
+  await expect(errorText({ error: { ...error, existingId: NEW_ID, current: { ...error.current, id: NEW_ID } } })).toMatchFileSnapshot(example("class-already-changed"));
+  expect((await takeAway(first.json.id, 1)).status).toBe(204);
+  expect(await shown()).toMatchObject({ status: "normal", startTime: "11:00" });
+
+  const second = await change(moved);
+  expect(second.status).toBe(201);
+  await expect(text({ ...second.json, id: NEW_ID })).toMatchFileSnapshot(example("class-move"));
+  expect(await shown()).toMatchObject({ status: "rescheduled", date: "2026-11-21", startTime: "14:00", endTime: "15:00", location: "Hall 5" });
+  const third = await app.call(sessionChange.PATCH, "PATCH", `/api/v1/session-changes/${second.json.id}`, { id: second.json.id, body: again });
+  expect(third.status).toBe(200);
+  await expect(text({ ...third.json, id: NEW_ID })).toMatchFileSnapshot(example("class-move-edit"));
+  expect(await shown()).toMatchObject({ status: "rescheduled", date: "2026-11-20", startTime: "16:00", endTime: "17:30", location: "Hall 4" });
+  const old = await takeAway(second.json.id, 1);
+  expect(old.status).toBe(409); // changed since
+  expect((await takeAway(second.json.id, 2)).status).toBe(204);
+  expect((await takeAway(second.json.id, 2)).status).toBe(404); // the app takes that as done
+  expect(await shown()).toMatchObject({ status: "normal", date: "2026-11-20", startTime: "11:00" });
+});
+
+it("an extra class added, refused and removed, with the very bodies the app sends", async () => {
+  await seedDashboard();
+  await app.signIn(EMAIL, PASSWORD);
+  const add = (name: string) => app.call(sessionChanges.POST, "POST", "/api/v1/session-changes", { body: request(name) });
+  const empty = await add("class-extra-empty-request");
+  expect(empty.status).toBe(400);
+  await expect(errorText(empty.json)).toMatchFileSnapshot(example("class-extra-empty"));
+  const { status, json } = await add("class-extra-request");
+  expect(status).toBe(201);
+  await expect(text({ ...json, id: NEW_ID })).toMatchFileSnapshot(example("class-extra"));
+  expect(await classOf(json.id, "")).toMatchObject({ status: "extra", kind: "lab", date: "2026-11-21", startTime: "10:00", endTime: "12:00", location: "Lab 3" });
+  await app.call(sessionChange.DELETE, "DELETE", `/api/v1/session-changes/${json.id}?expectedVersion=1`, { id: json.id });
+  expect(await classOf(json.id, "")).toBeUndefined();
+});
+
+it("a Zoom link for one class and for every class, refused, and too late, with the very bodies the app sends", async () => {
+  await seedDashboard();
+  await app.signIn(EMAIL, PASSWORD);
+  const set = (body: unknown) => app.call(onlineClasses.PUT, "PUT", "/api/v1/online-classes", { body });
+  const one = request("class-link-request"), every = request("class-link-every-request");
+  const links = async () => Promise.all([one.date, "2026-11-26"].map(async (day) => {
+    const o = (await classOf(one.classSessionId, day)) as unknown as { onlineLink: string | null; onlineLinkEvery: boolean };
+    return [o.onlineLink, o.onlineLinkEvery];
+  }));
+  expect(await set(one)).toMatchObject({ status: 204, json: null });
+  expect(await links()).toEqual([[one.link, false], ["https://zoom.example/j/100", true]]);
+  expect((await set(every)).status).toBe(204);
+  expect(await links()).toEqual([[every.link, true], [every.link, true]]);
+  expect((await set({ ...one, link: null })).status).toBe(204);
+  expect(await links()).toEqual([[null, false], [every.link, true]]);
+  expect((await set({ ...every, link: null })).status).toBe(204);
+  expect(await links()).toEqual([[null, false], [null, false]]);
+
+  const refused = await set(request("class-link-refused-request"));
+  expect(refused.status).toBe(400);
+  await expect(errorText(refused.json)).toMatchFileSnapshot(example("class-link-refused"));
+  expect((await set(one)).status).toBe(204);
+  await pool.query("update online_class set status = 'recording' where course_id = $1", [one.courseId]);
+  const late = await set(one);
+  expect(late.status).toBe(409);
+  await expect(errorText(late.json)).toMatchFileSnapshot(example("class-link-taken"));
 });
 
 it("what Attendance and a Course's page read, and Mark all shown as Present, with the very body the app sends", async () => {

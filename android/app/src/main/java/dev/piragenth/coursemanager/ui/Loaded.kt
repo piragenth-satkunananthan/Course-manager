@@ -209,8 +209,9 @@ private fun toDeadline(d: SavedDeadline) = Deadline(d.type, toItem(d))
 private fun toItem(d: SavedDeadline) =
     DeadlineItem(d.id, d.courseId, d.courseCode, d.courseColour, d.title, d.dueDate, d.dueTime, d.date, d.startTime, d.dueAt, d.status, d.location)
 
+/** Without what isn't saved. A class of the saved copy can't be changed, so its Course and version aren't asked for. */
 private fun toClass(c: SavedClass) = Occurrence(
-    c.classSessionId, c.sessionChangeId, c.kind, c.date, c.startTime, c.endTime, c.location, c.originalDate, c.originalStartTime,
-    c.status, c.courseCode, c.colour, sessionGroupName = null, attendance = null, onlineLink = null, onlineLinkFrom = null, recordingLink = null,
-    recordingError = null,
+    c.classSessionId, courseId = "", c.sessionChangeId, sessionChangeVersion = null, c.kind, c.date, c.startTime, c.endTime, c.location, c.originalDate,
+    c.originalStartTime, c.status, c.courseCode, c.colour, sessionGroupName = null, attendance = null, onlineLink = null, onlineLinkEvery = false,
+    onlineLinkFrom = null, recordingLink = null, recordingError = null,
 )

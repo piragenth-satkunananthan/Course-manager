@@ -570,6 +570,76 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         check("class-recorded", "Open the Recording", "Not all recorded: overlapped", "Edit on the website")
     }
 
+    private fun openClass(name: String) {
+        server.signedIn()
+        server.fullAccount()
+        open()
+        waitFor("WhatsApp disconnected since 09:45. New announcements aren't being read.")
+        openTimetable()
+        screen.onNodeWithTag(TIMETABLE_LIST).performScrollToNode(hasText(name))
+        screen.onNodeWithText(name).performClick()
+        waitFor("Edit on the website")
+    }
+
+    private fun press(button: String) = screen.onNode(hasText(button) and hasClickAction() and hasAnyAncestor(isDialog())).performScrollTo().performClick()
+
+    @Test
+    fun `what can be changed about a class, and from which weeks a link goes`() {
+        openClass("EX2020 Tutorial")
+        check("class-change", "Every week", "Change link", "Remove link", "Cancel this class", "Reschedule")
+        press("Remove link")
+        waitFor("Remove Zoom link")
+        checkDialog("class-remove-link", "Remove Zoom link", "This class only", "Every EX2020 Tutorial", "Cancel")
+    }
+
+    @Test
+    fun `a class that was moved, without a link`() {
+        openClass("EX2050 Lecture")
+        check("class-moved", "No online class link", "Add link", "Restore usual time", "Change new time")
+    }
+
+    @Test
+    fun `the form that moves a class, when it changed meanwhile`() {
+        openClass("EX2050 Lecture")
+        press("Change new time")
+        waitFor("Reschedule EX2050 Lecture")
+        check("form-move", "Reschedule EX2050 Lecture", "Date (required)", "Start (required)", "End (required)", "Save")
+        server.answer(409, example("class-already-changed"))
+        press("Save")
+        val changed = "This class already has a change. Edit that one instead."
+        waitFor(changed)
+        check("form-move-changed", changed)
+    }
+
+    @Test
+    fun `the form for an extra class, and its messages`() {
+        openFull()
+        openTimetable()
+        screen.onNodeWithTag(TIMETABLE_LIST).performScrollToNode(hasText("Add extra class"))
+        check("timetable-extra", "Add extra class")
+        screen.onNodeWithText("Add extra class").performClick()
+        waitFor("Kind (required)")
+        check("form-extra", "Course (required)", "Kind (required)", "Date (required)")
+        press("Kind (required)")
+        waitFor("Lecture")
+        screen.onNodeWithText("Lab").performClick()
+        server.answer(400, example("class-extra-empty"))
+        press("Add extra class")
+        waitFor("Check the highlighted fields")
+        check("form-extra-messages", "Check the highlighted fields", "Choose a Course", "Choose Lecture, Tutorial or Lab")
+    }
+
+    @Test
+    fun `the form for a Zoom link, refused`() {
+        openClass("EX2020 Tutorial")
+        press("Change link")
+        waitFor("Zoom link (required)")
+        server.answer(400, example("class-link-refused"))
+        press("Save link")
+        waitFor("Check the highlighted fields")
+        check("form-link", "Change Zoom link", "Paste a Zoom meeting link, like https://zoom.us/j/1234567890", "Every EX2020 Tutorial", "Save link")
+    }
+
     /** From the add menu. */
     private fun openForm(name: String) {
         screen.onNodeWithContentDescription("Add").performClick()

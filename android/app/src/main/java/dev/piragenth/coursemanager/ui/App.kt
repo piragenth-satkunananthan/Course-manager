@@ -46,6 +46,7 @@ import dev.piragenth.coursemanager.ui.settings.ReminderQuestion
 import dev.piragenth.coursemanager.ui.signin.SignInScreen
 import dev.piragenth.coursemanager.ui.signin.SignInViewModel
 import dev.piragenth.coursemanager.ui.timetable.ClassDetails
+import dev.piragenth.coursemanager.ui.timetable.ClassForm
 import dev.piragenth.coursemanager.ui.timetable.TimetableScreen
 import kotlinx.serialization.Serializable
 
@@ -94,6 +95,7 @@ fun App(parts: AppParts) {
         val now = state
         if (wasSignedIn && now is SessionState.SignedOut && !now.ended) { // the Student chose to sign out
             drafts.open = null
+            drafts.ofClass = null
             taps.clear()
         }
         wasSignedIn = now is SessionState.SignedIn
@@ -165,6 +167,7 @@ private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
         }
     }
     val draft = model.draft
+    val classDraft = model.classDraft
     val loaded = model.loaded
     if (loaded != null) {
         val words = DateWords(LocalResources.current, loaded.twelveHour)
@@ -172,10 +175,11 @@ private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
         ClassDetails(details, loaded, model, words)
     }
     if (draft != null && loaded != null) DeadlineForm(draft, loaded, model)
+    if (classDraft != null && loaded != null) ClassForm(classDraft, loaded, model)
     ReminderQuestion(parts.reminders)
 
     val tap = taps.open
-    val formOpen = draft != null
+    val formOpen = draft != null || classDraft != null
     LaunchedEffect(tap, formOpen) {
         if (tap == null || formOpen) return@LaunchedEffect // it waits until the form closes
         details.close()

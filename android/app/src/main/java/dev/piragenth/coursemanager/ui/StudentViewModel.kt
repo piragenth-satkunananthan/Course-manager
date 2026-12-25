@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.piragenth.coursemanager.AppParts
+import dev.piragenth.coursemanager.R
 import dev.piragenth.coursemanager.api.ApiJson
 import dev.piragenth.coursemanager.api.ApiResult
 import dev.piragenth.coursemanager.api.AssignmentBody
@@ -43,13 +44,19 @@ import dev.piragenth.coursemanager.api.WeeklyClass
 import dev.piragenth.coursemanager.files.FileOpener
 import dev.piragenth.coursemanager.reminders.ReminderTap
 import dev.piragenth.coursemanager.session.DeadlineRef
+import dev.piragenth.coursemanager.ui.Message.ClassDone.What
 import dev.piragenth.coursemanager.ui.activity.ActivityLog
 import dev.piragenth.coursemanager.ui.ask.Chat
 import dev.piragenth.coursemanager.ui.deadlines.DeadlineDraft
 import dev.piragenth.coursemanager.ui.deadlines.Drafts
-import dev.piragenth.coursemanager.ui.deadlines.FormNotice
 import dev.piragenth.coursemanager.ui.deadlines.localDate
 import dev.piragenth.coursemanager.ui.search.Search
+import dev.piragenth.coursemanager.ui.timetable.ChangedMeanwhile
+import dev.piragenth.coursemanager.ui.timetable.ClassChanges
+import dev.piragenth.coursemanager.ui.timetable.ClassDraft
+import dev.piragenth.coursemanager.ui.timetable.LinkDraft
+import dev.piragenth.coursemanager.ui.timetable.TimesDraft
+import dev.piragenth.coursemanager.ui.timetable.currentChange
 import dev.piragenth.coursemanager.ui.timetable.key
 import dev.piragenth.coursemanager.ui.timetable.nextMark
 import java.time.Duration
@@ -110,6 +117,18 @@ sealed interface Message {
     }
 
     data object ChatCleared : Message
+
+    data class ClassDone(val what: What, val o: Occurrence) : Message {
+        enum class What { Cancelled, Restored, UsualTime, ExtraRemoved, LinkRemoved, EveryLinkRemoved }
+    }
+
+    data object LinkSaved : Message
+
+    /** The class wasn't what the Student was looking at any more, so nothing was sent. */
+    data object ClassChanged : Message
+
+    /** The same as [MarkUnsure], for a change to one class. */
+    data object ClassUnsure : Message
 
     /** The same as [MarkUnsure], for Undo and Dismiss. */
     data object Unsure : Message
@@ -182,6 +201,10 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
 
     /** "Mark all shown as Present" is on its way to the server. */
     private var markingAll by mutableStateOf(false)
+
+    /** Classes with a change on its way to the server. */
+    private val changingClasses = mutableStateMapOf<AttendanceKey, Unit>()
+    private val classes = ClassChanges(api)
 
     /** Counts the start and the end of every change, so a reply asked for before one isn't shown after it. */
     private var changes = 0
@@ -618,6 +641,134 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
         error?.current?.takeIf { status == 409 }?.let { ApiJson.decodeFromJsonElement<DeadlineItem>(it) }
     } catch (_: SerializationException) {
         null
+    }
+
+    /** The open form for one class, once it is known to be this Student's. */
+    val classDraft get() = drafts.ofClass?.takeIf { loaded?.saved == false && it.owner == owner }
+
+    fun isChanging(o: Occurrence) = o.key in changingClasses
+
+    fun cancelClass(o: Occurrence) = changeClass(o, What.Cancelled) { classes.cancel(o) }
+
+    /** Takes its change away. */
+    fun restoreClass(o: Occurrence) {
+        val what = when (o.status) {
+            "extra" -> What.ExtraRemoved
+            "cancelled" -> What.Restored
+            else -> What.UsualTime
+        }
+        changeClass(o, what) { classes.restore(o) }
+    }
+
+    fun removeLink(o: Occurrence, every: Boolean) =
+        changeClass(o, if (every) What.EveryLinkRemoved else What.LinkRemoved) { classes.setLink(o, link = null, every) }
+
+    /** The phone doesn't work out the new timetable: whatever comes back, everything is loaded again before the class can be changed again. */
+    private fun changeClass(o: Occurrence, done: What, send: suspend () -> ApiResult<Unit>) {
+        if (isChanging(o) || !canChange) return
+        changingClasses[o.key] = Unit
+        changes++
+        viewModelScope.launch {
+            val reply = send()
+            changes++
+            when (reply) {
+                is ApiResult.Ok -> message = Message.ClassDone(done, o)
+                ChangedMeanwhile -> message = Message.ClassChanged
+                is ApiResult.Refused -> message = Message.NotSaved(reply.error?.message, noConnection = false)
+                ApiResult.NoConnection -> {
+                    message = Message.ClassUnsure
+                    problem = ApiResult.NoConnection
+                }
+                ApiResult.SignedOut -> Unit
+            }
+            if (reply != ApiResult.SignedOut) loadNow()
+            changingClasses.remove(o.key)
+        }
+    }
+
+    fun reschedule(o: Occurrence) = openForm(TimesDraft(owner, o, o.date))
+
+    fun addExtraClass() = openForm(TimesDraft(owner, null, day))
+
+    fun editLink(o: Occurrence) = openForm(LinkDraft(owner, o))
+
+    private fun openForm(draft: ClassDraft) {
+        if (canChange) drafts.ofClass = draft
+    }
+
+    fun closeClassForm() {
+        val draft = drafts.ofClass
+        drafts.ofClass = null
+        if (draft?.notice == FormNotice.NoConnection || (draft as? TimesDraft)?.unanswered != null) load() // it may be on the server
+    }
+
+    /** Saves the form. Whatever happens but a save, it stays open. */
+    fun save(draft: ClassDraft) {
+        if (draft.saving) return
+        val key = draft.o?.key
+        draft.saving = true
+        draft.notice = null
+        draft.errors = emptyMap()
+        if (key != null) changingClasses[key] = Unit
+        changes++
+        viewModelScope.launch {
+            try {
+                val reply = when (draft) {
+                    is TimesDraft -> classes.save(draft)
+                    is LinkDraft -> classes.setLink(checkNotNull(draft.o), draft.link.text.toString(), draft.every)
+                }
+                changes++
+                when (reply) {
+                    is ApiResult.Ok -> {
+                        drafts.ofClass = null
+                        message = if (draft is LinkDraft) Message.LinkSaved else Message.Saved
+                        loadNow()
+                    }
+                    ChangedMeanwhile -> changedMeanwhile(draft)
+                    is ApiResult.Refused -> refused(draft, reply)
+                    ApiResult.NoConnection -> draft.notice = FormNotice.NoConnection
+                    ApiResult.SignedOut -> Unit // the form is back after the next sign-in
+                }
+            } finally {
+                draft.saving = false
+                if (key != null) changingClasses.remove(key)
+            }
+        }
+    }
+
+    /** What was typed stays, for the class as it is now. */
+    private suspend fun changedMeanwhile(draft: ClassDraft) {
+        loadNow()
+        if (draft is TimesDraft) {
+            draft.notice = FormNotice.Own(R.string.extra_was_added)
+            return
+        }
+        val old = checkNotNull(draft.o)
+        val now = loaded?.occurrence(old.key.toString())
+        if (now != null) draft.o = now
+        draft.notice = if (now == null || now.cancelled) FormNotice.Own(R.string.class_not_there, old.date) else FormNotice.Own(R.string.class_changed_form)
+    }
+
+    private fun refused(draft: ClassDraft, reply: ApiResult.Refused) {
+        val now = reply.currentChange()
+        val o = draft.o
+        when {
+            draft is TimesDraft && now != null -> {
+                draft.reload(now)
+                draft.notice = FormNotice.Reloaded(checkNotNull(reply.error).message)
+            }
+            // Its change was taken away elsewhere, but the class is still there: saving again makes a new change.
+            draft is TimesDraft && reply.status == 404 && draft.changeId != null && o?.classSessionId != null -> {
+                draft.over(null, null)
+                draft.notice = FormNotice.Own(R.string.class_changed_form)
+            }
+            reply.status == 404 && o != null -> draft.notice = FormNotice.Own(R.string.class_not_there, o.date)
+            else -> {
+                draft.errors = reply.error?.fieldErrors.orEmpty()
+                draft.notice = FormNotice.Refused(reply.error?.message)
+            }
+        }
+        if (reply.status == 404 || reply.status == 409) load()
     }
 
     fun delete(deadline: Deadline) {

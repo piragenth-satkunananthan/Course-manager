@@ -1,0 +1,13 @@
+{
+  "id": "00000000-0000-4000-8000-000000000399",
+  "courseId": "00000000-0000-4000-8000-000000000101",
+  "classSessionId": null,
+  "kind": "extra",
+  "sessionKind": "lab",
+  "originalDate": null,
+  "newDate": "2026-11-21",
+  "newStartTime": "10:00",
+  "newEndTime": "12:00",
+  "newLocation": "Lab 3",
+  "version": 1
+}

@@ -1,0 +1,8 @@
+{
+  "kind": "reschedule",
+  "newDate": "2026-11-20",
+  "newStart": "16:00",
+  "newEnd": "17:30",
+  "newLocation": "",
+  "expectedVersion": 1
+}
