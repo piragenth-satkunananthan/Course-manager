@@ -72,6 +72,7 @@ class MoreMenuTest : OpenedApp() {
         waitForScreen(COURSES_LIST)
         tap("EX2011 Example Course 1 Practical")
         waitForScreen(COURSE)
+        screen.waitUntil("the Course is asked for", WAIT) { asked(PretendServer.classes(PretendServer.PRACTICAL)) == 1 }
         screen.runOnUiThread { ViewModelProvider(screen.activity)[Taps::class.java].add(ReminderTap(Deadline.EXAM, EXAM, submit = false)) }
         waitFor("Weeks 1 to 6")
         assertEquals(1, asked(PretendServer.classes(PretendServer.PRACTICAL)))
