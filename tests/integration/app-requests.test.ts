@@ -6,9 +6,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import * as auth from "@/app/api/auth/[...all]/route";
 import * as activity from "@/app/api/v1/activity/route";
+import * as attachment from "@/app/api/v1/attachments/[id]/route";
+import * as attachmentComplete from "@/app/api/v1/attachments/[id]/complete/route";
 import * as attachmentFile from "@/app/api/v1/attachments/[id]/file/route";
 import * as classFile from "@/app/api/v1/class-files/[id]/file/route";
 import * as note from "@/app/api/v1/notes/[id]/route";
+import * as noteAttachments from "@/app/api/v1/notes/[id]/attachments/route";
 import * as assignments from "@/app/api/v1/assignments/route";
 import * as assignment from "@/app/api/v1/assignments/[id]/route";
 import * as status from "@/app/api/v1/assignments/[id]/status/route";
@@ -60,6 +63,8 @@ const ROUTES: [string, Partial<Record<string, Parameters<AppClient["call"]>[0]>>
   ["/api/v1/assignments", { GET: assignments.GET, POST: assignments.POST }],
   [`/api/v1/assignments/${ID}`, { PATCH: assignment.PATCH, DELETE: assignment.DELETE }],
   [`/api/v1/assignments/${ID}/status`, { PUT: status.PUT }],
+  [`/api/v1/attachments/${ID}`, { DELETE: attachment.DELETE }],
+  [`/api/v1/attachments/${ID}/complete`, { POST: attachmentComplete.POST }],
   [`/api/v1/attachments/${ID}/file`, { GET: attachmentFile.GET }],
   ["/api/v1/attendance", { GET: attendance.GET, PUT: attendance.PUT, DELETE: attendance.DELETE }],
   ["/api/v1/attendance/bulk", { POST: attendanceBulk.POST }],
@@ -73,6 +78,7 @@ const ROUTES: [string, Partial<Record<string, Parameters<AppClient["call"]>[0]>>
   ["/api/v1/exams", { GET: exams.GET, POST: exams.POST }],
   [`/api/v1/exams/${ID}`, { PATCH: exam.PATCH, DELETE: exam.DELETE }],
   [`/api/v1/notes/${ID}`, { GET: note.GET }],
+  [`/api/v1/notes/${ID}/attachments`, { POST: noteAttachments.POST }],
   ["/api/v1/online-classes", { PUT: onlineClasses.PUT }],
   ["/api/v1/phone", { PUT: phone.PUT, DELETE: phone.DELETE }],
   [`/api/v1/possibly-missed/${ID}/dismiss`, { POST: dismiss.POST }],

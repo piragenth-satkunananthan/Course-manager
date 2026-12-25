@@ -5,6 +5,8 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as activity from "@/app/api/v1/activity/route";
+import * as attachment from "@/app/api/v1/attachments/[id]/route";
+import * as attachmentComplete from "@/app/api/v1/attachments/[id]/complete/route";
 import * as attachmentFile from "@/app/api/v1/attachments/[id]/file/route";
 import * as classFile from "@/app/api/v1/class-files/[id]/file/route";
 import * as assignment from "@/app/api/v1/assignments/[id]/route";
@@ -26,6 +28,7 @@ import * as courses from "@/app/api/v1/courses/route";
 import * as classSessions from "@/app/api/v1/courses/[id]/class-sessions/route";
 import * as notes from "@/app/api/v1/courses/[id]/notes/route";
 import * as note from "@/app/api/v1/notes/[id]/route";
+import * as noteAttachments from "@/app/api/v1/notes/[id]/attachments/route";
 import * as exams from "@/app/api/v1/exams/route";
 import * as exam from "@/app/api/v1/exams/[id]/route";
 import * as onlineClasses from "@/app/api/v1/online-classes/route";
@@ -393,6 +396,29 @@ it("a Note with every block and style, and where its files and a Class File can 
     expect(link.searchParams.get("se")).toBe("2026-11-19T05:05:00Z"); // 5 minutes from "now"
     expect((await app.call(handler, "GET", `/api/v1/${path}/${DELETED}/file`, { id: DELETED })).status).toBe(404);
   }
+});
+
+it("an Attachment: where it can be put, refused, and added", async () => {
+  await seedActivity();
+  await app.signIn(EMAIL, PASSWORD);
+  const ask = (body: unknown) => app.call(noteAttachments.POST, "POST", `/api/v1/notes/${NOTE}/attachments`, { id: NOTE, body });
+  const ticket = await ask(request("attachment-request"));
+  expect(ticket.status).toBe(201);
+  const link = new URL(ticket.json.uploadUrl);
+  expect(link.searchParams.get("sp")).toBe("c"); // create, and nothing else
+  expect(link.searchParams.get("sig")).toBeTruthy();
+  // Its id and link are new every time. The example has those of a file that is there, so "complete" can be answered.
+  await expect(text({ ...ticket.json, attachmentId: PDF, uploadUrl: "https://storage.example/upload" })).toMatchFileSnapshot(example("attachment-ticket"));
+  const refused = await ask({ fileName: "Notes.zip", sizeBytes: 5 });
+  expect(refused.status).toBe(400);
+  await expect(errorText(refused.json)).toMatchFileSnapshot(example("attachment-refused"));
+  // One that is ready already: asking again after a lost answer adds nothing twice.
+  const added = await app.call(attachmentComplete.POST, "POST", `/api/v1/attachments/${PDF}/complete`, { id: PDF });
+  expect(added.status).toBe(200);
+  await expect(text(added.json)).toMatchFileSnapshot(example("attachment"));
+  const gone = await app.call(attachment.DELETE, "DELETE", `/api/v1/attachments/${DELETED}`, { id: DELETED });
+  expect(gone.status).toBe(404);
+  await expect(errorText(gone.json)).toMatchFileSnapshot(example("attachment-gone"));
 });
 
 it("what Search finds, and nothing", async () => {

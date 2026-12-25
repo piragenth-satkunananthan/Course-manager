@@ -16,7 +16,9 @@ class Note(
     val title: String,
     val body: JsonElement,
     val attachments: List<Attachment>,
-)
+) {
+    fun with(attachments: List<Attachment>) = Note(id, courseId, courseCode, title, body, attachments)
+}
 
 @Serializable
 class Attachment(
@@ -28,3 +30,11 @@ class Attachment(
     val from: String?,
     @Serializable(InstantText::class) val createdAt: Instant,
 )
+
+/** The body of `POST /notes/:id/attachments`. */
+@Serializable
+class AttachmentRequest(val fileName: String, val sizeBytes: Long)
+
+/** Its reply. [uploadUrl]: where the file can be put for the next 10 minutes, by anyone who has the address. Never shown or logged. */
+@Serializable
+class UploadTicket(val attachmentId: String, val uploadUrl: String)

@@ -1,0 +1,10 @@
+{
+  "error": {
+    "code": "VALIDATION",
+    "message": "Only PDF, Word, Excel, PowerPoint and photo (PNG or JPG) Attachments can be added",
+    "requestId": "00000000-0000-4000-8000-000000000000",
+    "fieldErrors": {
+      "file": "Only PDF, Word, Excel, PowerPoint and photo (PNG or JPG) Attachments can be added"
+    }
+  }
+}

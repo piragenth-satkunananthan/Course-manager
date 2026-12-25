@@ -238,6 +238,9 @@ class PretendServer(private val opened: File? = null) : ExternalResource() {
     /** Our server's answer for a file: where it can be read, which is at [other]. */
     fun link(): MockResponse = page(302, "").newBuilder().addHeader("Location", other.url("/files/1?sp=r&sig=a%2Bb%3D").newBuilder().host("localhost").build()).build()
 
+    /** Our server's answer to a file that is to be added: it goes to [other]. */
+    fun ticket(): MockResponse = page(201, example("attachment-ticket").replace("https://storage.example/upload", other.url("/upload?sp=c&sig=a%2Bb%3D").newBuilder().host("localhost").build().toString()))
+
     /** The file itself, from [other]. */
     fun sendFile(bytes: ByteArray, change: MockResponse.Builder.() -> Unit = {}) =
         other.enqueue(MockResponse.Builder().code(200).body(Buffer().write(bytes)).apply(change).build())

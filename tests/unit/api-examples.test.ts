@@ -12,7 +12,7 @@ import { Attendance, AttendanceBulk, AttendancePut, AttendanceSummary } from "@/
 import { CalendarMonth } from "@/shared/schemas/calendar";
 import { Course } from "@/shared/schemas/course";
 import { Exam, ExamCreate, ExamUpdate } from "@/shared/schemas/exam";
-import { Note, NOTE_MARKS, NOTE_NODES, NoteSummary } from "@/shared/schemas/note";
+import { Attachment, AttachmentRequest, Note, NOTE_MARKS, NOTE_NODES, NoteSummary, UploadTicket } from "@/shared/schemas/note";
 import { Semester } from "@/shared/schemas/semester";
 import { ErrorBody } from "@/shared/schemas/common";
 import { Dashboard } from "@/shared/schemas/dashboard";
@@ -35,6 +35,10 @@ const SCHEMAS: Record<string, z.ZodType> = {
   "dashboard.json": Dashboard,
   "error.json": Errors,
   "assignment-empty.json": ErrorBody,
+  "attachment-gone.json": ErrorBody,
+  "attachment-refused.json": ErrorBody,
+  "attachment-ticket.json": UploadTicket,
+  "attachment.json": Attachment,
   "attendance-extra.json": Attendance,
   "attendance-not-started.json": ErrorBody,
   "attendance-weekly.json": Attendance,
@@ -90,6 +94,7 @@ const BETTER_AUTHS = ["sign-in-errors.json", "sign-in.json"]; // not the API's s
 /** What the app sends (#196, #198, #199, #208, #210, #211), and whether the API takes it. */
 const REQUESTS: Record<string, [z.ZodType, boolean]> = {
   "assignment-edit-request.json": [AssignmentUpdate, true],
+  "attachment-request.json": [AttachmentRequest, true],
   "assignment-empty-request.json": [AssignmentCreate, false],
   "assignment-from-message-request.json": [AssignmentCreate, true],
   "assignment-new-request.json": [AssignmentCreate, true],
