@@ -39,6 +39,9 @@ const post = (id: string, o: { caption?: string; asFile?: boolean; size?: number
   const message = o.asFile ? { documentMessage: { ...media, fileName: "notice.jpg" } } : { imageMessage: media };
   return ingest.handle("messages.upsert", { type: "notify", messages: [{ key: { remoteJid: GROUP, id, fromMe: false, participant: "94770000001@s.whatsapp.net" }, messageTimestamp: Math.floor(Date.now() / 1000), pushName: "Kavin", message: o.wrap ? o.wrap(message) : message }] });
 };
+const from = (id: string) => ({ remoteJid: GROUP, id, fromMe: false, participant: "94770000001@s.whatsapp.net" });
+const revoke = (id: string) => ingest.handle("messages.update", [{ key: from(id), update: { message: null, messageStubType: 1, key: from(`${id}-r`) } }]);
+const edit = (id: string, text: string) => ingest.handle("messages.update", [{ key: from(id), update: { message: { editedMessage: { message: { conversation: text } } }, messageTimestamp: Math.floor(Date.now() / 1000) } }]);
 const on = (is: boolean) => a(photos.PUT, "PUT", `/whatsapp/groups/${groupId}/photos`, { params: { id: groupId }, body: { on: is } });
 const read = vi.fn<(b: Uint8Array) => Promise<PhotoText>>();
 const save = () => saveNext(studentId, { key, storage, download: async () => jpeg, readPhoto: read });
@@ -164,15 +167,90 @@ describe("what is found (P3, P4)", () => {
     expect((await items()).filter((i) => i.type === "possibly_missed")).toEqual([]);
   });
 
+  it("the words Azure wasn't sure of are only stored encrypted", async () => {
+    read.mockResolvedValue({ text: EXAM, pages: 1, truncated: false, unsure: ["09:0O"] });
+    await post("P1");
+    await save();
+    await aiTick(exam, key);
+    expect((await items())[0]!.reason).toContain("09:0O");
+    expect((await pool.query("select decision_reason from inbox_message")).rows[0].decision_reason).not.toContain("09:0O");
+  });
+
+  it("read again when the Student asks", async () => {
+    await post("P1");
+    await save();
+    await aiTick(exam, key);
+    await pool.query("update inbox_message set status = 'pending', reread_requested_at = now()");
+    await pool.query("update wa_file set batch_id = null");
+    await aiTick(exam, key);
+    expect(asked).toHaveLength(2);
+    expect((await pool.query("select status from inbox_message")).rows).toEqual([{ status: "done" }]);
+  });
+
+  it("an edited caption takes the photo along; deleting the message erases both", async () => {
+    await post("P1", { caption: "exam" });
+    await save();
+    await edit("P1", "the exam list");
+    await revoke("P1");
+    await aiTick(exam, key, later(10));
+    expect(asked).toEqual([]);
+    expect(await files()).toMatchObject([{ status: "skipped", text: false, photo: false }]);
+  });
+
+  it("an edited caption after it was listed: listed once", async () => {
+    await post("P1", { caption: "exam list" });
+    await save();
+    await aiTick(ai(() => ({ decision: "ignored", reason: "chatter" })), key, later(10));
+    await aiTick(exam, key, later(11));
+    await edit("P1", "the exam list, everyone");
+    await aiTick(ai(() => ({ decision: "ignored", reason: "chatter" })), key, later(20));
+    await aiTick(exam, key, later(21));
+    expect((await items()).filter((i) => i.reason?.startsWith("From a photo"))).toHaveLength(1);
+  });
+
   it("deleted for everyone before it was stored: nothing is kept", async () => {
     await post("P1");
     await save();
     await aiTick(exam, key);
-    await pool.query("update inbox_message set revoked_at = now()");
+    await revoke("P1");
     await storePhotos(studentId, { key, storage });
     const [f] = await files();
     expect(f).toMatchObject({ status: "skipped", text: false, photo: false });
     expect(await stored(f.id)).toBe(false);
+  });
+});
+
+describe("switched off again", () => {
+  beforeEach(() => on(true));
+
+  it("before the download: not fetched, not sent", async () => {
+    await post("P1");
+    await on(false);
+    expect(await save()).toBe("skipped");
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("during the download: not sent", async () => {
+    await post("P1");
+    expect(await saveNext(studentId, { key, storage, download: async () => (await on(false), jpeg), readPhoto: read })).toBe("skipped");
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("while Azure reads it: not kept", async () => {
+    read.mockImplementation(async () => (await on(false), { text: EXAM, pages: 1, truncated: false, unsure: [] }));
+    await post("P1");
+    expect(await save()).toBe("skipped");
+    expect(await files()).toMatchObject([{ status: "skipped", ocr_pages: 1, text: false, photo: false }]);
+  });
+
+  it("before the AI reads its text: not sent to it, and erased", async () => {
+    await post("P1");
+    await save();
+    await on(false);
+    await aiTick(exam, key);
+    expect(asked).toEqual([]);
+    await storePhotos(studentId, { key, storage });
+    expect(await files()).toMatchObject([{ status: "skipped", text: false, photo: false }]);
   });
 });
 

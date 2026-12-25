@@ -10,7 +10,7 @@ import { decrypt } from "@/server/crypto";
 import { db, type Tx } from "@/server/db/client";
 import { activityEvent, aiBatch, inboxMessage, unknownCourseMention, user, waFile, waGroup } from "@/server/db/schema";
 import { otherCourseRows } from "@/server/domain/class-files";
-import { photoFound } from "@/server/domain/photo-found";
+import { FROM_PHOTO, photoFound } from "@/server/domain/photo-found";
 import { looksLikeDeadline } from "@/server/domain/possibly-missed";
 import { todayIn } from "@/server/domain/time";
 import { log, safeMessage } from "@/server/log";
@@ -92,11 +92,13 @@ async function claimFile(now: Date) {
       .select({ id: waFile.id, studentId: waFile.studentId, messageId: inboxMessage.id, editOf: inboxMessage.editOf, groupId: inboxMessage.waGroupId })
       .from(waFile)
       .innerJoin(inboxMessage, eq(inboxMessage.id, waFile.inboxMessageId))
+      .innerJoin(waGroup, eq(waGroup.id, inboxMessage.waGroupId))
       .innerJoin(user, eq(user.id, waFile.studentId))
       .where(and(
         eq(waFile.status, "saved"), eq(waFile.readStatus, "read"), isNull(waFile.batchId), or(isNull(waFile.nextAttemptAt), lte(waFile.nextAttemptAt, now)),
         isNull(inboxMessage.revokedAt), eq(user.readClassFiles, true), eq(user.autoChangesPaused, false),
-        or(isNull(waFile.photoEnc), notInArray(inboxMessage.status, ["pending", "processing"])), // a photo waits for its caption
+        // Read from a picture (#140): only while its group is switched on, and after its caption.
+        or(isNull(waFile.ocrAt), and(eq(waGroup.readPhotos, true), or(notInArray(inboxMessage.kind, ["text", "edit"]), notInArray(inboxMessage.status, ["pending", "processing"])))),
       ))
       .orderBy(asc(inboxMessage.sentAt))
       .limit(1)
@@ -200,7 +202,7 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
   );
   const [group] = await db.select().from(waGroup).where(eq(waGroup.id, batch!.waGroupId));
   // Beside a file, a caption that was already read alone isn't read twice.
-  const isRead = (r: (typeof rows)[number]) => !!file && !file.photoEnc && !!r.decision;
+  const isRead = (r: (typeof rows)[number]) => !!file && !file.ocrAt && !!r.decision;
   const messages: AiContext["messages"] = rows.map((r) => ({
     id: r.id,
     sender: r.senderName,
@@ -274,12 +276,13 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
       const r = rows[0]!;
       const missed = [...valid, ...overflow];
       const decided = decisions.get(r.id);
-      const reason = missed.length ? photoFound(missed, ctx, file.unsureEnc ? (JSON.parse(decrypt(file.unsureEnc, key)) as string[]) : []) : decided?.decision === "possibly_missed" || flagged.size ? `From a photo: ${decided?.reason ?? "something could not be read"}` : null;
+      const reason = missed.length ? photoFound(missed, ctx) : decided?.decision === "possibly_missed" || flagged.size ? `${FROM_PHOTO}: ${decided?.reason ?? "something could not be read"}` : null;
       await db.transaction(async (tx) => {
-        if (reason) await tx.update(inboxMessage).set({ status: "done", decision: "possibly_missed", decisionReason: reason.slice(0, 1_000), possiblyMissed: true, possiblyMissedAt: new Date(), processingStartedAt: null }).where(eq(inboxMessage.id, r.id));
+        const [kept] = await tx.select({ id: waFile.id }).from(waFile).where(and(eq(waFile.id, file.id), eq(waFile.status, "saved"))).for("update");
+        if (reason && kept) await tx.update(inboxMessage).set({ status: "done", decision: "possibly_missed", decisionReason: reason.slice(0, 1_000), possiblyMissed: true, possiblyMissedAt: new Date(), processingStartedAt: null }).where(eq(inboxMessage.id, r.id));
         else {
           await tx.update(inboxMessage).set({ status: "done", processingStartedAt: null }).where(eq(inboxMessage.id, r.id));
-          if (file.photoEnc) await tx.update(waFile).set({ status: "skipped", textEnc: null, photoEnc: null, unsureEnc: null }).where(eq(waFile.id, file.id));
+          if (kept && file.photoEnc) await tx.update(waFile).set({ status: "skipped", textEnc: null, photoEnc: null, unsureEnc: null }).where(eq(waFile.id, file.id));
         }
         await reportRereads(tx, rows, null);
         await tx.update(aiBatch).set({ ...finished, status: "applied" }).where(eq(aiBatch.id, batchId));

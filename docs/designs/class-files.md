@@ -1,6 +1,6 @@
 # Class Files: the AI reads files posted in the Class Group
 
-> **Status: approved by the product owner on 2026-12-13 (spec #133), with F6–F11 as recommended.** Milestone M4, after M3's first slice (#119). PDF, Word and Excel are built (#134–#138), and the product owner switched reading on on 2026-12-15. Photos and scanned PDFs (#139, #140) are not built. Real files were checked on the live site on 2026-12-22 (#141): five of six were read. Two caused one change each, and both match their file; three changed nothing, which wasn't checked against their text. The sixth is Possibly Missed, because the AI provider was down.
+> **Status: approved by the product owner on 2026-12-13 (spec #133), with F6–F11 as recommended.** Milestone M4, after M3's first slice (#119). PDF, Word and Excel are built (#134–#138), and the product owner switched reading on on 2026-12-15. Photos and scanned PDFs (#139, #140): see [class-photos.md](class-photos.md). Real files were checked on the live site on 2026-12-22 (#141): five of six were read. Two caused one change each, and both match their file; three changed nothing, which wasn't checked against their text. The sixth is Possibly Missed, because the AI provider was down.
 
 ## Why
 
@@ -38,7 +38,7 @@ WhatsApp (Class Group) ──► worker: Ingest
 file saver (#119): download, check, store
 file reader (new, one file at a time, in a child process)
   ├─ PDF / Word / Excel → plain text that keeps table rows and columns
-  ├─ no text in it (a scan) → "couldn't read" until photos are supported
+  ├─ no text in it (a scan) → Azure, if the group's photos are switched on; otherwise "couldn't read"
   └─ text stored encrypted on wa_file
 AI loop: one batch for this file alone = caption + file text + the usual context
   └─ validate → apply in one transaction → Auto Changes, all in one batch
@@ -109,20 +109,14 @@ set_weekly_classes {
 
 - **Activity Log**, one entry per file: "Read exam-timetable.pdf: 6 changes", with the changes listed under it, **Open file**, **Delete file** and **Undo all** (the existing Undo batch). Each change also has its own Undo.
 - **Delete file** erases the stored file and its text for good; its changes stay. A file that couldn't be read has Open file and Delete file too.
-- **Over 20 MB:** "timetable.pdf is over 20 MB, so it wasn't saved". A photo sent as a file is listed as "Couldn't read"; ordinary photos in the chat are not, until the photo test (#139).
+- **Over 20 MB:** "timetable.pdf is over 20 MB, so it wasn't saved". A photo sent as a file is listed as "Couldn't read"; ordinary photos in the chat are not, unless the group's photos are switched on.
 - **Nothing found:** "Read notice.pdf: nothing to change", shown quietly. **Not read:** "Couldn't read timetable.jpg. Check it yourself", under Possibly Missed.
 - A changed weekly timetable counts as a **risky change**: highlighted for 7 days and listed in the digest's "Check these", like a cancelled class. Each class that ends or starts is its own change; the digest puts them on one line.
 - **The Course's weekly classes** show "from 5 Jan" or "until 4 Jan" when a class has those dates.
 
 ## Photos and scanned PDFs (second step)
 
-The pinned model reads text only. The NVIDIA account also lists image-reading models (for example `nvidia/nemotron-3.5-super-vl-120b-a12b`). They were tried on 2026-12-19 and 2026-12-20, but none answered an image request, so nothing is measured yet (#139, `docs/class-photo-test.md`). The test comes first:
-
-- one real timetable and made-up ones in varied layouts, each with its right answers written before any model runs (at least 15 real photos were planned; the product owner made them optional on 2026-12-19);
-- **pass: every date and time right, and none invented**; speed and free-tier limits recorded;
-- if no model passes, photos stay "couldn't read, check it yourself".
-
-Class Groups also get personal photos, so **which images are sent is decided by the product owner after the test**. F5 covers files, not every picture in the group.
+Approved on 2026-12-25 and described in [class-photos.md](class-photos.md): Azure reads the picture, one switch per Class Group, nothing applied by itself. The test and its results are in `docs/class-photo-test.md`.
 
 ## Before it goes live
 

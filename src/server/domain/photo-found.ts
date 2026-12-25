@@ -2,11 +2,11 @@
 import type { AiContext } from "@/server/ai/context";
 import type { Operation } from "@/shared/schemas/ai-ops";
 
+export const FROM_PHOTO = "From a photo"; // how every such reason starts
 const MAX = 1_000;
 const clean = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
-/** `unsure`: words Azure wasn't sure of. Only those are named that the found items could rest on: codes, dates and times. */
-export function photoFound(operations: Operation[], ctx: Pick<AiContext, "courses" | "assignments" | "exams">, unsure: string[]) {
+export function photoFound(operations: Operation[], ctx: Pick<AiContext, "courses" | "assignments" | "exams">) {
   const code = (id: string) => ctx.courses.find((c) => c.id === id)?.code ?? "";
   const known = (id: string) => {
     const i = [...ctx.assignments, ...ctx.exams].find((x) => x.id === id);
@@ -28,6 +28,8 @@ export function photoFound(operations: Operation[], ctx: Pick<AiContext, "course
     }
   });
   const found = [...new Set(lines.filter(Boolean))].join("; ");
-  const doubt = unsure.length ? ` Hard to read: ${unsure.slice(0, 8).join(", ")}.` : "";
-  return `From a photo, not added. Check it: ${found}`.slice(0, MAX - doubt.length - 1) + "." + doubt;
+  return `${FROM_PHOTO}, not added. Check it: ${found}`.slice(0, MAX - 1) + ".";
 }
+
+/** Words Azure wasn't sure of, added when the item is shown: they are the photo's own text, so they are only stored encrypted. */
+export const hardToRead = (unsure: string[]) => (unsure.length ? ` Hard to read: ${unsure.slice(0, 8).join(", ")}.` : "");
