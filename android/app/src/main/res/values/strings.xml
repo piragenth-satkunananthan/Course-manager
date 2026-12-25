@@ -53,7 +53,7 @@
     <string name="collapsed">Collapsed</string>
     <string name="check_these">Check these</string>
     <string name="recent_changes">Recent changes (48 h)</string>
-    <string name="open_activity">Open Activity on the website</string>
+    <string name="open_activity">Open Activity</string>
     <string name="open_attendance">Open Attendance on the website</string>
 
     <!-- A Deadline -->
@@ -118,9 +118,12 @@
     <string name="changes_need_connection">Changes are off until you\'re connected.</string>
     <string name="edit_on_website">Edit on the website</string>
 
-    <!-- The Assignment form: the website's words (assessment-forms.tsx, deadline-item.tsx) -->
+    <!-- The Assignment and the Exam form: the website's words (assessment-forms.tsx, deadline-item.tsx) -->
+    <string name="add">Add</string>
     <string name="add_assignment">Add Assignment</string>
     <string name="edit_assignment">Edit Assignment</string>
+    <string name="add_exam">Add Exam</string>
+    <string name="edit_exam">Edit Exam</string>
     <string name="close">Close</string>
     <string name="course_required">Course (required)</string>
     <string name="title_required">Title (required)</string>
@@ -130,11 +133,17 @@
     <string name="due_time_help_default">Leave empty to use your default, %s</string>
     <string name="where_to_submit_help">For example LMS or the lab office</string>
     <string name="choose">Choose</string>
-    <string name="no_time">None</string>
+    <string name="none_chosen">None</string>
     <string name="remove_time">Remove the time</string>
+    <string name="exam_kind_help">Quiz, mid-term, viva, presentation…</string>
+    <string name="date">Date</string>
+    <string name="exam_date_help">Leave empty if TBA</string>
+    <string name="remove_date">Remove the date</string>
+    <string name="start_time">Start time</string>
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
     <string name="save_assignment">Save Assignment</string>
+    <string name="save_exam">Save Exam</string>
     <string name="saving">Saving…</string>
     <string name="saved">Saved</string>
     <string name="deleted">Deleted %s</string>
@@ -147,6 +156,7 @@
     <string name="delete_title">Delete %s?</string>
     <string name="delete_text">Its reminders stop. This can\'t be undone.</string>
     <string name="delete_assignment">Delete Assignment</string>
+    <string name="delete_exam">Delete Exam</string>
 
     <!-- Today's classes and Attendance -->
     <string name="no_classes_today">No classes today.</string>
@@ -201,6 +211,49 @@
     <string name="quote">“%s”</string>
     <string name="show_more">Show more</string>
     <string name="show_less">Show less</string>
+
+    <string name="undo">Undo</string>
+    <string name="undo_what">Undo: %s</string>
+    <string name="undone_what">Undone: %s</string>
+    <string name="unsure">No answer from the server, so this may not be done. Check it once you\'re connected.</string>
+
+    <!-- Activity: the website's words (activity/page.tsx, auto-change-item.tsx, check-these-items.tsx, chat-change.tsx) -->
+    <string name="activity">Activity</string>
+    <string name="all">All</string>
+    <string name="changes">Changes</string>
+    <string name="needs_attention">Needs attention</string>
+    <string name="activity_empty">Changes the AI makes from your WhatsApp groups will show here, each with Undo.</string>
+    <string name="activity_empty_changes">No Auto Changes yet. Changes the AI makes from your WhatsApp groups show here, each with Undo.</string>
+    <string name="activity_empty_attention">Nothing needs your attention. Possibly missed messages, Unknown Courses and problems show here.</string>
+    <string name="activity_needs_connection">The Activity Log isn\'t kept on this phone. Connect to see it.</string>
+    <string name="activity_not_loaded">The Activity Log couldn\'t be loaded. Try again.</string>
+    <string name="show_older">Show older</string>
+    <string name="undo_batch">Undo batch (%d) on the website</string>
+    <string name="undo_all">Undo all (%d) on the website</string>
+    <string name="undo_on_website">Undo on the website</string>
+    <string name="you_in_chat">You, in chat · %s</string>
+    <string name="file_read">Read %1$s: %2$s</string>
+    <plurals name="file_changes">
+        <item quantity="one">%d change</item>
+        <item quantity="other">%d changes</item>
+    </plurals>
+    <string name="nothing_to_change">nothing to change</string>
+    <plurals name="other_rows">
+        <item quantity="one">%d row for other Courses</item>
+        <item quantity="other">%d rows for other Courses</item>
+    </plurals>
+    <string name="file_long">The file is long, so only its first part was read. Check the rest yourself.</string>
+    <string name="might_be_deadline">This might be a deadline</string>
+    <string name="dismiss">Dismiss</string>
+    <string name="dismissed">Dismissed</string>
+    <string name="unknown_course">Message mentions %s, which isn\'t one of your Courses</string>
+    <plurals name="changes_waiting">
+        <item quantity="one">%d change waiting</item>
+        <item quantity="other">%d changes waiting</item>
+    </plurals>
+    <string name="course_added">Added as a Course</string>
+    <string name="course_linked">Linked to a Course</string>
+    <string name="course_ignored">Ignored</string>
 
     <!-- Banners -->
     <string name="whatsapp_disconnected">WhatsApp disconnected. New announcements aren\'t being read.</string>

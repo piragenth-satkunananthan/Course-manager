@@ -1,5 +1,7 @@
 package dev.piragenth.coursemanager.ui.deadlines
 
+import android.os.Bundle
+import android.os.Parcel
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -9,8 +11,10 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -18,10 +22,14 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.piragenth.coursemanager.AppParts
 import dev.piragenth.coursemanager.PretendServer
 import dev.piragenth.coursemanager.PretendServer.Companion.DASHBOARD
+import dev.piragenth.coursemanager.PretendServer.Companion.OLDER
 import dev.piragenth.coursemanager.PretendServer.Companion.SETTINGS
+import dev.piragenth.coursemanager.PretendServer.Companion.activity
 import dev.piragenth.coursemanager.example
 import dev.piragenth.coursemanager.ui.App
 import dev.piragenth.coursemanager.ui.theme.AppTheme
@@ -39,7 +47,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Deadlines, and both screens with no connection. */
@@ -155,16 +162,14 @@ class DeadlinesTest {
     }
 
     @Test
-    fun `an Exam's details have its place and topics, and no status`() {
+    fun `an Exam's details have its place and topics, Edit and Delete, and no status`() {
         openDeadlines()
         choose("Exams")
         waitFor("Later (2)")
         screen.onNodeWithText("CA test 1").performClick()
         for (text in listOf("Hall 2", "Weeks 1 to 6", "CA test")) screen.onNodeWithText(text).assertExists()
         screen.onNodeWithText("Status").assertDoesNotExist()
-        screen.onNodeWithText("Delete").assertDoesNotExist()
-        screen.onNodeWithText("Edit on the website").performClick()
-        assertTrue(shadowOf(screen.activity).nextStartedActivity.dataString!!.startsWith("https://course-manager.piragenth.dev/exams#exam-"))
+        for (button in listOf("Edit", "Delete")) screen.onNodeWithText(button).assertIsEnabled()
     }
 
     @Test
@@ -267,6 +272,60 @@ class DeadlinesTest {
         assertFalse(MARKER in server.copyFile.readText())
     }
 
+    /** Every entry's texts, names and links say [MARKER]. */
+    private fun markedActivity(name: String) = example(name).replace(ACTIVITY_TEXTS, "$1\"$MARKER\"")
+
+    @Test
+    @Config(qualifiers = "w360dp-h9000dp-mdpi")
+    fun `nothing from Activity is saved`() {
+        server.signedIn()
+        server.fullAccount()
+        server.pages[activity("all")] = server.page(200, markedActivity("activity"))
+        server.pages[OLDER] = server.page(200, markedActivity("activity-older"))
+        show()
+        waitFor("Overdue (2)")
+        screen.onNodeWithText("Activity").performClick()
+        for (text in listOf("Message mentions $MARKER", "Read $MARKER", "From $MARKER")) waitFor(text)
+        fun shown() = screen.onAllNodesWithText(MARKER, substring = true).fetchSemanticsNodes().size
+        val first = shown()
+        screen.onNodeWithText("Show older").performClick()
+        screen.waitUntil("older entries show", WAIT) { shown() > first }
+        fun press(text: String) {
+            val buttons = screen.onAllNodes(hasText(text) and hasClickAction() and isEnabled())
+            screen.waitUntil("\"$text\" can be pressed", WAIT) { buttons.fetchSemanticsNodes().isNotEmpty() } // a reload may bring it
+            buttons[0].performClick()
+        }
+
+        press("Add Assignment")
+        waitFor("Description")
+        screen.onNode(hasText("Title (required)") and hasSetTextAction()).performTextInput("Lab sheet 5")
+        val added = example("assignment-from-message").replace(Regex("(\"description\": )\"[^\"]*\""), "$1\"$MARKER\"")
+        server.pages["/api/v1/assignments"] = server.page(200, example("assignments").trim().removeSuffix("]") + ",$added]")
+        server.answer(201, added)
+        press("Save Assignment")
+        waitFor("Saved")
+        server.answer(200, markedActivity("auto-change-undone"))
+        press("Undo")
+        waitFor("Undone: $MARKER")
+        server.answer(server.page(204, ""))
+        press("Dismiss")
+        waitFor("Dismissed")
+        screen.waitUntil("the copy has the new Assignment", WAIT) {
+            screen.waitForIdle()
+            "Lab sheet 5" in server.copyFile.readText()
+        }
+        press("Add Assignment")
+        waitFor("Description") // the form is open over the list, both with the marker
+        assertTrue(shown() > 1)
+        for (file in server.savedFiles) assertFalse(file.name, MARKER in file.readText(Charsets.ISO_8859_1))
+        // Nor by Android, when it ends the app in the background.
+        val saved = Bundle()
+        screen.runOnUiThread { InstrumentationRegistry.getInstrumentation().callActivityOnSaveInstanceState(screen.activity, saved) }
+        val parcel = Parcel.obtain().apply { writeBundle(saved) }
+        for (charset in listOf(Charsets.UTF_8, Charsets.UTF_16LE)) assertFalse("in Android's state", MARKER in parcel.marshall().toString(charset))
+        parcel.recycle()
+    }
+
     @Test
     fun `sign out erases the copy`() {
         openDeadlines()
@@ -311,6 +370,8 @@ class DeadlinesTest {
         const val REPORT = "00000000-0000-4000-8000-000000000303"
         const val LAB_SHEET_3 = "00000000-0000-4000-8000-000000000301"
         const val MARKER = "NOT-TO-BE-SAVED"
+        val ACTIVITY_TEXTS =
+            Regex("""("(?:summary|reason|text|senderName|groupSubject|fileName|name|what|result|driveLink|courseCode)": )(?:null|"(?:[^"\\]|\\.)*")""")
 
         /** Title, Course, time, place and status of Deadlines and classes (A9), and what is needed to put them in their places. */
         val MAY_BE_SAVED = setOf(

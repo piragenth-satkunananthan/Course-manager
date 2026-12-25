@@ -115,14 +115,22 @@ data class AttendanceToday(val unmarked: Int, val red: List<LowAttendance>)
 @Serializable
 data class LowAttendance(val courseId: String, val courseCode: String, val minPercent: Int, val ratePercent: Int?)
 
+/** On Home and in Activity. [batchOpen]: how many changes of its batch are still in place. */
 @Serializable
 data class AutoChange(
     val id: String,
     val summary: String,
     val risk: String,
     @Serializable(InstantText::class) val undoneAt: Instant?,
+    val batchOpen: Int,
+    val canUndo: Boolean,
+    val undoBlockedReason: String?,
     val sources: List<SourceMessage>,
-)
+) : ActivityItem {
+    override val key get() = id
+
+    override fun toString() = "AutoChange"
+}
 
 /** WhatsApp text: shown, and never saved or logged. */
 @Serializable
@@ -150,6 +158,12 @@ data class Semester(val id: String, val archivedAt: String?)
 @Serializable
 data class StatusChange(val status: String)
 
+/** What the form sends. */
+sealed interface DeadlineBody {
+    /** Is [item] what the server made of this? It trims texts. */
+    fun made(item: DeadlineItem): Boolean
+}
+
 /**
  * The body of `POST /assignments`, and with [expectedVersion] of `PATCH /assignments/:id`. As typed: the server checks it and
  * has the message for each field, so they are always the website's.
@@ -164,13 +178,35 @@ data class AssignmentBody(
     val isGroupWork: Boolean,
     val description: String,
     val expectedVersion: Int? = null,
-) {
-    /** Is [item] what the server made of this? It trims texts, and gives an empty time the Student's default. */
-    fun made(item: DeadlineItem) = item.courseId == courseId && item.title == title.trim() && item.dueDate.toString() == dueDate &&
+    /** Only with `POST`: the message it is added from, which that resolves. */
+    val possiblyMissedId: String? = null,
+) : DeadlineBody {
+    /** An empty time gets the Student's default. */
+    override fun made(item: DeadlineItem) = item.courseId == courseId && item.title == title.trim() && item.dueDate.toString() == dueDate &&
         (dueTime.isEmpty() || item.dueTime.toString() == dueTime) && item.submitWhere.orEmpty() == submitWhere.trim() &&
         item.isGroupWork == isGroupWork && item.description.orEmpty() == description.trim()
 
     override fun toString() = "AssignmentBody"
+}
+
+/** The same for `/exams`. An empty date or time is to be announced. */
+@Serializable
+data class ExamBody(
+    val courseId: String,
+    val title: String,
+    val kindLabel: String,
+    val date: String,
+    val startTime: String,
+    val location: String,
+    val topics: String,
+    val expectedVersion: Int? = null,
+    val possiblyMissedId: String? = null,
+) : DeadlineBody {
+    override fun made(item: DeadlineItem) = item.courseId == courseId && item.title == title.trim() &&
+        item.date?.toString().orEmpty() == date && item.startTime?.toString().orEmpty() == startTime &&
+        item.kindLabel.orEmpty() == kindLabel.trim() && item.location.orEmpty() == location.trim() && item.topics.orEmpty() == topics.trim()
+
+    override fun toString() = "ExamBody"
 }
 
 /** `GET /settings`: how to write times, which day ends "This week", and whose they are. */

@@ -2,6 +2,7 @@ package dev.piragenth.coursemanager.ui
 
 import dev.piragenth.coursemanager.api.AttendanceKey
 import dev.piragenth.coursemanager.api.AttendanceToday
+import dev.piragenth.coursemanager.api.AutoChange
 import dev.piragenth.coursemanager.api.Course
 import dev.piragenth.coursemanager.api.Dashboard
 import dev.piragenth.coursemanager.api.Deadline
@@ -83,21 +84,43 @@ data class Loaded(
         )
     }
 
-    /** With the Assignment [item] as the server has it now. A new one is on Home after the next load. */
-    fun with(item: DeadlineItem): Loaded {
-        fun List<Deadline>.updated() = map { if (it.isAssignment && it.item.id == item.id) it.copy(item = item) else it }
-        return copy(
+    /** With [item] as the server has it now. A new one is among Home's dated ones after the next load. */
+    fun with(type: String, item: DeadlineItem): Loaded {
+        fun List<Deadline>.updated() = map { if (it.type == type && it.item.id == item.id) it.copy(item = item) else it }
+        fun List<DeadlineItem>.updated() = if (any { it.id == item.id }) map { if (it.id == item.id) item else it } else this + item
+        if (type == Deadline.ASSIGNMENT) return copy(
             dashboard = dashboard.copy(overdue = dashboard.overdue.updated(), upcoming = dashboard.upcoming.updated()),
-            assignments = if (assignments.any { it.id == item.id }) assignments.map { if (it.id == item.id) item else it } else assignments + item,
+            assignments = assignments.updated(),
+        )
+        return copy(
+            dashboard = dashboard.copy(
+                upcoming = dashboard.upcoming.updated().filter { it.isAssignment || it.item.date != null },
+                tbaExams = dashboard.tbaExams.updated().filter { it.date == null },
+            ),
+            exams = exams.updated(),
         )
     }
 
-    /** Without the Assignment that was deleted. */
-    fun without(id: String): Loaded {
-        fun List<Deadline>.others() = filterNot { it.isAssignment && it.item.id == id }
+    /** Without the Deadline that was deleted. */
+    fun without(type: String, id: String): Loaded {
+        fun List<Deadline>.others() = filterNot { it.type == type && it.item.id == id }
+        fun List<DeadlineItem>.others(of: String) = filterNot { type == of && it.id == id }
         return copy(
-            dashboard = dashboard.copy(overdue = dashboard.overdue.others(), upcoming = dashboard.upcoming.others()),
-            assignments = assignments.filterNot { it.id == id },
+            dashboard = dashboard.copy(
+                overdue = dashboard.overdue.others(),
+                upcoming = dashboard.upcoming.others(),
+                tbaExams = dashboard.tbaExams.others(Deadline.EXAM),
+            ),
+            assignments = assignments.others(Deadline.ASSIGNMENT),
+            exams = exams.others(Deadline.EXAM),
+        )
+    }
+
+    /** With an Auto Change as the server has it now. */
+    fun changed(change: AutoChange): Loaded {
+        fun List<AutoChange>.updated() = map { if (it.id == change.id) change else it }
+        return copy(
+            dashboard = dashboard.copy(highlightedChanges = dashboard.highlightedChanges.updated(), recentAutoChanges = dashboard.recentAutoChanges.updated()),
         )
     }
 

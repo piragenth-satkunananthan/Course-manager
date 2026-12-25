@@ -4,10 +4,14 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -16,6 +20,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import dev.piragenth.coursemanager.R
 import dev.piragenth.coursemanager.ui.theme.Colour
@@ -48,6 +57,43 @@ internal fun Badge(@DrawableRes icon: Int, text: String, colour: Colour, backgro
 @Composable
 internal fun Small(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier, color = Colour.MutedForeground.value, style = MaterialTheme.typography.bodyMedium)
+
+/** What an entry is about: read out as one, with [more] under it. Struck through when it was undone. */
+@Composable
+internal fun Headline(@DrawableRes icon: Int, colour: Colour, text: String, undone: Boolean = false, more: @Composable () -> Unit = {}) {
+    Column(Modifier.semantics(mergeDescendants = true) {}) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(painterResource(icon), null, Modifier.size(20.dp), tint = colour.value)
+            Text(
+                text,
+                color = if (undone) Colour.MutedForeground.value else Colour.CardForeground.value,
+                textDecoration = if (undone) TextDecoration.LineThrough else null,
+                style = MaterialTheme.typography.titleSmall,
+            )
+        }
+        more()
+    }
+}
+
+/** One of a few, as chips: they wrap when the text is large. */
+@Composable
+internal fun <T> Choice(options: List<Pair<T, Int>>, chosen: T, onChoose: (T) -> Unit) {
+    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((value, label) in options) {
+            FilterChip(
+                value == chosen,
+                { onChoose(value) },
+                { Text(stringResource(label)) },
+                Modifier.semantics { role = Role.RadioButton },
+                leadingIcon = if (value == chosen) ({ ChosenIcon() }) else null,
+            )
+        }
+    }
+}
+
+/** What is chosen isn't shown by colour alone. */
+@Composable
+internal fun ChosenIcon() = Icon(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp))
 
 /** Under its field: an icon and words, never the colour alone. */
 @Composable

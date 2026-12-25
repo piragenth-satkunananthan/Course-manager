@@ -14,7 +14,9 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -34,6 +36,7 @@ import dev.piragenth.coursemanager.example
 import dev.piragenth.coursemanager.reminders.PhoneReminders
 import dev.piragenth.coursemanager.reminders.ReminderTap
 import dev.piragenth.coursemanager.reminders.Taps
+import dev.piragenth.coursemanager.ui.activity.ACTIVITY_LIST
 import dev.piragenth.coursemanager.ui.deadlines.DEADLINES_LIST
 import dev.piragenth.coursemanager.ui.home.HOME_LIST
 import dev.piragenth.coursemanager.ui.theme.AppTheme
@@ -50,6 +53,7 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 /** Each screen and state, light and dark, at normal and 200% text, on a screen as small as the phone's. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -276,13 +280,19 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         check("class-recorded", "Open the Recording", "Not all recorded: overlapped", "Edit on the website")
     }
 
+    /** From the add menu. */
+    private fun openForm(name: String) {
+        screen.onNodeWithContentDescription("Add").performClick()
+        screen.onNodeWithText(name).performClick()
+    }
+
     @Test
     fun `the Assignment form, its messages and its pickers`() {
         server.signedIn()
         server.fullAccount()
         open()
         waitFor("WhatsApp disconnected since 09:45. New announcements aren't being read.")
-        screen.onNodeWithContentDescription("Add Assignment").performClick()
+        openForm("Add Assignment")
         waitFor("Course (required)")
         check(
             "form", "Add Assignment", "Course (required)", "Title (required)", "Due date (required)", "Due time",
@@ -299,6 +309,126 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         screen.onNodeWithText("Due time").performScrollTo().performClick()
         waitFor("Cancel")
         checkDialog("form-time", "Cancel", "OK")
+    }
+
+    @Test
+    fun `the add menu`() {
+        server.signedIn()
+        server.fullAccount()
+        open()
+        waitFor("WhatsApp disconnected since 09:45. New announcements aren't being read.")
+        screen.onNodeWithContentDescription("Add").performClick()
+        for (text in listOf("Add Assignment", "Add Exam")) screen.onNodeWithText(text).assertIsDisplayed()
+        System.getenv("LOOKS")?.let { folder ->
+            val bitmap = screen.onNode(isPopup()).captureToImage().asAndroidBitmap()
+            File(folder, "add-menu-${if (dark) "dark" else "light"}-${(textSize * 100).toInt()}-sdk${android.os.Build.VERSION.SDK_INT}.png")
+                .outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    @Test
+    fun `the Exam form, its messages and its pickers`() {
+        server.signedIn()
+        server.fullAccount()
+        open()
+        waitFor("WhatsApp disconnected since 09:45. New announcements aren't being read.")
+        openForm("Add Exam")
+        waitFor("Course (required)")
+        check(
+            "exam-form", "Add Exam", "Course (required)", "Title (required)", "Kind", "Quiz, mid-term, viva, presentation…", "Date",
+            "Leave empty if TBA", "Start time", "Location", "Save Exam", "Topics",
+        )
+        for (field in listOf("Date", "Start time")) {
+            screen.onNodeWithText(field).performScrollTo().performClick()
+            waitFor("Cancel")
+            checkDialog("exam-form-$field", "Cancel", "OK")
+            screen.onNodeWithText("OK").performClick()
+        }
+        check("exam-form-filled", "Thu 19 Nov 2026", "Remove the date", "12:00", "Remove the time")
+        screen.onNodeWithText("Remove the date").performScrollTo().performClick()
+        server.answer(400, example("exam-no-date"))
+        screen.onNodeWithText("Save Exam").performScrollTo().performClick()
+        waitFor("Check the highlighted fields")
+        check("exam-form-messages", "Check the highlighted fields", "Add the date too, or leave the time empty while it's TBA")
+    }
+
+    private fun openActivity() {
+        screen.onNodeWithText("Activity").performClick()
+        screen.waitUntil(10_000) { screen.onAllNodes(hasTestTag(ACTIVITY_LIST)).fetchSemanticsNodes().isNotEmpty() && screen.onAllNodes(hasTestTag(HOME_LIST)).fetchSemanticsNodes().isEmpty() }
+    }
+
+    /** The first entry of each kind is found by a text only that kind has. */
+    @Test
+    fun `activity, with every kind of entry`() {
+        server.signedIn()
+        server.fullAccount()
+        open()
+        waitFor("WhatsApp disconnected since 09:45. New announcements aren't being read.")
+        openActivity()
+        waitFor("The month isn't written")
+        checkList(
+            ACTIVITY_LIST, "activity", "Needs attention", "EX2040 Lab on Thu 19 Nov cancelled", "The month isn't written",
+            "Message mentions EXTRA, which isn't one of your Courses", "1 change waiting", "Added as a Course",
+            "Read Example dates.pdf: 2 changes, 2 rows for other Courses", "Undo all (2) on the website", "Viva: date TBA",
+            "Lab sheet 4: due Thu 19 Nov → Fri 20 Nov", "Undo on the website", "This can't be undone",
+            "2 messages waited too long for the AI. They're retried, and flagged if they can't be read.",
+            "Recorded EX2010 lecture (55 min) to Drive", "You edited this after the change", "Show older",
+        )
+    }
+
+    @Test
+    fun `an empty Activity, one that failed, and offline`() {
+        server.signedIn()
+        open()
+        waitFor("No classes today.")
+        openActivity()
+        val none = "Changes the AI makes from your WhatsApp groups will show here, each with Undo."
+        waitFor(none)
+        check("activity-empty", none, "All", "Changes", "Needs attention")
+        server.pages[PretendServer.activity("changes")] = server.page(500)
+        screen.onNodeWithText("Changes").performClick()
+        val failed = "The Activity Log couldn't be loaded. Try again."
+        waitFor(failed)
+        check("activity-failed", failed, "Try again")
+        server.disconnect()
+        screen.onNodeWithText("Needs attention").performClick()
+        val offline = "The Activity Log isn't kept on this phone. Connect to see it."
+        waitFor(offline)
+        check("activity-offline", offline, "Try again")
+    }
+
+    /** All four on one line, on the phone and on the smallest screen Android phones have. */
+    @Test
+    fun `the four tabs are whole`() {
+        server.signedIn()
+        open()
+        waitFor("No classes today.")
+        tabsAreWhole("tabs-360")
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun `the four tabs are whole on a narrow screen`() {
+        server.signedIn()
+        open()
+        waitFor("No classes today.")
+        tabsAreWhole("tabs-320")
+    }
+
+    private fun tabsAreWhole(name: String) {
+        for (tab in listOf("Timetable", "Deadlines", "Activity", "Home")) {
+            screen.onNodeWithText(tab).performClick()
+            screen.waitForIdle()
+            // The open tab's name is the screen's title too.
+            for (label in Tab.entries.map { screen.activity.getString(it.label) }) {
+                val node = screen.onNode(hasText(label) and hasAnyAncestor(isSelectable()), useUnmergedTree = true).assertIsDisplayed()
+                val layouts = mutableListOf<TextLayoutResult>()
+                assertEquals(true, node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts))
+                val shown = layouts.single()
+                assertTrue("$name: \"$label\" is cut off", shown.lineCount == 1 && !shown.didOverflowHeight && !shown.isLineEllipsized(0) && shown.getLineRight(0) <= shown.size.width + 1)
+            }
+            picture("$name-$tab")
+        }
     }
 
     @Test

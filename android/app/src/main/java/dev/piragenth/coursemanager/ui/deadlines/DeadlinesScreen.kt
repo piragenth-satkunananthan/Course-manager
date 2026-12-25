@@ -3,14 +3,12 @@ package dev.piragenth.coursemanager.ui.deadlines
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -37,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import dev.piragenth.coursemanager.R
 import dev.piragenth.coursemanager.api.Course
 import dev.piragenth.coursemanager.api.Deadline
+import dev.piragenth.coursemanager.ui.Choice
+import dev.piragenth.coursemanager.ui.ChosenIcon
 import dev.piragenth.coursemanager.ui.DateWords
 import dev.piragenth.coursemanager.ui.Frame
 import dev.piragenth.coursemanager.ui.Loaded
@@ -86,26 +86,6 @@ private fun Lists(loaded: Loaded, model: StudentViewModel, details: Details) {
         }
     }
 }
-
-/** One of two, as chips: they wrap when the text is large. */
-@Composable
-private fun Choice(options: List<Pair<Boolean, Int>>, chosen: Boolean, onChoose: (Boolean) -> Unit) {
-    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((value, label) in options) {
-            FilterChip(
-                value == chosen,
-                { onChoose(value) },
-                { Text(stringResource(label)) },
-                Modifier.semantics { role = Role.RadioButton },
-                leadingIcon = if (value == chosen) ({ ChosenIcon() }) else null,
-            )
-        }
-    }
-}
-
-/** What is chosen isn't shown by colour alone. */
-@Composable
-private fun ChosenIcon() = Icon(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp))
 
 @Composable
 private fun CourseChoice(courses: List<Course>, chosen: Course?, onChoose: (Course?) -> Unit) {

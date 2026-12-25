@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -29,22 +31,29 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.piragenth.coursemanager.R
 import dev.piragenth.coursemanager.api.ApiResult
+import dev.piragenth.coursemanager.api.Deadline
 import dev.piragenth.coursemanager.api.DeadlineItem
 import dev.piragenth.coursemanager.ui.theme.Colour
 
@@ -53,6 +62,7 @@ enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
     Home(R.string.home, R.drawable.ic_layout_dashboard),
     Timetable(R.string.timetable, R.drawable.ic_calendar_days),
     Deadlines(R.string.deadlines, R.drawable.ic_list_checks),
+    Activity(R.string.activity, R.drawable.ic_activity),
 }
 
 /** Where a screen of the bottom bar stands, and the ways out of it. */
@@ -93,7 +103,7 @@ fun MainScaffold(title: String, model: StudentViewModel, frame: Frame, content: 
                         selected = tab == frame.tab,
                         onClick = { if (tab != frame.tab) frame.onTab(tab) },
                         icon = { Icon(painterResource(tab.icon), null) },
-                        label = { Text(stringResource(tab.label)) },
+                        label = { TabName(tab) },
                     )
                 }
             }
@@ -101,9 +111,7 @@ fun MainScaffold(title: String, model: StudentViewModel, frame: Frame, content: 
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             if (model.canChange && model.loaded?.courses.orEmpty().isNotEmpty()) {
-                FloatingActionButton(onClick = model::addAssignment) {
-                    Icon(painterResource(R.drawable.ic_plus), stringResource(R.string.add_assignment))
-                }
+                AddButton(model)
             }
         },
     ) { bars ->
@@ -115,6 +123,38 @@ fun MainScaffold(title: String, model: StudentViewModel, frame: Frame, content: 
             }
             model.problem != null && !model.loading -> CouldNotLoad(model, Modifier.padding(bars))
             else -> Loading(Modifier.padding(bars))
+        }
+    }
+}
+
+/**
+ * Four names must fit side by side on the smallest phone, so they stop growing at 130%. The screen's title, above, says the
+ * same name and follows the phone's text size all the way.
+ */
+@Composable
+private fun TabName(tab: Tab) {
+    val phone = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(phone.density, phone.fontScale.coerceAtMost(1.3f))) {
+        Text(stringResource(tab.label), maxLines = 1)
+    }
+}
+
+/** The website's Add menu. */
+@Composable
+private fun AddButton(model: StudentViewModel) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FloatingActionButton(onClick = { open = true }) { Icon(painterResource(R.drawable.ic_plus), stringResource(R.string.add)) }
+        DropdownMenu(open, { open = false }) {
+            for ((type, label) in listOf(Deadline.ASSIGNMENT to R.string.add_assignment, Deadline.EXAM to R.string.add_exam)) {
+                DropdownMenuItem(
+                    { Text(stringResource(label)) },
+                    onClick = {
+                        open = false
+                        model.add(type)
+                    },
+                )
+            }
         }
     }
 }
@@ -156,7 +196,7 @@ private fun WhileInFront(inFront: () -> Unit, minute: () -> Unit) {
 }
 
 @Composable
-private fun Loading(modifier: Modifier) {
+internal fun Loading(modifier: Modifier) {
     val loading = stringResource(R.string.loading)
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(Modifier.semantics { contentDescription = loading })
@@ -190,6 +230,9 @@ internal fun text(message: Message): String = when (message) {
     Message.Resumed -> stringResource(R.string.auto_changes_resumed)
     Message.Saved -> stringResource(R.string.saved)
     is Message.Deleted -> stringResource(R.string.deleted, message.title)
+    is Message.Undone -> stringResource(R.string.undone_what, message.summary)
+    Message.Dismissed -> stringResource(R.string.dismissed)
+    Message.Unsure -> stringResource(R.string.unsure)
     Message.MarkUnsure -> stringResource(R.string.mark_unsure)
     Message.ReminderGone -> stringResource(R.string.reminder_gone)
     is Message.NotSaved -> message.reason ?: stringResource(if (message.noConnection) R.string.not_saved_no_connection else R.string.something_wrong)

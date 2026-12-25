@@ -5,11 +5,12 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import * as z from "zod";
+import { ActivityPage, AutoChangeItem } from "@/shared/schemas/activity";
 import { Assignment, AssignmentCreate, AssignmentUpdate } from "@/shared/schemas/assignment";
 import { Attendance, AttendancePut } from "@/shared/schemas/attendance";
 import { CalendarMonth } from "@/shared/schemas/calendar";
 import { Course } from "@/shared/schemas/course";
-import { Exam } from "@/shared/schemas/exam";
+import { Exam, ExamCreate, ExamUpdate } from "@/shared/schemas/exam";
 import { Semester } from "@/shared/schemas/semester";
 import { ErrorBody } from "@/shared/schemas/common";
 import { Dashboard } from "@/shared/schemas/dashboard";
@@ -39,15 +40,32 @@ const SCHEMAS: Record<string, z.ZodType> = {
   "semesters.json": z.array(Semester),
   "settings-resumed.json": Settings,
   "settings.json": Settings,
+  // Last: a thing's name in NOT_SHOWN is the first place it is found.
+  "activity.json": ActivityPage,
+  "activity-attention.json": ActivityPage,
+  "activity-changes.json": ActivityPage,
+  "activity-older.json": ActivityPage,
+  "assignment-from-message.json": Assignment,
+  "auto-change-undone.json": AutoChangeItem,
+  "exam-changed.json": ErrorBody,
+  "exam-edit.json": Exam,
+  "exam-new.json": Exam,
+  "exam-no-date.json": ErrorBody,
+  "message-already-added.json": ErrorBody,
+  "undo-blocked.json": ErrorBody,
 };
 const BETTER_AUTHS = ["sign-in-errors.json", "sign-in.json"]; // not the API's shape, so no schema of ours
-/** What the app sends (#196, #198), and whether the API takes it. */
+/** What the app sends (#196, #198, #199), and whether the API takes it. */
 const REQUESTS: Record<string, [z.ZodType, boolean]> = {
   "assignment-edit-request.json": [AssignmentUpdate, true],
   "assignment-empty-request.json": [AssignmentCreate, false],
+  "assignment-from-message-request.json": [AssignmentCreate, true],
   "assignment-new-request.json": [AssignmentCreate, true],
   "attendance-extra-request.json": [AttendancePut, true],
   "attendance-weekly-request.json": [AttendancePut, true],
+  "exam-edit-request.json": [ExamUpdate, true],
+  "exam-new-request.json": [ExamCreate, true],
+  "exam-no-date-request.json": [ExamUpdate, false],
   "phone-request.json": [PhonePut, true],
 };
 const read = (file: string): unknown => JSON.parse(readFileSync(new URL(file, FOLDER), "utf8"));
@@ -60,10 +78,11 @@ const NOT_SHOWN = [
   ".attendance.red[].state: none",
   ".attendance.red[].state: ok",
   ".attendance.red[].state: amber",
-  // Undo and the extra-class routes, which the app doesn't use yet; and a fault in the server (500).
-  "[].error.code: UNDO_BLOCKED",
+  // A fault in the server (500), and the extra-class route, which the app doesn't use yet.
   "[].error.code: INTERNAL",
   "[].error.existingId: there",
+  // The server always writes it; optional for the contract.
+  ".items[].event.text: left out",
   // Settings the app doesn't read: it takes only the time format and whether Auto Changes are paused.
   ...["ai", "overflow", "recording", "whatsapp"].map((group) => `.alertsOff[]: ${group}`),
   ".defaults.weekStart: sunday",

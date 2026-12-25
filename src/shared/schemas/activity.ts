@@ -49,7 +49,8 @@ export const ActivityItem = z.discriminatedUnion("type", [
   PossiblyMissedItem,
   UnknownCourseItem,
   ClassFileItem,
-  z.object({ type: z.literal("event"), id: Id, kind: z.string(), payload: z.record(z.string(), z.unknown()), createdAt: z.string() }),
+  // `text`: the sentence, so an app from before a kind can show it (#199).
+  z.object({ type: z.literal("event"), id: Id, kind: z.string(), text: z.string().optional(), payload: z.record(z.string(), z.unknown()), createdAt: z.string() }),
 ]);
 export type ActivityItem = z.infer<typeof ActivityItem>;
 export const ActivityPage = z.object({ items: z.array(ActivityItem), nextCursor: z.string().nullable() });

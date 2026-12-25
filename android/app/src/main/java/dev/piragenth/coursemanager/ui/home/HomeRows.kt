@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,11 +24,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.piragenth.coursemanager.R
@@ -36,7 +40,11 @@ import dev.piragenth.coursemanager.api.SourceMessage
 import dev.piragenth.coursemanager.ui.Badge
 import dev.piragenth.coursemanager.ui.Card
 import dev.piragenth.coursemanager.ui.DateWords
+import dev.piragenth.coursemanager.ui.Headline
 import dev.piragenth.coursemanager.ui.Small
+import dev.piragenth.coursemanager.ui.StudentViewModel
+import dev.piragenth.coursemanager.ui.WebsiteLink
+import dev.piragenth.coursemanager.ui.openWebsite
 import dev.piragenth.coursemanager.ui.theme.Colour
 
 @Composable
@@ -50,20 +58,12 @@ internal fun AttendanceRow(course: LowAttendance) {
     }
 }
 
+/** [inActivity]: with the link that undoes its whole batch. [inFile]: listed under its Class File, which has the message. */
 @Composable
-internal fun AutoChangeRow(change: AutoChange, words: DateWords) {
+internal fun AutoChangeRow(change: AutoChange, words: DateWords, model: StudentViewModel, inActivity: Boolean = false, inFile: Boolean = false) {
     Card {
         Column(Modifier.padding(12.dp)) {
-            Column(Modifier.semantics(mergeDescendants = true) {}) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(painterResource(R.drawable.ic_sparkles), null, Modifier.size(20.dp), tint = Colour.Primary.value)
-                    Text(
-                        change.summary,
-                        color = if (change.undoneAt != null) Colour.MutedForeground.value else Colour.CardForeground.value,
-                        textDecoration = if (change.undoneAt != null) TextDecoration.LineThrough else null,
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                }
+            Headline(R.drawable.ic_sparkles, Colour.Primary, change.summary, undone = change.undoneAt != null) {
                 FlowRow(
                     Modifier.padding(top = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -77,8 +77,32 @@ internal fun AutoChangeRow(change: AutoChange, words: DateWords) {
                     if (change.undoneAt != null) Badge(R.drawable.ic_circle_check, stringResource(R.string.undone), Colour.MutedForeground, Colour.Muted)
                 }
             }
-            change.sources.forEach { Source(it, words) }
+            if (!inFile) change.sources.forEach { Source(it, words) }
+            if (change.undoneAt == null) Undo(change, model, batch = inActivity && !inFile && change.batchOpen > 1)
         }
+    }
+}
+
+@Composable
+private fun Undo(change: AutoChange, model: StudentViewModel, batch: Boolean) {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.End) {
+        if (batch) {
+            WebsiteLink(stringResource(R.string.undo_batch, change.batchOpen)) {
+                model.toWebsite()
+                context.openWebsite("/activity?filter=changes")
+            }
+        }
+        val description = stringResource(R.string.undo_what, change.summary) // there are many of these buttons
+        OutlinedButton(
+            { model.undo(change) },
+            Modifier.heightIn(min = 48.dp).semantics { contentDescription = description },
+            enabled = change.canUndo && model.canChange && !model.isPressed(change.id),
+        ) {
+            Icon(painterResource(R.drawable.ic_undo_2), null, Modifier.padding(end = 8.dp).size(20.dp))
+            Text(stringResource(R.string.undo))
+        }
+        if (!change.canUndo && change.undoBlockedReason != null) Small(change.undoBlockedReason)
     }
 }
 

@@ -314,8 +314,19 @@ class HomeTest {
             screen.onNodeWithText(text).performClick()
             assertEquals("https://course-manager.piragenth.dev$page", shadowOf(screen.activity).nextStartedActivity.dataString)
         }
-        assertEquals(2, screen.onAllNodesWithText("Open Activity on the website").fetchSemanticsNodes().size)
         screen.onNode(hasContentDescription("Mark CA test 1 submitted")).assertDoesNotExist() // an Exam isn't handed in
+    }
+
+    @Test
+    fun `both links to Activity open its tab`() {
+        openExample()
+        for (link in 0..1) {
+            assertEquals(2, screen.onAllNodesWithText("Open Activity").fetchSemanticsNodes().size)
+            screen.onAllNodesWithText("Open Activity")[link].performClick()
+            waitFor("Needs attention")
+            screen.onNodeWithText("Home").performClick()
+            waitFor("Overdue (2)")
+        }
     }
 
     private fun loads() = server.pagesRead.count { it == DASHBOARD }

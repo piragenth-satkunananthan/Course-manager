@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,7 @@ import dev.piragenth.coursemanager.ui.MainScaffold
 import dev.piragenth.coursemanager.ui.Notice
 import dev.piragenth.coursemanager.ui.NoticeAction
 import dev.piragenth.coursemanager.ui.StudentViewModel
+import dev.piragenth.coursemanager.ui.Tab
 import dev.piragenth.coursemanager.ui.WebsiteLink
 import dev.piragenth.coursemanager.ui.deadlines.DeadlineRow
 import dev.piragenth.coursemanager.ui.deadlines.Details
@@ -70,11 +72,18 @@ const val HOME_LIST = "home"
 /** The website's dashboard: what is due, today's classes, and what the AI changed. */
 @Composable
 fun HomeScreen(model: StudentViewModel, reminders: PhoneReminders, updates: Updates?, frame: Frame, details: Details) {
-    MainScaffold(stringResource(R.string.home), model, frame) { loaded -> Sections(loaded, model, reminders, updates, details) }
+    MainScaffold(stringResource(R.string.home), model, frame) { loaded -> Sections(loaded, model, reminders, updates, details) { frame.onTab(Tab.Activity) } }
 }
 
 @Composable
-private fun Sections(loaded: Loaded, model: StudentViewModel, reminders: PhoneReminders, updates: Updates?, details: Details) {
+private fun Sections(
+    loaded: Loaded,
+    model: StudentViewModel,
+    reminders: PhoneReminders,
+    updates: Updates?,
+    details: Details,
+    onActivity: () -> Unit,
+) {
     val context = LocalContext.current
     val dashboard = loaded.dashboard
     val words = DateWords(LocalResources.current, loaded.twelveHour)
@@ -100,19 +109,22 @@ private fun Sections(loaded: Loaded, model: StudentViewModel, reminders: PhoneRe
                 "tbaExams" -> tbaExams(loaded, model, words, details, examsOpen) { examsOpen = !examsOpen }
                 "checkThese" -> if (dashboard.highlightedChanges.isNotEmpty()) {
                     item("check") { Heading(stringResource(R.string.check_these), dashboard.highlightedChanges.size, Colour.Warning) }
-                    items(dashboard.highlightedChanges, { "check ${it.id}" }) { AutoChangeRow(it, words) }
-                    item("check link") { WebsiteLink(stringResource(R.string.open_activity)) { context.openWebsite("/activity") } }
+                    items(dashboard.highlightedChanges, { "check ${it.id}" }) { AutoChangeRow(it, words, model) }
+                    item("check link") { OpenActivity(onActivity) }
                 }
                 "recent" -> if (dashboard.recentAutoChanges.isNotEmpty()) {
                     item("recent") { Heading(stringResource(R.string.recent_changes)) }
-                    items(dashboard.recentAutoChanges, { "recent ${it.id}" }) { AutoChangeRow(it, words) }
-                    item("recent link") { WebsiteLink(stringResource(R.string.open_activity)) { context.openWebsite("/activity") } }
+                    items(dashboard.recentAutoChanges, { "recent ${it.id}" }) { AutoChangeRow(it, words, model) }
+                    item("recent link") { OpenActivity(onActivity) }
                 }
                 // A section from a newer server is left out.
             }
         }
     }
 }
+
+@Composable
+private fun OpenActivity(onClick: () -> Unit) = TextButton(onClick, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.open_activity)) }
 
 private fun LazyListScope.deadlines(section: String, deadlines: List<Deadline>, model: StudentViewModel, words: DateWords, details: Details) =
     items(deadlines, { "$section ${it.item.id}" }) { DeadlineRow(it, model, words) { details.open(it) } }

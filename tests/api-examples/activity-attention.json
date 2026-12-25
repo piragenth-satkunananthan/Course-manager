@@ -1,0 +1,142 @@
+{
+  "items": [
+    {
+      "type": "possibly_missed",
+      "inboxMessageId": "00000000-0000-4000-8000-000000000044",
+      "senderName": "Example Sender",
+      "sentAt": "2026-11-19T04:40:00.000Z",
+      "text": "Lab sheet 5 is up. Hand it in by the 27th.",
+      "groupSubject": "Example course group",
+      "reason": "The month isn't written",
+      "courseId": "00000000-0000-4000-8000-000000000102",
+      "createdAt": "2026-11-19T04:50:00.000Z"
+    },
+    {
+      "type": "possibly_missed",
+      "inboxMessageId": "00000000-0000-4000-8000-000000000045",
+      "senderName": null,
+      "sentAt": "2026-11-19T04:35:00.000Z",
+      "text": null,
+      "groupSubject": "Example class group",
+      "reason": null,
+      "courseId": null,
+      "createdAt": "2026-11-19T04:49:00.000Z"
+    },
+    {
+      "type": "unknown_course",
+      "id": "00000000-0000-4000-8000-000000000601",
+      "name": "EXTRA",
+      "status": "open",
+      "operations": 1,
+      "createdAt": "2026-11-19T04:48:00.000Z",
+      "firstMessage": {
+        "senderName": "Example Sender",
+        "sentAt": "2026-11-19T04:15:00.000Z",
+        "text": "EXTRA essay is due on 27 Nov",
+        "groupSubject": "Example class group"
+      }
+    },
+    {
+      "type": "event",
+      "id": "00000000-0000-4000-8000-000000000504",
+      "kind": "ai_output_rejected",
+      "text": "The AI couldn't read a batch of messages. They're flagged for you to check.",
+      "payload": {
+        "batchId": "00000000-0000-4000-8000-000000000402",
+        "messageIds": []
+      },
+      "createdAt": "2026-11-19T04:27:00.000Z"
+    },
+    {
+      "type": "event",
+      "id": "00000000-0000-4000-8000-000000000505",
+      "kind": "ai_overflow",
+      "text": "One batch asked for 3 more changes than allowed; those weren't applied and are flagged.",
+      "payload": {
+        "applied": 20,
+        "batchId": "00000000-0000-4000-8000-000000000402",
+        "notApplied": 3
+      },
+      "createdAt": "2026-11-19T04:26:00.000Z"
+    },
+    {
+      "type": "event",
+      "id": "00000000-0000-4000-8000-000000000506",
+      "kind": "alert",
+      "text": "Alert emailed: wa logged out.",
+      "payload": {
+        "cause": "wa_logged_out"
+      },
+      "createdAt": "2026-11-19T04:25:00.000Z"
+    },
+    {
+      "type": "event",
+      "id": "00000000-0000-4000-8000-000000000507",
+      "kind": "stuck_messages",
+      "text": "2 messages waited too long for the AI. They're retried, and flagged if they can't be read.",
+      "payload": {
+        "count": 2
+      },
+      "createdAt": "2026-11-19T04:24:00.000Z"
+    },
+    {
+      "type": "event",
+      "id": "00000000-0000-4000-8000-000000000508",
+      "kind": "file_too_large",
+      "text": "\"Example video.mp4\" is over 20 MB, so it wasn't saved. Get it from the group.",
+      "payload": {
+        "fileName": "Example video.mp4"
+      },
+      "createdAt": "2026-11-19T04:23:00.000Z"
+    },
+    {
+      "type": "event",
+      "id": "00000000-0000-4000-8000-000000000511",
+      "kind": "file_failed",
+      "text": "Couldn't save \"Example sheet.xlsx\". Get it from the group.",
+      "payload": {
+        "fileName": "Example sheet.xlsx"
+      },
+      "createdAt": "2026-11-19T04:20:00.000Z"
+    },
+    {
+      "type": "event",
+      "id": "00000000-0000-4000-8000-000000000512",
+      "kind": "storage_full",
+      "text": "Attachments are full (3 GB), so files from groups aren't being saved.",
+      "payload": {},
+      "createdAt": "2026-11-19T04:19:00.000Z"
+    },
+    {
+      "type": "event",
+      "id": "00000000-0000-4000-8000-000000000513",
+      "kind": "file_unread",
+      "text": "Couldn't read Example photo.jpg. Check it yourself.",
+      "payload": {
+        "fileName": "Example photo.jpg",
+        "fileId": null
+      },
+      "createdAt": "2026-11-19T04:18:00.000Z"
+    },
+    {
+      "type": "event",
+      "id": "00000000-0000-4000-8000-000000000515",
+      "kind": "recording_failed",
+      "text": "Couldn't record EX2010 class on Thu 19 Nov: overlapped",
+      "payload": {
+        "date": "2026-11-19",
+        "kind": null,
+        "reason": "not recorded: overlapped",
+        "courseId": "00000000-0000-4000-8000-000000000101",
+        "driveLink": null,
+        "startTime": "08:00",
+        "courseCode": "EX2010",
+        "emailWaiting": true,
+        "onlineClassId": "00000000-0000-4000-8000-000000000232",
+        "durationSeconds": null
+      },
+      "createdAt": "2026-11-19T04:16:00.000Z"
+    }
+  ],
+  "nextCursor": null
+}

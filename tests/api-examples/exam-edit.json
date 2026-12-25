@@ -1,0 +1,15 @@
+{
+  "id": "00000000-0000-4000-8000-000000000311",
+  "courseId": "00000000-0000-4000-8000-000000000101",
+  "courseCode": "EX2010",
+  "courseColour": "blue",
+  "title": "CA test 1",
+  "kindLabel": "CA test",
+  "date": null,
+  "startTime": null,
+  "location": "Hall 2",
+  "topics": "Weeks 1 to 6",
+  "dueAt": null,
+  "source": "ai",
+  "version": 2
+}

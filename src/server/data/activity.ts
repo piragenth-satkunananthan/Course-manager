@@ -6,6 +6,7 @@ import { isHandled, validateOutput } from "@/server/ai/validate";
 import { decrypt, loadKey } from "@/server/crypto";
 import { db, type Tx } from "@/server/db/client";
 import { activityEvent, aiBatch, assignment, assistantAction, autoChange, classSession, sessionChange, autoChangeSource, course, courseNickname, entityVersion, exam, inboxMessage, semester, suppression, unknownCourseMention, waFile, waGroup } from "@/server/db/schema";
+import { eventText } from "@/server/domain/activity-text";
 import { canUndo, HIGHLIGHT_DAYS, onlyUndoneInBatch, titleKey } from "@/server/domain/auto-change";
 import { AppError, invalid, notFound } from "@/server/http/errors";
 import type { FileRead, ActivityFilter, ActivityItem, AutoChangeItem, BatchUndoResult, ResolveResult, UnknownCourseResolve } from "@/shared/schemas/activity";
@@ -14,6 +15,7 @@ import { listActions } from "./assistant-changes";
 import { aiLinkUndoState, undoAiLink } from "./online-classes";
 import { createCourse, getCourse } from "./courses";
 import { activeChangeFor } from "./timetable";
+import { resolvePossiblyMissed } from "./possibly-missed";
 import { iso } from "./util";
 import { writeEntity } from "./write-entity";
 
@@ -150,7 +152,7 @@ export async function listActivity(studentId: string, cursor?: string, filter: A
       type: "class_file" as const, id: e.id, fileId: kept.has(fileId) ? fileId : null, fileName, otherRows, truncated, changes: fileChanges.filter((c) => c.batchId === batchId), createdAt: e.createdAt.toISOString(),
     })),
     ...(await toItems(changes)).map((c) => ({ type: "auto_change" as const, ...c })),
-    ...events.filter((e) => e.kind !== "file_read").map((e) => ({ type: "event" as const, id: e.id, kind: e.kind, payload: e.kind === "file_unread" ? { ...e.payload, fileId: kept.has(String(e.payload.fileId)) ? e.payload.fileId : null } : e.payload, createdAt: e.createdAt.toISOString() })),
+    ...events.filter((e) => e.kind !== "file_read").map((e) => ({ type: "event" as const, id: e.id, kind: e.kind, text: eventText(e.kind, e.payload), payload: e.kind === "file_unread" ? { ...e.payload, fileId: kept.has(String(e.payload.fileId)) ? e.payload.fileId : null } : e.payload, createdAt: e.createdAt.toISOString() })),
     ...missed.map(({ m, groupSubject, courseId, fileName }) => ({
       type: "possibly_missed" as const, inboxMessageId: m.id, senderName: m.senderName, sentAt: m.sentAt.toISOString(), text: [text(m.textEnc), fileName && `File: "${fileName}"`].filter(Boolean).join("\n") || null, groupSubject,
       reason: m.decision === "possibly_missed" ? m.decisionReason : null, courseId, createdAt: (m.possiblyMissedAt ?? m.receivedAt).toISOString(),
@@ -235,12 +237,7 @@ export async function undoAutoChange(studentId: string, id: string) {
 
 /** Dismiss on a Possibly Missed message (or after adding from it): it leaves the Activity Log and the digest. */
 export async function dismissPossiblyMissed(studentId: string, inboxMessageId: string) {
-  const done = await db
-    .update(inboxMessage)
-    .set({ possiblyMissed: false })
-    .where(and(eq(inboxMessage.studentId, studentId), eq(inboxMessage.id, inboxMessageId), eq(inboxMessage.possiblyMissed, true)))
-    .returning({ id: inboxMessage.id });
-  if (!done.length) throw notFound("Message");
+  if (!(await resolvePossiblyMissed(db, studentId, inboxMessageId))) throw notFound("Message");
   return null;
 }
 

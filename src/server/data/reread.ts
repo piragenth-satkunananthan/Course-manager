@@ -2,10 +2,11 @@
 // messages of linked groups since they were linked, until their Semester is archived. Text is decrypted in memory only.
 import { and, desc, eq, isNotNull, isNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { formatDate, plural } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { decrypt, loadKey } from "@/server/crypto";
 import { db, type Tx } from "@/server/db/client";
 import { activityEvent, inboxMessage, user, waFile, waGroup } from "@/server/db/schema";
+import { rereadSays } from "@/server/domain/activity-text";
 import { instantToLocal } from "@/server/domain/time";
 import { AppError } from "@/server/http/errors";
 import type { RereadResult } from "@/shared/schemas/activity";
@@ -73,14 +74,6 @@ export async function rereadName(tx: Tx, m: typeof inboxMessage.$inferSelect) {
   const [g] = await tx.select({ subject: waGroup.subject }).from(waGroup).where(and(eq(waGroup.studentId, m.studentId), eq(waGroup.id, m.waGroupId)));
   const [f] = await tx.select({ fileName: waFile.fileName }).from(waFile).where(and(eq(waFile.studentId, m.studentId), eq(waFile.inboxMessageId, m.id), isNull(waFile.courseId), isNotNull(waFile.textEnc)));
   return label({ sentAt: m.sentAt, group: g!.subject, fileName: f?.fileName ?? null });
-}
-
-/** One sentence on what came of it; the same in the chat and the Activity Log. */
-export function rereadSays(r: RereadResult) {
-  if (r.failed) return "It couldn't be read. Check it yourself.";
-  const kept = r.kept ? ` ${plural(r.kept, "earlier change was", "earlier changes were")} left alone.` : "";
-  if (!r.undone && !r.made) return `Read again: nothing to change.${kept}`;
-  return `Read again: ${plural(r.undone, "earlier change", "earlier changes")} undone, ${plural(r.made, "change", "changes")} made.${kept}`;
 }
 
 /** How a requested re-reading stands: null while it waits. */

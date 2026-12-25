@@ -14,18 +14,24 @@ import dev.piragenth.coursemanager.api.AssignmentBody
 import dev.piragenth.coursemanager.api.Attendance
 import dev.piragenth.coursemanager.api.AttendanceKey
 import dev.piragenth.coursemanager.api.AttendancePut
+import dev.piragenth.coursemanager.api.AutoChange
 import dev.piragenth.coursemanager.api.CalendarMonth
 import dev.piragenth.coursemanager.api.Course
 import dev.piragenth.coursemanager.api.Dashboard
+import dev.piragenth.coursemanager.api.Deadline
+import dev.piragenth.coursemanager.api.DeadlineBody
 import dev.piragenth.coursemanager.api.DeadlineItem
+import dev.piragenth.coursemanager.api.ExamBody
 import dev.piragenth.coursemanager.api.Occurrence
 import dev.piragenth.coursemanager.api.PauseChange
+import dev.piragenth.coursemanager.api.PossiblyMissed
 import dev.piragenth.coursemanager.api.Semester
 import dev.piragenth.coursemanager.api.Settings
 import dev.piragenth.coursemanager.api.StatusChange
 import dev.piragenth.coursemanager.reminders.ReminderTap
 import dev.piragenth.coursemanager.session.DeadlineRef
-import dev.piragenth.coursemanager.ui.deadlines.AssignmentDraft
+import dev.piragenth.coursemanager.ui.activity.ActivityLog
+import dev.piragenth.coursemanager.ui.deadlines.DeadlineDraft
 import dev.piragenth.coursemanager.ui.deadlines.Drafts
 import dev.piragenth.coursemanager.ui.deadlines.FormNotice
 import dev.piragenth.coursemanager.ui.timetable.key
@@ -66,6 +72,15 @@ sealed interface Message {
 
     /** An Attendance mark was sent and no answer came: the server may have it all the same. */
     data object MarkUnsure : Message
+
+    data class Undone(val summary: String) : Message {
+        override fun toString() = "Undone"
+    }
+
+    data object Dismissed : Message
+
+    /** The same as [MarkUnsure], for Undo and Dismiss. */
+    data object Unsure : Message
 }
 
 /**
@@ -129,6 +144,14 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
     /** Counts the start and the end of every change, so a reply asked for before one isn't shown after it. */
     private var changes = 0
 
+    /** Undos and dismissed messages on their way to the server, by id. */
+    private val pressed = mutableStateMapOf<String, Unit>()
+
+    val activity = ActivityLog(api, viewModelScope)
+
+    /** The Student is on the website, to do what the app can't: whatever was loaded may be old when they are back. */
+    private var onWebsite = false
+
     private val readingCopy = viewModelScope.launch {
         loaded = withContext(Dispatchers.IO) { sessions.savedCopy() }?.toLoaded()
     }
@@ -138,6 +161,7 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
     fun isSubmitted(item: DeadlineItem) = changing[item.id] ?: item.submitted
 
     fun load() {
+        activity.again()
         if (loading) return
         loading = true
         loadJob = viewModelScope.launch {
@@ -217,7 +241,12 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
         now = clock.instant()
         val shown = loaded
         val age = shown?.let { Duration.between(it.at, now) }
-        if (shown == null || shown.saved || age == null || age.isNegative || age >= STALE || !shown.isFromToday(now)) load()
+        val back = onWebsite.also { onWebsite = false }
+        if (back || shown == null || shown.saved || age == null || age.isNegative || age >= STALE || !shown.isFromToday(now)) load()
+    }
+
+    fun toWebsite() {
+        onWebsite = true
     }
 
     fun minute() {
@@ -252,7 +281,7 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
             changes++
             when (reply) {
                 is ApiResult.Ok -> {
-                    loaded?.with(reply.value)?.let { show(it) }
+                    loaded?.with(Deadline.ASSIGNMENT, reply.value)?.let { show(it) }
                     message = Message.StatusSaved(item.title, status)
                     if (status == DeadlineItem.SUBMITTED) reminders.submitted(item.id)
                 }
@@ -347,25 +376,37 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
         if (sessions.session == null) awaitCancellation()
     }
 
-    /** The open Assignment form, once it is known to be this Student's. */
+    /** The open form, once it is known to be this Student's. */
     val draft get() = drafts.open?.takeIf { loaded?.saved == false && it.owner == owner }
 
     private val owner get() = loaded?.settings?.email?.loginEmail.orEmpty()
 
-    fun addAssignment() = openForm(null)
+    fun add(type: String) = openForm(type, null)
 
-    fun editAssignment(item: DeadlineItem) = openForm(item)
-
-    private fun openForm(item: DeadlineItem?) {
-        if (canChange) drafts.open = AssignmentDraft(owner, item, loaded?.assignments.orEmpty().map { it.id }.toSet())
+    /** With what the message says: its group's Course, and for an Assignment its text. Saving it resolves the message. */
+    fun addFrom(missed: PossiblyMissed, type: String) {
+        val courseId = missed.courseId.takeIf { id -> loaded?.courses.orEmpty().any { it.id == id } }
+        openForm(type, null, courseId.orEmpty(), if (type == Deadline.ASSIGNMENT) missed.text.orEmpty() else "", missed.inboxMessageId)
     }
 
+    fun edit(deadline: Deadline) = openForm(deadline.type, deadline.item)
+
+    private fun openForm(type: String, item: DeadlineItem?, courseId: String = "", description: String = "", from: String? = null) {
+        val now = loaded
+        if (!canChange || now == null) return
+        val known = (if (type == Deadline.ASSIGNMENT) now.assignments else now.exams).map { it.id }.toSet()
+        drafts.open = DeadlineDraft(type, owner, item, known, courseId, description, from)
+    }
+
+    /** After a try that got no answer the item may be on the server: it is shown before the Student adds it again. */
     fun closeForm() {
+        val draft = drafts.open
         drafts.open = null
+        if (draft?.unanswered != null || draft?.notice == FormNotice.NoConnection) load()
     }
 
     /** Saves the form. Whatever happens but a save, it stays open with what was typed. */
-    fun save(draft: AssignmentDraft) {
+    fun save(draft: DeadlineDraft) {
         if (draft.saving) return
         draft.saving = true
         draft.notice = null
@@ -377,8 +418,9 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
                 changes++
                 when (reply) {
                     is ApiResult.Ok -> {
-                        closeForm()
-                        loaded?.with(reply.value)?.let { show(it) }
+                        drafts.open = null
+                        loaded?.with(draft.type, reply.value)?.let { show(it) }
+                        draft.from?.let(activity::remove)
                         message = Message.Saved
                         load()
                     }
@@ -392,12 +434,12 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
         }
     }
 
-    private suspend fun send(draft: AssignmentDraft): ApiResult<DeadlineItem> {
+    private suspend fun send(draft: DeadlineDraft): ApiResult<DeadlineItem> {
         val body = draft.body
         val before = draft.unanswered
         if (before != null) {
             // The last try may have been saved and only its answer lost. Sending it again would add it twice.
-            when (val now = api.get<List<DeadlineItem>>("/assignments")) {
+            when (val now = if (draft.isAssignment) api.get<List<DeadlineItem>>("/assignments") else api.get<List<DeadlineItem>>("/exams")) {
                 is ApiResult.Ok -> now.value.find { it.id !in draft.known && before.made(it) }?.let {
                     draft.existing = it
                     draft.unanswered = null
@@ -408,24 +450,36 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
                 ApiResult.SignedOut -> return ApiResult.SignedOut
             }
         }
-        draft.existing?.let { return api.patch("/assignments/${it.id}", body.copy(expectedVersion = it.version)) }
+        draft.existing?.let { return change(it, body) }
         draft.unanswered = body
-        val reply = api.post<AssignmentBody, DeadlineItem>("/assignments", body)
-        if (reply is ApiResult.Ok || reply is ApiResult.Refused && reply.status < 500) draft.unanswered = null
+        val reply = when (body) {
+            is AssignmentBody -> api.post<AssignmentBody, DeadlineItem>("/assignments", body.copy(possiblyMissedId = draft.from))
+            is ExamBody -> api.post<ExamBody, DeadlineItem>("/exams", body.copy(possiblyMissedId = draft.from))
+        }
+        // A refusal says nothing about an earlier try that got no answer: that one is still looked up.
+        if (reply is ApiResult.Refused && reply.status < 500) draft.unanswered = before
         return reply
     }
 
-    private fun refused(draft: AssignmentDraft, reply: ApiResult.Refused) {
+    private suspend fun change(item: DeadlineItem, body: DeadlineBody): ApiResult<DeadlineItem> = when (body) {
+        is AssignmentBody -> api.patch<AssignmentBody, DeadlineItem>("/assignments/${item.id}", body.copy(expectedVersion = item.version))
+        is ExamBody -> api.patch<ExamBody, DeadlineItem>("/exams/${item.id}", body.copy(expectedVersion = item.version))
+    }
+
+    private fun refused(draft: DeadlineDraft, reply: ApiResult.Refused) {
         val latest = reply.latest()
         if (latest != null) {
             draft.reload(latest)
             draft.notice = FormNotice.Reloaded(checkNotNull(reply.error).message)
-            loaded?.with(latest)?.let { show(it) }
+            loaded?.with(draft.type, latest)?.let { show(it) }
         } else {
             draft.errors = reply.error?.fieldErrors.orEmpty()
             draft.notice = FormNotice.Refused(reply.error?.message)
         }
-        if (reply.status == 404) load() // deleted elsewhere
+        // Its message was dealt with already, perhaps by a try that got no answer. Saving again adds another on purpose.
+        val handled = reply.status == 409 && latest == null && draft.from != null
+        if (handled) draft.from = null
+        if (handled || reply.status == 404) load() // 404: deleted elsewhere
     }
 
     /** The item as it is now, when it changed meanwhile (409). */
@@ -435,17 +489,19 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
         null
     }
 
-    fun delete(item: DeadlineItem) {
+    fun delete(deadline: Deadline) {
+        val item = deadline.item
         if (isChanging(item) || !canChange) return
         changing[item.id] = item.submitted
         changes++
         viewModelScope.launch {
-            val reply = api.delete("/assignments/${item.id}?expectedVersion=${item.version}")
+            val reply = if (deadline.isAssignment) api.delete("/assignments/${item.id}?expectedVersion=${item.version}")
+            else api.delete("/exams/${item.id}?expectedVersion=${item.version}")
             changes++
             when {
                 // 404: it was deleted already, or an earlier try's answer was lost.
                 reply is ApiResult.Ok || reply is ApiResult.Refused && reply.status == 404 -> {
-                    loaded?.without(item.id)?.let { show(it) }
+                    loaded?.without(deadline.type, item.id)?.let { show(it) }
                     message = Message.Deleted(item.title)
                     load()
                 }
@@ -456,6 +512,48 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
                 reply == ApiResult.NoConnection -> notReached()
             }
             changing.remove(item.id)
+        }
+    }
+
+    fun isPressed(id: String) = id in pressed
+
+    fun undo(change: AutoChange) = press(change.id, { api.post<Unit, AutoChange>("/auto-changes/${change.id}/undo", Unit) }) {
+        loaded = loaded?.changed(it)
+        activity.replace(it)
+        Message.Undone(change.summary)
+    }
+
+    fun dismiss(missed: PossiblyMissed) = press(
+        missed.inboxMessageId,
+        {
+            val reply = api.post<Unit, Unit>("/possibly-missed/${missed.inboxMessageId}/dismiss", Unit)
+            // 404: it was dealt with on the website, or an earlier try's answer was lost.
+            if (reply is ApiResult.Refused && reply.status == 404) ApiResult.Ok(Unit) else reply
+        },
+    ) {
+        activity.remove(missed.inboxMessageId)
+        Message.Dismissed
+    }
+
+    /** Sends it once. Whatever comes back, everything is loaded again: an Undo shows on every screen, a refusal under its entry. */
+    private fun <T> press(id: String, send: suspend () -> ApiResult<T>, done: (T) -> Message) {
+        if (isPressed(id) || !canChange) return
+        pressed[id] = Unit
+        changes++
+        viewModelScope.launch {
+            val reply = send()
+            changes++
+            when (reply) {
+                is ApiResult.Ok -> message = done(reply.value)
+                is ApiResult.Refused -> message = Message.NotSaved(reply.error?.message, noConnection = false)
+                ApiResult.NoConnection -> {
+                    message = Message.Unsure
+                    problem = ApiResult.NoConnection
+                }
+                ApiResult.SignedOut -> Unit
+            }
+            if (reply != ApiResult.SignedOut) load()
+            pressed.remove(id)
         }
     }
 

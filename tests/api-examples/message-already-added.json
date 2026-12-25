@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "CONFLICT",
+    "message": "This message was already added or dismissed. Close this and look in Deadlines first. Save again only if you want to add another one.",
+    "requestId": "00000000-0000-4000-8000-000000000000"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "error": {
+    "code": "VALIDATION",
+    "message": "Check the highlighted fields",
+    "requestId": "00000000-0000-4000-8000-000000000000",
+    "fieldErrors": {
+      "startTime": "Add the date too, or leave the time empty while it's TBA"
+    }
+  }
+}

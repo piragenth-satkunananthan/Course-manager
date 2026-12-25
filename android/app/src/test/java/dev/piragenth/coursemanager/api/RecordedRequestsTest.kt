@@ -10,9 +10,11 @@ import dev.piragenth.coursemanager.SET_COOKIE
 import dev.piragenth.coursemanager.example
 import dev.piragenth.coursemanager.reminders.PhoneReminders
 import dev.piragenth.coursemanager.ui.StudentViewModel
+import dev.piragenth.coursemanager.ui.activity.ActivityFilter
 import dev.piragenth.coursemanager.waitUntil
 import java.io.File
 import java.time.LocalDate
+import java.time.LocalTime
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
@@ -72,16 +74,21 @@ class RecordedRequestsTest {
             path == "/api/auth/sign-out" -> 200 to """{"success":true}"""
             path.startsWith("/api/v1/calendar?month=") -> 200 to example("calendar-${path.substringAfter("=")}")
             path == PretendServer.SETTINGS -> 200 to example("settings-resumed")
+            path == PretendServer.OLDER -> 200 to example("activity-older")
+            path == PretendServer.activity("all") -> 200 to example("activity")
+            path.startsWith(PretendServer.activity("")) -> 200 to example("activity-${path.substringAfter("=")}")
             method == "GET" -> 200 to example(path.substringAfterLast("/"))
-            method == "DELETE" || path == "/api/v1/phone" -> 204 to null
+            method == "DELETE" || path == "/api/v1/phone" || path.endsWith("/dismiss") -> 204 to null
             path.endsWith("/status") -> 200 to when (val asked = field(body, "status")) {
                 DeadlineItem.SUBMITTED -> example("assignment-status")
                 else -> example("assignment-status")
                     .replace("\"submitted\"", if (asked == DeadlineItem.UNSUBMITTED) "\"todo\"" else "\"$asked\"")
                     .replace(Regex(""""submittedAt": "[^"]*""""), "\"submittedAt\": null")
             }
-            method == "POST" -> 201 to example("assignment-new")
-            method == "PATCH" -> 200 to example("assignment-edit")
+            path.endsWith("/undo") -> 200 to example("auto-change-undone")
+            method == "POST" && path == "/api/v1/exams" -> 201 to example("exam-new")
+            method == "POST" -> 201 to example(if (field(body, "possiblyMissedId") == null) "assignment-new" else "assignment-from-message")
+            method == "PATCH" -> 200 to example(if (path.startsWith("/api/v1/exams/")) "exam-edit" else "assignment-edit")
             else -> 200 to example(if (field(body, "sessionChangeId") == null) "attendance-weekly" else "attendance-extra")
         }
         return copy(status = status, reply = reply?.let(Json::parseToJsonElement))
@@ -108,6 +115,23 @@ class RecordedRequestsTest {
 
     private fun StudentViewModel.report() = checkNotNull(loaded).assignments.single { it.id == REPORT }
 
+    private fun StudentViewModel.exam() = Deadline(Deadline.EXAM, checkNotNull(loaded).exams.single { it.id == CA_TEST })
+
+    /** Every list and page of the Activity Log. Returns the first. */
+    private fun readActivity(): List<ActivityItem> {
+        val log = StudentViewModel(server.parts).activity
+        log.open()
+        wait("Activity") { log.items != null }
+        val first = checkNotNull(log.items)
+        log.older()
+        wait("older entries") { !log.hasOlder }
+        for (filter in listOf(ActivityFilter.Changes, ActivityFilter.Attention)) {
+            log.choose(filter)
+            wait(filter.name) { log.items != null }
+        }
+        return first
+    }
+
     /** One of today's classes that have begun, because the server takes no mark before that. */
     private fun StudentViewModel.classWith(id: String) =
         checkNotNull(loaded).days.getValue(today).classes.single { it.classSessionId == id || it.sessionChangeId == id }
@@ -121,23 +145,54 @@ class RecordedRequestsTest {
         runBlocking { assertEquals(SignInResult.SignedIn, api.signIn(EMAIL, PASSWORD)) }
         for (status in listOf(DeadlineItem.SUBMITTED, "in_progress", DeadlineItem.UNSUBMITTED)) act(status) { setStatus(report(), status) }
         act("add") {
-            addAssignment()
+            add(Deadline.ASSIGNMENT)
             val new = checkNotNull(draft)
             new.courseId = checkNotNull(loaded).courses.first().id
             new.title.setTextAndPlaceCursorAtEnd("Lab sheet 5")
-            new.dueDate = LocalDate.parse("2026-11-27")
+            new.date = LocalDate.parse("2026-11-27")
             new.submitWhere.setTextAndPlaceCursorAtEnd("The lab office")
             new.isGroupWork = true
             new.description.setTextAndPlaceCursorAtEnd("Questions 5 to 8")
             save(new)
         }
         act("edit") {
-            editAssignment(report())
+            edit(Deadline(Deadline.ASSIGNMENT, report()))
             val changed = checkNotNull(draft)
             changed.title.setTextAndPlaceCursorAtEnd("Group report, final")
             save(changed)
         }
-        act("delete") { delete(report()) }
+        act("delete") { delete(Deadline(Deadline.ASSIGNMENT, report())) }
+        act("add an Exam") {
+            add(Deadline.EXAM)
+            val new = checkNotNull(draft)
+            new.courseId = checkNotNull(loaded).courses.single { it.code == "EX2020" }.id
+            new.title.setTextAndPlaceCursorAtEnd("CA test 2")
+            new.kindLabel.setTextAndPlaceCursorAtEnd("Quiz")
+            new.date = LocalDate.parse("2026-11-27")
+            new.time = LocalTime.parse("14:00")
+            new.location.setTextAndPlaceCursorAtEnd("Hall 4")
+            new.topics.setTextAndPlaceCursorAtEnd("Weeks 7 to 10")
+            save(new)
+        }
+        act("edit an Exam") {
+            edit(exam())
+            val changed = checkNotNull(draft)
+            changed.date = null
+            changed.time = null
+            save(changed)
+        }
+        act("delete an Exam") { delete(exam()) }
+        val activity = readActivity()
+        val (missed, other) = activity.filterIsInstance<PossiblyMissed>()
+        act("add from a message") {
+            addFrom(missed, Deadline.ASSIGNMENT)
+            val new = checkNotNull(draft)
+            new.title.setTextAndPlaceCursorAtEnd("Lab sheet 5")
+            new.date = LocalDate.parse("2026-11-27")
+            save(new)
+        }
+        act("dismiss") { dismiss(other) }
+        act("undo") { undo(activity.filterIsInstance<AutoChange>().first { it.canUndo }) }
         act("resume") { resumeAutoChanges() }
         for (mark in listOf("present", "excused")) act(mark) { mark(classWith(MARKED_ABSENT), mark) }
         act("absent") { mark(classWith(MARKED_PRESENT), "absent") }
@@ -188,6 +243,7 @@ class RecordedRequestsTest {
     private companion object {
         const val SIGN_IN = "/api/auth/sign-in/email"
         const val REPORT = "00000000-0000-4000-8000-000000000303"
+        const val CA_TEST = "00000000-0000-4000-8000-000000000311"
         const val MARKED_ABSENT = "00000000-0000-4000-8000-000000000201"
         const val MARKED_PRESENT = "00000000-0000-4000-8000-000000000202"
         const val EXTRA_EXCUSED = "00000000-0000-4000-8000-000000000223"

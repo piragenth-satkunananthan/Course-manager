@@ -20,6 +20,13 @@ const secret = (text: string) => encrypt(text, loadKey());
 
 export const REPORT = id(303); // the Assignment that is ticked Submitted
 export const DELETED = id(399); // no such Assignment
+export const CA_TEST = id(311); // the Exam that is changed
+export const MOVED = id(411); // the Auto Change that is undone
+export const KEPT = id(413); // the Auto Change that can't be
+export const MISSED = id(44); // the Possibly Missed message an Assignment is added from
+export const NOTHING_MUCH = id(45); // the one that is dismissed
+/** Only there so that a first page of the Activity Log is full: `activity.json` leaves them out. */
+export const isFiller = (item: { id?: string }) => !!item.id && item.id > id(550) && item.id < id(600);
 
 /** An account that can sign in, with nothing in it: what a new Student has. */
 export async function seedAccount(settings: Partial<typeof t.user.$inferInsert> = {}) {
@@ -158,6 +165,73 @@ export async function seedTimetable() {
   await db.insert(t.classSession).values({ ...s, id: id(207), courseId: id(101), kind: "tutorial", weekday: 5, effectiveFrom: "2026-11-20", startTime: "11:00", endTime: "12:00", location: "Hall 4" });
   await db.insert(t.sessionChange).values({ ...s, id: id(224), courseId: id(103), classSessionId: id(206), kind: "reschedule", originalDate: "2026-11-30", newDate: "2026-12-08", newStartTime: "10:00", newEndTime: "12:00" });
   await db.insert(t.semesterOffDay).values({ ...s, id: id(12), semesterId: id(1), kind: "break_week", date: "2026-12-14", name: "Study week" });
+}
+
+/** The timetable's, and what only the Activity Log shows: every kind of entry, and a second page. The dashboard's examples don't have these. */
+export async function seedActivity() {
+  await seedTimetable();
+  const s = { studentId: STUDENT };
+  // What the AI changed the Group report from, so that its Undo works.
+  await db.insert(t.entityVersion).values({ ...s, entityType: "assignment", entityId: REPORT, version: 2, op: "update", actor: "ai", autoChangeId: MOVED, before: { dueDate: "2026-11-18" }, beforeFieldSetAt: {} });
+
+  const message = { ...s, kind: "text" as const, status: "done" as const };
+  await db.insert(t.inboxMessage).values([
+    { ...message, id: MISSED, waGroupId: id(31), waMessageId: "M4", senderName: "Example Sender", sentAt: before(20), textEnc: secret("Lab sheet 5 is up. Hand it in by the 27th."), possiblyMissed: true, possiblyMissedAt: before(10), decision: "possibly_missed", decisionReason: "The month isn't written" },
+    { ...message, id: NOTHING_MUCH, waGroupId: id(32), waMessageId: "M5", senderName: null, sentAt: before(25), textEnc: null, possiblyMissed: true, possiblyMissedAt: before(11) },
+    { ...message, id: id(46), waGroupId: id(32), waMessageId: "M6", kind: "other", senderName: "Example Sender", sentAt: before(35), textEnc: secret("Exam dates") },
+    { ...message, id: id(47), waGroupId: id(32), waMessageId: "M7", senderName: "Example Sender", sentAt: before(45), textEnc: secret("EXTRA essay is due on 27 Nov") },
+  ]);
+  await db.insert(t.unknownCourseMention).values([
+    { ...s, id: id(601), name: "EXTRA", nameKey: "extra", firstMessageId: id(47), pendingOps: [{ batchId: id(402), op: { op: "create_assignment", title: "Essay", dueDate: "2026-11-27" } }], createdAt: before(12) },
+    { ...s, id: id(602), name: "EX3010", nameKey: "ex3010", status: "added", createdAt: before(13) },
+    { ...s, id: id(603), name: "Course one", nameKey: "course one", status: "mapped", createdAt: before(14) },
+    { ...s, id: id(604), name: "Sports", nameKey: "sports", status: "ignored", createdAt: before(15) },
+  ]);
+
+  // A Class File with two changes, still stored; and one with none, erased since.
+  await db.insert(t.aiBatch).values({ ...s, id: id(403), waGroupId: id(32), status: "applied", startedAt: before(30), finishedAt: before(30) });
+  await db.insert(t.waFile).values({ ...s, id: id(801), inboxMessageId: id(46), fileName: "Example dates.pdf", sizeBytes: 1000, sha256: "0".repeat(64), status: "saved", readStatus: "read", batchId: id(403) });
+  const fromFile = { ...s, batchId: id(403), entityType: "exam" as const, op: "create" as const, afterVersion: 1, createdAt: before(30) };
+  await db.insert(t.autoChange).values([
+    { ...fromFile, id: id(421), entityId: id(312), summary: "Presentation: on Thu 26 Nov" },
+    { ...fromFile, id: id(422), entityId: id(313), summary: "Viva: date TBA" },
+  ]);
+  await db.insert(t.autoChangeSource).values([421, 422].map((n) => ({ autoChangeId: id(n), inboxMessageId: id(46) })));
+
+  // What the Student changed in the chat: it can be undone, it can't, it was, and a message read again.
+  const chat = (n: number, summary: string, undo: typeof t.assistantAction.$inferInsert.undo, more = {}) => ({ ...s, id: id(700 + n), messageId: id(710), summary, undo, createdAt: before(35 + n), ...more });
+  await db.insert(t.assistantAction).values([
+    chat(1, "Lab sheet 4: due Thu 19 Nov → Fri 20 Nov", { kind: "version", entityType: "assignment", entityId: id(304), version: 1 }),
+    chat(2, "Deleted the Course EX2090", { kind: "never" }),
+    chat(3, "EX2010 Lecture on Thu 19 Nov: Present", { kind: "never" }, { undoneAt: before(5) }),
+    chat(4, "Read the message of Thu 19 Nov 09:45 in Example class group again", { kind: "reread", messageId: id(47) }),
+  ]);
+
+  const recording = { onlineClassId: id(232), courseId: id(101), courseCode: "EX2010", kind: "lecture", date: TODAY, startTime: "08:00", driveLink: "https://drive.example/recording", durationSeconds: 3300 };
+  const saved = (n: number) => ({ fileName: `Example slides ${n}.pdf`, courseId: id(101), courseCode: "EX2010", noteId: id(900) });
+  const events: [typeof t.activityEvent.$inferInsert.kind, Record<string, unknown>][] = [
+    ["file_read", { fileId: id(801), fileName: "Example dates.pdf", batchId: id(403), otherRows: 2, truncated: true }],
+    ["file_read", { fileId: id(802), fileName: "Example rules.pdf", batchId: id(404), otherRows: 0, truncated: false }],
+    ["message_reread", { messageId: id(47), what: "the message of Thu 19 Nov 09:45 in Example class group", failed: false, undone: 0, kept: 0, made: 0 }],
+    ["ai_output_rejected", { batchId: id(402), messageIds: [] }],
+    ["ai_overflow", { batchId: id(402), applied: 20, notApplied: 3 }],
+    ["alert", { cause: "wa_logged_out" }],
+    ["stuck_messages", { count: 2 }],
+    ["file_too_large", { fileName: "Example video.mp4" }],
+    ["change_kept", { autoChangeId: id(414), summary: "CA test 1: on Mon 23 Nov, 09:00", reason: "You edited this after the change", messageId: id(41) }],
+    ["file_saved", saved(0)],
+    ["file_failed", { fileName: "Example sheet.xlsx" }],
+    ["storage_full", {}],
+    ["file_unread", { fileName: "Example photo.jpg" }],
+    ["recording_done", recording],
+    ["recording_failed", { ...recording, kind: null, driveLink: null, durationSeconds: null, reason: "not recorded: overlapped", emailWaiting: true }],
+  ];
+  await db.insert(t.activityEvent).values([
+    // The reading again came after it was asked for; the rest go back from there, minute by minute.
+    ...events.map(([kind, payload], n) => ({ ...s, id: id(501 + n), kind, payload, createdAt: before(30 + n) })),
+    // 50 a page: 6 of the dashboard's changes, 2 messages, 4 Unknown Courses, 4 in the chat, 15 events, and these.
+    ...Array.from({ length: 19 }, (_, n) => ({ ...s, id: id(551 + n), kind: "file_saved" as const, payload: saved(n + 1), createdAt: before(3 * DAY + n) })),
+  ]);
 }
 
 /** The states that raise each banner. The server sends at most two at once, the most severe first. */

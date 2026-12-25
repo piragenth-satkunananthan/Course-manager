@@ -5,20 +5,24 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as auth from "@/app/api/auth/[...all]/route";
+import * as activity from "@/app/api/v1/activity/route";
 import * as assignments from "@/app/api/v1/assignments/route";
 import * as assignment from "@/app/api/v1/assignments/[id]/route";
 import * as status from "@/app/api/v1/assignments/[id]/status/route";
 import * as attendance from "@/app/api/v1/attendance/route";
+import * as undo from "@/app/api/v1/auto-changes/[id]/undo/route";
 import * as calendar from "@/app/api/v1/calendar/route";
 import * as courses from "@/app/api/v1/courses/route";
 import * as dashboard from "@/app/api/v1/dashboard/route";
 import * as exams from "@/app/api/v1/exams/route";
+import * as exam from "@/app/api/v1/exams/[id]/route";
 import * as phone from "@/app/api/v1/phone/route";
+import * as dismiss from "@/app/api/v1/possibly-missed/[id]/dismiss/route";
 import * as semesters from "@/app/api/v1/semesters/route";
 import * as settings from "@/app/api/v1/settings/route";
 import { pool } from "@/server/db/client";
 import { PASSWORD, resetData } from "./api";
-import { BANNERS, EMAIL, NOW, seedTimetable } from "./api-examples-seed";
+import { BANNERS, EMAIL, NOW, seedActivity } from "./api-examples-seed";
 import { AppClient } from "./app-client";
 
 type Sent = { method: string; path: string; contentType: string | null; body: string | null; status: number; reply: unknown };
@@ -28,15 +32,19 @@ const SIGN_IN = "/api/auth/sign-in/email";
 const ID = "([0-9a-f-]{36})";
 const ROUTES: [string, Partial<Record<string, Parameters<AppClient["call"]>[0]>>][] = [
   ["/api/auth/.+", { POST: auth.POST }],
+  ["/api/v1/activity", { GET: activity.GET }],
   ["/api/v1/assignments", { GET: assignments.GET, POST: assignments.POST }],
   [`/api/v1/assignments/${ID}`, { PATCH: assignment.PATCH, DELETE: assignment.DELETE }],
   [`/api/v1/assignments/${ID}/status`, { PUT: status.PUT }],
   ["/api/v1/attendance", { PUT: attendance.PUT, DELETE: attendance.DELETE }],
+  [`/api/v1/auto-changes/${ID}/undo`, { POST: undo.POST }],
   ["/api/v1/calendar", { GET: calendar.GET }],
   ["/api/v1/courses", { GET: courses.GET }],
   ["/api/v1/dashboard", { GET: dashboard.GET }],
-  ["/api/v1/exams", { GET: exams.GET }],
+  ["/api/v1/exams", { GET: exams.GET, POST: exams.POST }],
+  [`/api/v1/exams/${ID}`, { PATCH: exam.PATCH, DELETE: exam.DELETE }],
   ["/api/v1/phone", { PUT: phone.PUT, DELETE: phone.DELETE }],
+  [`/api/v1/possibly-missed/${ID}/dismiss`, { POST: dismiss.POST }],
   ["/api/v1/semesters", { GET: semesters.GET }],
   ["/api/v1/settings", { GET: settings.GET, PATCH: settings.PATCH }],
 ];
@@ -56,8 +64,9 @@ function form(value: unknown) {
 function nameOf(item: unknown) {
   const inner = (item as { item?: unknown } | null)?.item ?? item;
   if (inner === null || typeof inner !== "object") return undefined;
-  const { id, classSessionId, sessionChangeId, courseId, date, kind } = inner as Record<string, unknown>;
-  const names = id ? [id] : [classSessionId, sessionChangeId, courseId, date, kind];
+  const { id, inboxMessageId, classSessionId, sessionChangeId, courseId, date, kind } = inner as Record<string, unknown>;
+  const own = id ?? inboxMessageId; // a Possibly Missed message has the second
+  const names = own ? [own] : [classSessionId, sessionChangeId, courseId, date, kind];
   return names.some(Boolean) ? JSON.stringify(names) : undefined;
 }
 
@@ -103,7 +112,7 @@ for (const file of readdirSync(FOLDER)) {
 for (const [key, versions] of requests) {
   const sent = JSON.parse(key) as Sent;
   it(`app ${versions.join(", ")}: ${sent.method} ${sent.path} ${sent.body?.slice(0, 60) ?? ""}`, async () => {
-    await seedTimetable();
+    await seedActivity();
     await BANNERS.whatsappAndWorker();
     const app = new AppClient();
     if (sent.path !== SIGN_IN) expect((await app.signIn(EMAIL, PASSWORD)).status).toBe(200);
@@ -136,6 +145,7 @@ it("lost() compares an item with itself, wherever it is in the list now", () => 
   const lists: [string, object, object][] = [
     ["an id", { id: "a", dueTime: "16:30" }, { id: "b", dueTime: null }],
     ["a Deadline", { type: "exam", item: { id: "a", location: "Hall 2" } }, { type: "exam", item: { id: "b", location: null } }],
+    ["a message", { inboxMessageId: "a", courseId: "c", text: "x" }, { inboxMessageId: "b", courseId: null, text: null }],
     ["a weekly class", { classSessionId: "a", sessionChangeId: null, date: "2026-11-19", location: "Lab 1" }, { classSessionId: "b", sessionChangeId: null, date: "2026-11-19", location: null }],
     ["an extra class", { classSessionId: null, sessionChangeId: "a", date: "2026-11-19", location: "Lab 1" }, { classSessionId: null, sessionChangeId: "b", date: "2026-11-19", location: null }],
     ["a Course", { courseId: "a", ratePercent: 44 }, { courseId: "b", ratePercent: null }],

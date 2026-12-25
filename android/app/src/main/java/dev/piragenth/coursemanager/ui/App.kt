@@ -25,8 +25,9 @@ import androidx.navigation.compose.rememberNavController
 import dev.piragenth.coursemanager.AppParts
 import dev.piragenth.coursemanager.reminders.Taps
 import dev.piragenth.coursemanager.session.SessionState
-import dev.piragenth.coursemanager.ui.deadlines.AssignmentForm
+import dev.piragenth.coursemanager.ui.activity.ActivityScreen
 import dev.piragenth.coursemanager.ui.deadlines.DeadlineDetails
+import dev.piragenth.coursemanager.ui.deadlines.DeadlineForm
 import dev.piragenth.coursemanager.ui.deadlines.DeadlinesScreen
 import dev.piragenth.coursemanager.ui.deadlines.Drafts
 import dev.piragenth.coursemanager.ui.deadlines.rememberDetails
@@ -48,6 +49,9 @@ data object Timetable
 
 @Serializable
 data object Deadlines
+
+@Serializable
+data object Activity
 
 @Serializable
 data object AppSettings
@@ -97,6 +101,7 @@ private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
                 Tab.Home -> Home
                 Tab.Timetable -> Timetable
                 Tab.Deadlines -> Deadlines
+                Tab.Activity -> Activity
             }
             nav.navigate(route) {
                 popUpTo<Home> { saveState = true } // Back from any tab goes to Home, then out
@@ -110,6 +115,7 @@ private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
         composable<Home> { HomeScreen(model, parts.reminders, parts.updates, frame(Tab.Home), details) }
         composable<Timetable> { TimetableScreen(model, frame(Tab.Timetable), details) }
         composable<Deadlines> { DeadlinesScreen(model, frame(Tab.Deadlines), details) }
+        composable<Activity> { ActivityScreen(model, frame(Tab.Activity)) }
         composable<AppSettings> {
             AppSettingsScreen(viewModel { AppSettingsViewModel(parts.api, parts.reminders) }, onBack = { nav.popBackStack<AppSettings>(inclusive = true) })
         }
@@ -121,7 +127,7 @@ private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
         DeadlineDetails(details, loaded, model, words)
         ClassDetails(details, loaded, model, words)
     }
-    if (draft != null && loaded != null) AssignmentForm(draft, loaded, model)
+    if (draft != null && loaded != null) DeadlineForm(draft, loaded, model)
     ReminderQuestion(parts.reminders)
 
     val tap = taps.open

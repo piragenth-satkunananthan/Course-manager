@@ -1,0 +1,27 @@
+{
+  "items": [
+    {
+      "type": "auto_change",
+      "id": "00000000-0000-4000-8000-000000000417",
+      "createdAt": "2026-11-14T05:00:00.000Z",
+      "summary": "Essay cancelled",
+      "risk": "cancelled",
+      "undoneAt": null,
+      "entityType": "assignment",
+      "entityId": "00000000-0000-4000-8000-000000000305",
+      "batchId": "00000000-0000-4000-8000-000000000402",
+      "batchOpen": 1,
+      "canUndo": true,
+      "undoBlockedReason": null,
+      "sources": [
+        {
+          "senderName": null,
+          "sentAt": "2026-11-14T05:00:00.000Z",
+          "text": null,
+          "groupSubject": "Example class group"
+        }
+      ]
+    }
+  ],
+  "nextCursor": null
+}
