@@ -1253,6 +1253,14 @@
         "reply": null
     },
     {
+        "method": "GET",
+        "path": "/api/v1/attachments/00000000-0000-4000-8000-000000000621/file",
+        "contentType": null,
+        "body": null,
+        "status": 302,
+        "reply": null
+    },
+    {
         "method": "PUT",
         "path": "/api/v1/attendance",
         "contentType": "application/json; charset=utf-8",
@@ -2911,6 +2919,14 @@
     },
     {
         "method": "GET",
+        "path": "/api/v1/class-files/00000000-0000-4000-8000-000000000801/file",
+        "contentType": null,
+        "body": null,
+        "status": 302,
+        "reply": null
+    },
+    {
+        "method": "GET",
         "path": "/api/v1/courses",
         "contentType": null,
         "body": null,
@@ -3173,7 +3189,7 @@
                 "id": "00000000-0000-4000-8000-000000000612",
                 "courseId": "00000000-0000-4000-8000-000000000110",
                 "title": "Week 5: Trees",
-                "attachmentCount": 0,
+                "attachmentCount": 5,
                 "fromWhatsApp": false,
                 "updatedAt": "2026-11-18T05:00:00.000Z"
             }
@@ -3877,6 +3893,430 @@
         "body": null,
         "status": 204,
         "reply": null
+    },
+    {
+        "method": "GET",
+        "path": "/api/v1/notes/00000000-0000-4000-8000-000000000612",
+        "contentType": null,
+        "body": null,
+        "status": 200,
+        "reply": {
+            "id": "00000000-0000-4000-8000-000000000612",
+            "courseId": "00000000-0000-4000-8000-000000000110",
+            "courseCode": "EX2011",
+            "title": "Week 5: Trees",
+            "body": {
+                "type": "doc",
+                "content": [
+                    {
+                        "type": "heading",
+                        "attrs": {
+                            "level": 2
+                        },
+                        "content": [
+                            {
+                                "text": "What a tree is",
+                                "type": "text"
+                            }
+                        ]
+                    },
+                    {
+                        "type": "paragraph",
+                        "content": [
+                            {
+                                "text": "A tree has ",
+                                "type": "text"
+                            },
+                            {
+                                "text": "nodes",
+                                "type": "text",
+                                "marks": [
+                                    {
+                                        "type": "bold"
+                                    }
+                                ]
+                            },
+                            {
+                                "text": " and ",
+                                "type": "text"
+                            },
+                            {
+                                "text": "edges",
+                                "type": "text",
+                                "marks": [
+                                    {
+                                        "type": "italic"
+                                    }
+                                ]
+                            },
+                            {
+                                "text": ". It has ",
+                                "type": "text"
+                            },
+                            {
+                                "text": "many roots",
+                                "type": "text",
+                                "marks": [
+                                    {
+                                        "type": "strike"
+                                    }
+                                ]
+                            },
+                            {
+                                "text": " ",
+                                "type": "text"
+                            },
+                            {
+                                "text": "one root",
+                                "type": "text",
+                                "marks": [
+                                    {
+                                        "type": "underline"
+                                    }
+                                ]
+                            },
+                            {
+                                "text": ", called ",
+                                "type": "text"
+                            },
+                            {
+                                "text": "root",
+                                "type": "text",
+                                "marks": [
+                                    {
+                                        "type": "code"
+                                    }
+                                ]
+                            },
+                            {
+                                "text": ".",
+                                "type": "text"
+                            }
+                        ]
+                    },
+                    {
+                        "type": "paragraph"
+                    },
+                    {
+                        "type": "paragraph",
+                        "content": [
+                            {
+                                "text": "Read ",
+                                "type": "text"
+                            },
+                            {
+                                "text": "the ",
+                                "type": "text",
+                                "marks": [
+                                    {
+                                        "type": "link",
+                                        "attrs": {
+                                            "href": "https://example.com/trees?part=1&all=yes"
+                                        }
+                                    }
+                                ]
+                            },
+                            {
+                                "text": "chapter",
+                                "type": "text",
+                                "marks": [
+                                    {
+                                        "type": "link",
+                                        "attrs": {
+                                            "href": "https://example.com/trees?part=1&all=yes"
+                                        }
+                                    },
+                                    {
+                                        "type": "bold"
+                                    }
+                                ]
+                            },
+                            {
+                                "text": " or write to ",
+                                "type": "text"
+                            },
+                            {
+                                "text": "the lecturer",
+                                "type": "text",
+                                "marks": [
+                                    {
+                                        "type": "link",
+                                        "attrs": {
+                                            "href": "mailto:lecturer@example.com"
+                                        }
+                                    }
+                                ]
+                            },
+                            {
+                                "text": ".",
+                                "type": "text"
+                            },
+                            {
+                                "type": "hardBreak"
+                            },
+                            {
+                                "text": "மரம் is Tamil for tree 🌳",
+                                "type": "text"
+                            }
+                        ]
+                    },
+                    {
+                        "type": "heading",
+                        "attrs": {
+                            "level": 3
+                        },
+                        "content": [
+                            {
+                                "text": "Kinds",
+                                "type": "text"
+                            }
+                        ]
+                    },
+                    {
+                        "type": "bulletList",
+                        "content": [
+                            {
+                                "type": "listItem",
+                                "content": [
+                                    {
+                                        "type": "paragraph",
+                                        "content": [
+                                            {
+                                                "text": "Binary",
+                                                "type": "text"
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "type": "orderedList",
+                                        "content": [
+                                            {
+                                                "type": "listItem",
+                                                "content": [
+                                                    {
+                                                        "type": "paragraph",
+                                                        "content": [
+                                                            {
+                                                                "text": "Full",
+                                                                "type": "text"
+                                                            }
+                                                        ]
+                                                    }
+                                                ]
+                                            },
+                                            {
+                                                "type": "listItem",
+                                                "content": [
+                                                    {
+                                                        "type": "paragraph",
+                                                        "content": [
+                                                            {
+                                                                "text": "Complete",
+                                                                "type": "text"
+                                                            }
+                                                        ]
+                                                    },
+                                                    {
+                                                        "type": "bulletList",
+                                                        "content": [
+                                                            {
+                                                                "type": "listItem",
+                                                                "content": [
+                                                                    {
+                                                                        "type": "paragraph",
+                                                                        "content": [
+                                                                            {
+                                                                                "text": "Filled from the left",
+                                                                                "type": "text"
+                                                                            }
+                                                                        ]
+                                                                    }
+                                                                ]
+                                                            }
+                                                        ]
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "type": "listItem",
+                                "content": [
+                                    {
+                                        "type": "paragraph",
+                                        "content": [
+                                            {
+                                                "text": "B-tree",
+                                                "type": "text"
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "type": "blockquote",
+                                        "content": [
+                                            {
+                                                "type": "paragraph",
+                                                "content": [
+                                                    {
+                                                        "text": "Used by most databases.",
+                                                        "type": "text"
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "type": "listItem",
+                                "content": [
+                                    {
+                                        "type": "paragraph"
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "type": "blockquote",
+                        "content": [
+                            {
+                                "type": "paragraph",
+                                "content": [
+                                    {
+                                        "text": "Remember:",
+                                        "type": "text"
+                                    }
+                                ]
+                            },
+                            {
+                                "type": "orderedList",
+                                "content": [
+                                    {
+                                        "type": "listItem",
+                                        "content": [
+                                            {
+                                                "type": "paragraph",
+                                                "content": [
+                                                    {
+                                                        "text": "Height",
+                                                        "type": "text"
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "type": "listItem",
+                                        "content": [
+                                            {
+                                                "type": "paragraph",
+                                                "content": [
+                                                    {
+                                                        "text": "Depth",
+                                                        "type": "text"
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "type": "codeBlock",
+                        "attrs": {
+                            "language": "python"
+                        },
+                        "content": [
+                            {
+                                "text": "def depth(node):\n\n\treturn 0 if node is None else 1 + max(depth(node.left), depth(node.right))",
+                                "type": "text"
+                            }
+                        ]
+                    },
+                    {
+                        "type": "horizontalRule"
+                    },
+                    {
+                        "type": "paragraph",
+                        "content": [
+                            {
+                                "text": "Exam: ",
+                                "type": "text"
+                            },
+                            {
+                                "text": "old rule",
+                                "type": "text",
+                                "marks": [
+                                    {
+                                        "type": "link",
+                                        "attrs": {
+                                            "href": "https://example.com/old"
+                                        }
+                                    },
+                                    {
+                                        "type": "strike"
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            "version": 1,
+            "updatedAt": "2026-11-18T05:00:00.000Z",
+            "attachments": [
+                {
+                    "id": "00000000-0000-4000-8000-000000000621",
+                    "noteId": "00000000-0000-4000-8000-000000000612",
+                    "fileName": "Trees, part 1.pdf",
+                    "contentType": "application/pdf",
+                    "sizeBytes": 2202010,
+                    "from": "Example Sender",
+                    "createdAt": "2026-11-19T04:55:00.000Z"
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000622",
+                    "noteId": "00000000-0000-4000-8000-000000000612",
+                    "fileName": "Lab answers.docx",
+                    "contentType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "sizeBytes": 18000,
+                    "from": null,
+                    "createdAt": "2026-11-19T04:56:00.000Z"
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000623",
+                    "noteId": "00000000-0000-4000-8000-000000000612",
+                    "fileName": "Marks.xlsx",
+                    "contentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "sizeBytes": 1024,
+                    "from": null,
+                    "createdAt": "2026-11-19T04:57:00.000Z"
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000624",
+                    "noteId": "00000000-0000-4000-8000-000000000612",
+                    "fileName": "மரங்கள் \"Trees\".pptx",
+                    "contentType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                    "sizeBytes": 20971520,
+                    "from": null,
+                    "createdAt": "2026-11-19T04:58:00.000Z"
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000625",
+                    "noteId": "00000000-0000-4000-8000-000000000612",
+                    "fileName": "Whiteboard.PNG",
+                    "contentType": "image/png",
+                    "sizeBytes": 1,
+                    "from": null,
+                    "createdAt": "2026-11-19T04:59:00.000Z"
+                }
+            ]
+        }
     },
     {
         "method": "DELETE",

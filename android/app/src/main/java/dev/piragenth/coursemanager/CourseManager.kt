@@ -5,6 +5,8 @@ import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import dev.piragenth.coursemanager.api.ApiClient
+import dev.piragenth.coursemanager.files.OpenedFiles
+import dev.piragenth.coursemanager.files.StoredFiles
 import dev.piragenth.coursemanager.reminders.AndroidPhone
 import dev.piragenth.coursemanager.reminders.PhoneReminders
 import dev.piragenth.coursemanager.reminders.createRemindersChannel
@@ -23,6 +25,7 @@ class AppParts(
     val sessions: Sessions,
     val api: ApiClient,
     val reminders: PhoneReminders,
+    val files: StoredFiles,
     val clock: Clock = Clock.systemUTC(),
     /** Null in the test build: it would offer the real app, which is a second app. */
     val updates: Updates? = null,
@@ -33,11 +36,12 @@ open class CourseManager : Application() {
     protected open val server get() = BuildConfig.SERVER.toHttpUrl()
 
     val parts by lazy {
-        val sessions = sessions(this)
+        val files = openedFiles(this)
+        val sessions = sessions(this, files)
         val api = ApiClient(server, sessions)
         val clock = Clock.systemUTC()
         val updates = if (BuildConfig.DEBUG) null else Updates(NEWEST_RELEASE.toHttpUrl(), File(noBackupFilesDir, "update"), clock)
-        AppParts(sessions, api, PhoneReminders(sessions, api, AndroidPhone(this)), clock, updates)
+        AppParts(sessions, api, PhoneReminders(sessions, api, AndroidPhone(this)), StoredFiles(api, sessions, files), clock, updates)
     }
 
     override fun onCreate() {
@@ -67,11 +71,15 @@ open class CourseManager : Application() {
     companion object {
         private const val NEWEST_RELEASE = "https://api.github.com/repos/piragenth-satkunananthan/Course-manager/releases/latest"
 
+        /** The cache is a folder Android never copies off the phone, and may empty. Only this part of it is shared: see `shared_files.xml`. */
+        internal fun openedFiles(context: Context) = OpenedFiles(File(context.cacheDir, "files"))
+
         /** The no-backup folder is one Android never copies off the phone. */
-        internal fun sessions(context: Context) = Sessions(
+        internal fun sessions(context: Context, files: OpenedFiles = openedFiles(context)) = Sessions(
             SessionStore(File(context.noBackupFilesDir, "session"), KeystoreKey("session")),
             SavedCopyStore(File(context.noBackupFilesDir, "copy")),
             SessionStore(File(context.noBackupFilesDir, "phone"), KeystoreKey("phone")),
+            files,
         )
     }
 }

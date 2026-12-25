@@ -24,6 +24,23 @@ fun Context.openPage(page: Uri) {
     }
 }
 
+/** Opens a link the Student put in a Note: a web page, or an address to write to. */
+fun Context.openNoteLink(link: String) {
+    val address = link.toUri().normalizeScheme() // "HTTPS://" is a link too, and Android only knows it in small letters
+    val action = when (address.scheme) {
+        "https", "http" -> Intent.ACTION_VIEW
+        "mailto" -> Intent.ACTION_SENDTO
+        else -> null
+    }
+    val opened = action != null && try {
+        startActivity(Intent(action, address))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    }
+    if (!opened) Toast.makeText(this, R.string.no_app_for_link, Toast.LENGTH_LONG).show()
+}
+
 /** Opens a Zoom link or a Recording: Android picks the app that takes such links, or the browser. */
 fun Context.openLink(link: String) {
     val opened = link.startsWith("https://") && try {

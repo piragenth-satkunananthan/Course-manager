@@ -1,6 +1,6 @@
 # Trying the Android app's test build on your phone
 
-For the product owner (#191, #192, #193, #195, #198, #199, #208). It takes about 10 minutes, part 5 needs a day with classes, part 6 needs changes the AI made, and part 4 needs a phone that is left alone for a while. The test build uses the real site and your real account, so a tick in it is a real tick. On the phone it is called **Course-manager (test)** and has an id of its own, so it can be installed beside the real app. **Once the real app is on the phone, tap Not now when the test build asks about reminders, or every reminder comes twice. When you have finished, sign out in it and remove it.**
+For the product owner (#191, #192, #193, #195, #198, #199, #208, #209). It takes about 10 minutes, part 5 needs a day with classes, part 6 needs changes the AI made, and part 4 needs a phone that is left alone for a while. The test build uses the real site and your real account, so a tick in it is a real tick. On the phone it is called **Course-manager (test)** and has an id of its own, so it can be installed beside the real app. **Once the real app is on the phone, tap Not now when the test build asks about reminders, or every reminder comes twice. When you have finished, sign out in it and remove it.**
 
 You need the phone (Android 13 or newer), a USB cable that carries data, and the laptop that has the project.
 
@@ -127,7 +127,27 @@ An Undo here is real: use it on a change that really is wrong, or on one the AI 
 | 55 | Close the app in airplane mode, open it, and look at Month, Attendance and Courses | show the saved month. The other two ask you to connect |
 | 56 | Turn on the phone's largest text and dark mode, and look at all of them | stay easy to read, with nothing cut off |
 
-## 8. Afterwards
+## 8. Notes and files
+
+| | Do this | It should |
+|---|---|---|
+| 57 | **⋮** → **Courses**, open one, then a Note with headings, lists, bold, links and code | look like the website's, with nothing missing. There is nowhere to type |
+| 58 | Tap a link in it | open the page in the browser |
+| 59 | Add a line to that Note on the laptop, then refresh it on the phone | show the new line |
+| 60 | Open a PDF, a Word file and a photo under **Attachments**. Write down which app opened each | open each under its real name. If no app on this phone opens Word files, it says so |
+| 61 | Press Back in the viewer | be at the same place in the Note |
+| 62 | Open a PDF of more than 10 MB on mobile data and watch it. Do it again with another one, and go Back while it counts | count up, then open. Going Back stops it |
+| 63 | Start a big one, go to the home screen, wait and come back | open it when you are back |
+| 64 | If Activity shows a Class File, tap **Open file** | open it |
+| 65 | Delete a test Attachment on the website, then tap it on the phone without refreshing | say it isn't there any more |
+| 66 | The phone's Settings → Apps → Course-manager (test) → Storage → **Clear cache**, then open the same PDF | fetch and open it again. You are still signed in |
+| 67 | Turn on airplane mode, close the app, open it and look for a Note | say that you need a connection |
+| 68 | Turn on the phone's largest text and dark mode, and look at the Note with lists | stay easy to read, with no text squeezed out |
+| 69 | Sign out, then look at the app's Storage again | show almost no cache |
+
+A full phone isn't tried by hand: the tests cover it.
+
+## 9. Afterwards
 
 - **Turn USB debugging off**, and Auto Blocker on again. A test build is open to inspection: with USB debugging on, someone with your unlocked phone and a cable could copy your session out of it.
 - Remove the test build when you no longer need it. Signing out first ends its session on the server.

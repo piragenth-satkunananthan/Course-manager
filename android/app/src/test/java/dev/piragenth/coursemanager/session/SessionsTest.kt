@@ -2,6 +2,7 @@ package dev.piragenth.coursemanager.session
 
 import dev.piragenth.coursemanager.MemoryKey
 import java.io.File
+import dev.piragenth.coursemanager.files.OpenedFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -21,7 +22,9 @@ class SessionsTest {
     private val file by lazy { File(folder.root, "session") }
     private val phoneFile by lazy { File(folder.root, "phone") }
     private val phoneKey = MemoryKey()
-    private fun sessions() = Sessions(SessionStore(file, key), SavedCopyStore(File(folder.root, "copy")), SessionStore(phoneFile, phoneKey))
+    private val opened get() = File(folder.root, "opened")
+
+    private fun sessions() = Sessions(SessionStore(file, key), SavedCopyStore(File(folder.root, "copy")), SessionStore(phoneFile, phoneKey), OpenedFiles(opened))
     private fun start() = sessions().apply { load() }
     private val first = mapOf("name" to "first")
 
@@ -104,6 +107,36 @@ class SessionsTest {
         sessions.renewed(old, mapOf("name" to "second"))
         assertEquals(SessionState.SignedOut(), sessions.state.value)
         assertFalse(file.exists())
+    }
+
+    @Test
+    fun `every way a sign-in ends erases the opened files, and so does the next sign-in`() {
+        val ways = listOf<(Sessions) -> Unit>(
+            { it.ended(checkNotNull(it.session)) },
+            { it.signedOut(checkNotNull(it.session)) },
+            { it.signedIn(first) },
+            { file.writeText("damaged").also { start() } },
+        )
+        for (end in ways) {
+            val sessions = start().apply { signedIn(first) }
+            val used = checkNotNull(sessions.session)
+            val kept = checkNotNull(sessions.keepFile(used, checkNotNull(sessions.newFile(used)), "1.pdf"))
+            assertTrue(kept.isFile)
+            end(sessions)
+            assertFalse(kept.exists())
+        }
+    }
+
+    @Test
+    fun `a file that arrives after its sign-in ended isn't kept`() {
+        val sessions = start().apply { signedIn(first) }
+        val old = checkNotNull(sessions.session)
+        val new = checkNotNull(sessions.newFile(old))
+        sessions.signedOut(old)
+        sessions.signedIn(first)
+        assertNull(sessions.keepFile(old, new, "1.pdf"))
+        assertNull(sessions.newFile(old))
+        assertEquals(emptyList<File>(), opened.listFiles().orEmpty().toList())
     }
 
     @Test

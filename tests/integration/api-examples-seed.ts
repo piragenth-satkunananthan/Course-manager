@@ -210,7 +210,7 @@ export async function seedLists() {
   const file = { ...s, noteId: NOTE, status: "ready" as const, contentType: "application/pdf" };
   const office = "application/vnd.openxmlformats-officedocument";
   await db.insert(t.attachment).values([
-    { ...file, id: PDF, fileName: "Trees, part 1.pdf", sizeBytes: 2_202_010, source: "whatsapp", inboxMessageId: id(41), createdAt: before(5) },
+    { ...file, id: PDF, fileName: "Trees, part 1.pdf", sizeBytes: 2_202_010, source: "whatsapp" as const, inboxMessageId: id(41), createdAt: before(5) },
     { ...file, id: id(622), fileName: "Lab answers.docx", contentType: `${office}.wordprocessingml.document`, sizeBytes: 18_000, createdAt: before(4) },
     { ...file, id: id(623), fileName: "Marks.xlsx", contentType: `${office}.spreadsheetml.sheet`, sizeBytes: 1024, createdAt: before(3) },
     { ...file, id: id(624), fileName: "\u0bae\u0bb0\u0b99\u0bcd\u0b95\u0bb3\u0bcd \"Trees\".pptx", contentType: `${office}.presentationml.presentation`, sizeBytes: 20_971_520, createdAt: before(2) },

@@ -1,6 +1,7 @@
 package dev.piragenth.coursemanager.ui.courses
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -30,6 +32,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -46,6 +49,7 @@ import dev.piragenth.coursemanager.ui.Frame
 import dev.piragenth.coursemanager.ui.Loaded
 import dev.piragenth.coursemanager.ui.MainScaffold
 import dev.piragenth.coursemanager.ui.NotLoaded
+import dev.piragenth.coursemanager.ui.NoteRoute
 import dev.piragenth.coursemanager.ui.Small
 import dev.piragenth.coursemanager.ui.StudentViewModel
 import dev.piragenth.coursemanager.ui.WebsiteLink
@@ -120,7 +124,7 @@ private fun CoursePage(course: Course, loaded: Loaded, model: StudentViewModel, 
         if (page == null) notLoaded("notes", model)
         else {
             if (page.notes.isEmpty()) none("notes") { stringResource(R.string.no_notes) }
-            items(page.notes, { "note ${it.id}" }) { NoteRow(it, words) }
+            items(page.notes, { "note ${it.id}" }) { NoteRow(it, words) { frame.onOpen(NoteRoute(it.id)) } }
         }
         item("open notes") {
             val context = LocalContext.current
@@ -221,9 +225,9 @@ private fun ArchivedDeadline(deadline: Deadline, words: DateWords) {
 }
 
 @Composable
-private fun NoteRow(note: NoteSummary, words: DateWords) {
+private fun NoteRow(note: NoteSummary, words: DateWords, onOpen: () -> Unit) {
     Card {
-        Column(Modifier.semantics(mergeDescendants = true) {}.padding(12.dp, 8.dp)) {
+        Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).heightIn(min = 48.dp).padding(12.dp, 8.dp)) {
             Text(note.title, style = MaterialTheme.typography.titleSmall)
             val files = note.attachmentCount
             val attached = if (files > 0) pluralStringResource(R.plurals.attachments_count, files, files) else null

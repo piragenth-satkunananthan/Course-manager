@@ -51,7 +51,7 @@ class CourseTest : OpenedApp() {
         assertEquals(listOf("Wednesday 13:00 to 15:00 Lab", "Group C", "Other Session Group"), sentence("Wednesday 13:00 to 15:00 Lab"))
         assertTrue(there("No Deadlines for EX2011."))
         assertEquals(listOf("From WhatsApp", "WhatsApp · 9 Nov"), sentence("From WhatsApp"))
-        assertEquals(listOf("Week 5: Trees", "18 Nov"), sentence("Week 5: Trees"))
+        assertEquals(listOf("Week 5: Trees", "5 Attachments · 18 Nov"), sentence("Week 5: Trees"))
     }
 
     @Test
@@ -59,11 +59,11 @@ class CourseTest : OpenedApp() {
         open {
             it.replace("\"effectiveUntil\": \"2026-10-02\"", "\"effectiveUntil\": \"2026-09-01\"")
                 .replace("\"repeatEveryWeeks\": 2,\n    \"startsWeek\": 2", "\"repeatEveryWeeks\": 1,\n    \"startsWeek\": 3")
-                .replace("\"attachmentCount\": 0", "\"attachmentCount\": 2")
+                .replace("\"attachmentCount\": 5", "\"attachmentCount\": 1")
         }
         waitFor("Week 5: Trees")
         assertEquals("From week 3 · replaced before it started · Lab 3 · Group A", sentence("Tuesday 13:00 to 15:00 Lab")[1])
-        assertEquals(listOf("Week 5: Trees", "2 Attachments · 18 Nov"), sentence("Week 5: Trees"))
+        assertEquals(listOf("Week 5: Trees", "1 Attachment · 18 Nov"), sentence("Week 5: Trees"))
     }
 
     @Test

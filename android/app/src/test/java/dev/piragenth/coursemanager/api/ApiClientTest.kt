@@ -289,6 +289,43 @@ class ApiClientTest {
         assertFalse(server.sessionFile.exists())
     }
 
+    // Where a file can be read
+
+    @Test
+    fun `a file's link is read from the 302, exactly as it came, and never followed`() {
+        server.signedIn()
+        server.answer(server.link())
+        val link = (runBlocking { parts.api.link("/attachments/1/file") } as ApiResult.Ok).value
+        assertEquals("https://localhost:${server.other.port}/files/1?sp=r&sig=a%2Bb%3D", link.toString())
+        assertEquals("GET /api/v1/attachments/1/file", server.request().let { "${it.method} ${it.target}" })
+        assertEquals(0, server.other.requestCount)
+    }
+
+    @Test
+    fun `a 302 without a link, or to plain http, is refused, and so is one where an answer was expected`() {
+        server.signedIn()
+        server.answer(302, "")
+        assertEquals(ApiResult.Refused(302, null), runBlocking { parts.api.link("/attachments/1/file") })
+        server.answer(302, "", "Location" to "http://localhost/files/1")
+        assertEquals(ApiResult.Refused(302, null), runBlocking { parts.api.link("/attachments/1/file") })
+        server.answer(200, "{}", "Location" to "https://localhost/files/1")
+        assertEquals(ApiResult.Refused(200, null), runBlocking { parts.api.link("/attachments/1/file") })
+        server.answer(server.link())
+        assertEquals(ApiResult.Refused(302, null), runBlocking { parts.api.get<Thing>("/thing") })
+        assertEquals(0, server.other.requestCount)
+    }
+
+    @Test
+    fun `asking for a link renews the cookies, and a 401 ends the session`() {
+        server.signedIn()
+        server.answer(server.link().newBuilder().addHeader("Set-Cookie", "second=2; Path=/").build())
+        runBlocking { parts.api.link("/attachments/1/file") }
+        assertEquals("2", parts.sessions.session?.cookies?.get("second"))
+        server.answer(401)
+        assertEquals(ApiResult.SignedOut, runBlocking { parts.api.link("/attachments/1/file") })
+        assertFalse(parts.sessions.isSignedIn)
+    }
+
     @Test
     fun `nothing about the session or the password is logged`() {
         ShadowLog.clear()
