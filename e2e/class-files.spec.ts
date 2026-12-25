@@ -33,6 +33,28 @@ test("reading files is off until the Student turns it on, and says the class mus
   await expect(page.getByRole("switch", { name: "Auto Changes" })).toBeChecked(); // its own switch
 });
 
+test("photos are read only in a Class Group that is switched on, and it says who reads them", async ({ page }, info) => {
+  const min = info.project.name === "phone" ? 44 : 40;
+  const me = await start(page, "cp-switch");
+  const pool = new Pool({ connectionString: TEST_DATABASE_URL });
+  const { id } = (await pool.query("update \"user\" set read_class_files = true where email = $1 returning id", [me.email])).rows[0];
+  await pool.query("insert into wa_session (student_id, status) values ($1, 'connected') on conflict (student_id) do update set status = 'connected'", [id]);
+  const jid = `${Date.now()}${info.workerIndex}@g.us`;
+  await pool.query("with s as (insert into semester (student_id, name, start_date, end_date) select $1, 'Photos', current_date, current_date + 90 returning id) insert into wa_group (student_id, wa_jid, subject, linked_semester_id) select $1, $2, 'Batch notices', id from s", [id, jid]);
+  await pool.end();
+  await openSettings(page);
+  const toggle = page.getByRole("switch", { name: "Read photos in Batch notices" });
+  await expect(toggle).not.toBeChecked();
+  await expect(toggle).toHaveAccessibleDescription(/^Off\. Tell this group before you turn it on: .*Microsoft Azure and NVIDIA/);
+  expect((await auditLayout(page, min)).small).toEqual([]);
+  await toggle.focus();
+  await page.keyboard.press("Space");
+  await expect(page.getByText("Photos in Batch notices will be read", { exact: true })).toBeVisible();
+  await page.getByRole("region", { name: "WhatsApp" }).screenshot({ path: `test-results/screenshots/${info.project.name}-read-photos.png` });
+  await page.reload();
+  await expect(toggle).toBeChecked();
+});
+
 test("a file's entry lists its changes, opens the file, and undoes them all", async ({ page }, info) => {
   const phone = info.project.name === "phone";
   const me = await start(page, "cf-entry");
