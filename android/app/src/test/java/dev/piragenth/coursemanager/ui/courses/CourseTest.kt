@@ -13,6 +13,10 @@ import dev.piragenth.coursemanager.PretendServer.Companion.notes
 import dev.piragenth.coursemanager.example
 import dev.piragenth.coursemanager.openFromMore
 import dev.piragenth.coursemanager.ui.OpenedApp
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -91,7 +95,10 @@ class CourseTest : OpenedApp() {
         assertTrue(there("Reading summary"))
         assertFalse(there("CA test 0")) // held already
         server.answer(200, example("assignment-status"))
-        for (path in listOf("/api/v1/assignments")) server.pages[path] = server.page(200, example("assignments"))
+        // The page may still be loading: then the app asks again, and the server knows of the tick.
+        val all = Json.parseToJsonElement(example("assignments")).jsonArray
+        val ticked = Json.parseToJsonElement(example("assignment-status")).jsonObject
+        server.pages["/api/v1/assignments"] = server.page(200, JsonArray(all.map { if (it.jsonObject["id"] == ticked["id"]) ticked else it }).toString())
         screen.onNodeWithContentDescription("Mark Group report submitted").performClick()
         waitFor("Marked Group report submitted")
         screen.waitUntil(WAIT) { screen.onAllNodes(hasText("Group report")).fetchSemanticsNodes().isEmpty() }
