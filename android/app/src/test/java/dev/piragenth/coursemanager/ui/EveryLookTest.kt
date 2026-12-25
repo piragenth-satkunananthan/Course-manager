@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelectable
@@ -323,6 +324,16 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         check("attendance-offline", "Connect to see your Attendance.")
     }
 
+    /** Once its classes and Notes are there: they come after the rest. */
+    private fun openCourse(name: String) {
+        screen.onNodeWithText(name).performClick()
+        screen.waitUntil(10_000) {
+            screen.waitForIdle()
+            screen.onAllNodes(hasTestTag(COURSE)).fetchSemanticsNodes().isNotEmpty() &&
+                screen.onAllNodes(hasContentDescription("Refresh") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     @Test
     fun `courses with Archived open, an archived Course, and one with everything`() {
         openFull()
@@ -331,19 +342,19 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         screen.onNodeWithText("Archived (2)").performClick()
         checkList(COURSES_LIST, "courses-archived", "EX1090 Example Course 9", "Last Semester")
         screen.onNodeWithTag(COURSES_LIST).performScrollToNode(hasText("EX1090 Example Course 9"))
-        screen.onNodeWithText("EX1090 Example Course 9").performClick()
+        openCourse("EX1090 Example Course 9")
         checkList(COURSE, "course-archived", "Archived", "No weekly classes yet.", "Exam of an archived Semester", "No Notes yet.")
         screen.onNodeWithContentDescription("Back").performClick()
         screen.waitUntil(10_000) { screen.onAllNodes(hasTestTag(COURSE)).fetchSemanticsNodes().isEmpty() }
         screen.onNodeWithTag(COURSES_LIST).performScrollToNode(hasText("EX2011 Example Course 1 Practical"))
-        screen.onNodeWithText("EX2011 Example Course 1 Practical").performClick()
+        openCourse("EX2011 Example Course 1 Practical")
         checkList(
             COURSE, "course", "EX2011 Example Course 1 Practical", "example lab, practical 1", "Practical of EX2010", "Edit on the website",
             "Tuesday 13:00 to 15:00 Lab", "Every 2 weeks from week 2 · from 14 Sept until 2 Oct · Lab 3 · Group A", "Other Session Group",
             "No Deadlines for EX2011.", "Week 5: Trees", "Open Notes on the website",
         )
         screen.onNodeWithTag(COURSE).performScrollToNode(hasText("Practical of EX2010"))
-        screen.onNodeWithText("Practical of EX2010").performClick()
+        openCourse("Practical of EX2010")
         checkList(COURSE, "course-theory", "Practical Course: EX2011", "Lab sheet 3", "CA test 1")
     }
 
