@@ -11,6 +11,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { apiFetch, toastApiError } from "@/lib/api-fetch";
 import { suggestCourse } from "@/lib/suggest-course";
 import { PairingRequest, WaGroup, WhatsAppStatus } from "@/shared/schemas/whatsapp";
@@ -61,7 +62,33 @@ function PairingCode({ code, startedAt }: { code: string | null; startedAt: numb
   );
 }
 
-function GroupRow({ group, courses, semester }: { group: WaGroup; courses: Option[]; semester: Option | null }) {
+/** Off until the Student turns it on: this group's pinned notice must name Azure and photos first (class-photos.md, P2, P6). */
+function ReadPhotosSwitch({ group }: { group: WaGroup }) {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const id = `photos-${group.id}`;
+  async function save(on: boolean) {
+    setPending(true);
+    const res = await apiFetch(`/whatsapp/groups/${group.id}/photos`, { method: "PUT", body: { on } });
+    setPending(false);
+    if (!res.ok) return toastApiError(res.error);
+    toast.success(on ? `Photos in ${group.subject} will be read` : `Photos in ${group.subject} are no longer read`);
+    router.refresh();
+  }
+  return (
+    <div className="basis-full">
+      <div className="flex items-center justify-between gap-4">
+        <label htmlFor={id} className="text-sm font-medium">Read photos in {group.subject}</label>
+        <Switch id={id} checked={group.readPhotos} onCheckedChange={save} disabled={pending} aria-describedby={`${id}-help`} />
+      </div>
+      <p id={`${id}-help`} className="mt-1 text-sm text-muted-foreground">
+        {group.readPhotos ? "On: " : "Off. Tell this group before you turn it on: "}every photo and scanned PDF posted here is read by Microsoft Azure and NVIDIA. What is found is listed to check in the Activity Log, never added by itself. A photo with nothing in it is erased.
+      </p>
+    </div>
+  );
+}
+
+function GroupRow({ group, courses, semester, reading }: { group: WaGroup; courses: Option[]; semester: Option | null; reading: boolean }) {
   const router = useRouter();
   const value = group.linkedCourseId ?? (group.linkedSemesterId ? `semester:${group.linkedSemesterId}` : "none");
   async function change(v: string) {
@@ -77,7 +104,7 @@ function GroupRow({ group, courses, semester }: { group: WaGroup; courses: Optio
   // Only a suggestion: nothing is read until the Student confirms it (U13).
   const suggested = value === "none" ? suggestCourse(group.subject, courses.filter((c): c is Option & { code: string } => !!c.code)) : undefined;
   return (
-    <li className="flex flex-col gap-2 py-2 sm:flex-row sm:items-center sm:justify-between">
+    <li className="flex flex-col gap-2 py-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
       <div className="flex flex-col items-start gap-2">
         <label htmlFor={id} className="font-medium">{group.subject}</label>
         {suggested && (
@@ -98,6 +125,7 @@ function GroupRow({ group, courses, semester }: { group: WaGroup; courses: Optio
           ))}
         </SelectContent>
       </Select>
+      {reading && group.linkedSemesterId && <ReadPhotosSwitch group={group} />}
     </li>
   );
 }
@@ -186,7 +214,7 @@ export function WhatsAppSection({ initial, courses, semester, autoChangesPaused,
           ) : (
             <ul className="mt-2 divide-y divide-border" aria-label="WhatsApp groups">
               {state.groups.map((g) => (
-                <GroupRow key={g.id} group={g} courses={courses} semester={semester} />
+                <GroupRow key={g.id} group={g} courses={courses} semester={semester} reading={readClassFiles} />
               ))}
             </ul>
           )}

@@ -1,6 +1,6 @@
 // The AI processor (design §8, file 64): picks batches per group, builds the context, calls the AI, validates, and
 // applies everything in one transaction. Message text is decrypted only in memory and never logged.
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, notInArray, or, sql } from "drizzle-orm";
 import { applyOperations } from "@/server/ai/apply-operations";
 import { type AiContext, buildContext } from "@/server/ai/context";
 import { pgAdapter } from "@/server/data/ai-context";
@@ -10,6 +10,7 @@ import { decrypt } from "@/server/crypto";
 import { db, type Tx } from "@/server/db/client";
 import { activityEvent, aiBatch, inboxMessage, unknownCourseMention, user, waFile, waGroup } from "@/server/db/schema";
 import { otherCourseRows } from "@/server/domain/class-files";
+import { photoFound } from "@/server/domain/photo-found";
 import { looksLikeDeadline } from "@/server/domain/possibly-missed";
 import { todayIn } from "@/server/domain/time";
 import { log, safeMessage } from "@/server/log";
@@ -95,6 +96,7 @@ async function claimFile(now: Date) {
       .where(and(
         eq(waFile.status, "saved"), eq(waFile.readStatus, "read"), isNull(waFile.batchId), or(isNull(waFile.nextAttemptAt), lte(waFile.nextAttemptAt, now)),
         isNull(inboxMessage.revokedAt), eq(user.readClassFiles, true), eq(user.autoChangesPaused, false),
+        or(isNull(waFile.photoEnc), notInArray(inboxMessage.status, ["pending", "processing"])), // a photo waits for its caption
       ))
       .orderBy(asc(inboxMessage.sentAt))
       .limit(1)
@@ -198,7 +200,7 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
   );
   const [group] = await db.select().from(waGroup).where(eq(waGroup.id, batch!.waGroupId));
   // Beside a file, a caption that was already read alone isn't read twice.
-  const isRead = (r: (typeof rows)[number]) => !!file && !!r.decision;
+  const isRead = (r: (typeof rows)[number]) => !!file && !file.photoEnc && !!r.decision;
   const messages: AiContext["messages"] = rows.map((r) => ({
     id: r.id,
     sender: r.senderName,
@@ -267,6 +269,23 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
     const superseded = new Set(dropped.filter((d) => d.reason === SUPERSEDED).flatMap((d) => d.messageIds));
     const flagged = new Set([...dropped.filter((d) => !isHandled(d.reason)).flatMap((d) => d.messageIds), ...overflow.flatMap((o) => o.sourceMessageIds)]);
     const textOf = new Map(messages.map((m) => [m.id, m.text]));
+    if (file?.ocrAt) {
+      // From a picture (#140): nothing is applied by itself. What was found is listed to check; a photo with nothing in it goes at once (P3, P4).
+      const r = rows[0]!;
+      const missed = [...valid, ...overflow];
+      const decided = decisions.get(r.id);
+      const reason = missed.length ? photoFound(missed, ctx, file.unsureEnc ? (JSON.parse(decrypt(file.unsureEnc, key)) as string[]) : []) : decided?.decision === "possibly_missed" || flagged.size ? `From a photo: ${decided?.reason ?? "something could not be read"}` : null;
+      await db.transaction(async (tx) => {
+        if (reason) await tx.update(inboxMessage).set({ status: "done", decision: "possibly_missed", decisionReason: reason.slice(0, 1_000), possiblyMissed: true, possiblyMissedAt: new Date(), processingStartedAt: null }).where(eq(inboxMessage.id, r.id));
+        else {
+          await tx.update(inboxMessage).set({ status: "done", processingStartedAt: null }).where(eq(inboxMessage.id, r.id));
+          if (file.photoEnc) await tx.update(waFile).set({ status: "skipped", textEnc: null, photoEnc: null, unsureEnc: null }).where(eq(waFile.id, file.id));
+        }
+        await reportRereads(tx, rows, null);
+        await tx.update(aiBatch).set({ ...finished, status: "applied" }).where(eq(aiBatch.id, batchId));
+      });
+      return "applied";
+    }
     await db.transaction(async (tx) => {
       await undoEditedOriginals(tx, batch!.studentId, edits, { withFile: !!file });
       const undone = await undoAgain(tx);

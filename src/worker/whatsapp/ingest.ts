@@ -212,11 +212,15 @@ export class Ingest {
         if (!r.photo && !(name && ["PDF", "Word", "Excel"].includes(attachmentKind(name)!.label))) return;
         const [me] = await tx.select({ on: user.readClassFiles }).from(user).where(eq(user.id, this.studentId));
         if (!me?.on) return;
-        if (r.photo) await tx.insert(activityEvent).values({ studentId: this.studentId, kind: "file_unread", payload: { fileName: r.photo } });
+        // Only from a Class Group the Student switched photos on for (P2). Else only one sent as a file is mentioned, as before.
+        const [g] = r.photo ? await tx.select({ on: waGroup.readPhotos }).from(waGroup).where(eq(waGroup.id, group.groupId)) : [];
+        const file = r.file ?? (g?.on ? r.photo?.file : undefined);
+        if (r.photo && !file && (r.photo.asFile || g?.on)) await tx.insert(activityEvent).values({ studentId: this.studentId, kind: "file_unread", payload: { fileName: r.photo.name } });
         if (r.tooLarge) await tx.insert(activityEvent).values({ studentId: this.studentId, kind: "file_too_large", payload: { fileName: r.tooLarge } });
-        if (!r.file || (await this.isRepeat(tx, r.file.sha256, group.semesterId))) return;
-        await tx.insert(waFile).values({ ...this.fileRow(row.id, r.file), readStatus: "waiting" });
-        if (message.kind === "text") await tx.update(inboxMessage).set({ nextAttemptAt: new Date(Date.now() + CAPTION_WAIT_MS) }).where(eq(inboxMessage.id, row.id));
+        if (!file || (await this.isRepeat(tx, file.sha256, group.semesterId))) return;
+        await tx.insert(waFile).values({ ...this.fileRow(row.id, file), readStatus: "waiting" });
+        // A photo's caption is read by itself, as before: it may be applied, and what is in the photo may not.
+        if (message.kind === "text" && !r.photo) await tx.update(inboxMessage).set({ nextAttemptAt: new Date(Date.now() + CAPTION_WAIT_MS) }).where(eq(inboxMessage.id, row.id));
         return;
       }
       if (r.tooLarge) await tx.insert(activityEvent).values({ studentId: this.studentId, kind: "file_too_large", payload: { fileName: r.tooLarge } });

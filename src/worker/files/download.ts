@@ -9,7 +9,7 @@ const HOST = "https://mmg.whatsapp.net"; // always: everything else in the point
 const MAC_BYTES = 10; // after the encrypted file; the saver checks the whole file's SHA-256 instead
 
 /** Errors say what happened, never the file's address: they are logged. */
-async function get(directPath: string | null | undefined, mediaKey: Buffer, size: number, signal: AbortSignal) {
+async function get(directPath: string | null | undefined, mediaKey: Buffer, size: number, signal: AbortSignal, kind: "document" | "image") {
   // Without the leading slash, "@other.host/x" after the host name would lead to another server.
   if (!directPath?.startsWith("/")) throw new Error("bad file path");
   const res = await fetch(`${HOST}${directPath}`, { headers: { origin: "https://web.whatsapp.com" }, redirect: "error", signal }).catch(() => null);
@@ -17,7 +17,7 @@ async function get(directPath: string | null | undefined, mediaKey: Buffer, size
     await res?.body?.cancel();
     throw Object.assign(new Error(res ? `WhatsApp answered ${res.status}` : "download failed"), { status: res?.status });
   }
-  const { iv, cipherKey } = await getMediaKeys(mediaKey, "document");
+  const { iv, cipherKey } = await getMediaKeys(mediaKey, kind);
   const decipher = createDecipheriv("aes-256-cbc", cipherKey, iv);
   const encrypted = (Math.floor(size / 16) + 1) * 16; // AES-CBC always pads to the next 16 bytes
   const out = new Uint8Array(size);
@@ -50,6 +50,8 @@ async function get(directPath: string | null | undefined, mediaKey: Buffer, size
 /** `size` is WhatsApp's declared size, already at most 20 MB: never more than that is kept or read. */
 export const downloader = (sock: WASocket): Download => async (media, size) => {
   const mediaKey = Buffer.from(media.mediaKey, "base64");
+  const kind = media.image ? "image" : "document"; // WhatsApp encrypts them differently
+  const content = media.image ? "imageMessage" : "documentMessage";
   const stop = new AbortController();
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<never>((_, reject) => {
@@ -60,13 +62,13 @@ export const downloader = (sock: WASocket): Download => async (media, size) => {
   });
   const read = async () => {
     try {
-      return await get(media.directPath, mediaKey, size, stop.signal);
+      return await get(media.directPath, mediaKey, size, stop.signal, kind);
     } catch (e) {
       const { status } = e as { status?: number };
       if (status !== 404 && status !== 410) throw e;
-      const message = { key: media.key, message: { documentMessage: { directPath: media.directPath, mediaKey } } } as unknown as WAMessage;
+      const message = { key: media.key, message: { [content]: { directPath: media.directPath, mediaKey } } } as unknown as WAMessage;
       const again = await sock.updateMediaMessage(message);
-      return get(again.message?.documentMessage?.directPath, mediaKey, size, stop.signal);
+      return get(again.message?.[content]?.directPath, mediaKey, size, stop.signal, kind);
     }
   };
   try {
