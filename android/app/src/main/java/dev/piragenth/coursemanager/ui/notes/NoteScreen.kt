@@ -63,6 +63,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.piragenth.coursemanager.R
 import dev.piragenth.coursemanager.api.ApiResult
 import dev.piragenth.coursemanager.api.Attachment
+import dev.piragenth.coursemanager.api.Note
 import dev.piragenth.coursemanager.files.ATTACHMENT_TYPES
 import dev.piragenth.coursemanager.files.FileKind
 import dev.piragenth.coursemanager.files.OpenWhenReady
@@ -80,6 +81,9 @@ import dev.piragenth.coursemanager.ui.NoticeAction
 import dev.piragenth.coursemanager.ui.Small
 import dev.piragenth.coursemanager.ui.WebsiteLink
 import dev.piragenth.coursemanager.ui.inColombo
+import dev.piragenth.coursemanager.ui.notes.edit.NoteWriting
+import dev.piragenth.coursemanager.ui.notes.edit.NoteWritingScreen
+import dev.piragenth.coursemanager.ui.notes.edit.canWrite
 import dev.piragenth.coursemanager.ui.openWebsite
 import dev.piragenth.coursemanager.ui.theme.Colour
 import java.util.Locale
@@ -87,13 +91,27 @@ import java.util.Locale
 /** The scrolling part of a Note, for tests. */
 const val NOTE = "note"
 
-/** One Note, to read, and its Attachments. It is written on the website. */
+/** One Note, to read, and its Attachments. While it is being written, [writing] takes the page. [onWrite] is null when it can't be. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NoteScreen(model: NoteViewModel, words: DateWords, onBack: () -> Unit) {
+fun NoteScreen(
+    model: NoteViewModel,
+    words: DateWords,
+    writing: NoteWriting?,
+    onWrite: ((Note) -> Unit)?,
+    onWritten: () -> Unit,
+    onBack: () -> Unit,
+) {
     LifecycleStartEffect(model) {
         model.inFront()
         onStopOrDispose {}
+    }
+    if (writing != null) {
+        NoteWritingScreen(writing, words, onClose = {
+            if (writing.saver.unsaved) model.load() else model.wrote(writing.goodTitle, writing.editor.doc, writing.saver.version)
+            onWritten()
+        })
+        return
     }
     OpenWhenReady(model.opener)
     val shown = model.shown
@@ -118,6 +136,10 @@ fun NoteScreen(model: NoteViewModel, words: DateWords, onBack: () -> Unit) {
                     IconButton(onClick = leave) { Icon(painterResource(R.drawable.ic_arrow_left), stringResource(R.string.back)) }
                 },
                 actions = {
+                    val note = shown?.note
+                    if (note != null && onWrite != null && remember(note) { canWrite(note) }) {
+                        IconButton({ onWrite(note) }) { Icon(painterResource(R.drawable.ic_pencil), stringResource(R.string.edit)) }
+                    }
                     IconButton(onClick = model::load, enabled = !model.loading) {
                         Icon(painterResource(R.drawable.ic_refresh_cw), stringResource(R.string.refresh))
                     }

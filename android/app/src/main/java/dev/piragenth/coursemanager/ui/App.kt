@@ -93,7 +93,8 @@ data class NoteRoute(val id: String)
 @Composable
 fun App(parts: AppParts) {
     val state by parts.sessions.state.collectAsStateWithLifecycle()
-    val drafts = viewModel { Drafts() } // the activity's: it outlives a session the server ends
+    val kept = viewModel { Drafts() } // the activity's: it outlives a session the server ends
+    val drafts = rememberSaveable(saver = kept.keeper(parts)) { kept }
     val taps = viewModel { Taps() } // MainActivity puts them in
     var wasSignedIn by remember { mutableStateOf(false) }
     LaunchedEffect(state) {
@@ -101,6 +102,7 @@ fun App(parts: AppParts) {
         if (wasSignedIn && now is SessionState.SignedOut && !now.ended) { // the Student chose to sign out
             drafts.open = null
             drafts.ofClass = null
+            drafts.closeNote()
             taps.clear()
         }
         wasSignedIn = now is SessionState.SignedIn
@@ -164,6 +166,12 @@ private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
             NoteScreen(
                 viewModel { NoteViewModel(parts.api, parts.files, id, parts.clock) },
                 DateWords(LocalResources.current, model.loaded?.twelveHour == true),
+                writing = model.writing?.takeIf { it.id == id },
+                onWrite = if (model.owner.isEmpty()) null else ({ drafts.write(it, model.owner, parts) }),
+                onWritten = {
+                    drafts.closeNote()
+                    model.load() // its title is in the Course's list
+                },
                 onBack = { nav.popBackStack<NoteRoute>(inclusive = true) },
             )
         }
@@ -191,7 +199,10 @@ private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
     ReminderQuestion(parts.reminders)
 
     val tap = taps.open
-    val formOpen = draft != null || classDraft != null
+    val writing = model.writing
+    val formOpen = draft != null || classDraft != null || writing != null
+    // After signing in again, or after the phone closed the app
+    LaunchedEffect(writing) { if (writing != null) nav.navigate(NoteRoute(writing.id)) { launchSingleTop = true } }
     LaunchedEffect(tap, formOpen) {
         if (tap == null || formOpen) return@LaunchedEffect // it waits until the form closes
         details.close()

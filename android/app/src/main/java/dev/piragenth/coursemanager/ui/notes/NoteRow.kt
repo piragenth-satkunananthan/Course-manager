@@ -33,10 +33,10 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -71,7 +71,7 @@ fun NoteRowView(row: NoteRow, width: Dp) {
 
 /** A Note can be nine lists deep. Its text keeps most of the width: the innermost list has all it needs, and the others share the rest. */
 @Composable
-private fun sideWidths(sides: List<Side>, width: Dp): List<Dp> {
+internal fun sideWidths(sides: List<Side>, width: Dp): List<Dp> {
     val wanted = with(LocalDensity.current) {
         sides.map { if (it is Side.Item) maxOf(24, 10 * it.digits + 14).sp.toDp() else 16.dp }
     }
@@ -82,7 +82,7 @@ private fun sideWidths(sides: List<Side>, width: Dp): List<Dp> {
 }
 
 @Composable
-private fun Marker(marker: String) = Text(
+internal fun Marker(marker: String) = Text(
     marker,
     if (marker == "•") Modifier.clearAndSetSemantics {} else Modifier,
     softWrap = false,
@@ -90,7 +90,7 @@ private fun Marker(marker: String) = Text(
 )
 
 /** Each row as high as a line in the middle of a text: else the items of a list stand closer together than one item's lines. */
-private val WHOLE_LINES = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
+internal val WHOLE_LINES = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 
 @Composable
 private fun Content(row: NoteRow) {
@@ -147,7 +147,7 @@ private fun words(runs: List<Run>, primary: Color, muted: Color, onLink: (String
     }
 }
 
-private fun style(run: Run, primary: Color, muted: Color): SpanStyle {
+internal fun style(run: Run, primary: Color, muted: Color): SpanStyle {
     val lines = listOfNotNull(
         TextDecoration.Underline.takeIf { "underline" in run.marks || run.href != null },
         TextDecoration.LineThrough.takeIf { "strike" in run.marks },
@@ -156,7 +156,8 @@ private fun style(run: Run, primary: Color, muted: Color): SpanStyle {
     return SpanStyle(
         color = if (run.href != null) primary else Color.Unspecified,
         fontWeight = if ("bold" in run.marks) FontWeight.Bold else null,
-        fontStyle = if ("italic" in run.marks) FontStyle.Italic else null,
+        // Slanted here: the font of the Student's phone has no italics and stays upright
+        textGeometricTransform = if ("italic" in run.marks) TextGeometricTransform(skewX = -0.2f) else null,
         fontFamily = if (code) FontFamily.Monospace else null,
         fontSize = if (code) 0.875.em else TextUnit.Unspecified,
         background = if (code) muted else Color.Unspecified,

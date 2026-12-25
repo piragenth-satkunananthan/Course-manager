@@ -533,7 +533,10 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
     /** The open form, once it is known to be this Student's. */
     val draft get() = drafts.open?.takeIf { loaded?.saved == false && it.owner == owner }
 
-    private val owner get() = loaded?.settings?.email?.loginEmail.orEmpty()
+    /** The Note that is being written, once it is known to be this Student's. */
+    val writing get() = drafts.note?.takeIf { it.owner == owner }
+
+    val owner get() = loaded?.settings?.email?.loginEmail.orEmpty()
 
     fun add(type: String) = openForm(type, null)
 
