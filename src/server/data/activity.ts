@@ -156,7 +156,7 @@ export async function listActivity(studentId: string, cursor?: string, filter: A
     ...events.filter((e) => e.kind !== "file_read").map((e) => ({ type: "event" as const, id: e.id, kind: e.kind, text: eventText(e.kind, e.payload), payload: e.kind === "file_unread" ? { ...e.payload, fileId: kept.has(String(e.payload.fileId)) ? e.payload.fileId : null } : e.payload, createdAt: e.createdAt.toISOString() })),
     ...missed.map(({ m, groupSubject, courseId, fileName, photoId, unsureEnc }) => ({
       type: "possibly_missed" as const, inboxMessageId: m.id, senderName: m.senderName, sentAt: m.sentAt.toISOString(), text: [text(m.textEnc), fileName && `File: "${fileName}"`].filter(Boolean).join("\n") || null, groupSubject,
-      reason: m.decision === "possibly_missed" && m.decisionReason ? m.decisionReason + (unsureEnc ? hardToRead(JSON.parse(decrypt(unsureEnc, key)) as string[]) : "") : null, courseId, ...(photoId && { fileId: photoId }), createdAt: (m.possiblyMissedAt ?? m.receivedAt).toISOString(),
+      reason: m.decision === "possibly_missed" && m.decisionReason ? m.decisionReason + (unsureEnc ? hardToRead(JSON.parse(decrypt(unsureEnc, key)) as string[]) : "") : null, courseId, ...(photoId && { fileId: photoId, fileName: fileName! }), createdAt: (m.possiblyMissedAt ?? m.receivedAt).toISOString(),
     })),
     ...unknown.map(({ u, first: f }) => ({
       type: "unknown_course" as const, id: u.id, name: u.name, status: u.status, operations: u.pendingOps.length, createdAt: u.createdAt.toISOString(),

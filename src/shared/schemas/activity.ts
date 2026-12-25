@@ -23,7 +23,7 @@ export const AutoChangeItem = z.object({
 export type AutoChangeItem = z.infer<typeof AutoChangeItem>;
 
 /** `reason` is the AI's, when it called the message possibly missed; `courseId` is the group's Course, for the Add form. */
-export const PossiblyMissedItem = Message.extend({ type: z.literal("possibly_missed"), inboxMessageId: Id, reason: z.string().nullable(), courseId: Id.nullable(), fileId: Id.optional(), // the photo it was read from (#140)
+export const PossiblyMissedItem = Message.extend({ type: z.literal("possibly_missed"), inboxMessageId: Id, reason: z.string().nullable(), courseId: Id.nullable(), fileId: Id.optional(), fileName: z.string().optional(), // the photo it was read from (#140)
   createdAt: z.string() });
 export type PossiblyMissedItem = z.infer<typeof PossiblyMissedItem>;
 export const UnknownCourseItem = z.object({

@@ -36,7 +36,7 @@ class ChatChange(
     override val key get() = id
 }
 
-/** [courseId]: the group's Course. [reason]: the AI's, when it gave one. */
+/** [courseId]: the group's Course. [reason]: the AI's, when it gave one. [fileId] and [fileName]: the photo or scan it was read from. */
 @Serializable
 class PossiblyMissed(
     val inboxMessageId: String,
@@ -46,6 +46,8 @@ class PossiblyMissed(
     val groupSubject: String,
     val reason: String?,
     val courseId: String?,
+    val fileId: String? = null,
+    val fileName: String? = null,
 ) : ActivityItem {
     override val key get() = inboxMessageId
     val message get() = SourceMessage(senderName, sentAt, text, groupSubject)

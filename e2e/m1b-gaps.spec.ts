@@ -4,7 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, type Page, test } from "@playwright/test";
 import { E2E_ENV } from "../playwright.config";
-import { auditLayout, seedCourse, signIn } from "./helpers";
+import { auditLayout, ownStudent, seedCourse, signIn } from "./helpers";
 
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Colombo" }).format(new Date());
 const nowTime = () => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Colombo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
@@ -64,7 +64,10 @@ test.describe("desktop: the week grid", () => {
 
   test("at 1024 px, the narrowest width that shows it, the grid fits: no sideways scroll, targets large enough", async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
-    await signedIn(page);
+    // Its own account: other tests' classes for tomorrow are today's once a run passes midnight, and would share this day's width.
+    const me = ownStudent("gs2");
+    await signIn(page, me.password, me.email);
+    await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
     const { courseId } = await seedCourse(page, "GS2");
     const a = api(page);
     await a.post(`courses/${courseId}/class-sessions`, { kind: "lecture", weekday: weekday(today()), startTime: "10:00", endTime: "12:00" });
