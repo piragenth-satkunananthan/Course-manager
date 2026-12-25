@@ -30,6 +30,7 @@ import dev.piragenth.coursemanager.example
 import dev.piragenth.coursemanager.ui.App
 import dev.piragenth.coursemanager.ui.theme.AppTheme
 import kotlinx.serialization.json.Json
+import mockwebserver3.SocketEffect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -259,7 +260,8 @@ class ActivityTest {
     @Test
     fun `when only Activity gets no answer, it says that what it shows is old`() {
         openActivity()
-        server.pages[activity("all")] = server.lostConnection()
+        // Only this answer: a broken connection takes the others on it along, and then everything is offline.
+        server.pages[activity("all")] = server.page(200).newBuilder().onResponseBody(SocketEffect.CloseStream()).build()
         refresh()
         waitFor("The Activity Log couldn't be loaded. Try again.")
         assertFalse(there("Offline."))
