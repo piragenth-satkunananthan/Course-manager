@@ -110,10 +110,22 @@ data class Occurrence(
 data class OffDay(val kind: String, val name: String?)
 
 @Serializable
-data class AttendanceToday(val unmarked: Int, val red: List<LowAttendance>)
+data class AttendanceToday(val unmarked: Int, val red: List<CourseAttendance>)
 
+/** The server's numbers for one Course, also of `GET /attendance`. The phone never works them out. */
 @Serializable
-data class LowAttendance(val courseId: String, val courseCode: String, val minPercent: Int, val ratePercent: Int?)
+data class CourseAttendance(
+    val courseId: String,
+    val courseCode: String,
+    val colour: String,
+    val minPercent: Int,
+    /** Null without any mark. */
+    val ratePercent: Int?,
+    /** Below 0 the minimum can't be reached. */
+    val canMiss: Int?,
+    val state: String,
+    val needsGroupPick: Boolean,
+)
 
 /** On Home and in Activity. [batchOpen]: how many changes of its batch are still in place. */
 @Serializable
@@ -146,13 +158,33 @@ data class SourceMessage(
 @Serializable
 data class Banner(val kind: String, @Serializable(InstantText::class) val since: Instant?)
 
-/** Of `GET /courses`, which sends archived ones too. */
+/** Of `GET /courses`, which sends archived ones too. Its name, people and Nicknames are shown, and never saved or logged. */
 @Serializable
-data class Course(val id: String, val semesterId: String, val code: String, val colour: String, val archivedAt: String?)
+data class Course(
+    val id: String,
+    val semesterId: String,
+    val code: String,
+    val name: String,
+    val lecturerName: String?,
+    val colour: String,
+    val practicalOfCourseId: String?,
+    val archivedAt: String?,
+    val nicknames: List<Nickname>,
+    val sessionGroups: List<SessionGroup>,
+    val mySessionGroupId: String?,
+) {
+    override fun toString() = "Course"
+}
+
+@Serializable
+data class Nickname(val nickname: String)
+
+@Serializable
+data class SessionGroup(val id: String, val name: String)
 
 /** Of `GET /semesters`. A Course in an archived one counts as archived, though it doesn't say so itself. */
 @Serializable
-data class Semester(val id: String, val archivedAt: String?)
+data class Semester(val id: String, val name: String, val isCurrent: Boolean, val archivedAt: String?)
 
 /** The body of `PUT /assignments/:id/status`. */
 @Serializable

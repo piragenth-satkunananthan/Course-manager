@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Course-manager</string>
 
     <!-- Sign in: the website's own words where it has them (login-form.tsx) -->
@@ -54,7 +54,7 @@
     <string name="check_these">Check these</string>
     <string name="recent_changes">Recent changes (48 h)</string>
     <string name="open_activity">Open Activity</string>
-    <string name="open_attendance">Open Attendance on the website</string>
+    <string name="open_attendance">Open Attendance</string>
 
     <!-- A Deadline -->
     <string name="assignment">Assignment</string>
@@ -180,8 +180,8 @@
     <string name="no_marks_yet">no marks yet</string>
     <string name="attendance_low">%1$s attendance: %2$s (min %3$d%%). You can\'t reach %3$d%% even if you attend every class left.</string>
     <plurals name="classes_to_mark">
-        <item quantity="one">%d class to mark on the website</item>
-        <item quantity="other">%d classes to mark on the website</item>
+        <item quantity="one">%d class to mark</item>
+        <item quantity="other">%d classes to mark</item>
     </plurals>
 
     <!-- Timetable, and a class's details: the website's words where it has them (day-items.tsx, occurrence.tsx) -->
@@ -203,6 +203,94 @@
     <string name="class_not_saved">Your Attendance, the Zoom link and the Recording aren\'t kept on this phone. Connect to see them.</string>
     <string name="no_app_for_link">No app on this phone can open this link</string>
 
+    <!-- Month: the website's words (month-grid.tsx) -->
+    <string name="view_day">Day</string>
+    <string name="view_month">Month</string>
+    <string name="previous_month">Previous month</string>
+    <string name="next_month">Next month</string>
+    <string name="this_month">This month</string>
+    <string name="month_needs_connection">Connect to see this month.</string>
+    <string name="month_not_loaded">This month couldn\'t be loaded. Try again.</string>
+    <string name="see_day">see this day</string>
+    <string name="more_of_them">+%d</string>
+    <plurals name="classes_count">
+        <item quantity="one">%d class</item>
+        <item quantity="other">%d classes</item>
+    </plurals>
+    <string name="no_classes_word">no classes</string>
+    <!-- PluralsCandidate is ignored where the words are the same for one and for many. -->
+    <string name="count_cancelled" tools:ignore="PluralsCandidate">%d cancelled</string>
+    <plurals name="deadlines_count">
+        <item quantity="one">%d Deadline</item>
+        <item quantity="other">%d Deadlines</item>
+    </plurals>
+    <string name="word_overdue">overdue</string>
+    <string name="word_submitted">submitted</string>
+    <!-- Attendance: the website's words (attendance/page.tsx, attendance-line.tsx, mark-rest-present.tsx) -->
+    <string name="to_mark">To mark</string>
+    <string name="attendance_rate">Attendance: %1$s · min %2$d%%</string>
+    <string name="no_marks">No marks yet</string>
+    <string name="can_miss" tools:ignore="PluralsCandidate">You can miss %d more</string>
+    <string name="minimum_unreachable">The minimum can\'t be reached</string>
+    <string name="attendance_close">Close</string>
+    <string name="attendance_below">Below the minimum</string>
+    <string name="attendance_assumes">This assumes you attend every class left.</string>
+    <string name="pick_group">Pick your Session Group on the website so only your classes count.</string>
+    <string name="mark_all">Mark all shown as Present</string>
+    <plurals name="mark_all_title">
+        <item quantity="one">Mark %d class in all Courses as Present?</item>
+        <item quantity="other">Mark %d classes in all Courses as Present?</item>
+    </plurals>
+    <plurals name="mark_all_title_course">
+        <item quantity="one">Mark %1$d class in %2$s as Present?</item>
+        <item quantity="other">Mark %1$d classes in %2$s as Present?</item>
+    </plurals>
+    <string name="mark_all_text">Classes you\'ve already marked stay as they are. You can change any mark afterwards.</string>
+    <string name="mark_all_confirm">Mark as Present</string>
+    <plurals name="all_marked">
+        <item quantity="one">%d class marked Present</item>
+        <item quantity="other">%d classes marked Present</item>
+    </plurals>
+    <string name="marks_unsure">No answer from the server, so these marks may not be saved. Check them once you\'re connected.</string>
+    <string name="attendance_no_courses">No Courses in your current Semester yet.</string>
+    <string name="attendance_caught_up">All caught up: every class so far is marked.</string>
+    <string name="attendance_none">No classes have started yet.</string>
+    <string name="attendance_needs_connection">Connect to see your Attendance.</string>
+    <string name="attendance_not_loaded">Your Attendance couldn\'t be loaded. Try again.</string>
+    <!-- Courses, and one Course: the website's words (courses/page.tsx, weekly-classes.tsx) -->
+    <string name="more">More</string>
+    <string name="courses">Courses</string>
+    <string name="course">Course</string>
+    <string name="archived">Archived</string>
+    <string name="archived_count">Archived (%d)</string>
+    <string name="courses_need_connection">Connect to see your Courses.</string>
+    <string name="course_needs_connection">Connect to see this Course.</string>
+    <string name="course_gone">That Course isn\'t there any more.</string>
+    <string name="part_needs_connection">Connect to see this.</string>
+    <string name="part_not_loaded">This couldn\'t be loaded. Try again.</string>
+    <string name="lecturer">Lecturer</string>
+    <string name="nicknames">Nicknames</string>
+    <string name="practical_of">Practical of %s</string>
+    <string name="practical_course">Practical Course: %s</string>
+    <string name="weekly_classes">Weekly classes</string>
+    <string name="no_weekly_classes">No weekly classes yet.</string>
+    <string name="weekly_class">%1$s %2$s to %3$s %4$s</string>
+    <string name="every_n_weeks" tools:ignore="PluralsCandidate">Every %1$d weeks from week %2$d</string>
+    <string name="from_week">From week %d</string>
+    <string name="from_date">from %s</string>
+    <string name="until_date">until %s</string>
+    <string name="never_met">replaced before it started</string>
+    <string name="other_session_group">Other Session Group</string>
+    <string name="no_deadlines_for">No Deadlines for %s.</string>
+    <string name="no_archived_deadlines">No Assignments or Exams.</string>
+    <string name="notes">Notes</string>
+    <string name="no_notes">No Notes yet.</string>
+    <string name="open_notes">Open Notes on the website</string>
+    <string name="from_whatsapp">WhatsApp</string>
+    <plurals name="attachments_count">
+        <item quantity="one">%d Attachment</item>
+        <item quantity="other">%d Attachments</item>
+    </plurals>
     <!-- What the AI changed -->
     <string name="moved_later">Moved later</string>
     <string name="timetable_changed">Timetable changed</string>

@@ -35,7 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.piragenth.coursemanager.R
 import dev.piragenth.coursemanager.api.AutoChange
-import dev.piragenth.coursemanager.api.LowAttendance
+import dev.piragenth.coursemanager.api.CourseAttendance
 import dev.piragenth.coursemanager.api.SourceMessage
 import dev.piragenth.coursemanager.ui.Badge
 import dev.piragenth.coursemanager.ui.Card
@@ -48,7 +48,7 @@ import dev.piragenth.coursemanager.ui.openWebsite
 import dev.piragenth.coursemanager.ui.theme.Colour
 
 @Composable
-internal fun AttendanceRow(course: LowAttendance) {
+internal fun AttendanceRow(course: CourseAttendance) {
     Card(border = Colour.Destructive) {
         Row(Modifier.semantics(mergeDescendants = true) {}.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(painterResource(R.drawable.ic_triangle_alert), null, Modifier.size(20.dp), tint = Colour.Destructive.value)

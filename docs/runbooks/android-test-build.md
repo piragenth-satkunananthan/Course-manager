@@ -1,6 +1,6 @@
 # Trying the Android app's test build on your phone
 
-For the product owner (#191, #192, #193, #195, #198, #199). It takes about 10 minutes, part 5 needs a day with classes, part 6 needs changes the AI made, and part 4 needs a phone that is left alone for a while. The test build uses the real site and your real account, so a tick in it is a real tick. On the phone it is called **Course-manager (test)** and has an id of its own, so it can be installed beside the real app. **Once the real app is on the phone, tap Not now when the test build asks about reminders, or every reminder comes twice. When you have finished, sign out in it and remove it.**
+For the product owner (#191, #192, #193, #195, #198, #199, #208). It takes about 10 minutes, part 5 needs a day with classes, part 6 needs changes the AI made, and part 4 needs a phone that is left alone for a while. The test build uses the real site and your real account, so a tick in it is a real tick. On the phone it is called **Course-manager (test)** and has an id of its own, so it can be installed beside the real app. **Once the real app is on the phone, tap Not now when the test build asks about reminders, or every reminder comes twice. When you have finished, sign out in it and remove it.**
 
 You need the phone (Android 13 or newer), a USB cable that carries data, and the laptop that has the project.
 
@@ -43,13 +43,13 @@ $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debu
 | 11 | Turn on the phone's dark mode, then its largest text | stay easy to read, with nothing cut off |
 | 12 | Close the app, restart the phone, open the app | still be signed in |
 | 13 | Change your password on the website, then refresh Home | show "You were signed out. Sign in again." |
-| 14 | Sign in again, then App settings → **Sign out** | show Sign in |
+| 14 | Sign in again, then **⋮** → App settings → **Sign out** | show Sign in |
 
 Write down what is wrong or unclear, with a screenshot if you can. Your screenshots show your real Courses and messages: don't put them in a GitHub issue, because the repository is public.
 
 ## 4. Phone reminders
 
-Once the real app is on the phone, do this part only for a ticket that changes reminders. Turn **Phone reminders** off in the real app's App settings first, and on again afterwards.
+Once the real app is on the phone, do this part only for a ticket that changes reminders. Turn **Phone reminders** off in the real app's App settings (under **⋮**) first, and on again afterwards.
 
 These work once the server has its Firebase key. A test build from before #193 shows an alert only as "You have a reminder. Open the app.", so install the new one over it (part 2). You stay signed in.
 
@@ -69,7 +69,7 @@ These work once the server has its Firebase key. A test build from before #193 s
 | 18 | Tap another reminder | open that item |
 | 19 | Wait for an Exam's reminder | show its time and place, with no button |
 | 20 | Change your password on the website, sign in again on the phone and tap **Continue** | get the next reminder |
-| 21 | App settings → turn **Phone reminders** off, then on | get no reminders while it is off, and the next one after it is on |
+| 21 | **⋮** → App settings → turn **Phone reminders** off, then on | get no reminders while it is off, and the next one after it is on |
 | 22 | Turn **Phone reminders** off again and look at Home | say "Phone reminders are off. Reminders come only by email." **Turn on** makes that go away |
 | 23 | Block the app's notifications in the phone's settings, then open the app | say on Home that Android blocks them. **Open the phone's settings** opens the right page, and once they are allowed the sentence is gone |
 | 24 | Wait for the next alert, for example "Google Drive disconnected" (the email comes too). Don't break anything for it | show what is wrong, what to do and when it was found. A tap opens the page of the website that fixes it |
@@ -111,7 +111,23 @@ An Undo here is real: use it on a change that really is wrong, or on one the AI 
 | 44 | Tap a link that ends in "on the website", undo or resolve it there, and come back | open the website's Activity page. The app shows what you did without a refresh |
 | 45 | Turn on airplane mode in Activity, refresh, then close the app and open it | first keep the list, with every button off, then say that the Activity Log isn't kept on this phone |
 
-## 7. Afterwards
+## 7. Month, Attendance and Courses
+
+| | Do this | It should |
+|---|---|---|
+| 46 | **Timetable** → **Month**, and compare it with the website's month | have the same classes and Deadlines on each day. Only Deadlines of archived Courses are missing here |
+| 47 | Tap a few days near the edges of the screen, and go back each time | open the day you tapped, then return to the month |
+| 48 | Turn on TalkBack and swipe through one week | say one sentence for each day, with its classes and Deadlines |
+| 49 | **⋮** → **Attendance**, next to the website's page | show the same rate, minimum and "You can miss" for each Course |
+| 50 | Mark a class under **To mark**, then change it under **All** | leave To mark. The website agrees each time |
+| 51 | Only if you really attended them: choose one Course and tap **Mark all shown as Present** | ask first, with the number, then say how many were marked. Marks you already had stay |
+| 52 | Turn on airplane mode in Attendance and refresh | say it is offline, with the marks and the button off |
+| 53 | **⋮** → **Courses**, open one, then **Edit on the website** | show its details, weekly classes, Deadlines and Notes, then open that Course in the browser |
+| 54 | Open **Archived** and a Course in it | show it, with nothing to tick |
+| 55 | Close the app in airplane mode, open it, and look at Month, Attendance and Courses | show the saved month. The other two ask you to connect |
+| 56 | Turn on the phone's largest text and dark mode, and look at all of them | stay easy to read, with nothing cut off |
+
+## 8. Afterwards
 
 - **Turn USB debugging off**, and Auto Blocker on again. A test build is open to inspection: with USB debugging on, someone with your unlocked phone and a cable could copy your session out of it.
 - Remove the test build when you no longer need it. Signing out first ends its session on the server.

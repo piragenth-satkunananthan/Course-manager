@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import dev.piragenth.coursemanager.PretendServer
+import dev.piragenth.coursemanager.openAppSettings
 import dev.piragenth.coursemanager.reminders.PhoneReminders
 import dev.piragenth.coursemanager.reminders.ReminderState
 import dev.piragenth.coursemanager.session.SessionState
@@ -61,7 +62,7 @@ class ReminderSettingsTest {
     private fun openAppSettings() {
         server.signedIn()
         screen.setContent { AppTheme { App(server.parts) } }
-        screen.onNodeWithContentDescription("App settings").performClick()
+        screen.openAppSettings()
         waitFor("Phone reminders")
     }
 
@@ -107,7 +108,7 @@ class ReminderSettingsTest {
         screen.waitForIdle()
         screen.onNodeWithText("Get reminders on this phone?").assertDoesNotExist()
         assertNull(shadowOf(screen.activity).lastRequestedPermission)
-        screen.onNodeWithContentDescription("App settings").performClick()
+        screen.openAppSettings()
         waitFor("Phone reminders")
         screen.onNode(isToggleable()).assertIsOff()
         screen.onNodeWithText("Open the phone's settings").assertDoesNotExist()

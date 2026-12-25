@@ -3,11 +3,13 @@ package dev.piragenth.coursemanager.ui
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
@@ -22,8 +24,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import dev.piragenth.coursemanager.R
@@ -51,6 +55,25 @@ internal fun Badge(@DrawableRes icon: Int, text: String, colour: Colour, backgro
     ) {
         Icon(painterResource(icon), null, Modifier.size(12.dp), tint = colour.value)
         Text(text, color = colour.value, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+/** A heading that shows and hides what is under it. */
+@Composable
+internal fun Fold(text: String, open: Boolean, onToggle: () -> Unit) {
+    val state = stringResource(if (open) R.string.expanded else R.string.collapsed)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 16.dp)
+            .clickable(role = Role.Button, onClick = onToggle)
+            .heightIn(min = 48.dp)
+            .semantics { stateDescription = state },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(painterResource(if (open) R.drawable.ic_chevron_down else R.drawable.ic_chevron_right), null, Modifier.size(20.dp))
+        Text(text, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
     }
 }
 

@@ -95,7 +95,7 @@ class HomeTest {
             "Auto Changes are paused.",
             "Example Holiday (Holiday). No classes.",
             "EX2030 attendance: 44% (min 80%). You can't reach 80% even if you attend every class left.",
-            "3 classes to mark on the website",
+            "3 classes to mark",
         ).forEach { screen.onNodeWithText(it).assertExists() }
     }
 
@@ -196,13 +196,13 @@ class HomeTest {
     @Test
     fun `a mark brings the warning and the number to mark up to date`() {
         openExample { it.replace("\"unmarked\": 3", "\"unmarked\": 4").replace("\"red\": [", "\"none\": [], \"red\": [], \"before\": [") }
-        screen.onNodeWithText("4 classes to mark on the website").assertExists()
+        screen.onNodeWithText("4 classes to mark").assertExists()
         assertFalse(there("EX2030 attendance"))
         shows("dashboard")
         server.answer(200, example("attendance-weekly").replace("\"present\"", "\"absent\""))
         screen.onNodeWithContentDescription("Mark EX2020 Tutorial Absent").performClick()
         waitFor("EX2030 attendance: 44% (min 80%). You can't reach 80% even if you attend every class left.")
-        screen.onNodeWithText("3 classes to mark on the website").assertExists()
+        screen.onNodeWithText("3 classes to mark").assertExists()
     }
 
     @Test
@@ -306,15 +306,16 @@ class HomeTest {
     @Test
     fun `what the app can't do yet opens on the website`() {
         openExample()
-        val links = mapOf(
-            "Re-link on the website" to "/settings#whatsapp",
-            "3 classes to mark on the website" to "/attendance",
-        )
-        for ((text, page) in links) {
-            screen.onNodeWithText(text).performClick()
-            assertEquals("https://course-manager.piragenth.dev$page", shadowOf(screen.activity).nextStartedActivity.dataString)
-        }
+        screen.onNodeWithText("Re-link on the website").performClick()
+        assertEquals("https://course-manager.piragenth.dev/settings#whatsapp", shadowOf(screen.activity).nextStartedActivity.dataString)
         screen.onNode(hasContentDescription("Mark CA test 1 submitted")).assertDoesNotExist() // an Exam isn't handed in
+    }
+
+    @Test
+    fun `classes to mark opens Attendance in the app`() {
+        openExample()
+        screen.onNodeWithText("3 classes to mark").performClick()
+        waitFor("This assumes you attend every class left.")
     }
 
     @Test

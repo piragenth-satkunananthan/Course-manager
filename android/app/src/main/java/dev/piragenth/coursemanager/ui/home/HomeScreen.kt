@@ -1,12 +1,11 @@
 package dev.piragenth.coursemanager.ui.home
 
-import androidx.compose.foundation.clickable
+import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,7 +21,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -30,10 +28,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -45,7 +41,9 @@ import dev.piragenth.coursemanager.api.Dashboard
 import dev.piragenth.coursemanager.api.Deadline
 import dev.piragenth.coursemanager.api.OffDay
 import dev.piragenth.coursemanager.reminders.PhoneReminders
+import dev.piragenth.coursemanager.ui.AttendanceRoute
 import dev.piragenth.coursemanager.ui.DateWords
+import dev.piragenth.coursemanager.ui.Fold
 import dev.piragenth.coursemanager.ui.Frame
 import dev.piragenth.coursemanager.ui.Loaded
 import dev.piragenth.coursemanager.ui.MainScaffold
@@ -53,7 +51,6 @@ import dev.piragenth.coursemanager.ui.Notice
 import dev.piragenth.coursemanager.ui.NoticeAction
 import dev.piragenth.coursemanager.ui.StudentViewModel
 import dev.piragenth.coursemanager.ui.Tab
-import dev.piragenth.coursemanager.ui.WebsiteLink
 import dev.piragenth.coursemanager.ui.deadlines.DeadlineRow
 import dev.piragenth.coursemanager.ui.deadlines.Details
 import dev.piragenth.coursemanager.ui.deadlines.localDate
@@ -72,7 +69,7 @@ const val HOME_LIST = "home"
 /** The website's dashboard: what is due, today's classes, and what the AI changed. */
 @Composable
 fun HomeScreen(model: StudentViewModel, reminders: PhoneReminders, updates: Updates?, frame: Frame, details: Details) {
-    MainScaffold(stringResource(R.string.home), model, frame) { loaded -> Sections(loaded, model, reminders, updates, details) { frame.onTab(Tab.Activity) } }
+    MainScaffold(stringResource(R.string.home), model, frame) { loaded -> Sections(loaded, model, reminders, updates, frame, details) }
 }
 
 @Composable
@@ -81,8 +78,8 @@ private fun Sections(
     model: StudentViewModel,
     reminders: PhoneReminders,
     updates: Updates?,
+    frame: Frame,
     details: Details,
-    onActivity: () -> Unit,
 ) {
     val context = LocalContext.current
     val dashboard = loaded.dashboard
@@ -104,18 +101,18 @@ private fun Sections(
         for (section in dashboard.sections.distinct()) {
             when (section) {
                 "overdue" -> overdue(loaded, model, words, details)
-                "today" -> today(loaded, model, words, details) { page -> context.openWebsite(page) }
+                "today" -> today(loaded, model, words, details) { frame.onOpen(AttendanceRoute) }
                 "dueSoon" -> dueSoon(loaded, model, words, details)
                 "tbaExams" -> tbaExams(loaded, model, words, details, examsOpen) { examsOpen = !examsOpen }
                 "checkThese" -> if (dashboard.highlightedChanges.isNotEmpty()) {
                     item("check") { Heading(stringResource(R.string.check_these), dashboard.highlightedChanges.size, Colour.Warning) }
                     items(dashboard.highlightedChanges, { "check ${it.id}" }) { AutoChangeRow(it, words, model) }
-                    item("check link") { OpenActivity(onActivity) }
+                    item("check link") { OpenActivity { frame.onTab(Tab.Activity) } }
                 }
                 "recent" -> if (dashboard.recentAutoChanges.isNotEmpty()) {
                     item("recent") { Heading(stringResource(R.string.recent_changes)) }
                     items(dashboard.recentAutoChanges, { "recent ${it.id}" }) { AutoChangeRow(it, words, model) }
-                    item("recent link") { OpenActivity(onActivity) }
+                    item("recent link") { OpenActivity { frame.onTab(Tab.Activity) } }
                 }
                 // A section from a newer server is left out.
             }
@@ -138,7 +135,7 @@ private fun LazyListScope.overdue(loaded: Loaded, model: StudentViewModel, words
     deadlines("overdue", overdue, model, words, details)
 }
 
-private fun LazyListScope.today(loaded: Loaded, model: StudentViewModel, words: DateWords, details: Details, openWebsite: (String) -> Unit) {
+private fun LazyListScope.today(loaded: Loaded, model: StudentViewModel, words: DateWords, details: Details, onAttendance: () -> Unit) {
     item("today") { Heading(stringResource(R.string.today_date, words.day(model.today))) }
     val today = loaded.today(model.now)
     if (today == null) {
@@ -155,19 +152,21 @@ private fun LazyListScope.today(loaded: Loaded, model: StudentViewModel, words: 
     items(attendance.red, { "attendance ${it.courseId}" }) { AttendanceRow(it) }
     item("attendance link") {
         val unmarked = attendance.unmarked
-        WebsiteLink(if (unmarked > 0) pluralStringResource(R.plurals.classes_to_mark, unmarked, unmarked) else stringResource(R.string.open_attendance)) {
-            openWebsite("/attendance")
+        TextButton(onAttendance, Modifier.heightIn(min = 48.dp)) {
+            Text(if (unmarked > 0) pluralStringResource(R.plurals.classes_to_mark, unmarked, unmarked) else stringResource(R.string.open_attendance))
         }
     }
 }
 
+internal fun Resources.offDayKind(kind: String) = when (kind) {
+    "break_week" -> getString(R.string.break_week)
+    "holiday" -> getString(R.string.holiday)
+    else -> unknownWord(kind)
+}
+
 @Composable
 internal fun name(offDay: OffDay): String {
-    val kind = when (offDay.kind) {
-        "break_week" -> stringResource(R.string.break_week)
-        "holiday" -> stringResource(R.string.holiday)
-        else -> unknownWord(offDay.kind)
-    }
+    val kind = LocalResources.current.offDayKind(offDay.kind)
     return offDay.name?.let { "$it ($kind)" } ?: kind
 }
 
@@ -207,22 +206,7 @@ private fun LazyListScope.tbaExams(
 ) {
     val exams = loaded.dashboard.tbaExams
     if (exams.isEmpty()) return
-    item("exams") {
-        val state = stringResource(if (open) R.string.expanded else R.string.collapsed)
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 16.dp)
-                .clickable(role = Role.Button, onClick = onToggle)
-                .heightIn(min = 48.dp)
-                .semantics { stateDescription = state },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(painterResource(if (open) R.drawable.ic_chevron_down else R.drawable.ic_chevron_right), null, Modifier.size(20.dp))
-            Text(stringResource(R.string.exams_tba, exams.size), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-        }
-    }
+    item("exams") { Fold(stringResource(R.string.exams_tba, exams.size), open, onToggle) }
     if (open) deadlines("exam", exams.map { Deadline(Deadline.EXAM, it) }, model, words, details)
 }
 

@@ -27,6 +27,7 @@ import dev.piragenth.coursemanager.PretendServer
 import dev.piragenth.coursemanager.PretendServer.Companion.calendar
 import dev.piragenth.coursemanager.SET_COOKIE
 import dev.piragenth.coursemanager.example
+import dev.piragenth.coursemanager.openAppSettings
 import dev.piragenth.coursemanager.ui.App
 import dev.piragenth.coursemanager.ui.StudentViewModel
 import dev.piragenth.coursemanager.ui.home.HOME_LIST
@@ -478,7 +479,7 @@ class TimetableTest {
         next(6)
         server.pages[calendar("2026-12")] = server.page(200, example("calendar-2026-12"), delayMs = 1000)
         next()
-        screen.onNodeWithContentDescription("App settings").performClick()
+        screen.openAppSettings()
         server.answer(200, """{"success":true}""")
         screen.onNodeWithText("Sign out").performClick()
         waitFor("Sign in to see what's due.")

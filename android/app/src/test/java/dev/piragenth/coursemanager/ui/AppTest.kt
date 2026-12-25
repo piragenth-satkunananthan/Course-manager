@@ -3,6 +3,7 @@ package dev.piragenth.coursemanager.ui
 import android.content.Intent
 import android.os.Bundle
 import android.os.Parcel
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -18,7 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
-import androidx.activity.ComponentActivity
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.piragenth.coursemanager.AppParts
 import dev.piragenth.coursemanager.BuildConfig
 import dev.piragenth.coursemanager.EMAIL
@@ -27,8 +28,8 @@ import dev.piragenth.coursemanager.PretendServer
 import dev.piragenth.coursemanager.SET_COOKIE
 import dev.piragenth.coursemanager.api.ApiResult
 import dev.piragenth.coursemanager.isSignedIn
+import dev.piragenth.coursemanager.openAppSettings
 import dev.piragenth.coursemanager.ui.theme.AppTheme
-import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,7 +60,7 @@ class AppTest {
     private fun openAppSettings() {
         server.signedIn()
         open()
-        screen.onNodeWithContentDescription("App settings").performClick()
+        screen.openAppSettings()
     }
 
     private fun typeAndSignIn() {
@@ -206,7 +207,7 @@ class AppTest {
         typeAndSignIn()
         waitFor("No classes today.")
         server.request()
-        screen.onNodeWithContentDescription("App settings").performClick()
+        screen.openAppSettings()
         server.answer(200, """{"success":true}""")
         screen.onNodeWithText("Sign out").performClick()
         waitFor("Sign in to see what's due.")

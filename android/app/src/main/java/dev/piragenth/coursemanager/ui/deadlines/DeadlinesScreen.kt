@@ -88,7 +88,7 @@ private fun Lists(loaded: Loaded, model: StudentViewModel, details: Details) {
 }
 
 @Composable
-private fun CourseChoice(courses: List<Course>, chosen: Course?, onChoose: (Course?) -> Unit) {
+internal fun CourseChoice(courses: List<Course>, chosen: Course?, onChoose: (Course?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         FilterChip(

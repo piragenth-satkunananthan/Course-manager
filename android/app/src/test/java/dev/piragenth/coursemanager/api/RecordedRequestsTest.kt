@@ -77,6 +77,9 @@ class RecordedRequestsTest {
             path == PretendServer.OLDER -> 200 to example("activity-older")
             path == PretendServer.activity("all") -> 200 to example("activity")
             path.startsWith(PretendServer.activity("")) -> 200 to example("activity-${path.substringAfter("=")}")
+            path == PretendServer.ATTENDANCE -> 200 to example("attendance-all")
+            path == PretendServer.classes(PretendServer.PRACTICAL) -> 200 to example("course-classes")
+            path == PretendServer.notes(PretendServer.PRACTICAL) -> 200 to example("course-notes")
             method == "GET" -> 200 to example(path.substringAfterLast("/"))
             method == "DELETE" || path == "/api/v1/phone" || path.endsWith("/dismiss") -> 204 to null
             path.endsWith("/status") -> 200 to when (val asked = field(body, "status")) {
@@ -86,6 +89,7 @@ class RecordedRequestsTest {
                     .replace(Regex(""""submittedAt": "[^"]*""""), "\"submittedAt\": null")
             }
             path.endsWith("/undo") -> 200 to example("auto-change-undone")
+            path == "/api/v1/attendance/bulk" -> 200 to if (body == "{}") """{"marked":3}""" else example("attendance-bulk")
             method == "POST" && path == "/api/v1/exams" -> 201 to example("exam-new")
             method == "POST" -> 201 to example(if (field(body, "possiblyMissedId") == null) "assignment-new" else "assignment-from-message")
             method == "PATCH" -> 200 to example(if (path.startsWith("/api/v1/exams/")) "exam-edit" else "assignment-edit")
@@ -130,6 +134,14 @@ class RecordedRequestsTest {
             wait(filter.name) { log.items != null }
         }
         return first
+    }
+
+    /** What only an open screen reads. */
+    private fun openScreens() {
+        val model = StudentViewModel(server.parts)
+        model.openAttendance()
+        model.openCourse(PretendServer.PRACTICAL)
+        wait("Attendance and a Course") { model.loaded?.run { attendance != null && course != null } == true }
     }
 
     /** One of today's classes that have begun, because the server takes no mark before that. */
@@ -199,6 +211,9 @@ class RecordedRequestsTest {
         act("clear") { mark(classWith(MARKED_PRESENT), "present") }
         act("extra class") { mark(classWith(EXTRA_EXCUSED), "absent") }
         act("clear extra class") { mark(classWith(EXTRA_EXCUSED), "excused") }
+        openScreens()
+        act("mark all") { markAllPresent(null) }
+        act("mark all of a Course") { markAllPresent(checkNotNull(loaded).courses.single { it.code == "EX2030" }.id) }
         val phone = example("phone-request")
         sessions.changePhone { it + mapOf(PhoneReminders.ASKED to "yes", PhoneReminders.KEY to checkNotNull(field(phone, "key"))) }
         runBlocking {
