@@ -33,6 +33,7 @@ import dev.piragenth.coursemanager.api.Semester
 import dev.piragenth.coursemanager.api.Settings
 import dev.piragenth.coursemanager.api.StatusChange
 import dev.piragenth.coursemanager.api.WeeklyClass
+import dev.piragenth.coursemanager.files.FileOpener
 import dev.piragenth.coursemanager.reminders.ReminderTap
 import dev.piragenth.coursemanager.session.DeadlineRef
 import dev.piragenth.coursemanager.ui.activity.ActivityLog
@@ -169,6 +170,8 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
     /** Undos and dismissed messages on their way to the server, by id. */
     private val pressed = mutableStateMapOf<String, Unit>()
 
+    /** Opens the Class Files of Activity. */
+    val opener = FileOpener(parts.files, viewModelScope)
     val activity = ActivityLog(api, viewModelScope)
 
     /** The Student is on the website, to do what the app can't: whatever was loaded may be old when they are back. */

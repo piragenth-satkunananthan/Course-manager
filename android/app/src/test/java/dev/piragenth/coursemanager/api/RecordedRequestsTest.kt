@@ -8,9 +8,13 @@ import dev.piragenth.coursemanager.PASSWORD
 import dev.piragenth.coursemanager.PretendServer
 import dev.piragenth.coursemanager.SET_COOKIE
 import dev.piragenth.coursemanager.example
+import dev.piragenth.coursemanager.files.Fetched
+import dev.piragenth.coursemanager.files.FileKind
+import dev.piragenth.coursemanager.files.StoredFile
 import dev.piragenth.coursemanager.reminders.PhoneReminders
 import dev.piragenth.coursemanager.ui.StudentViewModel
 import dev.piragenth.coursemanager.ui.activity.ActivityFilter
+import dev.piragenth.coursemanager.ui.notes.NoteViewModel
 import dev.piragenth.coursemanager.waitUntil
 import java.io.File
 import java.time.LocalDate
@@ -64,7 +68,10 @@ class RecordedRequestsTest {
             requests += request
             sent += answered
             val signsIn = request.target == SIGN_IN
-            return server.page(answered.status, answered.reply?.toString().orEmpty()).newBuilder().apply { if (signsIn) addHeader("Set-Cookie", SET_COOKIE) }.build()
+            return server.page(answered.status, answered.reply?.toString().orEmpty()).newBuilder().apply {
+                if (signsIn) addHeader("Set-Cookie", SET_COOKIE)
+                if (answered.status == 302) addHeader("Location", checkNotNull(server.link().headers["Location"])) // it isn't recorded: it is new every time
+            }.build()
         }
     }
 
@@ -80,6 +87,8 @@ class RecordedRequestsTest {
             path == PretendServer.ATTENDANCE -> 200 to example("attendance-all")
             path == PretendServer.classes(PretendServer.PRACTICAL) -> 200 to example("course-classes")
             path == PretendServer.notes(PretendServer.PRACTICAL) -> 200 to example("course-notes")
+            path == PretendServer.note(PretendServer.NOTE) -> 200 to example("note")
+            path.endsWith("/file") -> 302 to null
             method == "GET" -> 200 to example(path.substringAfterLast("/"))
             method == "DELETE" || path == "/api/v1/phone" || path.endsWith("/dismiss") -> 204 to null
             path.endsWith("/status") -> 200 to when (val asked = field(body, "status")) {
@@ -142,6 +151,18 @@ class RecordedRequestsTest {
         model.openAttendance()
         model.openCourse(PretendServer.PRACTICAL)
         wait("Attendance and a Course") { model.loaded?.run { attendance != null && course != null } == true }
+    }
+
+    /** A Note, an Attachment and a Class File. */
+    private fun openFiles() {
+        val note = NoteViewModel(server.parts.api, server.parts.files, PretendServer.NOTE, server.clock)
+        note.load()
+        wait("a Note") { note.shown != null }
+        val files = listOf(StoredFile(FileKind.Attachment, PretendServer.PDF, "Trees, part 1.pdf"), StoredFile(FileKind.ClassFile, "00000000-0000-4000-8000-000000000801", "Example dates.pdf"))
+        for (file in files) {
+            server.sendFile(byteArrayOf(1))
+            assertTrue(file.kind.name, runBlocking { server.parts.files.fetch(file) {} } is Fetched.Ready)
+        }
     }
 
     /** One of today's classes that have begun, because the server takes no mark before that. */
@@ -212,6 +233,7 @@ class RecordedRequestsTest {
         act("extra class") { mark(classWith(EXTRA_EXCUSED), "absent") }
         act("clear extra class") { mark(classWith(EXTRA_EXCUSED), "excused") }
         openScreens()
+        openFiles()
         act("mark all") { markAllPresent(null) }
         act("mark all of a Course") { markAllPresent(checkNotNull(loaded).courses.single { it.code == "EX2030" }.id) }
         val phone = example("phone-request")
@@ -244,9 +266,9 @@ class RecordedRequestsTest {
     fun `every request in the app's code is recorded`() {
         assumeFalse(recording)
         val code = File("src/main/java").walk().filter { it.isFile }.joinToString("\n") { it.readText() }
-        val calls = Regex("""\bapi\s*\.(get|put|patch|post|delete)\b(?:<[^(]*>)?\(\s*"(/[^"]*)"""").findAll(code)
-            .map { it.groupValues[1].uppercase() to "/api/v1${it.groupValues[2]}" }.toList()
-        assertEquals("a path isn't written in its call", Regex("""\bapi\s*\.(get|put|patch|post|delete)\b""").findAll(code).count(), calls.size)
+        val calls = Regex("""\bapi\s*\.(get|link|put|patch|post|delete)\b(?:<[^(]*>)?\(\s*"(/[^"]*)"""").findAll(code)
+            .map { it.groupValues[1].uppercase().replace("LINK", "GET") to "/api/v1${it.groupValues[2]}" }.toList()
+        assertEquals("a path isn't written in its call", Regex("""\bapi\s*\.(get|link|put|patch|post|delete)\b""").findAll(code).count(), calls.size)
         val signInAndOut = Regex("""\bsend\("([A-Z]+)", "(/[^"]*)"""").findAll(code).map { it.groupValues[1] to it.groupValues[2] }.toList()
         assertEquals(2, signInAndOut.size)
         for ((method, path) in calls + signInAndOut) {

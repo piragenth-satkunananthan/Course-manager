@@ -18,6 +18,7 @@ import okhttp3.Callback
 import okhttp3.Cookie
 import okhttp3.Headers
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -57,6 +58,24 @@ class ApiClient(private val server: HttpUrl, private val sessions: Sessions, htt
         body: String?,
         reader: KSerializer<T>,
         signingOut: Boolean = false,
+    ): ApiResult<T> = ask(method, path, body, signingOut) {
+        if (it.ok) ApiResult.Ok(ApiJson.decodeFromString(reader, it.body.ifEmpty { "{}" })) else null // 204 has no body
+    }
+
+    /**
+     * Where the file of `/api/v1[path]` can be read for the next 5 minutes, by anyone who has the address: so it is never
+     * shown, saved or logged. The file itself is fetched without the session, by `StoredFiles`.
+     */
+    suspend fun link(path: String): ApiResult<HttpUrl> =
+        ask("GET", path, null) { reply -> reply.location?.takeIf { reply.status == 302 }?.let { ApiResult.Ok(it) } }
+
+    /** [read] is null for a reply that isn't what was asked for: then the server refused. */
+    private suspend fun <T> ask(
+        method: String,
+        path: String,
+        body: String?,
+        signingOut: Boolean = false,
+        read: (Reply) -> ApiResult.Ok<T>?,
     ): ApiResult<T> {
         val session = sessions.session ?: return ApiResult.SignedOut
         val reply = send(method, "/api/v1$path", body, session) ?: return ApiResult.NoConnection
@@ -66,8 +85,7 @@ class ApiClient(private val server: HttpUrl, private val sessions: Sessions, htt
         }
         if (reply.cookies.isNotEmpty()) withContext(Dispatchers.IO) { sessions.renewed(session, reply.cookies) }
         return try {
-            if (reply.ok) ApiResult.Ok(ApiJson.decodeFromString(reader, reply.body.ifEmpty { "{}" })) // 204 has no body
-            else ApiResult.Refused(reply.status, ApiJson.decodeFromString<ErrorBody>(reply.body).error)
+            read(reply) ?: ApiResult.Refused(reply.status, ApiJson.decodeFromString<ErrorBody>(reply.body).error)
         } catch (_: SerializationException) {
             ApiResult.Refused(reply.status, null)
         }
@@ -148,6 +166,9 @@ private class Reply(val status: Int, headers: Headers, url: HttpUrl, val body: S
 
     /** Every cookie the server set. An empty one clears a cookie, which means nothing here: only a 401 is signed out. */
     val cookies = Cookie.parseAll(url, headers).filter { it.value.isNotEmpty() }.associate { it.name to it.value }
+
+    /** Of a redirect, which is never followed with the session. */
+    val location = headers["Location"]?.toHttpUrlOrNull()?.takeIf { it.isHttps }
 
     /** Better Auth sends its own header; the standard one is read too. */
     val retryAfter = (headers["X-Retry-After"] ?: headers["Retry-After"])?.toIntOrNull()?.takeIf { it > 0 }

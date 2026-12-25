@@ -7,6 +7,8 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import dev.piragenth.coursemanager.api.ApiClient
+import dev.piragenth.coursemanager.files.OpenedFiles
+import dev.piragenth.coursemanager.files.StoredFiles
 import dev.piragenth.coursemanager.reminders.Phone
 import dev.piragenth.coursemanager.reminders.PhoneReminders
 import dev.piragenth.coursemanager.session.SavedCopyStore
@@ -40,6 +42,7 @@ import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
+import okio.Buffer
 import org.junit.rules.ExternalResource
 import org.junit.rules.TemporaryFolder
 
@@ -116,8 +119,8 @@ class FakePhone : Phone {
     }
 }
 
-/** Stands in for the website's server, over real https, and for any other host. */
-class PretendServer : ExternalResource() {
+/** Stands in for the website's server, over real https, and for any other host. [opened]: where opened files are kept, if not with the rest. */
+class PretendServer(private val opened: File? = null) : ExternalResource() {
     private val folder = TemporaryFolder()
     val ours = MockWebServer()
     val other = MockWebServer()
@@ -133,6 +136,12 @@ class PretendServer : ExternalResource() {
 
     /** Never, so that a slow test doesn't get the warning. A test that wants it sets this, then takes [newParts]. */
     var patience = Duration.INFINITE
+
+    private val openedFolder get() = opened ?: File(folder.root, "opened")
+    val openedFiles get() = openedFolder.listFiles().orEmpty().toList()
+
+    /** How much the phone still has room for. */
+    var free = Long.MAX_VALUE
 
     /** What the screens read by themselves, whenever they like: a new Student's. Everything else is answered in the order of [answer]. */
     val pages = ConcurrentHashMap(
@@ -151,6 +160,7 @@ class PretendServer : ExternalResource() {
         pages[ATTENDANCE] = page(200, change(example("attendance-all")))
         pages[classes(PRACTICAL)] = page(200, change(example("course-classes")))
         pages[notes(PRACTICAL)] = page(200, change(example("course-notes")))
+        pages[note(NOTE)] = page(200, change(example("note")))
         for (month in listOf("2026-11", "2026-12")) pages[calendar(month)] = page(200, change(example("calendar-$month")))
     }
 
@@ -202,13 +212,14 @@ class PretendServer : ExternalResource() {
 
     /** The app as it starts, with whatever is on the disk. */
     fun newParts(): AppParts {
-        val sessions = Sessions(SessionStore(sessionFile, key), SavedCopyStore(copyFile), SessionStore(phoneFile, phoneKey))
+        val opened = OpenedFiles(openedFolder)
+        val sessions = Sessions(SessionStore(sessionFile, key), SavedCopyStore(copyFile), SessionStore(phoneFile, phoneKey), opened)
         val api = ApiClient(ours.url("/").newBuilder().host("localhost").build(), sessions, http)
-        return AppParts(sessions, api, PhoneReminders(sessions, api, phone, patience).also { phone.reminders = it }, clock)
+        return AppParts(sessions, api, PhoneReminders(sessions, api, phone, patience).also { phone.reminders = it }, StoredFiles(api, sessions, opened, http) { free }, clock)
     }
 
     /** The released app, version 1, with [other] as GitHub. */
-    fun withUpdates() = with(parts) { AppParts(sessions, api, reminders, clock, Updates(other.url("/releases/latest"), updateFile, clock, http, installed = 1)) }
+    fun withUpdates() = with(parts) { AppParts(sessions, api, reminders, files, clock, Updates(other.url("/releases/latest"), updateFile, clock, http, installed = 1)) }
 
     /** The app of a Student who is already signed in, and has answered whether to get reminders. */
     fun signedIn() {
@@ -218,6 +229,13 @@ class PretendServer : ExternalResource() {
     }
 
     fun page(status: Int, body: String = "{}", delayMs: Long = 0) = MockResponse.Builder().code(status).body(body).headersDelay(delayMs, TimeUnit.MILLISECONDS).build()
+
+    /** Our server's answer for a file: where it can be read, which is at [other]. */
+    fun link(): MockResponse = page(302, "").newBuilder().addHeader("Location", other.url("/files/1?sp=r&sig=a%2Bb%3D").newBuilder().host("localhost").build()).build()
+
+    /** The file itself, from [other]. */
+    fun sendFile(bytes: ByteArray, change: MockResponse.Builder.() -> Unit = {}) =
+        other.enqueue(MockResponse.Builder().code(200).body(Buffer().write(bytes)).apply(change).build())
 
     /** The request arrives, and the connection breaks halfway through the answer. */
     fun lostConnection() = page(200).newBuilder().onResponseBody(SocketEffect.CloseSocket()).build()
@@ -254,6 +272,16 @@ class PretendServer : ExternalResource() {
         fun classes(courseId: String) = "/api/v1/courses/$courseId/class-sessions"
 
         fun notes(courseId: String) = "/api/v1/courses/$courseId/notes"
+
+        /** The Note that has an example, and its first Attachment. */
+        const val NOTE = "00000000-0000-4000-8000-000000000612"
+        const val PDF = "00000000-0000-4000-8000-000000000621"
+
+        fun note(id: String) = "/api/v1/notes/$id"
+
+        fun attachment(id: String) = "/api/v1/attachments/$id/file"
+
+        const val CLASS_FILE = "/api/v1/class-files/00000000-0000-4000-8000-000000000801/file"
 
         fun calendar(month: String) = "/api/v1/calendar?month=$month"
 

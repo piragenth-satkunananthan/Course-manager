@@ -1,5 +1,7 @@
 package dev.piragenth.coursemanager.session
 
+import dev.piragenth.coursemanager.files.OpenedFiles
+import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,7 +23,12 @@ sealed interface SessionState {
  * The one place that knows whether the Student is signed in. The screens follow [state]. Everything else touches the
  * disk, so call it off the main thread.
  */
-class Sessions(private val store: SessionStore, private val copies: SavedCopyStore, private val phone: SessionStore) {
+class Sessions(
+    private val store: SessionStore,
+    private val copies: SavedCopyStore,
+    private val phone: SessionStore,
+    private val files: OpenedFiles,
+) {
     private val current = MutableStateFlow<SessionState>(SessionState.Loading)
     val state: StateFlow<SessionState> = current.asStateFlow()
 
@@ -70,6 +77,14 @@ class Sessions(private val store: SessionStore, private val copies: SavedCopySto
         if (session?.id === used.id) copies.write(copy)
     }
 
+    /** An empty file to fetch one into, unless [used] has ended. Throws when the phone is full. */
+    @Synchronized
+    fun newFile(used: Session): File? = if (session?.id === used.id) files.new() else null
+
+    /** Keeps [new] as [name], unless [used] ended while it was fetched: the next Student may not find it. */
+    @Synchronized
+    fun keepFile(used: Session, new: File, name: String): File? = if (session?.id === used.id) files.keep(new, name) else null
+
     /** Everything saved for the Student is erased here. */
     @Synchronized
     private fun erase(used: Session, next: SessionState) {
@@ -90,9 +105,10 @@ class Sessions(private val store: SessionStore, private val copies: SavedCopySto
         return change(before).also { if (it != before) phone.write(it) }
     }
 
-    /** The offline copy and the reminders' key. That reminders are switched off says nothing about the Student, so it stays. */
+    /** The offline copy, the opened files and the reminders' key. That reminders are switched off says nothing about the Student, so it stays. */
     private fun forget() {
         copies.delete()
+        files.deleteAll()
         val off = phone.read().orEmpty().filterKeys { it == REMINDERS_OFF }
         if (off.isEmpty()) phone.delete() else phone.write(off)
     }
