@@ -202,6 +202,7 @@ class RecordedRequestsTest {
         press("apply") { apply(applied) }
         val unknown = activity.filterIsInstance<UnknownCourse>().single { it.status == "open" }
         press("nickname") { nicknameOf(unknown, checkNotNull(loaded).courses.single { it.id == field(example("unknown-nickname-request"), "courseId") }) }
+        wait("nickname is done") { !model.isPressed(unknown.id) } // until then its buttons are off
         press("ignore") { ignore(unknown) }
         press("undo a batch") { undoBatch(activity.filterIsInstance<ClassFile>().first { it.changes.isNotEmpty() }.changes.first().batchId) }
         press("clear the chat") { clearChat() }
