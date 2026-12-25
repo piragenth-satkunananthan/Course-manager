@@ -1,6 +1,6 @@
 # Class photos: reading photos and scanned PDFs from a Class Group
 
-> **Status: draft, waiting for the product owner.** Nothing is built. It would replace "Photos and scanned PDFs (second step)" in [class-files.md](class-files.md), and be built as #140.
+> **Status: approved by the product owner on 2026-12-25, P1–P6 as recommended.** Not built yet. It replaces "Photos and scanned PDFs (second step)" in [class-files.md](class-files.md), and is built as #140. Decision record: [ADR-0010](../adr/0010-azure-reads-class-photos.md).
 
 NVIDIA has refused every image since at least 2026-12-19. In the test of 2026-12-25 ([class-photo-test.md](../class-photo-test.md)) Azure's text reader and the app's own AI got every dated item right. Weekly timetable grids failed.
 
@@ -17,9 +17,9 @@ a photo in a Class Group that is switched on (P2), or a PDF without text
        └─ a word of a code, date or time that Azure is unsure of → Possibly Missed
 ```
 
-## Decisions for the product owner
+## Decisions
 
-| # | Question | Recommended |
+| # | Question | Decided |
 |---|---|---|
 | P1 | Who turns the picture into text? | **Azure Document Intelligence, free plan (F0), Central India**, in the Azure account the app already uses. NVIDIA still gets only text. |
 | P2 | Which photos are sent? | **Every photo in the Class Groups the Student switches on, one switch per group, off at first.** Meant for a notices group: a chatty group has personal photos, and the app can't tell before reading. |
@@ -36,7 +36,7 @@ a photo in a Class Group that is switched on (P2), or a PDF without text
 
 ## Access
 
-The main VM's managed identity gets a role on this one resource, so no Azure key is stored. This needs a named address on the resource; the test resource is replaced or changed for it. Both are production steps, done only after approval, with a short ADR (0010).
+The main VM's managed identity gets a role on this one resource, so no Azure key is stored. This needs a named address on the resource; the test resource is replaced or changed for it. Both are production steps, approved on 2026-12-25.
 
 ## Before it is switched on
 
