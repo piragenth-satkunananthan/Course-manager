@@ -9,6 +9,7 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -37,6 +38,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
@@ -44,10 +46,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h4000dp-mdpi")
 class AttachmentsTest : OpenedApp() {
-    private var picked = 0
-
     private fun open() {
-        Robolectric.buildContentProvider(FilesApp::class.java).create("files.example")
         openHome { it.replace("Trees, part 1.pdf", "Old name.pdf") } // so the reply's own name shows that it was added
         screen.openFromMore("Courses")
         waitForScreen(COURSES_LIST)
@@ -58,24 +57,13 @@ class AttachmentsTest : OpenedApp() {
         waitForScreen(dev.piragenth.coursemanager.ui.notes.NOTE)
     }
 
-    /** What the picker gives back: [read] is what the file's own app does. */
-    private fun file(name: String, size: Long? = null, read: () -> InputStream): Uri {
-        val address = Uri.parse("content://files.example/${picked++}")
-        FilesApp.about[address] = name to size
-        shadowOf(screen.activity.applicationContext.contentResolver).registerInputStreamSupplier(address) { read() }
-        return address
-    }
+    private fun file(name: String, size: Long? = null, read: () -> InputStream) = FilesApp.file(name, size, read)
 
     private fun file(name: String, bytes: ByteArray) = file(name, bytes.size.toLong()) { ByteArrayInputStream(bytes) }
 
     private fun pick(vararg files: Uri): Intent {
         tap("Add Attachment")
-        val asked = shadowOf(screen.activity).nextStartedActivityForResult.intent
-        val chosen = Intent().apply {
-            clipData = ClipData.newRawUri("", files.first()).apply { files.drop(1).forEach { addItem(ClipData.Item(it)) } }
-        }
-        screen.runOnUiThread { shadowOf(screen.activity).receiveResult(asked, if (files.isEmpty()) Activity.RESULT_CANCELED else Activity.RESULT_OK, chosen) }
-        return asked
+        return screen.activity.choose(*files)
     }
 
     private fun stored(status: Int = 201) = server.other.enqueue(server.page(status, ""))
@@ -182,6 +170,14 @@ class AttachmentsTest : OpenedApp() {
         waitFor("The phone couldn't read this file.")
         tap("Dismiss")
         gone("Locked.pdf")
+        pick(Uri.parse("content://${FilesApp.NAME}/unknown")) // its app fails when asked for the name
+        waitFor("Only PDF, Word, Excel, PowerPoint and photo (PNG or JPG) Attachments can be added")
+        tap("Dismiss")
+        gone("unknown")
+        pick(file("Broken.pdf") { throw IllegalStateException("that app has a mistake") })
+        waitFor("The phone couldn't read this file.")
+        tap("Dismiss")
+        gone("Broken.pdf")
         server.answer(server.ticket())
         var times = 0
         pick(file("Shrinks.pdf") { ByteArrayInputStream(ByteArray(if (times++ == 0) 5 else 2)) })
@@ -241,6 +237,15 @@ class AttachmentsTest : OpenedApp() {
     }
 }
 
+/** The phone's picker gives back [files], or nothing. Returns what the app asked it. */
+fun ComponentActivity.choose(vararg files: Uri): Intent {
+    val asked = shadowOf(this).nextStartedActivityForResult.intent
+    val chosen = Intent()
+    if (files.isNotEmpty()) chosen.clipData = ClipData.newRawUri("", files.first()).apply { files.drop(1).forEach { addItem(ClipData.Item(it)) } }
+    runOnUiThread { shadowOf(this).receiveResult(asked, if (files.isEmpty()) Activity.RESULT_CANCELED else Activity.RESULT_OK, chosen) }
+    return asked
+}
+
 /** Another app's files: their names and sizes. */
 class FilesApp : ContentProvider() {
     override fun onCreate() = true
@@ -259,6 +264,16 @@ class FilesApp : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
 
     companion object {
-        val about = mutableMapOf<Uri, Pair<String, Long?>>()
+        const val NAME = "files.example"
+        private val about = mutableMapOf<Uri, Pair<String, Long?>>()
+
+        /** A file to choose: [read] is what its app does when it is opened. */
+        fun file(name: String, size: Long?, read: () -> InputStream): Uri {
+            Robolectric.buildContentProvider(FilesApp::class.java).create(NAME)
+            val address = Uri.parse("content://$NAME/${about.size}")
+            about[address] = name to size
+            shadowOf(RuntimeEnvironment.getApplication().contentResolver).registerInputStreamSupplier(address) { read() }
+            return address
+        }
     }
 }

@@ -226,7 +226,7 @@ class StoredFiles(
         } catch (e: IOException) {
             unreadable = true
             throw e
-        } catch (e: SecurityException) {
+        } catch (e: RuntimeException) { // its app decides what it throws
             unreadable = true
             throw IOException(e)
         }

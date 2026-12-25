@@ -48,12 +48,16 @@ import dev.piragenth.coursemanager.ui.courses.COURSE
 import dev.piragenth.coursemanager.ui.courses.COURSES_LIST
 import dev.piragenth.coursemanager.ui.deadlines.DEADLINES_LIST
 import dev.piragenth.coursemanager.ui.home.HOME_LIST
+import dev.piragenth.coursemanager.ui.notes.FilesApp
 import dev.piragenth.coursemanager.ui.notes.NOTE
+import dev.piragenth.coursemanager.ui.notes.choose
 import dev.piragenth.coursemanager.ui.search.SEARCH_LIST
 import dev.piragenth.coursemanager.ui.theme.AppTheme
 import dev.piragenth.coursemanager.ui.theme.Colour
 import dev.piragenth.coursemanager.ui.timetable.TIMETABLE_LIST
+import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.milliseconds
 import org.junit.Assert.assertEquals
@@ -417,6 +421,33 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         screen.onNodeWithContentDescription("Refresh").performClick()
         waitFor("Notes aren't kept on this phone. Connect to read them.")
         check("note-offline", "Notes aren't kept on this phone. Connect to read them.", "Try again")
+    }
+
+    @Test
+    fun `adding and deleting Attachments`() {
+        openFull()
+        openNote()
+        screen.waitUntil(10_000) { screen.onAllNodes(hasTestTag(NOTE)).fetchSemanticsNodes().isNotEmpty() }
+        screen.onNodeWithTag(NOTE).performScrollToNode(hasText("Add Attachment"))
+        check("attachments", "Add Attachment")
+        server.answer(server.ticket())
+        server.other.enqueue(server.page(201, "", delayMs = 60_000))
+        screen.onNodeWithText("Add Attachment").performClick()
+        fun file(name: String) = FilesApp.file(name, 3) { ByteArrayInputStream(ByteArray(3)) }
+        screen.activity.choose(file("மரங்கள் Notes.zip"), FilesApp.file("Locked.pdf", 3) { throw IOException("no") }, file("Trees, part 2.pdf"))
+        screen.waitUntil(10_000) { screen.waitForIdle(); server.other.requestCount == 1 }
+        val refused = "Only PDF, Word, Excel, PowerPoint and photo (PNG or JPG) Attachments can be added"
+        checkList(NOTE, "attachment-refused", refused)
+        checkList(NOTE, "attachment-unreadable", "The phone couldn't read this file. Try again, or choose it again.")
+        screen.onNodeWithTag(NOTE).performScrollToNode(hasContentDescription("Adding Trees, part 2.pdf"))
+        check("attachment-adding")
+        screen.onNodeWithContentDescription("Back").performClick()
+        checkDialog("attachment-leaving", "Stop adding Attachments?", "Keep adding", "Stop")
+        screen.onNodeWithText("Keep adding").performClick()
+        screen.onNodeWithTag(NOTE).performScrollToNode(hasContentDescription("Actions for Lab answers.docx"))
+        screen.onNodeWithContentDescription("Actions for Lab answers.docx").performClick()
+        screen.onNodeWithText("Delete").performClick()
+        checkDialog("attachment-delete", "Delete Lab answers.docx?", "The Attachment is deleted. It can't be undone.", "Cancel", "Delete")
     }
 
     @Test

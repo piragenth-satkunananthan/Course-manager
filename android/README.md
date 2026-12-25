@@ -33,7 +33,7 @@ The test build is `dev.piragenth.coursemanager.test`. Only a release from GitHub
 | `session/` | `Sessions`: whether the Student is signed in. `SessionStore`: the encrypted file |
 | `reminders/` | `PhoneReminders`: whether the server may send this phone reminders. `ReminderNotifications`: shows one from its encrypted message, without calling the server. `ReminderService`: what Firebase calls |
 | `updates/` | `Updates`: asks GitHub at most once a day whether there is a newer version. Off in the test build |
-| `files/` | `StoredFiles` fetches an Attachment or a Class File: `ApiClient.link` asks our server where it is, and a connection without the session gets it. `OpenedFiles` keeps it in the cache until sign-out, at most 100 MB. `OpenFile` starts the phone's viewer |
+| `files/` | `StoredFiles` fetches an Attachment or a Class File: `ApiClient.link` asks our server where it is, and a connection without the session gets it. `OpenedFiles` keeps it in the cache until sign-out, at most 100 MB. `Uploader` adds files to a Note: it asks our server for a place, puts the file there without the session, and lets the server check it. `OpenFile` starts the phone's viewer |
 | `ui/` | `App`: Sign in or the signed-in screens, and their routes. `Links`: which screen a link of the website opens. `StudentViewModel`: what they all show, and every change. One folder per screen |
 | `ui/settings/` | App settings, and `ReminderTimes`: the website's reminder settings, read on their own and in memory only. A save sends only what was chosen |
 | `ui/timetable/` | The day and month. `ClassDraft`: the open form for one class. `ClassChanges`: sends a cancel, a move, an extra class or a Zoom link; after an answer that got lost it looks before it sends again |

@@ -49,7 +49,7 @@ fun ContentResolver.picked(address: Uri): PickedFile {
             row.getColumnIndex(OpenableColumns.DISPLAY_NAME).let { if (it >= 0) name = row.getString(it) ?: name }
             row.getColumnIndex(OpenableColumns.SIZE).let { if (it >= 0 && !row.isNull(it)) size = row.getLong(it) }
         }
-    } catch (_: SecurityException) {
+    } catch (_: RuntimeException) { // that app decides what it throws
         // It can't be opened either, and that is what the Student is told.
     }
     return PickedFile(name, size) { openInputStream(address) }
@@ -174,7 +174,7 @@ class Uploader(
         }
     } catch (_: IOException) {
         null
-    } catch (_: SecurityException) {
+    } catch (_: RuntimeException) { // its app decides what it throws: no access any more, for one
         null
     }
 }

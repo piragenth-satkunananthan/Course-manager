@@ -11,6 +11,7 @@ import dev.piragenth.coursemanager.example
 import dev.piragenth.coursemanager.exampleText
 import dev.piragenth.coursemanager.files.Fetched
 import dev.piragenth.coursemanager.files.FileKind
+import dev.piragenth.coursemanager.files.PickedFile
 import dev.piragenth.coursemanager.files.StoredFile
 import dev.piragenth.coursemanager.reminders.PhoneReminders
 import dev.piragenth.coursemanager.ui.StudentViewModel
@@ -74,7 +75,8 @@ class RecordedRequestsTest {
             sent += answered
             val signsIn = request.target == SIGN_IN
             if (request.target == ASK && answered.status == 200) return server.pieces(checkNotNull(answered.reply).jsonArray.joinToString("") { "data: $it\n\n" })
-            return server.page(answered.status, answered.reply?.toString().orEmpty()).newBuilder().apply {
+            val storage = server.other.url("/upload").newBuilder().host("localhost").build().toString()
+            return server.page(answered.status, answered.reply?.toString().orEmpty().replace("https://storage.example/upload", storage)).newBuilder().apply {
                 if (signsIn) addHeader("Set-Cookie", SET_COOKIE)
                 if (answered.status == 302) addHeader("Location", checkNotNull(server.link().headers["Location"])) // it isn't recorded: it is new every time
             }.build()
@@ -108,6 +110,9 @@ class RecordedRequestsTest {
             path == "/api/v1/session-changes" && field(body, "kind") == "cancel" -> 201 to example("class-cancel")
             path == "/api/v1/session-changes" -> 201 to example(if (field(body, "kind") == "extra") "class-extra" else "class-move")
             method == "PATCH" && path.startsWith("/api/v1/session-changes/") -> 200 to example("class-move-edit")
+            path == "/api/v1/notes/${PretendServer.NOTE}/attachments" -> 201 to example("attachment-ticket")
+            path.startsWith("/api/v1/attachments/") && path.endsWith("/complete") -> 200 to example("attachment")
+            path == "/api/v1/attachments/$NO_ATTACHMENT" -> 404 to example("attachment-gone") // the replay has no storage to delete from
             method == "DELETE" || path == "/api/v1/phone" || path.endsWith("/dismiss") -> 204 to null
             path.endsWith("/status") -> 200 to when (val asked = field(body, "status")) {
                 DeadlineItem.SUBMITTED -> example("assignment-status")
@@ -177,6 +182,11 @@ class RecordedRequestsTest {
         note.load()
         wait("a Note") { note.shown != null }
         val files = listOf(StoredFile(FileKind.Attachment, PretendServer.PDF, "Trees, part 1.pdf"), StoredFile(FileKind.ClassFile, "00000000-0000-4000-8000-000000000801", "Example dates.pdf"))
+        note.uploader.add(listOf(PickedFile("Trees, part 2.pdf", 5) { "%PDF-".byteInputStream() }))
+        server.other.enqueue(server.page(201, ""))
+        wait("an Attachment is added") { note.uploader.all.isEmpty() }
+        note.delete(Attachment(NO_ATTACHMENT, "Gone.pdf", "application/pdf", 1, null, server.clock.instant()))
+        wait("an Attachment is deleted") { note.deleted != null }
         for (file in files) {
             server.sendFile(byteArrayOf(1))
             assertTrue(file.kind.name, runBlocking { server.parts.files.fetch(file) {} } is Fetched.Ready)
@@ -380,6 +390,7 @@ class RecordedRequestsTest {
     private companion object {
         const val SIGN_IN = "/api/auth/sign-in/email"
         const val ASK = "/api/v1/assistant/messages"
+        const val NO_ATTACHMENT = "00000000-0000-4000-8000-000000000699"
         const val REPORT = "00000000-0000-4000-8000-000000000303"
         const val CA_TEST = "00000000-0000-4000-8000-000000000311"
         const val MARKED_ABSENT = "00000000-0000-4000-8000-000000000201"
