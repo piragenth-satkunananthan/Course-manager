@@ -4,22 +4,26 @@
 //   npx vitest run --project integration tests/integration/api-examples.test.ts -u
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import * as activity from "@/app/api/v1/activity/route";
 import * as assignment from "@/app/api/v1/assignments/[id]/route";
 import * as status from "@/app/api/v1/assignments/[id]/status/route";
 import * as deleteAccount from "@/app/api/v1/account/delete/route";
 import * as dashboard from "@/app/api/v1/dashboard/route";
 import * as assignments from "@/app/api/v1/assignments/route";
 import * as attendance from "@/app/api/v1/attendance/route";
+import * as undo from "@/app/api/v1/auto-changes/[id]/undo/route";
 import * as calendar from "@/app/api/v1/calendar/route";
 import * as courses from "@/app/api/v1/courses/route";
 import * as exams from "@/app/api/v1/exams/route";
+import * as exam from "@/app/api/v1/exams/[id]/route";
 import * as phone from "@/app/api/v1/phone/route";
+import * as dismiss from "@/app/api/v1/possibly-missed/[id]/dismiss/route";
 import * as semesters from "@/app/api/v1/semesters/route";
 import * as settings from "@/app/api/v1/settings/route";
 import { pool } from "@/server/db/client";
 import type { Banner } from "@/shared/schemas/dashboard";
 import { PASSWORD, resetData } from "./api";
-import { BANNERS, DELETED, EMAIL, NOW, REPORT, seedAccount, seedBreakWeek, seedDashboard, seedHealthy, seedLists, seedTimetable } from "./api-examples-seed";
+import { BANNERS, CA_TEST, DELETED, EMAIL, isFiller, KEPT, MOVED, NOTHING_MUCH, NOW, REPORT, seedAccount, seedActivity, seedBreakWeek, seedDashboard, seedHealthy, seedLists, seedTimetable } from "./api-examples-seed";
 import { AppClient } from "./app-client";
 
 let app: AppClient;
@@ -31,6 +35,9 @@ const home = async () => {
   expect(res.status).toBe(200);
   return res.json;
 };
+const NEW_ID = "00000000-0000-4000-8000-000000000399"; // in place of a random one
+/** An error as an example: its request's id is random. */
+const errorText = (json: { error: object }) => text({ error: { ...json.error, requestId: "00000000-0000-4000-8000-000000000000" } });
 const setStatus = (body: unknown, id = REPORT, origin?: string) => app.call(status.PUT, "PUT", `/api/v1/assignments/${id}/status`, { id, body, origin });
 
 beforeEach(async () => {
@@ -141,6 +148,76 @@ it("an Assignment added, changed, refused and deleted, with the very bodies the 
   await expect(text(empty.json)).toMatchFileSnapshot(example("assignment-empty"));
   const deleted = await app.call(assignment.DELETE, "DELETE", `${one(REPORT)}?expectedVersion=${changed.json.version}`, { id: REPORT });
   expect([deleted.status, deleted.json]).toEqual([204, null]);
+});
+
+it("an Exam added, changed to TBA, refused and deleted, with the very bodies the app sends", async () => {
+  await seedDashboard();
+  await app.signIn(EMAIL, PASSWORD);
+  const added = await app.call(exams.POST, "POST", "/api/v1/exams", { body: request("exam-new-request") });
+  expect(added.status).toBe(201);
+  await expect(text({ ...added.json, id: NEW_ID })).toMatchFileSnapshot(example("exam-new"));
+  const change = (body: unknown) => app.call(exam.PATCH, "PATCH", `/api/v1/exams/${CA_TEST}`, { id: CA_TEST, body });
+  const undated = await change(request("exam-no-date-request"));
+  expect(undated.status).toBe(400);
+  await expect(errorText(undated.json)).toMatchFileSnapshot(example("exam-no-date"));
+  const changed = await change(request("exam-edit-request"));
+  expect(changed.status).toBe(200);
+  await expect(text(changed.json)).toMatchFileSnapshot(example("exam-edit"));
+  const deleted = await app.call(exam.DELETE, "DELETE", `/api/v1/exams/${CA_TEST}?expectedVersion=${changed.json.version}`, { id: CA_TEST });
+  expect([deleted.status, deleted.json]).toEqual([204, null]);
+});
+
+it("an Exam that changed meanwhile, with the very body the app sends", async () => {
+  await seedDashboard();
+  await app.signIn(EMAIL, PASSWORD);
+  const change = (body: unknown) => app.call(exam.PATCH, "PATCH", `/api/v1/exams/${CA_TEST}`, { id: CA_TEST, body });
+  expect((await change({ expectedVersion: 1, date: "2026-11-24", location: "Hall 4" })).status).toBe(200);
+  const refused = await change(request("exam-edit-request"));
+  expect(refused.status).toBe(409);
+  await expect(errorText(refused.json)).toMatchFileSnapshot(example("exam-changed"));
+});
+
+it("the Activity Log, with every kind of entry, and its second page", async () => {
+  await seedActivity();
+  await app.signIn(EMAIL, PASSWORD);
+  const page = async (query: string) => {
+    const { status, json } = await app.call(activity.GET, "GET", `/api/v1/activity?${query}`);
+    expect(status).toBe(200);
+    return json;
+  };
+  const first = await page("filter=all");
+  expect(first.items).toHaveLength(50);
+  expect(isFiller(first.items.at(-1))).toBe(true);
+  // The example leaves the fillers out: they are all alike. Nothing else differs.
+  await expect(text({ ...first, items: first.items.filter((i: { id?: string }) => !isFiller(i)) })).toMatchFileSnapshot(example("activity"));
+  const older = await page(`filter=all&cursor=${encodeURIComponent(first.nextCursor)}`);
+  await expect(text(older)).toMatchFileSnapshot(example("activity-older"));
+  for (const filter of ["changes", "attention"]) await expect(text(await page(`filter=${filter}`))).toMatchFileSnapshot(example(`activity-${filter}`));
+});
+
+it("an Auto Change undone, and one that can't be", async () => {
+  await seedActivity();
+  await app.signIn(EMAIL, PASSWORD);
+  const press = (id: string) => app.call(undo.POST, "POST", `/api/v1/auto-changes/${id}/undo`, { id, body: {} });
+  const undone = await press(MOVED);
+  expect(undone.status).toBe(200);
+  await expect(text(undone.json)).toMatchFileSnapshot(example("auto-change-undone"));
+  const blocked = await press(KEPT);
+  expect(blocked.status).toBe(409);
+  await expect(errorText(blocked.json)).toMatchFileSnapshot(example("undo-blocked"));
+});
+
+it("an Assignment added from a Possibly Missed message, once, and a message dismissed", async () => {
+  await seedActivity();
+  await app.signIn(EMAIL, PASSWORD);
+  const add = () => app.call(assignments.POST, "POST", "/api/v1/assignments", { body: request("assignment-from-message-request") });
+  const added = await add();
+  expect(added.status).toBe(201);
+  await expect(text({ ...added.json, id: NEW_ID })).toMatchFileSnapshot(example("assignment-from-message"));
+  const again = await add();
+  expect(again.status).toBe(409);
+  await expect(errorText(again.json)).toMatchFileSnapshot(example("message-already-added"));
+  expect(await app.call(dismiss.POST, "POST", `/api/v1/possibly-missed/${NOTHING_MUCH}/dismiss`, { id: NOTHING_MUCH, body: {} })).toMatchObject({ status: 204, json: null });
 });
 
 it("Attendance marked too early, marked and cleared, with the very bodies the app sends", async () => {

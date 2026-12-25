@@ -31,7 +31,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -45,8 +44,6 @@ import dev.piragenth.coursemanager.ui.DateWords
 import dev.piragenth.coursemanager.ui.Loaded
 import dev.piragenth.coursemanager.ui.Small
 import dev.piragenth.coursemanager.ui.StudentViewModel
-import dev.piragenth.coursemanager.ui.WebsiteLink
-import dev.piragenth.coursemanager.ui.openWebsite
 import dev.piragenth.coursemanager.ui.theme.Colour
 import dev.piragenth.coursemanager.ui.timetable.key
 
@@ -98,12 +95,9 @@ fun DeadlineDetails(details: Details, loaded: Loaded, model: StudentViewModel, w
             Part(R.string.topics, item.topics)
             Part(R.string.description, item.description)
             if (loaded.saved) Small(stringResource(R.string.details_not_saved), Modifier.padding(top = 12.dp))
-            if (deadline.isAssignment) {
-                Status(item, model)
-                EditOrDelete(item, model, details::close)
-            } else {
-                EditOnWebsite(item)
-            }
+            if (deadline.isAssignment) Status(item, model)
+            // A type from a newer server has no form here.
+            if (deadline.isAssignment || deadline.type == Deadline.EXAM) EditOrDelete(deadline, model, details::close)
         }
     }
 }
@@ -140,19 +134,20 @@ private fun Status(item: DeadlineItem, model: StudentViewModel) {
             }
         }
     }
-    if (!model.canChange) Small(stringResource(R.string.changes_need_connection))
 }
 
 @Composable
-private fun EditOrDelete(item: DeadlineItem, model: StudentViewModel, close: () -> Unit) {
+private fun EditOrDelete(deadline: Deadline, model: StudentViewModel, close: () -> Unit) {
     var deleting by rememberSaveable { mutableStateOf(false) }
+    val item = deadline.item
     val enabled = model.canChange && !model.isChanging(item)
+    if (!model.canChange) Small(stringResource(R.string.changes_need_connection), Modifier.padding(top = 16.dp))
     FlowRow(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
         OutlinedButton({ deleting = true }, Modifier.heightIn(min = 48.dp), enabled) { Text(stringResource(R.string.delete)) }
         Button(
             onClick = {
                 close()
-                model.editAssignment(item)
+                model.edit(deadline)
             },
             Modifier.heightIn(min = 48.dp),
             enabled,
@@ -168,17 +163,11 @@ private fun EditOrDelete(item: DeadlineItem, model: StudentViewModel, close: () 
             TextButton(
                 onClick = {
                     close() // or it covers the message
-                    model.delete(item)
+                    model.delete(deadline)
                 },
                 enabled = enabled,
                 colors = ButtonDefaults.textButtonColors(contentColor = Colour.Destructive.value),
-            ) { Text(stringResource(R.string.delete_assignment)) }
+            ) { Text(stringResource(if (deadline.isAssignment) R.string.delete_assignment else R.string.delete_exam)) }
         },
     )
-}
-
-@Composable
-private fun EditOnWebsite(exam: DeadlineItem) {
-    val context = LocalContext.current
-    WebsiteLink(stringResource(R.string.edit_on_website)) { context.openWebsite("/exams#exam-${exam.id}") }
 }

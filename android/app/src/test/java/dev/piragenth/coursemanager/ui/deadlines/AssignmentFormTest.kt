@@ -77,7 +77,8 @@ class AssignmentFormTest {
 
     private fun openNew() {
         open()
-        screen.onNodeWithContentDescription("Add Assignment").performClick()
+        screen.onNodeWithContentDescription("Add").performClick()
+        tap("Add Assignment")
         waitFor("Course (required)")
     }
 
@@ -280,7 +281,8 @@ class AssignmentFormTest {
         openNew()
         screen.onNodeWithContentDescription("Close").performClick()
         waitForNo("Course (required)")
-        screen.onNodeWithContentDescription("Add Assignment").performClick()
+        screen.onNodeWithContentDescription("Add").performClick()
+        tap("Add Assignment")
         waitFor("Course (required)")
         screen.onNode(hasText("Group work") and isToggleable()).assertIsOff()
         field("Title (required)").performTextInput("L")
@@ -338,7 +340,7 @@ class AssignmentFormTest {
         server.disconnect()
         screen.onNodeWithContentDescription("Refresh").performClick()
         waitFor("Offline.")
-        screen.onNodeWithContentDescription("Add Assignment").assertDoesNotExist()
+        screen.onNodeWithContentDescription("Add").assertDoesNotExist()
         screen.onAllNodesWithText("Group report")[0].performClick()
         waitFor("Changes are off until you're connected.")
         for (button in listOf("Edit", "Delete")) screen.onNodeWithText(button).assert(isNotEnabled())

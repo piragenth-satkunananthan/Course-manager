@@ -2,13 +2,14 @@
 import { withDefaultDueTime } from "@/server/domain/defaults";
 import { getPrefs } from "./settings";
 import { and, asc, between, desc, eq, gte, inArray, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
-import { db } from "@/server/db/client";
+import { db, type Tx } from "@/server/db/client";
 import { assignment, course, entityVersion, exam, semester } from "@/server/db/schema";
 import { effectiveDueInstant } from "@/server/domain/deadlines";
-import { invalid, notFound } from "@/server/http/errors";
+import { AppError, invalid, notFound } from "@/server/http/errors";
 import type { Assignment, AssignmentCreate, AssignmentUpdate } from "@/shared/schemas/assignment";
 import type { Deadline } from "@/shared/schemas/dashboard";
 import type { Exam, ExamCreate, ExamUpdate } from "@/shared/schemas/exam";
+import { resolvePossiblyMissed } from "./possibly-missed";
 import { iso } from "./util";
 import { recordHistory, snapshot, writeEntity } from "./write-entity";
 
@@ -80,11 +81,21 @@ export async function listAssignments(studentId: string, q: { courseId?: string;
 /** Student writes are stamped with the edit time (§3). */
 const student = () => ({ actor: "student" as const, setAt: new Date().toISOString() });
 
-export async function createAssignment(studentId: string, input: AssignmentCreate) {
+/**
+ * Adding from a Possibly Missed message resolves it, in the same transaction: a phone that got no answer and adds it again
+ * is refused, and doesn't add it twice (#199).
+ */
+async function resolveSource(tx: Tx, studentId: string, possiblyMissedId: string | undefined) {
+  if (possiblyMissedId && !(await resolvePossiblyMissed(tx, studentId, possiblyMissedId)))
+    throw new AppError("CONFLICT", "This message was already added or dismissed. Close this and look in Deadlines first. Save again only if you want to add another one.");
+}
+
+export async function createAssignment(studentId: string, { possiblyMissedId, ...input }: AssignmentCreate) {
   await assertCourse(studentId, input.courseId);
   // A new Assignment with no time gets the Student's default due time (#83).
   const proposed = withDefaultDueTime(input, (await getPrefs(studentId)).dueTime);
   return db.transaction(async (tx) => {
+    await resolveSource(tx, studentId, possiblyMissedId);
     const { row } = await writeEntity(tx, { studentId, entityType: "assignment", op: "create", proposed, ...student() });
     return oneAssignment(tx, studentId, row.id);
   });
@@ -150,9 +161,10 @@ export async function listExams(studentId: string, q: { courseId?: string }) {
   return loadExams(db, studentId, q.courseId ? eq(exam.courseId, q.courseId) : undefined);
 }
 
-export async function createExam(studentId: string, input: ExamCreate) {
+export async function createExam(studentId: string, { possiblyMissedId, ...input }: ExamCreate) {
   await assertCourse(studentId, input.courseId);
   return db.transaction(async (tx) => {
+    await resolveSource(tx, studentId, possiblyMissedId);
     const { row } = await writeEntity(tx, { studentId, entityType: "exam", op: "create", proposed: input, ...student() });
     return oneExam(tx, studentId, row.id);
   });

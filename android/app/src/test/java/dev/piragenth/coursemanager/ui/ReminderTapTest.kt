@@ -108,7 +108,7 @@ class ReminderTapTest {
         waitFor("Questions 1 to 4")
         waitForHandled()
         tap("CA test 1", list = "exams")
-        waitFor("Edit on the website")
+        waitFor("Weeks 1 to 6")
         waitForHandled()
         screen.onNodeWithText("Questions 1 to 4").assertDoesNotExist()
     }
@@ -161,7 +161,7 @@ class ReminderTapTest {
         for (title in titles) tap(title, submit = true)
         tap("CA test 1", list = "exams")
         assertTrue(server.noMoreRequests())
-        waitFor("Edit on the website")
+        waitFor("Weeks 1 to 6")
         waitForHandled()
         assertEquals(titles.map { "PUT /api/v1/assignments/${id(it)}/status" }, List(2) { server.request() }.map { "${it.method} ${it.target}" })
         assertEquals(titles.map { "assignment ${id(it)}" }, server.phone.cancelled)
@@ -311,7 +311,8 @@ class ReminderTapTest {
     @Test
     fun `a tap with the Assignment form open waits until the form closes`() {
         openHome()
-        screen.onNodeWithContentDescription("Add Assignment").performClick()
+        screen.onNodeWithContentDescription("Add").performClick()
+        screen.onNodeWithText("Add Assignment").performClick()
         waitFor("Title (required)")
         screen.onNodeWithText("Title (required)").performTextInput("Typed so far")
         tap("Lab sheet 3")

@@ -29,11 +29,12 @@ The test build is `dev.piragenth.coursemanager.test`. Only a release from GitHub
 
 | Folder | What |
 |---|---|
-| `api/` | `ApiClient`: the only code that talks to the server. `get` and `put` for `/api/v1`, signing in and out |
+| `api/` | `ApiClient`: the only code that talks to the server. `get`, `post`, `put`, `patch` and `delete` for `/api/v1`, signing in and out |
 | `session/` | `Sessions`: whether the Student is signed in. `SessionStore`: the encrypted file |
 | `reminders/` | `PhoneReminders`: whether the server may send this phone reminders. `ReminderNotifications`: shows one from its encrypted message, without calling the server. `ReminderService`: what Firebase calls |
 | `updates/` | `Updates`: asks GitHub at most once a day whether there is a newer version. Off in the test build |
-| `ui/` | `App`: Sign in or the signed-in screens, and their routes. One folder per screen |
+| `ui/` | `App`: Sign in or the signed-in screens, and their routes. `StudentViewModel`: what they all show, and every change. One folder per screen |
+| `ui/activity/` | `ActivityLog`: the Activity Log's pages. In memory only: nothing of it is ever written to the phone or a log |
 | `ui/theme/` | `Colour`: the website's colours. `AppTheme`: Material's parts in them |
 
 - **A new screen** gets a route and a `composable` in `ui/App.kt`, a view model that takes `ApiClient`, and its states in `EveryLookTest`.

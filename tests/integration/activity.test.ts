@@ -7,6 +7,7 @@ import * as batchUndo from "@/app/api/v1/ai-batches/[id]/undo/route";
 import * as undo from "@/app/api/v1/auto-changes/[id]/undo/route";
 import * as courses from "@/app/api/v1/courses/route";
 import * as dashboard from "@/app/api/v1/dashboard/route";
+import * as exams from "@/app/api/v1/exams/route";
 import * as dismiss from "@/app/api/v1/possibly-missed/[id]/dismiss/route";
 import * as resolve from "@/app/api/v1/unknown-courses/[id]/resolve/route";
 import * as semesters from "@/app/api/v1/semesters/route";
@@ -107,6 +108,16 @@ describe("Undo", () => {
     expect((await a(assignments.GET, "GET", "/assignments")).json).toMatchObject([{ title: "Essay" }]);
   });
 
+  it("undoes an Exam's new date", async () => {
+    await announce("quiz, date later", () => ({ op: "create_exam", courseId, title: "Quiz" }));
+    const examId = (await a(exams.GET, "GET", "/exams")).json[0].id;
+    await announce("quiz on 27 Nov", () => ({ op: "update_exam", examId, fields: { date: "2026-11-27" } }));
+    expect((await a(exams.GET, "GET", "/exams")).json).toMatchObject([{ date: "2026-11-27" }]);
+    const [change] = await feed();
+    expect((await a(undo.POST, "POST", `/auto-changes/${change.id}/undo`, { params: { id: change.id } })).status).toBe(200);
+    expect((await a(exams.GET, "GET", "/exams")).json).toMatchObject([{ title: "Quiz", date: null }]);
+  });
+
   it("is 404 for another Student, who sees none of the changes", async () => {
     await announce("Lab 7 due 6th", () => ({ op: "create_assignment", courseId, title: "Lab 7", dueDate: "2026-12-06" }));
     const [change] = await feed();
@@ -146,6 +157,59 @@ describe("Possibly Missed (#14)", () => {
     expect((await b(dismiss.POST, "POST", path, { params: { id: item.inboxMessageId } })).status).toBe(404);
     expect((await a(dismiss.POST, "POST", path, { params: { id: item.inboxMessageId } })).status).toBe(204);
     expect(await feed()).toEqual([]);
+  });
+
+  /** A Possibly Missed message, by its id. */
+  const missed = async () => {
+    await process("practical report due 27th", (id) => ({ messages: [{ id, decision: "possibly_missed", reason: "no Course" }], operations: [], unknownCourses: [] }));
+    return (await feed())[0].inboxMessageId as string;
+  };
+  const report = (possiblyMissedId: string, o: object = {}) => ({ courseId, title: "Report", dueDate: "2026-11-27", possiblyMissedId, ...o });
+  const addAssignment = (body: object) => a(assignments.POST, "POST", "/assignments", { body });
+  const titles = async () => [...(await a(assignments.GET, "GET", "/assignments")).json, ...(await a(exams.GET, "GET", "/exams")).json].map((i: { title: string }) => i.title);
+
+  it("adding from it resolves it, for an Assignment and an Exam (#199)", async () => {
+    expect((await addAssignment(report(await missed()))).status).toBe(201);
+    expect(await feed()).toEqual([]);
+    const possiblyMissedId = await missed();
+    expect((await a(exams.POST, "POST", "/exams", { body: { courseId, title: "Quiz", possiblyMissedId } })).status).toBe(201);
+    expect(await feed()).toEqual([]);
+    expect(await titles()).toEqual(["Report", "Quiz"]);
+  });
+
+  it("is added from once: a second time is refused and adds nothing, even at the same moment", async () => {
+    const id = await missed();
+    const both = await Promise.all([addAssignment(report(id)), addAssignment(report(id))]);
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+    const again = await a(exams.POST, "POST", "/exams", { body: { courseId, title: "Quiz", possiblyMissedId: id } });
+    expect(again.status).toBe(409);
+    expect(again.json.error).toMatchObject({ code: "CONFLICT", message: "This message was already added or dismissed. Close this and look in Deadlines first. Save again only if you want to add another one." });
+    expect(again.json.error.current).toBeUndefined();
+    expect(await titles()).toEqual(["Report"]);
+  });
+
+  it("stays when nothing was added from it", async () => {
+    const id = await missed();
+    expect((await addAssignment(report(id, { title: "" }))).status).toBe(400);
+    expect((await addAssignment(report(id, { courseId: crypto.randomUUID() }))).status).toBe(404);
+    expect(await feed()).toMatchObject([{ type: "possibly_missed", inboxMessageId: id }]);
+  });
+
+  it("is another Student's own: adding from it is refused, and it stays", async () => {
+    const id = await missed();
+    const theirSemester = (await b(semesters.POST, "POST", "/semesters", { body: { name: "S", startDate: "2026-08-03", endDate: "2026-12-18" } })).json.id;
+    const theirCourse = (await b(courses.POST, "POST", "/courses", { body: { semesterId: theirSemester, code: "MA1010", name: "Maths", colour: "pink" } })).json.id;
+    expect((await b(assignments.POST, "POST", "/assignments", { body: report(id, { courseId: theirCourse }) })).status).toBe(409);
+    expect((await b(assignments.GET, "GET", "/assignments")).json).toEqual([]);
+    expect(await feed()).toMatchObject([{ inboxMessageId: id }]);
+  });
+
+  it("belongs to adding: a change can't name it", async () => {
+    const id = await missed();
+    const { json } = await addAssignment({ courseId, title: "Report", dueDate: "2026-11-27" });
+    const changed = await a(assignment.PATCH, "PATCH", `/assignments/${json.id}`, { params: { id: json.id }, body: { expectedVersion: 1, title: "Essay", possiblyMissedId: id } });
+    expect(changed.status).toBe(400);
+    expect(await feed()).toHaveLength(1);
   });
 });
 
@@ -246,6 +310,8 @@ describe("Undo batch (#22)", () => {
     expect(await kinds("attention")).toEqual(["event", "event"]);
     // "change kept" is information, not something to act on: not under Needs attention (U20)
     await pool.query("insert into activity_event (student_id, kind, payload) values ($1, 'change_kept', '{}')", [studentId]);
+    const events = (await feed()).filter((i: { type: string }) => i.type === "event").map((e: { text: string }) => e.text); // with its sentence (#199)
+    expect(events.sort()).toEqual(['"notes.pdf" is over 20 MB, so it wasn\'t saved. Get it from the group.', "3 messages waited too long for the AI. They're retried, and flagged if they can't be read.", 'A message was deleted, but "undefined" was kept: undefined.']);
     expect(await kinds("attention")).toEqual(["event", "event"]);
     expect(await kinds()).toEqual(["auto_change", "event", "event", "event"]);
     expect((await a(activity.GET, "GET", "/activity", { query: { filter: "nope" } })).status).toBe(400);

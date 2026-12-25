@@ -14,7 +14,8 @@ const fields = {
 const noTimeWithoutDate = (e: { date?: string | null; startTime?: string | null }) => !e.startTime || !!e.date;
 const timeRule = { path: ["startTime"], message: "Add the date too, or leave the time empty while it's TBA" };
 
-export const ExamCreate = z.strictObject(fields).refine(noTimeWithoutDate, timeRule);
+/** `possiblyMissedId`: as in AssignmentCreate. */
+export const ExamCreate = z.strictObject({ ...fields, possiblyMissedId: Id.optional() }).refine(noTimeWithoutDate, timeRule);
 export type ExamCreate = z.output<typeof ExamCreate>;
 export const ExamUpdate = z.strictObject({ expectedVersion: Version, ...z.object(fields).partial().shape }).refine(
   (e) => !("startTime" in e && "date" in e) || noTimeWithoutDate(e),

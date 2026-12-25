@@ -447,7 +447,7 @@ The main ones:
 | `Exam` | `id, courseId, courseCode, title, kindLabel, date, startTime, location, topics, dueAt, source, version` |
 | `Deadline` | `{type: "assignment"\|"exam", item: Assignment\|Exam}` |
 | `AutoChangeItem` | `id, createdAt, summary, risk, undoneAt, entityType, entityId, batchId, batchOpen (the batch's changes not undone yet), canUndo, undoBlockedReason, sources[{senderName, sentAt, text, groupSubject}]` |
-| `ActivityItem` | `{type: "auto_change", ...AutoChangeItem}` \| `{type: "unknown_course", id, name, status, operations, firstMessage, createdAt}` \| `{type: "possibly_missed", inboxMessageId, senderName, sentAt, text, groupSubject, reason, courseId, createdAt}` (`reason` is the AI's when it decided `possibly_missed`; `courseId` is the group's Course) \| `{type: "event", id, kind, payload, createdAt}` |
+| `ActivityItem` | `{type: "auto_change", ...AutoChangeItem}` \| `{type: "unknown_course", id, name, status, operations, firstMessage, createdAt}` \| `{type: "possibly_missed", inboxMessageId, senderName, sentAt, text, groupSubject, reason, courseId, createdAt}` (`reason` is the AI's when it decided `possibly_missed`; `courseId` is the group's Course) \| `{type: "event", id, kind, text?, payload, createdAt}` (`text` is the sentence, always sent, so an app from before a kind can show it: #199) |
 | `Banner` | `{kind: "whatsapp_disconnected"\|"worker_unhealthy"\|"auto_changes_paused"\|"ai_unavailable", since}` |
 | `CalendarMonth` | `month ("YYYY-MM"), days: [{date, occurrences: Occurrence[], deadlines: Deadline[], offDay: {kind, name} | null}]`. It covers every day in the 6 displayed weeks, including the padding days from the months either side. |
 | `Dashboard` | `overdue: Deadline[], todaySessions: Occurrence[], todayOffDay: {kind, name} | null, upcoming: Deadline[], tbaExams: Exam[], highlightedChanges: AutoChangeItem[], recentAutoChanges: AutoChangeItem[], banners: Banner[]` | **Every PATCH or DELETE on an item the AI can change requires `expectedVersion`**: in the body for PATCH, in the query for DELETE. This is optimistic locking: the student and the AI may both change the same item, and neither may silently overwrite the other.
@@ -475,11 +475,11 @@ The main ones:
 | `POST /api/v1/session-changes` | `{kind:"cancel", classSessionId, date}` or `{kind:"reschedule", classSessionId, date, newDate, newStart, newEnd, newLocation?}` or `{kind:"extra", courseId, sessionKind, date, start, end, location?}` | Session Change (or 409 `CONFLICT` with `existingId`) |
 | `PATCH /api/v1/session-changes/:id` | `{expectedVersion, kind?, newDate?, newStart?, newEnd?, newLocation?}` | Session Change |
 | `DELETE /api/v1/session-changes/:id?expectedVersion=N` | none | 204 |
-| `GET /api/v1/assignments?courseId&status&from&to` · `POST /api/v1/assignments` | `{courseId, title, dueDate, dueTime?, description?, submitWhere?, isGroupWork?}` | list · Assignment |
+| `GET /api/v1/assignments?courseId&status&from&to` · `POST /api/v1/assignments` | `{courseId, title, dueDate, dueTime?, description?, submitWhere?, isGroupWork?, possiblyMissedId?}` | list · Assignment. `possiblyMissedId` (#199): the Possibly Missed message it is added from, resolved in the same transaction; 409 `CONFLICT` without `current` when that was done already |
 | `PATCH /api/v1/assignments/:id` | `{expectedVersion, …editable fields}` | Assignment |
 | `PUT /api/v1/assignments/:id/status` | `{status}` (no version check; the Student owns status) | Assignment |
 | `DELETE /api/v1/assignments/:id?expectedVersion=N` | none | 204 (soft delete) |
-| `GET /api/v1/exams?…` · `POST /api/v1/exams` · `PATCH /api/v1/exams/:id` · `DELETE /api/v1/exams/:id?expectedVersion=N` | same pattern as Assignments | |
+| `GET /api/v1/exams?…` · `POST /api/v1/exams` · `PATCH /api/v1/exams/:id` · `DELETE /api/v1/exams/:id?expectedVersion=N` | same pattern as Assignments, `possiblyMissedId?` at POST included | |
 | `GET /api/v1/activity?cursor=&filter=` | `filter`: `all` (default), `changes` (Auto Changes, Class Files that were read, and changes made in chat) or `attention` (Possibly Missed messages, open Unknown Courses, events other than "change kept"; U20); `cursor`: the previous page's `nextCursor` (`<time>\|<id>`) | Auto Changes, Unknown Courses, Possibly Missed messages, events; newest first, 50 per page |
 | `POST /api/v1/auto-changes/:id/undo` | none | the restored entity, or 409 `UNDO_BLOCKED` |
 | `POST /api/v1/ai-batches/:id/undo` | none | `{undone[{autoChangeId, summary}], skipped[{autoChangeId, summary, reason}]}` |

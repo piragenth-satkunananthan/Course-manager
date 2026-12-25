@@ -1,6 +1,6 @@
 # Trying the Android app's test build on your phone
 
-For the product owner (#191, #192, #193, #195, #198). It takes about 10 minutes, part 5 needs a day with classes, and part 4 needs a phone that is left alone for a while. The test build uses the real site and your real account, so a tick in it is a real tick. On the phone it is called **Course-manager (test)** and has an id of its own, so it can be installed beside the real app. **Once the real app is on the phone, tap Not now when the test build asks about reminders, or every reminder comes twice. When you have finished, sign out in it and remove it.**
+For the product owner (#191, #192, #193, #195, #198, #199). It takes about 10 minutes, part 5 needs a day with classes, part 6 needs changes the AI made, and part 4 needs a phone that is left alone for a while. The test build uses the real site and your real account, so a tick in it is a real tick. On the phone it is called **Course-manager (test)** and has an id of its own, so it can be installed beside the real app. **Once the real app is on the phone, tap Not now when the test build asks about reminders, or every reminder comes twice. When you have finished, sign out in it and remove it.**
 
 You need the phone (Android 13 or newer), a USB cable that carries data, and the laptop that has the project.
 
@@ -34,7 +34,7 @@ $ANDROID_HOME/platform-tools/adb install -r app/build/outputs/apk/debug/app-debu
 | 2 | Sign in with your real password; try your password manager too | show Home, and ask about reminders (part 4) |
 | 3 | Compare Home with the website's dashboard | have the same sections, in the same order, with the same Deadlines |
 | 4 | Tick an Assignment Submitted, then look at the website | be ticked there too. Tap again to take it back |
-| 5 | Tap **+**, add an Assignment without a time, then look at the website | be on the website too, as "time not announced" (or with your default due time) |
+| 5 | Tap **+**, then **Add Assignment**, and add one without a time, then look at the website | be on the website too, as "time not announced" (or with your default due time) |
 | 6 | Add one on the website, refresh the app, tap it, then **Edit** and change its title | show the new title on the website |
 | 7 | Tap both, then **Delete** | ask first, then be gone from both |
 | 8 | Turn on airplane mode and tick one | go back, and say that nothing was changed |
@@ -91,9 +91,27 @@ Marks are real too: take back the ones you only made to test. If you have no onl
 | 31 | Tap an online class, then **Open Zoom** | open the Zoom app, or the browser if Zoom isn't installed |
 | 32 | Tap a class that was recorded, then **Open the Recording** | open it in Google Drive, or in the browser |
 | 33 | Turn on airplane mode, close the app, open it and look at Timetable | show today, tomorrow and the rest of the month with "Offline. Last updated …", and no marks or links. A day it hasn't saved says "Connect to see this day." |
-| 34 | Turn on the phone's largest text and look at Timetable | stay easy to read, with the three names at the bottom each on one line |
+| 34 | Turn on the phone's largest text and look at Timetable | stay easy to read, with the four names at the bottom each on one line. They grow less than the rest, so that all four fit |
 
-## 6. Afterwards
+## 6. Activity and Exams
+
+An Undo here is real: use it on a change that really is wrong, or on one the AI made from a test message of your own. 38 to 41 need a message the AI wasn't sure about: if there is none, leave them for the first real one.
+
+| | Do this | It should |
+|---|---|---|
+| 35 | Tap **+**, then **Add Exam**, and add one without a date, then look at the website | be on the website too, and under "Exams with date TBA" on Home |
+| 36 | Tap it, then **Edit**, and give it a date and a time. Afterwards **Delete** it | move to its day on Timetable, then be gone from the app and the website |
+| 37 | Open **Activity** and compare it with the website's, with **All**, **Changes** and **Needs attention**. Tap **Show older** at the end | have the same entries in the same order, in the same words |
+| 38 | On "This might be a deadline", tap **Add Assignment**, then close the form | have the group's Course and the message filled in. The entry is still there |
+| 39 | Do it again, add a title and a date, and save | be in Deadlines, and gone from Activity, there and on the website |
+| 40 | Dismiss another one | be gone from both |
+| 41 | Open **Add Assignment** from one on the phone, dismiss that one on the website, then save on the phone | say it was already added or dismissed, and keep what you typed. Close the form |
+| 42 | Tap **Undo** on a change, on Home or in Activity | say "Undone", and show the earlier value on every screen and on the website |
+| 43 | Look at a change you edited yourself afterwards | have **Undo** off, with the reason under it |
+| 44 | Tap a link that ends in "on the website", undo or resolve it there, and come back | open the website's Activity page. The app shows what you did without a refresh |
+| 45 | Turn on airplane mode in Activity, refresh, then close the app and open it | first keep the list, with every button off, then say that the Activity Log isn't kept on this phone |
+
+## 7. Afterwards
 
 - **Turn USB debugging off**, and Auto Blocker on again. A test build is open to inspection: with USB debugging on, someone with your unlocked phone and a cable could copy your session out of it.
 - Remove the test build when you no longer need it. Signing out first ends its session on the server.

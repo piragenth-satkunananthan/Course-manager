@@ -15,7 +15,8 @@ const fields = {
   isGroupWork: z.boolean().default(false),
 };
 
-export const AssignmentCreate = z.strictObject(fields);
+/** `possiblyMissedId`: the message it is added from, which that resolves (#199). */
+export const AssignmentCreate = z.strictObject({ ...fields, possiblyMissedId: Id.optional() });
 export type AssignmentCreate = z.output<typeof AssignmentCreate>;
 export const AssignmentUpdate = z.strictObject({ expectedVersion: Version, ...z.object(fields).partial().shape, isGroupWork: z.boolean().optional() });
 export type AssignmentUpdate = z.output<typeof AssignmentUpdate>;

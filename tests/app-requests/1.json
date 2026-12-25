@@ -32,6 +32,935 @@
     },
     {
         "method": "GET",
+        "path": "/api/v1/activity?filter=all",
+        "contentType": null,
+        "body": null,
+        "status": 200,
+        "reply": {
+            "items": [
+                {
+                    "type": "possibly_missed",
+                    "inboxMessageId": "00000000-0000-4000-8000-000000000044",
+                    "senderName": "Example Sender",
+                    "sentAt": "2026-11-19T04:40:00.000Z",
+                    "text": "Lab sheet 5 is up. Hand it in by the 27th.",
+                    "groupSubject": "Example course group",
+                    "reason": "The month isn't written",
+                    "courseId": "00000000-0000-4000-8000-000000000102",
+                    "createdAt": "2026-11-19T04:50:00.000Z"
+                },
+                {
+                    "type": "possibly_missed",
+                    "inboxMessageId": "00000000-0000-4000-8000-000000000045",
+                    "senderName": null,
+                    "sentAt": "2026-11-19T04:35:00.000Z",
+                    "text": null,
+                    "groupSubject": "Example class group",
+                    "reason": null,
+                    "courseId": null,
+                    "createdAt": "2026-11-19T04:49:00.000Z"
+                },
+                {
+                    "type": "unknown_course",
+                    "id": "00000000-0000-4000-8000-000000000601",
+                    "name": "EXTRA",
+                    "status": "open",
+                    "operations": 1,
+                    "createdAt": "2026-11-19T04:48:00.000Z",
+                    "firstMessage": {
+                        "senderName": "Example Sender",
+                        "sentAt": "2026-11-19T04:15:00.000Z",
+                        "text": "EXTRA essay is due on 27 Nov",
+                        "groupSubject": "Example class group"
+                    }
+                },
+                {
+                    "type": "unknown_course",
+                    "id": "00000000-0000-4000-8000-000000000602",
+                    "name": "EX3010",
+                    "status": "added",
+                    "operations": 0,
+                    "createdAt": "2026-11-19T04:47:00.000Z",
+                    "firstMessage": null
+                },
+                {
+                    "type": "unknown_course",
+                    "id": "00000000-0000-4000-8000-000000000603",
+                    "name": "Course one",
+                    "status": "mapped",
+                    "operations": 0,
+                    "createdAt": "2026-11-19T04:46:00.000Z",
+                    "firstMessage": null
+                },
+                {
+                    "type": "unknown_course",
+                    "id": "00000000-0000-4000-8000-000000000604",
+                    "name": "Sports",
+                    "status": "ignored",
+                    "operations": 0,
+                    "createdAt": "2026-11-19T04:45:00.000Z",
+                    "firstMessage": null
+                },
+                {
+                    "type": "class_file",
+                    "id": "00000000-0000-4000-8000-000000000501",
+                    "fileId": "00000000-0000-4000-8000-000000000801",
+                    "fileName": "Example dates.pdf",
+                    "otherRows": 2,
+                    "truncated": true,
+                    "changes": [
+                        {
+                            "id": "00000000-0000-4000-8000-000000000421",
+                            "createdAt": "2026-11-19T04:30:00.000Z",
+                            "summary": "Presentation: on Thu 26 Nov",
+                            "risk": "normal",
+                            "undoneAt": null,
+                            "entityType": "exam",
+                            "entityId": "00000000-0000-4000-8000-000000000312",
+                            "batchId": "00000000-0000-4000-8000-000000000403",
+                            "batchOpen": 2,
+                            "canUndo": true,
+                            "undoBlockedReason": null,
+                            "sources": [
+                                {
+                                    "senderName": "Example Sender",
+                                    "sentAt": "2026-11-19T04:25:00.000Z",
+                                    "text": "Exam dates",
+                                    "groupSubject": "Example class group"
+                                }
+                            ]
+                        },
+                        {
+                            "id": "00000000-0000-4000-8000-000000000422",
+                            "createdAt": "2026-11-19T04:30:00.000Z",
+                            "summary": "Viva: date TBA",
+                            "risk": "normal",
+                            "undoneAt": null,
+                            "entityType": "exam",
+                            "entityId": "00000000-0000-4000-8000-000000000313",
+                            "batchId": "00000000-0000-4000-8000-000000000403",
+                            "batchOpen": 2,
+                            "canUndo": true,
+                            "undoBlockedReason": null,
+                            "sources": [
+                                {
+                                    "senderName": "Example Sender",
+                                    "sentAt": "2026-11-19T04:25:00.000Z",
+                                    "text": "Exam dates",
+                                    "groupSubject": "Example class group"
+                                }
+                            ]
+                        }
+                    ],
+                    "createdAt": "2026-11-19T04:30:00.000Z"
+                },
+                {
+                    "type": "class_file",
+                    "id": "00000000-0000-4000-8000-000000000502",
+                    "fileId": null,
+                    "fileName": "Example rules.pdf",
+                    "otherRows": 0,
+                    "truncated": false,
+                    "changes": [],
+                    "createdAt": "2026-11-19T04:29:00.000Z"
+                },
+                {
+                    "type": "event",
+                    "id": "00000000-0000-4000-8000-000000000503",
+                    "kind": "message_reread",
+                    "text": "The message of Thu 19 Nov 09:45 in Example class group. Read again: nothing to change.",
+                    "payload": {
+                        "kept": 0,
+                        "made": 0,
+                        "what": "the message of Thu 19 Nov 09:45 in Example class group",
+                        "failed": false,
+                        "undone": 0,
+                        "messageId": "00000000-0000-4000-8000-000000000047"
+                    },
+                    "createdAt": "2026-11-19T04:28:00.000Z"
+                },
+                {
+                    "type": "event",
+                    "id": "00000000-0000-4000-8000-000000000504",
+                    "kind": "ai_output_rejected",
+                    "text": "The AI couldn't read a batch of messages. They're flagged for you to check.",
+                    "payload": {
+                        "batchId": "00000000-0000-4000-8000-000000000402",
+                        "messageIds": []
+                    },
+                    "createdAt": "2026-11-19T04:27:00.000Z"
+                },
+                {
+                    "type": "event",
+                    "id": "00000000-0000-4000-8000-000000000505",
+                    "kind": "ai_overflow",
+                    "text": "One batch asked for 3 more changes than allowed; those weren't applied and are flagged.",
+                    "payload": {
+                        "applied": 20,
+                        "batchId": "00000000-0000-4000-8000-000000000402",
+                        "notApplied": 3
+                    },
+                    "createdAt": "2026-11-19T04:26:00.000Z"
+                },
+                {
+                    "type": "event",
+                    "id": "00000000-0000-4000-8000-000000000506",
+                    "kind": "alert",
+                    "text": "Alert emailed: wa logged out.",
+                    "payload": {
+                        "cause": "wa_logged_out"
+                    },
+                    "createdAt": "2026-11-19T04:25:00.000Z"
+                },
+                {
+                    "type": "chat_change",
+                    "result": null,
+                    "waiting": false,
+                    "id": "00000000-0000-4000-8000-000000000701",
+                    "summary": "Lab sheet 4: due Thu 19 Nov → Fri 20 Nov",
+                    "undoneAt": null,
+                    "canUndo": true,
+                    "undoBlockedReason": null,
+                    "createdAt": "2026-11-19T04:24:00.000Z"
+                },
+                {
+                    "type": "event",
+                    "id": "00000000-0000-4000-8000-000000000507",
+                    "kind": "stuck_messages",
+                    "text": "2 messages waited too long for the AI. They're retried, and flagged if they can't be read.",
+                    "payload": {
+                        "count": 2
+                    },
+                    "createdAt": "2026-11-19T04:24:00.000Z"
+                },
+                {
+                    "type": "chat_change",
+                    "result": null,
+                    "waiting": false,
+                    "id": "00000000-0000-4000-8000-000000000702",
+                    "summary": "Deleted the Course EX2090",
+                    "undoneAt": null,
+                    "canUndo": false,
+                    "undoBlockedReason": "This can't be undone",
+                    "createdAt": "2026-11-19T04:23:00.000Z"
+                },
+                {
+                    "type": "event",
+                    "id": "00000000-0000-4000-8000-000000000508",
+                    "kind": "file_too_large",
+                    "text": "\"Example video.mp4\" is over 20 MB, so it wasn't saved. Get it from the group.",
+                    "payload": {
+                        "fileName": "Example video.mp4"
+                    },
+                    "createdAt": "2026-11-19T04:23:00.000Z"
+                },
+                {
+                    "type": "chat_change",
+                    "result": null,
+                    "waiting": false,
+                    "id": "00000000-0000-4000-8000-000000000703",
+                    "summary": "EX2010 Lecture on Thu 19 Nov: Present",
+                    "undoneAt": "2026-11-19T04:55:00.000Z",
+                    "canUndo": false,
+                    "undoBlockedReason": "Already undone",
+                    "createdAt": "2026-11-19T04:22:00.000Z"
+                },
+                {
+                    "type": "event",
+                    "id": "00000000-0000-4000-8000-000000000509",
+                    "kind": "change_kept",
+                    "text": "A message was deleted, but \"CA test 1: on Mon 23 Nov, 09:00\" was kept: you edited this after the change.",
+                    "payload": {
+                        "reason": "You edited this after the change",
+                        "summary": "CA test 1: on Mon 23 Nov, 09:00",
+                        "messageId": "00000000-0000-4000-8000-000000000041",
+                        "autoChangeId": "00000000-0000-4000-8000-000000000414"
+                    },
+                    "createdAt": "2026-11-19T04:22:00.000Z"
+                },
+                {
+                    "type": "chat_change",
+                    "result": "Read again: nothing to change.",
+                    "waiting": false,
+                    "id": "00000000-0000-4000-8000-000000000704",
+                    "summary": "Read the message of Thu 19 Nov 09:45 in Example class group again",
+                    "undoneAt": null,
+                    "canUndo": false,
+                    "undoBlockedReason": "Undo what it changed in the Activity Log",
+                    "createdAt": "2026-11-19T04:21:00.000Z"
+                },
+                {
+                    "type": "event",
+                    "id": "00000000-0000-4000-8000-000000000510",
+                    "kind": "file_saved",
+                    "text": "Saved Example slides 0.pdf to EX2010",
+                    "payload": {
+                        "noteId": "00000000-0000-4000-8000-000000000900",
+                        "courseId": "00000000-0000-4000-8000-000000000101",
+                        "fileName": "Example slides 0.pdf",
+                        "courseCode": "EX2010"
+                    },
+                    "createdAt": "2026-11-19T04:21:00.000Z"
+                },
+                {
+                    "type": "event",
+                    "id": "00000000-0000-4000-8000-000000000511",
+                    "kind": "file_failed",
+                    "text": "Couldn't save \"Example sheet.xlsx\". Get it from the group.",
+                    "payload": {
+                        "fileName": "Example sheet.xlsx"
+                    },
+                    "createdAt": "2026-11-19T04:20:00.000Z"
+                },
+                {
+                    "type": "event",
+                    "id": "00000000-0000-4000-8000-000000000512",
+                    "kind": "storage_full",
+                    "text": "Attachments are full (3 GB), so files from groups aren't being saved.",
+                    "payload": {},
+                    "createdAt": "2026-11-19T04:19:00.000Z"
+                },
+                {
+                    "type": "event",
+                    "id": "00000000-0000-4000-8000-000000000513",
+                    "kind": "file_unread",
+                    "text": "Couldn't read Example photo.jpg. Check it yourself.",
+                    "payload": {
+                        "fileName": "Example photo.jpg",
+                        "fileId": null
+                    },
+                    "createdAt": "2026-11-19T04:18:00.000Z"
+                },
+                {
+                    "type": "event",
+                    "id": "00000000-0000-4000-8000-000000000514",
+                    "kind": "recording_done",
+                    "text": "Recorded EX2010 lecture (55 min) to Drive",
+                    "payload": {
+                        "date": "2026-11-19",
+                        "kind": "lecture",
+                        "courseId": "00000000-0000-4000-8000-000000000101",
+                        "driveLink": "https://drive.example/recording",
+                        "startTime": "08:00",
+                        "courseCode": "EX2010",
+                        "onlineClassId": "00000000-0000-4000-8000-000000000232",
+                        "durationSeconds": 3300
+                    },
+                    "createdAt": "2026-11-19T04:17:00.000Z"
+                },
+                {
+                    "type": "event",
+                    "id": "00000000-0000-4000-8000-000000000515",
+                    "kind": "recording_failed",
+                    "text": "Couldn't record EX2010 class on Thu 19 Nov: overlapped",
+                    "payload": {
+                        "date": "2026-11-19",
+                        "kind": null,
+                        "reason": "not recorded: overlapped",
+                        "courseId": "00000000-0000-4000-8000-000000000101",
+                        "driveLink": null,
+                        "startTime": "08:00",
+                        "courseCode": "EX2010",
+                        "emailWaiting": true,
+                        "onlineClassId": "00000000-0000-4000-8000-000000000232",
+                        "durationSeconds": null
+                    },
+                    "createdAt": "2026-11-19T04:16:00.000Z"
+                },
+                {
+                    "type": "auto_change",
+                    "id": "00000000-0000-4000-8000-000000000411",
+                    "createdAt": "2026-11-19T02:59:00.000Z",
+                    "summary": "Group report: due Wed 18 Nov → Thu 19 Nov, 16:30",
+                    "risk": "moved_later",
+                    "undoneAt": null,
+                    "entityType": "assignment",
+                    "entityId": "00000000-0000-4000-8000-000000000303",
+                    "batchId": "00000000-0000-4000-8000-000000000401",
+                    "batchOpen": 5,
+                    "canUndo": true,
+                    "undoBlockedReason": null,
+                    "sources": [
+                        {
+                            "senderName": "Example Sender",
+                            "sentAt": "2026-11-19T02:00:00.000Z",
+                            "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+                            "groupSubject": "Example course group"
+                        }
+                    ]
+                },
+                {
+                    "type": "auto_change",
+                    "id": "00000000-0000-4000-8000-000000000412",
+                    "createdAt": "2026-11-19T02:58:00.000Z",
+                    "summary": "EX2040 Lab on Thu 19 Nov cancelled",
+                    "risk": "cancelled",
+                    "undoneAt": null,
+                    "entityType": "session_change",
+                    "entityId": "00000000-0000-4000-8000-000000000221",
+                    "batchId": "00000000-0000-4000-8000-000000000401",
+                    "batchOpen": 5,
+                    "canUndo": true,
+                    "undoBlockedReason": null,
+                    "sources": [
+                        {
+                            "senderName": "Example Sender",
+                            "sentAt": "2026-11-19T02:00:00.000Z",
+                            "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+                            "groupSubject": "Example course group"
+                        }
+                    ]
+                },
+                {
+                    "type": "auto_change",
+                    "id": "00000000-0000-4000-8000-000000000413",
+                    "createdAt": "2026-11-19T02:57:00.000Z",
+                    "summary": "EX2020 Tutorial: now Thursday 10:00–11:00",
+                    "risk": "timetable",
+                    "undoneAt": null,
+                    "entityType": "class_session",
+                    "entityId": "00000000-0000-4000-8000-000000000203",
+                    "batchId": "00000000-0000-4000-8000-000000000401",
+                    "batchOpen": 5,
+                    "canUndo": false,
+                    "undoBlockedReason": "You edited this after the change",
+                    "sources": [
+                        {
+                            "senderName": "Example Sender",
+                            "sentAt": "2026-11-19T02:00:00.000Z",
+                            "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+                            "groupSubject": "Example course group"
+                        }
+                    ]
+                },
+                {
+                    "type": "auto_change",
+                    "id": "00000000-0000-4000-8000-000000000414",
+                    "createdAt": "2026-11-19T02:56:00.000Z",
+                    "summary": "CA test 1: on Mon 23 Nov, 09:00",
+                    "risk": "normal",
+                    "undoneAt": null,
+                    "entityType": "exam",
+                    "entityId": "00000000-0000-4000-8000-000000000311",
+                    "batchId": "00000000-0000-4000-8000-000000000401",
+                    "batchOpen": 5,
+                    "canUndo": true,
+                    "undoBlockedReason": null,
+                    "sources": [
+                        {
+                            "senderName": "Example Sender",
+                            "sentAt": "2026-11-19T02:00:00.000Z",
+                            "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+                            "groupSubject": "Example course group"
+                        }
+                    ]
+                },
+                {
+                    "type": "auto_change",
+                    "id": "00000000-0000-4000-8000-000000000415",
+                    "createdAt": "2026-11-19T02:55:00.000Z",
+                    "summary": "EX2020 Tutorial: Zoom link for every class",
+                    "risk": "normal",
+                    "undoneAt": null,
+                    "entityType": "online_link",
+                    "entityId": "00000000-0000-4000-8000-000000000203",
+                    "batchId": "00000000-0000-4000-8000-000000000401",
+                    "batchOpen": 5,
+                    "canUndo": true,
+                    "undoBlockedReason": null,
+                    "sources": [
+                        {
+                            "senderName": "Example Sender",
+                            "sentAt": "2026-11-19T02:00:00.000Z",
+                            "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+                            "groupSubject": "Example course group"
+                        }
+                    ]
+                },
+                {
+                    "type": "auto_change",
+                    "id": "00000000-0000-4000-8000-000000000416",
+                    "createdAt": "2026-11-19T02:54:00.000Z",
+                    "summary": "Semester 1: ends Fri 5 Feb",
+                    "risk": "normal",
+                    "undoneAt": "2026-11-19T04:00:00.000Z",
+                    "entityType": "semester",
+                    "entityId": "00000000-0000-4000-8000-000000000001",
+                    "batchId": "00000000-0000-4000-8000-000000000401",
+                    "batchOpen": 5,
+                    "canUndo": false,
+                    "undoBlockedReason": "Already undone",
+                    "sources": [
+                        {
+                            "senderName": "Example Sender",
+                            "sentAt": "2026-11-19T02:00:00.000Z",
+                            "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+                            "groupSubject": "Example course group"
+                        }
+                    ]
+                }
+            ],
+            "nextCursor": "2026-11-16T04:42:00.000Z|00000000-0000-4000-8000-000000000569"
+        }
+    },
+    {
+        "method": "GET",
+        "path": "/api/v1/activity?filter=all&cursor=2026-11-16T04%3A42%3A00.000Z%7C00000000-0000-4000-8000-000000000569",
+        "contentType": null,
+        "body": null,
+        "status": 200,
+        "reply": {
+            "items": [
+                {
+                    "type": "auto_change",
+                    "id": "00000000-0000-4000-8000-000000000417",
+                    "createdAt": "2026-11-14T05:00:00.000Z",
+                    "summary": "Essay cancelled",
+                    "risk": "cancelled",
+                    "undoneAt": null,
+                    "entityType": "assignment",
+                    "entityId": "00000000-0000-4000-8000-000000000305",
+                    "batchId": "00000000-0000-4000-8000-000000000402",
+                    "batchOpen": 1,
+                    "canUndo": true,
+                    "undoBlockedReason": null,
+                    "sources": [
+                        {
+                            "senderName": null,
+                            "sentAt": "2026-11-14T05:00:00.000Z",
+                            "text": null,
+                            "groupSubject": "Example class group"
+                        }
+                    ]
+                }
+            ],
+            "nextCursor": null
+        }
+    },
+    {
+        "method": "GET",
+        "path": "/api/v1/activity?filter=attention",
+        "contentType": null,
+        "body": null,
+        "status": 200,
+        "reply": {
+            "items": [
+                {
+                    "type": "possibly_missed",
+                    "inboxMessageId": "00000000-0000-4000-8000-000000000044",
+                    "senderName": "Example Sender",
+                    "sentAt": "2026-11-19T04:40:00.000Z",
+                    "text": "Lab sheet 5 is up. Hand it in by the 27th.",
+                    "groupSubject": "Example course group",
+                    "reason": "The month isn't written",
+                    "courseId": "00000000-0000-4000-8000-000000000102",
+                    "createdAt": "2026-11-19T04:50:00.000Z"
+                },
+                {
+                    "type": "possibly_missed",
+                    "inboxMessageId": "00000000-0000-4000-8000-000000000045",
+                    "senderName": null,
+                    "sentAt": "2026-11-19T04:35:00.000Z",
+                    "text": null,
+                    "groupSubject": "Example class group",
+                    "reason": null,
+                    "courseId": null,
+                    "createdAt": "2026-11-19T04:49:00.000Z"
+                },
+                {
+                    "type": "unknown_course",
+                    "id": "00000000-0000-4000-8000-000000000601",
+                    "name": "EXTRA",
+                    "status": "open",
+                    "operations": 1,
+                    "createdAt": "2026-11-19T04:48:00.000Z",
+                    "firstMessage": {
+                        "senderName": "Example Sender",
+                        "sentAt": "2026-11-19T04:15:00.000Z",
+                        "text": "EXTRA essay is due on 27 Nov",
+                        "groupSubject": "Example class group"
+                    }
+                },
+                {
+                    "type": "event",
+                    "id": "00000000-0000-4000-8000-000000000504",
+                    "kind": "ai_output_rejected",
+                    "text": "The AI couldn't read a batch of messages. They're flagged for you to check.",
+                    "payload": {
+                        "batchId": "00000000-0000-4000-8000-000000000402",
+                        "messageIds": []
+                    },
+                    "createdAt": "2026-11-19T04:27:00.000Z"
+                },
+                {
+                    "type": "event",
+                    "id": "00000000-0000-4000-8000-000000000505",
+                    "kind": "ai_overflow",
+                    "text": "One batch asked for 3 more changes than allowed; those weren't applied and are flagged.",
+                    "payload": {
+                        "applied": 20,
+                        "batchId": "00000000-0000-4000-8000-000000000402",
+                        "notApplied": 3
+                    },
+                    "createdAt": "2026-11-19T04:26:00.000Z"
+                },
+                {
+                    "type": "event",
+                    "id": "00000000-0000-4000-8000-000000000506",
+                    "kind": "alert",
+                    "text": "Alert emailed: wa logged out.",
+                    "payload": {
+                        "cause": "wa_logged_out"
+                    },
+                    "createdAt": "2026-11-19T04:25:00.000Z"
+                },
+                {
+                    "type": "event",
+                    "id": "00000000-0000-4000-8000-000000000507",
+                    "kind": "stuck_messages",
+                    "text": "2 messages waited too long for the AI. They're retried, and flagged if they can't be read.",
+                    "payload": {
+                        "count": 2
+                    },
+                    "createdAt": "2026-11-19T04:24:00.000Z"
+                },
+                {
+                    "type": "event",
+                    "id": "00000000-0000-4000-8000-000000000508",
+                    "kind": "file_too_large",
+                    "text": "\"Example video.mp4\" is over 20 MB, so it wasn't saved. Get it from the group.",
+                    "payload": {
+                        "fileName": "Example video.mp4"
+                    },
+                    "createdAt": "2026-11-19T04:23:00.000Z"
+                },
+                {
+                    "type": "event",
+                    "id": "00000000-0000-4000-8000-000000000511",
+                    "kind": "file_failed",
+                    "text": "Couldn't save \"Example sheet.xlsx\". Get it from the group.",
+                    "payload": {
+                        "fileName": "Example sheet.xlsx"
+                    },
+                    "createdAt": "2026-11-19T04:20:00.000Z"
+                },
+                {
+                    "type": "event",
+                    "id": "00000000-0000-4000-8000-000000000512",
+                    "kind": "storage_full",
+                    "text": "Attachments are full (3 GB), so files from groups aren't being saved.",
+                    "payload": {},
+                    "createdAt": "2026-11-19T04:19:00.000Z"
+                },
+                {
+                    "type": "event",
+                    "id": "00000000-0000-4000-8000-000000000513",
+                    "kind": "file_unread",
+                    "text": "Couldn't read Example photo.jpg. Check it yourself.",
+                    "payload": {
+                        "fileName": "Example photo.jpg",
+                        "fileId": null
+                    },
+                    "createdAt": "2026-11-19T04:18:00.000Z"
+                },
+                {
+                    "type": "event",
+                    "id": "00000000-0000-4000-8000-000000000515",
+                    "kind": "recording_failed",
+                    "text": "Couldn't record EX2010 class on Thu 19 Nov: overlapped",
+                    "payload": {
+                        "date": "2026-11-19",
+                        "kind": null,
+                        "reason": "not recorded: overlapped",
+                        "courseId": "00000000-0000-4000-8000-000000000101",
+                        "driveLink": null,
+                        "startTime": "08:00",
+                        "courseCode": "EX2010",
+                        "emailWaiting": true,
+                        "onlineClassId": "00000000-0000-4000-8000-000000000232",
+                        "durationSeconds": null
+                    },
+                    "createdAt": "2026-11-19T04:16:00.000Z"
+                }
+            ],
+            "nextCursor": null
+        }
+    },
+    {
+        "method": "GET",
+        "path": "/api/v1/activity?filter=changes",
+        "contentType": null,
+        "body": null,
+        "status": 200,
+        "reply": {
+            "items": [
+                {
+                    "type": "class_file",
+                    "id": "00000000-0000-4000-8000-000000000501",
+                    "fileId": "00000000-0000-4000-8000-000000000801",
+                    "fileName": "Example dates.pdf",
+                    "otherRows": 2,
+                    "truncated": true,
+                    "changes": [
+                        {
+                            "id": "00000000-0000-4000-8000-000000000421",
+                            "createdAt": "2026-11-19T04:30:00.000Z",
+                            "summary": "Presentation: on Thu 26 Nov",
+                            "risk": "normal",
+                            "undoneAt": null,
+                            "entityType": "exam",
+                            "entityId": "00000000-0000-4000-8000-000000000312",
+                            "batchId": "00000000-0000-4000-8000-000000000403",
+                            "batchOpen": 2,
+                            "canUndo": true,
+                            "undoBlockedReason": null,
+                            "sources": [
+                                {
+                                    "senderName": "Example Sender",
+                                    "sentAt": "2026-11-19T04:25:00.000Z",
+                                    "text": "Exam dates",
+                                    "groupSubject": "Example class group"
+                                }
+                            ]
+                        },
+                        {
+                            "id": "00000000-0000-4000-8000-000000000422",
+                            "createdAt": "2026-11-19T04:30:00.000Z",
+                            "summary": "Viva: date TBA",
+                            "risk": "normal",
+                            "undoneAt": null,
+                            "entityType": "exam",
+                            "entityId": "00000000-0000-4000-8000-000000000313",
+                            "batchId": "00000000-0000-4000-8000-000000000403",
+                            "batchOpen": 2,
+                            "canUndo": true,
+                            "undoBlockedReason": null,
+                            "sources": [
+                                {
+                                    "senderName": "Example Sender",
+                                    "sentAt": "2026-11-19T04:25:00.000Z",
+                                    "text": "Exam dates",
+                                    "groupSubject": "Example class group"
+                                }
+                            ]
+                        }
+                    ],
+                    "createdAt": "2026-11-19T04:30:00.000Z"
+                },
+                {
+                    "type": "class_file",
+                    "id": "00000000-0000-4000-8000-000000000502",
+                    "fileId": null,
+                    "fileName": "Example rules.pdf",
+                    "otherRows": 0,
+                    "truncated": false,
+                    "changes": [],
+                    "createdAt": "2026-11-19T04:29:00.000Z"
+                },
+                {
+                    "type": "chat_change",
+                    "result": null,
+                    "waiting": false,
+                    "id": "00000000-0000-4000-8000-000000000701",
+                    "summary": "Lab sheet 4: due Thu 19 Nov → Fri 20 Nov",
+                    "undoneAt": null,
+                    "canUndo": true,
+                    "undoBlockedReason": null,
+                    "createdAt": "2026-11-19T04:24:00.000Z"
+                },
+                {
+                    "type": "chat_change",
+                    "result": null,
+                    "waiting": false,
+                    "id": "00000000-0000-4000-8000-000000000702",
+                    "summary": "Deleted the Course EX2090",
+                    "undoneAt": null,
+                    "canUndo": false,
+                    "undoBlockedReason": "This can't be undone",
+                    "createdAt": "2026-11-19T04:23:00.000Z"
+                },
+                {
+                    "type": "chat_change",
+                    "result": null,
+                    "waiting": false,
+                    "id": "00000000-0000-4000-8000-000000000703",
+                    "summary": "EX2010 Lecture on Thu 19 Nov: Present",
+                    "undoneAt": "2026-11-19T04:55:00.000Z",
+                    "canUndo": false,
+                    "undoBlockedReason": "Already undone",
+                    "createdAt": "2026-11-19T04:22:00.000Z"
+                },
+                {
+                    "type": "chat_change",
+                    "result": "Read again: nothing to change.",
+                    "waiting": false,
+                    "id": "00000000-0000-4000-8000-000000000704",
+                    "summary": "Read the message of Thu 19 Nov 09:45 in Example class group again",
+                    "undoneAt": null,
+                    "canUndo": false,
+                    "undoBlockedReason": "Undo what it changed in the Activity Log",
+                    "createdAt": "2026-11-19T04:21:00.000Z"
+                },
+                {
+                    "type": "auto_change",
+                    "id": "00000000-0000-4000-8000-000000000411",
+                    "createdAt": "2026-11-19T02:59:00.000Z",
+                    "summary": "Group report: due Wed 18 Nov → Thu 19 Nov, 16:30",
+                    "risk": "moved_later",
+                    "undoneAt": null,
+                    "entityType": "assignment",
+                    "entityId": "00000000-0000-4000-8000-000000000303",
+                    "batchId": "00000000-0000-4000-8000-000000000401",
+                    "batchOpen": 5,
+                    "canUndo": true,
+                    "undoBlockedReason": null,
+                    "sources": [
+                        {
+                            "senderName": "Example Sender",
+                            "sentAt": "2026-11-19T02:00:00.000Z",
+                            "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+                            "groupSubject": "Example course group"
+                        }
+                    ]
+                },
+                {
+                    "type": "auto_change",
+                    "id": "00000000-0000-4000-8000-000000000412",
+                    "createdAt": "2026-11-19T02:58:00.000Z",
+                    "summary": "EX2040 Lab on Thu 19 Nov cancelled",
+                    "risk": "cancelled",
+                    "undoneAt": null,
+                    "entityType": "session_change",
+                    "entityId": "00000000-0000-4000-8000-000000000221",
+                    "batchId": "00000000-0000-4000-8000-000000000401",
+                    "batchOpen": 5,
+                    "canUndo": true,
+                    "undoBlockedReason": null,
+                    "sources": [
+                        {
+                            "senderName": "Example Sender",
+                            "sentAt": "2026-11-19T02:00:00.000Z",
+                            "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+                            "groupSubject": "Example course group"
+                        }
+                    ]
+                },
+                {
+                    "type": "auto_change",
+                    "id": "00000000-0000-4000-8000-000000000413",
+                    "createdAt": "2026-11-19T02:57:00.000Z",
+                    "summary": "EX2020 Tutorial: now Thursday 10:00–11:00",
+                    "risk": "timetable",
+                    "undoneAt": null,
+                    "entityType": "class_session",
+                    "entityId": "00000000-0000-4000-8000-000000000203",
+                    "batchId": "00000000-0000-4000-8000-000000000401",
+                    "batchOpen": 5,
+                    "canUndo": false,
+                    "undoBlockedReason": "You edited this after the change",
+                    "sources": [
+                        {
+                            "senderName": "Example Sender",
+                            "sentAt": "2026-11-19T02:00:00.000Z",
+                            "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+                            "groupSubject": "Example course group"
+                        }
+                    ]
+                },
+                {
+                    "type": "auto_change",
+                    "id": "00000000-0000-4000-8000-000000000414",
+                    "createdAt": "2026-11-19T02:56:00.000Z",
+                    "summary": "CA test 1: on Mon 23 Nov, 09:00",
+                    "risk": "normal",
+                    "undoneAt": null,
+                    "entityType": "exam",
+                    "entityId": "00000000-0000-4000-8000-000000000311",
+                    "batchId": "00000000-0000-4000-8000-000000000401",
+                    "batchOpen": 5,
+                    "canUndo": true,
+                    "undoBlockedReason": null,
+                    "sources": [
+                        {
+                            "senderName": "Example Sender",
+                            "sentAt": "2026-11-19T02:00:00.000Z",
+                            "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+                            "groupSubject": "Example course group"
+                        }
+                    ]
+                },
+                {
+                    "type": "auto_change",
+                    "id": "00000000-0000-4000-8000-000000000415",
+                    "createdAt": "2026-11-19T02:55:00.000Z",
+                    "summary": "EX2020 Tutorial: Zoom link for every class",
+                    "risk": "normal",
+                    "undoneAt": null,
+                    "entityType": "online_link",
+                    "entityId": "00000000-0000-4000-8000-000000000203",
+                    "batchId": "00000000-0000-4000-8000-000000000401",
+                    "batchOpen": 5,
+                    "canUndo": true,
+                    "undoBlockedReason": null,
+                    "sources": [
+                        {
+                            "senderName": "Example Sender",
+                            "sentAt": "2026-11-19T02:00:00.000Z",
+                            "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+                            "groupSubject": "Example course group"
+                        }
+                    ]
+                },
+                {
+                    "type": "auto_change",
+                    "id": "00000000-0000-4000-8000-000000000416",
+                    "createdAt": "2026-11-19T02:54:00.000Z",
+                    "summary": "Semester 1: ends Fri 5 Feb",
+                    "risk": "normal",
+                    "undoneAt": "2026-11-19T04:00:00.000Z",
+                    "entityType": "semester",
+                    "entityId": "00000000-0000-4000-8000-000000000001",
+                    "batchId": "00000000-0000-4000-8000-000000000401",
+                    "batchOpen": 5,
+                    "canUndo": false,
+                    "undoBlockedReason": "Already undone",
+                    "sources": [
+                        {
+                            "senderName": "Example Sender",
+                            "sentAt": "2026-11-19T02:00:00.000Z",
+                            "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+                            "groupSubject": "Example course group"
+                        }
+                    ]
+                },
+                {
+                    "type": "auto_change",
+                    "id": "00000000-0000-4000-8000-000000000417",
+                    "createdAt": "2026-11-14T05:00:00.000Z",
+                    "summary": "Essay cancelled",
+                    "risk": "cancelled",
+                    "undoneAt": null,
+                    "entityType": "assignment",
+                    "entityId": "00000000-0000-4000-8000-000000000305",
+                    "batchId": "00000000-0000-4000-8000-000000000402",
+                    "batchOpen": 1,
+                    "canUndo": true,
+                    "undoBlockedReason": null,
+                    "sources": [
+                        {
+                            "senderName": null,
+                            "sentAt": "2026-11-14T05:00:00.000Z",
+                            "text": null,
+                            "groupSubject": "Example class group"
+                        }
+                    ]
+                }
+            ],
+            "nextCursor": null
+        }
+    },
+    {
+        "method": "GET",
         "path": "/api/v1/assignments",
         "contentType": null,
         "body": null,
@@ -186,6 +1115,31 @@
             "submittedAt": null,
             "submitWhere": "The lab office",
             "isGroupWork": true,
+            "source": "manual",
+            "version": 1
+        }
+    },
+    {
+        "method": "POST",
+        "path": "/api/v1/assignments",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{\"courseId\":\"00000000-0000-4000-8000-000000000102\",\"title\":\"Lab sheet 5\",\"dueDate\":\"2026-11-27\",\"dueTime\":\"\",\"submitWhere\":\"\",\"isGroupWork\":false,\"description\":\"Lab sheet 5 is up. Hand it in by the 27th.\",\"possiblyMissedId\":\"00000000-0000-4000-8000-000000000044\"}",
+        "status": 201,
+        "reply": {
+            "id": "00000000-0000-4000-8000-000000000399",
+            "courseId": "00000000-0000-4000-8000-000000000102",
+            "courseCode": "EX2020",
+            "courseColour": "violet",
+            "title": "Lab sheet 5",
+            "description": "Lab sheet 5 is up. Hand it in by the 27th.",
+            "dueDate": "2026-11-27",
+            "dueTime": null,
+            "timeAnnounced": false,
+            "dueAt": "2026-11-27T18:29:00.000Z",
+            "status": "todo",
+            "submittedAt": null,
+            "submitWhere": null,
+            "isGroupWork": false,
             "source": "manual",
             "version": 1
         }
@@ -365,6 +1319,34 @@
         "body": null,
         "status": 204,
         "reply": null
+    },
+    {
+        "method": "POST",
+        "path": "/api/v1/auto-changes/00000000-0000-4000-8000-000000000411/undo",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{}",
+        "status": 200,
+        "reply": {
+            "id": "00000000-0000-4000-8000-000000000411",
+            "createdAt": "2026-11-19T02:59:00.000Z",
+            "summary": "Group report: due Wed 18 Nov → Thu 19 Nov, 16:30",
+            "risk": "moved_later",
+            "undoneAt": "2026-11-19T05:00:00.000Z",
+            "entityType": "assignment",
+            "entityId": "00000000-0000-4000-8000-000000000303",
+            "batchId": "00000000-0000-4000-8000-000000000401",
+            "batchOpen": 4,
+            "canUndo": false,
+            "undoBlockedReason": "Already undone",
+            "sources": [
+                {
+                    "senderName": "Example Sender",
+                    "sentAt": "2026-11-19T02:00:00.000Z",
+                    "text": "Hi all, the report is now due today at 16:30.\nThe tutorial is online every week.",
+                    "groupSubject": "Example course group"
+                }
+            ]
+        }
     },
     {
         "method": "GET",
@@ -2205,6 +3187,58 @@
         ]
     },
     {
+        "method": "POST",
+        "path": "/api/v1/exams",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{\"courseId\":\"00000000-0000-4000-8000-000000000102\",\"title\":\"CA test 2\",\"kindLabel\":\"Quiz\",\"date\":\"2026-11-27\",\"startTime\":\"14:00\",\"location\":\"Hall 4\",\"topics\":\"Weeks 7 to 10\"}",
+        "status": 201,
+        "reply": {
+            "id": "00000000-0000-4000-8000-000000000399",
+            "courseId": "00000000-0000-4000-8000-000000000102",
+            "courseCode": "EX2020",
+            "courseColour": "violet",
+            "title": "CA test 2",
+            "kindLabel": "Quiz",
+            "date": "2026-11-27",
+            "startTime": "14:00",
+            "location": "Hall 4",
+            "topics": "Weeks 7 to 10",
+            "dueAt": "2026-11-27T08:30:00.000Z",
+            "source": "manual",
+            "version": 1
+        }
+    },
+    {
+        "method": "PATCH",
+        "path": "/api/v1/exams/00000000-0000-4000-8000-000000000311",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{\"courseId\":\"00000000-0000-4000-8000-000000000101\",\"title\":\"CA test 1\",\"kindLabel\":\"CA test\",\"date\":\"\",\"startTime\":\"\",\"location\":\"Hall 2\",\"topics\":\"Weeks 1 to 6\",\"expectedVersion\":1}",
+        "status": 200,
+        "reply": {
+            "id": "00000000-0000-4000-8000-000000000311",
+            "courseId": "00000000-0000-4000-8000-000000000101",
+            "courseCode": "EX2010",
+            "courseColour": "blue",
+            "title": "CA test 1",
+            "kindLabel": "CA test",
+            "date": null,
+            "startTime": null,
+            "location": "Hall 2",
+            "topics": "Weeks 1 to 6",
+            "dueAt": null,
+            "source": "ai",
+            "version": 2
+        }
+    },
+    {
+        "method": "DELETE",
+        "path": "/api/v1/exams/00000000-0000-4000-8000-000000000311?expectedVersion=1",
+        "contentType": null,
+        "body": null,
+        "status": 204,
+        "reply": null
+    },
+    {
         "method": "DELETE",
         "path": "/api/v1/phone",
         "contentType": null,
@@ -2217,6 +3251,14 @@
         "path": "/api/v1/phone",
         "contentType": "application/json; charset=utf-8",
         "body": "{\"address\":\"c3VwcG9zZWQtZmlk_01\",\"key\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\"}",
+        "status": 204,
+        "reply": null
+    },
+    {
+        "method": "POST",
+        "path": "/api/v1/possibly-missed/00000000-0000-4000-8000-000000000045/dismiss",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{}",
         "status": 204,
         "reply": null
     },

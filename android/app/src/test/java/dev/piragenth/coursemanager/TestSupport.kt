@@ -131,13 +131,16 @@ class PretendServer : ExternalResource() {
     /** What the screens read by themselves, whenever they like: a new Student's. Everything else is answered in the order of [answer]. */
     val pages = ConcurrentHashMap(
         mapOf(DASHBOARD to page(200, example("dashboard-empty")), SETTINGS to page(200, example("settings-resumed"))) +
-            LISTS.map { it to page(200, "[]") },
+            LISTS.map { it to page(200, "[]") } +
+            FILTERS.map { activity(it) to page(200, """{"items":[],"nextCursor":null}""") },
     )
 
     /** An account with every kind of thing in it. */
     fun fullAccount(change: (String) -> String = { it }) {
         pages[DASHBOARD] = page(200, change(example("dashboard")))
         for (list in LISTS) pages[list] = page(200, change(example(list.substringAfterLast("/"))))
+        for (filter in FILTERS) pages[activity(filter)] = page(200, change(example(if (filter == "all") "activity" else "activity-$filter")))
+        pages[OLDER] = page(200, change(example("activity-older")))
         for (month in listOf("2026-11", "2026-12")) pages[calendar(month)] = page(200, change(example("calendar-$month")))
     }
 
@@ -232,6 +235,11 @@ class PretendServer : ExternalResource() {
         const val SETTINGS = "/api/v1/settings"
         fun calendar(month: String) = "/api/v1/calendar?month=$month"
 
+        fun activity(filter: String) = "/api/v1/activity?filter=$filter"
+
+        /** The page after the example, asked for with its cursor. */
+        val OLDER = activity("all") + "&cursor=2026-11-16T04%3A42%3A00.000Z%7C00000000-0000-4000-8000-000000000569"
+        val FILTERS = listOf("all", "changes", "attention")
         val LISTS = listOf("assignments", "exams", "courses", "semesters").map { "/api/v1/$it" }
     }
 }

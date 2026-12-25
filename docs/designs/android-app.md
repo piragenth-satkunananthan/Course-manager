@@ -188,6 +188,7 @@ The full design is in ADR-0009. What the Student notices: the same email and pas
 | The worker also sends the alerts to the phone, by reading the alert rows in `activity_event`. The web app raises some of them (a disconnected Google Drive), so sending beside the email would miss those | 1 |
 | Requests recorded from each released app, replayed in the integration tests | 1 |
 | `text` on each Activity Log event, written by the server, so an old app can show new kinds of event | 2 |
+| An optional `possiblyMissedId` when adding an Assignment or Exam: it resolves the message in the same request, so a lost answer can't lead to adding it twice (#199) | 2 |
 | `GET /api/v1/courses/:id/class-sessions`. `course-manager.md` §7 says `GET /courses/:id` returns the classes, but the code doesn't | 3 |
 
 Both tables are new, so the change is safe to deploy and to undo. They aren't in Export, and deleting the account erases them. The Firebase key is one more secret in the root-only `.env`, given only to the worker. Without it, phone reminders are off and everything else works.

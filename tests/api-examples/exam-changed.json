@@ -1,0 +1,22 @@
+{
+  "error": {
+    "code": "CONFLICT",
+    "message": "This item just changed. It has been reloaded with the latest values.",
+    "requestId": "00000000-0000-4000-8000-000000000000",
+    "current": {
+      "id": "00000000-0000-4000-8000-000000000311",
+      "courseId": "00000000-0000-4000-8000-000000000101",
+      "courseCode": "EX2010",
+      "courseColour": "blue",
+      "title": "CA test 1",
+      "kindLabel": "CA test",
+      "date": "2026-11-24",
+      "startTime": "09:00",
+      "location": "Hall 4",
+      "topics": "Weeks 1 to 6",
+      "dueAt": "2026-11-24T03:30:00.000Z",
+      "source": "ai",
+      "version": 2
+    }
+  }
+}

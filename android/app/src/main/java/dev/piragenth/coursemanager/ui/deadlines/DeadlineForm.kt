@@ -72,9 +72,9 @@ import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneOffset
 
-/** Add or edit an Assignment, over the whole screen: a swipe can't close it, and Close asks when something was typed. */
+/** Add or edit an Assignment or an Exam, over the whole screen: a swipe can't close it, and Close asks when something was typed. */
 @Composable
-fun AssignmentForm(draft: AssignmentDraft, loaded: Loaded, model: StudentViewModel) {
+fun DeadlineForm(draft: DeadlineDraft, loaded: Loaded, model: StudentViewModel) {
     var leaving by remember { mutableStateOf(false) }
     val close = { if (draft.saving) Unit else if (draft.changed) leaving = true else model.closeForm() }
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -82,8 +82,12 @@ fun AssignmentForm(draft: AssignmentDraft, loaded: Loaded, model: StudentViewMod
             Column(Modifier.safeDrawingPadding()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(close) { Icon(painterResource(R.drawable.ic_x), stringResource(R.string.close)) }
+                    val title = when {
+                        draft.isAssignment -> if (draft.existing == null) R.string.add_assignment else R.string.edit_assignment
+                        else -> if (draft.existing == null) R.string.add_exam else R.string.edit_exam
+                    }
                     Text(
-                        stringResource(if (draft.existing == null) R.string.add_assignment else R.string.edit_assignment),
+                        stringResource(title),
                         Modifier.weight(1f).padding(vertical = 8.dp).semantics { heading() },
                         style = MaterialTheme.typography.titleLarge,
                     )
@@ -103,7 +107,7 @@ fun AssignmentForm(draft: AssignmentDraft, loaded: Loaded, model: StudentViewMod
 }
 
 @Composable
-private fun Fields(draft: AssignmentDraft, loaded: Loaded, model: StudentViewModel) {
+private fun Fields(draft: DeadlineDraft, loaded: Loaded, model: StudentViewModel) {
     val words = DateWords(LocalResources.current, loaded.twelveHour)
     val keyboard = LocalSoftwareKeyboardController.current
     val scroll = rememberScrollState()
@@ -117,23 +121,7 @@ private fun Fields(draft: AssignmentDraft, loaded: Loaded, model: StudentViewMod
         }
         CourseField(draft, loaded)
         TextArea(draft.title, R.string.title_required, draft.errors["title"], enabled = !draft.saving, lines = TextFieldLineLimits.SingleLine)
-        DateField(draft, model.now, words)
-        TimeField(draft, loaded, words)
-        TextArea(
-            draft.submitWhere, R.string.where_to_submit, draft.errors["submitWhere"], stringResource(R.string.where_to_submit_help),
-            !draft.saving, TextFieldLineLimits.SingleLine,
-        )
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .toggleable(draft.isGroupWork, enabled = !draft.saving, role = Role.Checkbox) { draft.isGroupWork = it }
-                .heightIn(min = 48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Checkbox(draft.isGroupWork, onCheckedChange = null, enabled = !draft.saving)
-            Text(stringResource(R.string.group_work), Modifier.padding(start = 12.dp))
-        }
-        TextArea(draft.description, R.string.description, draft.errors["description"], enabled = !draft.saving, lines = TextFieldLineLimits.MultiLine(3, 8))
+        if (draft.isAssignment) AssignmentFields(draft, loaded, model.now, words) else ExamFields(draft, loaded, model.now, words)
         Button(
             onClick = {
                 keyboard?.hide() // or it covers the message
@@ -142,9 +130,45 @@ private fun Fields(draft: AssignmentDraft, loaded: Loaded, model: StudentViewMod
             Modifier.fillMaxWidth().heightIn(min = 48.dp),
             enabled = !draft.saving,
             shape = MaterialTheme.shapes.medium,
-        ) { Text(stringResource(if (draft.saving) R.string.saving else R.string.save_assignment)) }
+        ) { Text(stringResource(if (draft.saving) R.string.saving else if (draft.isAssignment) R.string.save_assignment else R.string.save_exam)) }
     }
 }
+
+@Composable
+private fun AssignmentFields(draft: DeadlineDraft, loaded: Loaded, now: Instant, words: DateWords) {
+    val default = loaded.settings.defaults.dueTime
+    DateField(draft, R.string.due_date_required, "dueDate", now, words)
+    TimeField(
+        draft, R.string.due_time, "dueTime", loaded, words,
+        help = if (default == LocalTime.of(23, 59)) stringResource(R.string.due_time_help) else stringResource(R.string.due_time_help_default, words.time(default)),
+    )
+    TextArea(
+        draft.submitWhere, R.string.where_to_submit, draft.errors["submitWhere"], stringResource(R.string.where_to_submit_help),
+        !draft.saving, TextFieldLineLimits.SingleLine,
+    )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(draft.isGroupWork, enabled = !draft.saving, role = Role.Checkbox) { draft.isGroupWork = it }
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(draft.isGroupWork, onCheckedChange = null, enabled = !draft.saving)
+        Text(stringResource(R.string.group_work), Modifier.padding(start = 12.dp))
+    }
+    TextArea(draft.description, R.string.description, draft.errors["description"], enabled = !draft.saving, lines = LONG)
+}
+
+@Composable
+private fun ExamFields(draft: DeadlineDraft, loaded: Loaded, now: Instant, words: DateWords) {
+    TextArea(draft.kindLabel, R.string.kind, draft.errors["kindLabel"], stringResource(R.string.exam_kind_help), !draft.saving, TextFieldLineLimits.SingleLine)
+    DateField(draft, R.string.date, "date", now, words, help = stringResource(R.string.exam_date_help))
+    TimeField(draft, R.string.start_time, "startTime", loaded, words)
+    TextArea(draft.location, R.string.location, draft.errors["location"], enabled = !draft.saving, lines = TextFieldLineLimits.SingleLine)
+    TextArea(draft.topics, R.string.topics, draft.errors["topics"], enabled = !draft.saving, lines = LONG)
+}
+
+private val LONG = TextFieldLineLimits.MultiLine(3, 8)
 
 @Composable
 private fun Failed(text: String) = Notice(text, Colour.Destructive, Colour.DestructiveSubtle)
@@ -198,7 +222,7 @@ private fun Chosen(
 }
 
 @Composable
-private fun CourseField(draft: AssignmentDraft, loaded: Loaded) {
+private fun CourseField(draft: DeadlineDraft, loaded: Loaded) {
     var open by remember { mutableStateOf(false) }
     val course = loaded.courses.find { it.id == draft.courseId }
     Box {
@@ -222,13 +246,16 @@ private fun CourseField(draft: AssignmentDraft, loaded: Loaded) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateField(draft: AssignmentDraft, now: Instant, words: DateWords) {
+private fun DateField(draft: DeadlineDraft, @StringRes label: Int, name: String, now: Instant, words: DateWords, help: String? = null) {
     var open by remember { mutableStateOf(false) }
-    val date = draft.dueDate
-    Chosen(
-        R.string.due_date_required, date?.let(words::dayAndYear) ?: stringResource(R.string.choose), R.drawable.ic_calendar_clock,
-        draft.errors["dueDate"], !draft.saving,
-    ) { open = true }
+    val date = draft.date
+    Column {
+        Chosen(
+            label, date?.let(words::dayAndYear) ?: stringResource(if (draft.isAssignment) R.string.choose else R.string.none_chosen),
+            R.drawable.ic_calendar_clock, draft.errors[name], !draft.saving, help,
+        ) { open = true }
+        if (date != null && !draft.isAssignment) Remove(R.string.remove_date, draft) { draft.date = null }
+    }
     if (!open) return
     // The picker counts in UTC days. "Today" is Colombo's, whatever the phone's time zone.
     val shown = (date ?: now.inColombo().toLocalDate()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
@@ -238,7 +265,7 @@ private fun DateField(draft: AssignmentDraft, now: Instant, words: DateWords) {
         dismissButton = { TextButton({ open = false }) { Text(stringResource(R.string.cancel)) } },
         confirmButton = {
             TextButton({
-                draft.dueDate = picker.selectedDateMillis?.let { Instant.ofEpochMilli(it).atOffset(ZoneOffset.UTC).toLocalDate() }
+                draft.date = picker.selectedDateMillis?.let { Instant.ofEpochMilli(it).atOffset(ZoneOffset.UTC).toLocalDate() }
                 open = false
             }) { Text(stringResource(R.string.ok)) }
         },
@@ -247,32 +274,30 @@ private fun DateField(draft: AssignmentDraft, now: Instant, words: DateWords) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TimeField(draft: AssignmentDraft, loaded: Loaded, words: DateWords) {
+private fun TimeField(draft: DeadlineDraft, @StringRes label: Int, name: String, loaded: Loaded, words: DateWords, help: String? = null) {
     var open by remember { mutableStateOf(false) }
-    val time = draft.dueTime
-    val default = loaded.settings.defaults.dueTime
+    val time = draft.time
     Column {
-        Chosen(
-            R.string.due_time, time?.let(words::time) ?: stringResource(R.string.no_time), R.drawable.ic_clock, draft.errors["dueTime"], !draft.saving,
-            help = if (default == LocalTime.of(23, 59)) stringResource(R.string.due_time_help) else stringResource(R.string.due_time_help_default, words.time(default)),
-        ) { open = true }
-        if (time != null) {
-            TextButton({ draft.dueTime = null }, Modifier.heightIn(min = 48.dp), enabled = !draft.saving) { Text(stringResource(R.string.remove_time)) }
-        }
+        Chosen(label, time?.let(words::time) ?: stringResource(R.string.none_chosen), R.drawable.ic_clock, draft.errors[name], !draft.saving, help) { open = true }
+        if (time != null) Remove(R.string.remove_time, draft) { draft.time = null }
     }
     if (!open) return
     val start = time ?: LocalTime.NOON
     val picker = rememberTimePickerState(start.hour, start.minute, is24Hour = !loaded.twelveHour)
     AlertDialog(
         onDismissRequest = { open = false },
-        title = { Text(stringResource(R.string.due_time)) },
+        title = { Text(stringResource(label)) },
         text = { TimeInput(picker) },
         dismissButton = { TextButton({ open = false }) { Text(stringResource(R.string.cancel)) } },
         confirmButton = {
             TextButton({
-                draft.dueTime = LocalTime.of(picker.hour, picker.minute)
+                draft.time = LocalTime.of(picker.hour, picker.minute)
                 open = false
             }) { Text(stringResource(R.string.ok)) }
         },
     )
 }
+
+@Composable
+private fun Remove(@StringRes label: Int, draft: DeadlineDraft, onRemove: () -> Unit) =
+    TextButton(onRemove, Modifier.heightIn(min = 48.dp), enabled = !draft.saving) { Text(stringResource(label)) }
