@@ -104,7 +104,7 @@ The server stays the only source of truth. The app has no second database and no
 
 ## Screens (version 1)
 
-The bottom bar has Home and Deadlines; Timetable and Activity join it in version 2. App settings opens from the top bar. From version 3, Courses, Attendance and App settings are under **⋮** there: a fifth name doesn't fit in the bottom bar of a small phone.
+The bottom bar has Home and Deadlines; Timetable and Activity join it in version 2. App settings opens from the top bar. From version 3, Ask, Search, Courses, Attendance and App settings are under **⋮** there: a fifth name doesn't fit in the bottom bar of a small phone.
 
 | Screen | What the Student does there |
 |---|---|

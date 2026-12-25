@@ -29,12 +29,14 @@ The test build is `dev.piragenth.coursemanager.test`. Only a release from GitHub
 
 | Folder | What |
 |---|---|
-| `api/` | `ApiClient`: the only code that talks to the server. `get`, `post`, `put`, `patch` and `delete` for `/api/v1`, signing in and out |
+| `api/` | `ApiClient`: the only code that talks to the server. `get`, `post`, `put`, `patch` and `delete` for `/api/v1`, `link` for a file's address, `stream` for an answer in pieces, signing in and out |
 | `session/` | `Sessions`: whether the Student is signed in. `SessionStore`: the encrypted file |
 | `reminders/` | `PhoneReminders`: whether the server may send this phone reminders. `ReminderNotifications`: shows one from its encrypted message, without calling the server. `ReminderService`: what Firebase calls |
 | `updates/` | `Updates`: asks GitHub at most once a day whether there is a newer version. Off in the test build |
 | `files/` | `StoredFiles` fetches an Attachment or a Class File: `ApiClient.link` asks our server where it is, and a connection without the session gets it. `OpenedFiles` keeps it in the cache until sign-out, at most 100 MB. `OpenFile` starts the phone's viewer |
-| `ui/` | `App`: Sign in or the signed-in screens, and their routes. `StudentViewModel`: what they all show, and every change. One folder per screen |
+| `ui/` | `App`: Sign in or the signed-in screens, and their routes. `Links`: which screen a link of the website opens. `StudentViewModel`: what they all show, and every change. One folder per screen |
+| `ui/ask/` | `Chat`: the chat with the Assistant, in memory only. A question is sent once; when the connection drops, it looks for the answer at `/assistant/chat` instead of asking again |
+| `ui/search/` | `Search`: the words and what was found, in memory only |
 | `ui/activity/` | `ActivityLog`: the Activity Log's pages. In memory only: nothing of it is ever written to the phone or a log |
 | `ui/theme/` | `Colour`: the website's colours. `AppTheme`: Material's parts in them |
 

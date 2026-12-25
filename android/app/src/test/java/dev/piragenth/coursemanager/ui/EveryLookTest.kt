@@ -11,6 +11,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
@@ -40,12 +42,14 @@ import dev.piragenth.coursemanager.reminders.PhoneReminders
 import dev.piragenth.coursemanager.reminders.ReminderTap
 import dev.piragenth.coursemanager.reminders.Taps
 import dev.piragenth.coursemanager.ui.activity.ACTIVITY_LIST
+import dev.piragenth.coursemanager.ui.ask.CHAT_LIST
 import dev.piragenth.coursemanager.ui.attendance.ATTENDANCE_LIST
 import dev.piragenth.coursemanager.ui.courses.COURSE
 import dev.piragenth.coursemanager.ui.courses.COURSES_LIST
 import dev.piragenth.coursemanager.ui.deadlines.DEADLINES_LIST
 import dev.piragenth.coursemanager.ui.home.HOME_LIST
 import dev.piragenth.coursemanager.ui.notes.NOTE
+import dev.piragenth.coursemanager.ui.search.SEARCH_LIST
 import dev.piragenth.coursemanager.ui.theme.AppTheme
 import dev.piragenth.coursemanager.ui.theme.Colour
 import dev.piragenth.coursemanager.ui.timetable.TIMETABLE_LIST
@@ -448,6 +452,83 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         checkList(NOTE, "file-no-space", "There isn't enough space on this phone for $name. Free some space and try again.")
     }
 
+    private fun openAsk(chat: String? = null) {
+        openFull()
+        if (chat != null) server.pages[PretendServer.CHAT] = server.page(200, chat)
+        screen.openFromMore("Ask")
+        screen.waitUntil(10_000) { screen.onAllNodes(hasTestTag(CHAT_LIST)).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun `the chat with every card`() {
+        openAsk()
+        waitFor("Nothing has changed yet. Apply this?")
+        checkList(
+            CHAT_LIST, "chat", "Move Lab sheet 4 to Friday, delete EX2090 and mark today's lecture", "Lab sheet 4: due Thu 19 Nov → Fri 20 Nov", "This can't be undone",
+            "What's due this week?", "Week 5: Trees", "Which one?", "Cancelled: nothing was changed", "• EX2010 Group report: submitted",
+        )
+        screen.onNodeWithText("Clear chat").performClick()
+        checkDialog("chat-clear", "Clear this chat?")
+    }
+
+    @Test
+    fun `a new chat, an answer on its way, and none`() {
+        openAsk(PretendServer.NO_CHAT)
+        waitFor("What's due this week?")
+        check("chat-new", "What's due this week?", "How many more classes can I miss?", "Sent to NVIDIA's AI. Check important dates.")
+        server.pages[PretendServer.CHAT] = server.page(200, """{"answering":true,"messages":[]}""")
+        server.answer(server.lostConnection())
+        screen.onNodeWithText("What's due this week?").performClick()
+        val waiting = "Still answering. The connection dropped for a moment, so the answer comes all at once."
+        waitFor(waiting)
+        check("chat-waiting", waiting)
+        server.pages[PretendServer.CHAT] = server.page(200, PretendServer.NO_CHAT)
+        waitFor("No answer came. Send it again if you still need it.")
+        check("chat-no-answer", "No answer came. Send it again if you still need it.")
+    }
+
+    private fun search(words: String) {
+        openFull()
+        screen.openFromMore("Search")
+        screen.waitUntil(10_000) { screen.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+        screen.onNode(hasSetTextAction()).performTextInput(words)
+    }
+
+    @Test
+    fun `what Search finds`() {
+        search("se")
+        waitFor("Courses (10)")
+        checkList(SEARCH_LIST, "search", "Courses (10)", "Assignments (2)", "Exams (2)", "Notes (1)", "Week 5: Trees")
+    }
+
+    @Test
+    fun `Search finds nothing, and fails`() {
+        server.pages[PretendServer.search("zz")] = server.page(200, example("search-none"))
+        search("zz")
+        val none = "No results for “zz”. Search looks at titles and Note text, not inside Attachments."
+        waitFor(none)
+        check("search-none", none)
+        server.disconnect()
+        screen.onNode(hasSetTextAction()).performTextInput("z")
+        waitFor("Search needs a connection.")
+        check("search-offline", "Search needs a connection.", "Try again")
+    }
+
+    @Test
+    fun `the questions of Activity`() {
+        openFull()
+        screen.onNode(hasText("Activity") and hasClickAction()).performClick()
+        screen.waitUntil(10_000) { screen.onAllNodes(hasTestTag(ACTIVITY_LIST)).fetchSemanticsNodes().isNotEmpty() }
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("This might be a deadline").fetchSemanticsNodes().isNotEmpty() || screen.onAllNodes(hasText("Undo:", substring = true) or hasText("Undo")).fetchSemanticsNodes().isNotEmpty() }
+        checkList(ACTIVITY_LIST, "activity-unknown", "Nickname of…")
+        screen.onNodeWithText("Nickname of…").performClick()
+        checkDialog("activity-which-course", "Which Course is “EXTRA”?", "Save", "Cancel")
+        screen.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).performClick()
+        screen.onNodeWithTag(ACTIVITY_LIST).performScrollToNode(hasText("Undo all (2)"))
+        screen.onNodeWithText("Undo all (2)").performClick()
+        checkDialog("activity-undo-all", "Undo all 2 changes from this file?", "Undo 2 changes")
+    }
+
     @Test
     fun `courses without any`() {
         server.signedIn()
@@ -578,8 +659,8 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         checkList(
             ACTIVITY_LIST, "activity", "Needs attention", "EX2040 Lab on Thu 19 Nov cancelled", "The month isn't written",
             "Message mentions EXTRA, which isn't one of your Courses", "1 change waiting", "Added as a Course",
-            "Read Example dates.pdf: 2 changes, 2 rows for other Courses", "Undo all (2) on the website", "Viva: date TBA",
-            "Lab sheet 4: due Thu 19 Nov → Fri 20 Nov", "Undo on the website", "This can't be undone",
+            "Read Example dates.pdf: 2 changes, 2 rows for other Courses", "Undo all (2)", "Viva: date TBA",
+            "Lab sheet 4: due Thu 19 Nov → Fri 20 Nov", "This can't be undone",
             "2 messages waited too long for the AI. They're retried, and flagged if they can't be read.",
             "Recorded EX2010 lecture (55 min) to Drive", "You edited this after the change", "Show older",
         )

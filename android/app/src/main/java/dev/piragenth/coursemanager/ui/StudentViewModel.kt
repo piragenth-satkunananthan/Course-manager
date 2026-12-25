@@ -17,30 +17,39 @@ import dev.piragenth.coursemanager.api.AttendanceKey
 import dev.piragenth.coursemanager.api.AttendancePage
 import dev.piragenth.coursemanager.api.AttendancePut
 import dev.piragenth.coursemanager.api.AutoChange
+import dev.piragenth.coursemanager.api.BatchUndone
 import dev.piragenth.coursemanager.api.CalendarMonth
+import dev.piragenth.coursemanager.api.ChatChange
 import dev.piragenth.coursemanager.api.Course
 import dev.piragenth.coursemanager.api.Dashboard
 import dev.piragenth.coursemanager.api.Deadline
 import dev.piragenth.coursemanager.api.DeadlineBody
 import dev.piragenth.coursemanager.api.DeadlineItem
+import dev.piragenth.coursemanager.api.Decided
 import dev.piragenth.coursemanager.api.ExamBody
 import dev.piragenth.coursemanager.api.Marked
 import dev.piragenth.coursemanager.api.NoteSummary
 import dev.piragenth.coursemanager.api.Occurrence
 import dev.piragenth.coursemanager.api.PauseChange
 import dev.piragenth.coursemanager.api.PossiblyMissed
+import dev.piragenth.coursemanager.api.Proposal
+import dev.piragenth.coursemanager.api.Resolve
+import dev.piragenth.coursemanager.api.Resolved
 import dev.piragenth.coursemanager.api.Semester
 import dev.piragenth.coursemanager.api.Settings
 import dev.piragenth.coursemanager.api.StatusChange
+import dev.piragenth.coursemanager.api.UnknownCourse
 import dev.piragenth.coursemanager.api.WeeklyClass
 import dev.piragenth.coursemanager.files.FileOpener
 import dev.piragenth.coursemanager.reminders.ReminderTap
 import dev.piragenth.coursemanager.session.DeadlineRef
 import dev.piragenth.coursemanager.ui.activity.ActivityLog
+import dev.piragenth.coursemanager.ui.ask.Chat
 import dev.piragenth.coursemanager.ui.deadlines.DeadlineDraft
 import dev.piragenth.coursemanager.ui.deadlines.Drafts
 import dev.piragenth.coursemanager.ui.deadlines.FormNotice
 import dev.piragenth.coursemanager.ui.deadlines.localDate
+import dev.piragenth.coursemanager.ui.search.Search
 import dev.piragenth.coursemanager.ui.timetable.key
 import dev.piragenth.coursemanager.ui.timetable.nextMark
 import java.time.Duration
@@ -91,6 +100,16 @@ sealed interface Message {
     }
 
     data object Dismissed : Message
+
+    data class BatchUndone(val undone: Int, val skipped: Int) : Message
+
+    data class Resolved(val applied: Int, val toCheck: Int) : Message
+
+    data class Ignored(val name: String) : Message {
+        override fun toString() = "Ignored"
+    }
+
+    data object ChatCleared : Message
 
     /** The same as [MarkUnsure], for Undo and Dismiss. */
     data object Unsure : Message
@@ -173,6 +192,8 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
     /** Opens the Class Files of Activity. */
     val opener = FileOpener(parts.files, viewModelScope)
     val activity = ActivityLog(api, viewModelScope)
+    val search = Search(api, viewModelScope)
+    val chat = Chat(api, viewModelScope, parts.lookEvery, ::load)
 
     /** The Student is on the website, to do what the app can't: whatever was loaded may be old when they are back. */
     private var onWebsite = false
@@ -187,6 +208,7 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
 
     fun load() {
         activity.again()
+        chat.again()
         if (loading) return
         loading = true
         loadJob = viewModelScope.launch {
@@ -469,6 +491,9 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
         return false
     }
 
+    /** Is it there to show? If not, it may have been added a moment ago. */
+    suspend fun has(type: String, id: String) = loaded?.find(type, id) != null || (loadNow() && loaded?.find(type, id) != null)
+
     /** True once what the server has now is shown. */
     suspend fun loadNow(): Boolean {
         val before = goodLoads.value
@@ -629,6 +654,42 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
         Message.Undone(change.summary)
     }
 
+    /** Everything a batch changed, newest first, but for what changed since. */
+    fun undoBatch(batchId: String) = press(batchId, { api.post<Unit, BatchUndone>("/ai-batches/$batchId/undo", Unit) }) {
+        Message.BatchUndone(it.undone.size, it.skipped.size)
+    }
+
+    fun undo(change: ChatChange) = press(change.id, { api.post<Unit, ChatChange>("/assistant/actions/${change.id}/undo", Unit) }) {
+        activity.replace(it)
+        chat.replace(it)
+        Message.Undone(change.summary)
+    }
+
+    /** Apply on the chat's card: the only way its risky changes happen. */
+    fun apply(proposal: Proposal) = press(proposal.id, { api.post<Unit, Decided>("/assistant/proposals/${proposal.id}/apply", Unit) }, ::decided)
+
+    fun cancel(proposal: Proposal) = press(proposal.id, { api.post<Unit, Decided>("/assistant/proposals/${proposal.id}/cancel", Unit) }, ::decided)
+
+    /** The card says what came of it, unless something stopped it halfway. */
+    private fun decided(now: Decided): Message? {
+        now.message?.let(chat::replace)
+        return now.problem?.let { Message.NotSaved(it, noConnection = false) }
+    }
+
+    fun clearChat() = press(CHAT, { api.delete("/assistant/messages") }) {
+        chat.cleared()
+        Message.ChatCleared
+    }
+
+    /** [course] is what the message calls [unknown]: what waited for it is done now. */
+    fun nicknameOf(unknown: UnknownCourse, course: Course) =
+        press(unknown.id, { api.post<Resolve, Resolved>("/unknown-courses/${unknown.id}/resolve", Resolve("nickname", course.id)) }) {
+            Message.Resolved(it.applied, it.possiblyMissed)
+        }
+
+    fun ignore(unknown: UnknownCourse) =
+        press(unknown.id, { api.post<Resolve, Resolved>("/unknown-courses/${unknown.id}/resolve", Resolve("ignore")) }) { Message.Ignored(unknown.name) }
+
     fun dismiss(missed: PossiblyMissed) = press(
         missed.inboxMessageId,
         {
@@ -642,7 +703,7 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
     }
 
     /** Sends it once. Whatever comes back, everything is loaded again: an Undo shows on every screen, a refusal under its entry. */
-    private fun <T> press(id: String, send: suspend () -> ApiResult<T>, done: (T) -> Message) {
+    private fun <T> press(id: String, send: suspend () -> ApiResult<T>, done: (T) -> Message?) {
         if (isPressed(id) || !canChange) return
         pressed[id] = Unit
         changes++
@@ -696,6 +757,9 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
 
     companion object {
         const val PAUSED = "auto_changes_paused"
+
+        /** What [isPressed] knows "Clear chat" by. */
+        const val CHAT = "chat"
         private val STALE = Duration.ofMinutes(1)
     }
 }

@@ -37,6 +37,7 @@ Chat panel ──► POST /api/v1/assistant/messages {text}
                                   risky? save it as a proposal and stop
   reply: text + cards (done, with Undo · proposal, with Apply and Cancel · links)
 Apply ──► POST /api/v1/assistant/proposals/:id/apply    the server runs the saved proposal; the AI isn't asked again
+Phone ──► GET  /api/v1/assistant/chat                   the chat, and whether an answer is on its way; after a lost connection the app looks here and doesn't ask again
 ```
 
 - **The AI never touches the database.** It can only call a fixed list of tools. Each tool checks its input with the same schemas as the screens, and every query is limited to the signed-in Student.

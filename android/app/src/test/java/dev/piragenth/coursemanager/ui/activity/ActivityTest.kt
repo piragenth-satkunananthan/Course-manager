@@ -4,9 +4,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -25,6 +29,7 @@ import dev.piragenth.coursemanager.api.ApiJson
 import dev.piragenth.coursemanager.example
 import dev.piragenth.coursemanager.ui.App
 import dev.piragenth.coursemanager.ui.theme.AppTheme
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -70,6 +75,8 @@ class ActivityTest {
 
     private fun choose(filter: String) = screen.onNode(hasText(filter) and hasClickAction()).performClick()
 
+    private fun tap(text: String) = screen.onNodeWithText(text).performClick()
+
     private fun refresh() = screen.onNodeWithContentDescription("Refresh").performClick()
 
     /** What TalkBack reads for the entry that has [text]. */
@@ -105,7 +112,7 @@ class ActivityTest {
         assertEquals(listOf("Read Example dates.pdf: 2 changes, 2 rows for other Courses", long), sentence(long))
         assertTrue(there("Read Example rules.pdf: nothing to change"))
         assertEquals(listOf("Lab sheet 4: due Thu 19 Nov → Fri 20 Nov", "You, in chat · Thu 19 Nov, 09:54"), sentence("Lab sheet 4: due Thu 19 Nov → Fri 20 Nov"))
-        assertEquals("This can't be undone", sentence("Deleted the Course EX2090").last())
+        assertTrue(there("This can't be undone")) // under its Undo, as for every other change
         assertEquals("Undone", sentence("EX2010 Lecture on Thu 19 Nov: Present").last())
         val again = sentence("Read the message of Thu 19 Nov 09:45 in Example class group again")
         assertEquals(listOf("You, in chat · Thu 19 Nov, 09:51", "Read again: nothing to change."), again.drop(1))
@@ -126,9 +133,8 @@ class ActivityTest {
             "Couldn't record EX2010 class on Thu 19 Nov: overlapped",
         ).forEach { screen.onNodeWithText(it).assertExists() }
         // Only what is still in place has Undo, and a file's changes don't repeat its message.
-        assertEquals(5, count("Undo batch (5) on the website"))
-        assertEquals(1, count("Undo all (2) on the website"))
-        assertEquals(1, count("Undo on the website"))
+        assertEquals(5, count("Undo batch (5)"))
+        assertEquals(1, count("Undo all (2)"))
     }
 
     @Test
@@ -317,10 +323,7 @@ class ActivityTest {
     fun `what only the website can do opens there, and coming back shows what was done`() {
         openActivity()
         val links = mapOf(
-            "Undo batch (5) on the website" to "changes",
-            "Undo all (2) on the website" to "changes",
-            "Undo on the website" to "changes",
-            "Open the website" to "attention",
+            "Add it as a Course on the website" to "attention",
         )
         for ((text, filter) in links) {
             screen.onAllNodesWithText(text)[0].performClick()
@@ -338,6 +341,61 @@ class ActivityTest {
         }
     }
 
+    @Test
+    fun `an Unknown Course becomes a Nickname of one of this Semester's Courses`() {
+        openActivity()
+        tap("Nickname of…")
+        waitFor("Which Course is “EXTRA”?")
+        screen.onNodeWithText("Save").assertIsNotEnabled()
+        assertFalse(there("EX2080 ")) // an archived one
+        screen.onNode(hasText("EX2020 Example Course 2") and hasAnyAncestor(isDialog())).performClick()
+        server.answer(200, example("unknown-nickname").replace("\"applied\": 0", "\"applied\": 1").replace("\"possiblyMissed\": 0", "\"possiblyMissed\": 2"))
+        tap("Save")
+        waitFor("1 change applied. 2 flagged to check.")
+        server.request().let {
+            assertEquals("POST /api/v1/unknown-courses/$EXTRA/resolve", "${it.method} ${it.target}")
+            assertEquals(Json.parseToJsonElement(example("unknown-nickname-request")), Json.parseToJsonElement(checkNotNull(it.body).utf8()))
+        }
+    }
+
+    @Test
+    fun `an Unknown Course is ignored, and one that was dealt with elsewhere says so`() {
+        openActivity()
+        server.answer(200, example("unknown-ignore"))
+        tap("Ignore")
+        waitFor("“EXTRA” will be ignored")
+        assertEquals(Json.parseToJsonElement(example("unknown-ignore-request")), Json.parseToJsonElement(checkNotNull(server.request().body).utf8()))
+        server.answer(409, example("unknown-resolved"))
+        screen.waitUntil("it can be pressed", WAIT) { screen.onAllNodes(hasText("Ignore") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        tap("Ignore")
+        waitFor("This Unknown Course was already resolved")
+    }
+
+    @Test
+    fun `a batch is undone after a question, and says what was skipped`() {
+        openActivity()
+        tap("Undo all (2)")
+        waitFor("Undo all 2 changes from this file?")
+        tap("Cancel")
+        assertTrue(server.noMoreRequests())
+        tap("Undo all (2)")
+        server.answer(200, example("batch-undone"))
+        tap("Undo 2 changes")
+        waitFor("Undid 1 change; skipped 1")
+        assertEquals("/api/v1/ai-batches/00000000-0000-4000-8000-000000000403/undo", server.request().target)
+        screen.onAllNodesWithText("Undo batch (5)")[0].performClick()
+        waitFor("Undo all 5 changes from this batch?")
+    }
+
+    @Test
+    fun `a change from the chat can be undone here`() {
+        openActivity()
+        server.answer(200, example("chat-undone"))
+        screen.onNodeWithContentDescription("Undo: Lab sheet 4: due Thu 19 Nov → Fri 20 Nov").performClick()
+        waitFor("Undone: Lab sheet 4")
+        assertEquals("/api/v1/assistant/actions/00000000-0000-4000-8000-000000000701/undo", server.request().target)
+    }
+
     /** They could end up in a log. */
     @Test
     fun `no entry prints its text`() {
@@ -348,5 +406,6 @@ class ActivityTest {
 
     private companion object {
         const val WAIT = 10_000L
+        const val EXTRA = "00000000-0000-4000-8000-000000000601"
     }
 }

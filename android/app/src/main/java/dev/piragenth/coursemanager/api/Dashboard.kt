@@ -134,6 +134,7 @@ data class AutoChange(
     val summary: String,
     val risk: String,
     @Serializable(InstantText::class) val undoneAt: Instant?,
+    val batchId: String,
     val batchOpen: Int,
     val canUndo: Boolean,
     val undoBlockedReason: String?,

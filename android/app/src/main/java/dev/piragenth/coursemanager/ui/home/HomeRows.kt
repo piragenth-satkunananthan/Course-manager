@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -22,12 +23,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -85,25 +88,48 @@ internal fun AutoChangeRow(change: AutoChange, words: DateWords, model: StudentV
 
 @Composable
 private fun Undo(change: AutoChange, model: StudentViewModel, batch: Boolean) {
-    val context = LocalContext.current
+    if (batch) UndoBatch(change.batchId, change.batchOpen, fromFile = false, model)
+    UndoButton(change.id, change.summary, change.canUndo, change.undoBlockedReason, model) { model.undo(change) }
+}
+
+/** Undo, or why it can't be. */
+@Composable
+internal fun UndoButton(id: String, summary: String, canUndo: Boolean, blocked: String?, model: StudentViewModel, onUndo: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.End) {
-        if (batch) {
-            WebsiteLink(stringResource(R.string.undo_batch, change.batchOpen)) {
-                model.toWebsite()
-                context.openWebsite("/activity?filter=changes")
-            }
-        }
-        val description = stringResource(R.string.undo_what, change.summary) // there are many of these buttons
+        val description = stringResource(R.string.undo_what, summary) // there are many of these buttons
         OutlinedButton(
-            { model.undo(change) },
+            onUndo,
             Modifier.heightIn(min = 48.dp).semantics { contentDescription = description },
-            enabled = change.canUndo && model.canChange && !model.isPressed(change.id),
+            enabled = canUndo && model.canChange && !model.isPressed(id),
         ) {
             Icon(painterResource(R.drawable.ic_undo_2), null, Modifier.padding(end = 8.dp).size(20.dp))
             Text(stringResource(R.string.undo))
         }
-        if (!change.canUndo && change.undoBlockedReason != null) Small(change.undoBlockedReason)
+        if (!canUndo && blocked != null) Small(blocked)
     }
+}
+
+/** Undoes everything that came from the same messages or file, after asking. [open]: how many changes are still in place. */
+@Composable
+internal fun UndoBatch(batchId: String, open: Int, fromFile: Boolean, model: StudentViewModel) {
+    var asking by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.End) {
+        TextButton({ asking = true }, Modifier.heightIn(min = 48.dp), model.canChange && !model.isPressed(batchId)) {
+            Text(stringResource(if (fromFile) R.string.undo_all else R.string.undo_batch, open))
+        }
+    }
+    if (asking) AlertDialog(
+        onDismissRequest = { asking = false },
+        title = { Text(stringResource(if (fromFile) R.string.undo_file_title else R.string.undo_batch_title, open)) },
+        text = { Text(stringResource(if (fromFile) R.string.undo_file_text else R.string.undo_batch_text)) },
+        dismissButton = { TextButton({ asking = false }) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = {
+            TextButton({
+                asking = false
+                model.undoBatch(batchId)
+            }) { Text(pluralStringResource(R.plurals.undo_changes, open, open)) }
+        },
+    )
 }
 
 /** The message a change came from: two lines of it, and the rest when asked. */

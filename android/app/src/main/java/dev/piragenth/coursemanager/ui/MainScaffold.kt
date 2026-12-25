@@ -9,6 +9,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -120,7 +121,7 @@ fun MainScaffold(title: String, model: StudentViewModel, frame: Frame, content: 
     ) { bars ->
         val loaded = model.loaded
         when {
-            loaded != null -> Column(Modifier.padding(bars).fillMaxSize()) {
+            loaded != null -> Column(Modifier.padding(bars).consumeWindowInsets(bars).fillMaxSize()) {
                 if (model.problem != null) OldNotice(loaded, model)
                 PullToRefreshBox(model.loading, model::load, Modifier.fillMaxWidth().weight(1f)) { content(loaded) }
             }
@@ -150,6 +151,8 @@ private fun MoreMenu(frame: Frame) {
         IconButton({ open = true }) { Icon(painterResource(R.drawable.ic_ellipsis_vertical), stringResource(R.string.more)) }
         DropdownMenu(open, { open = false }) {
             for ((route, label, icon) in listOf(
+                Triple(AskRoute, R.string.ask, R.drawable.ic_message_circle_question_mark),
+                Triple(SearchRoute, R.string.search, R.drawable.ic_search),
                 Triple(Courses, R.string.courses, R.drawable.ic_book_open),
                 Triple(AttendanceRoute, R.string.attendance, R.drawable.ic_user_check),
                 Triple(AppSettings, R.string.app_settings, R.drawable.ic_settings),
@@ -271,6 +274,16 @@ internal fun text(message: Message): String = when (message) {
     is Message.Deleted -> stringResource(R.string.deleted, message.title)
     is Message.Undone -> stringResource(R.string.undone_what, message.summary)
     Message.Dismissed -> stringResource(R.string.dismissed)
+    is Message.BatchUndone -> {
+        val undone = pluralStringResource(R.plurals.batch_undone, message.undone, message.undone)
+        if (message.skipped == 0) undone else stringResource(R.string.batch_skipped, undone, message.skipped)
+    }
+    is Message.Resolved -> {
+        val applied = pluralStringResource(R.plurals.changes_applied, message.applied, message.applied)
+        if (message.toCheck == 0) applied else stringResource(R.string.flagged_to_check, applied, message.toCheck)
+    }
+    is Message.Ignored -> stringResource(R.string.will_be_ignored, message.name)
+    Message.ChatCleared -> stringResource(R.string.chat_cleared)
     Message.Unsure -> stringResource(R.string.unsure)
     Message.MarkUnsure -> stringResource(R.string.mark_unsure)
     is Message.AllMarked -> pluralStringResource(R.plurals.all_marked, message.count, message.count)

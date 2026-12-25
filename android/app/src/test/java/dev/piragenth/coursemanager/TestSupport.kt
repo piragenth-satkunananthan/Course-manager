@@ -71,7 +71,9 @@ class MemoryKey : SessionKey {
 val EXAMPLE_NOW: Instant = Instant.parse("2026-11-19T05:00:00Z")
 
 /** A reply the server's own tests prove it sends. */
-fun example(name: String) = File("../../tests/api-examples/$name.json").readText()
+fun example(name: String) = exampleText("$name.json")
+
+fun exampleText(file: String) = File("../../tests/api-examples/$file").readText()
 
 class TestClock(var now: Instant = EXAMPLE_NOW) : Clock() {
     override fun instant() = now
@@ -148,7 +150,8 @@ class PretendServer(private val opened: File? = null) : ExternalResource() {
         mapOf(DASHBOARD to page(200, example("dashboard-empty")), SETTINGS to page(200, example("settings-resumed"))) +
             LISTS.map { it to page(200, "[]") } +
             FILTERS.map { activity(it) to page(200, """{"items":[],"nextCursor":null}""") } +
-            (ATTENDANCE to page(200, """{"courses":[],"occurrences":[]}""")),
+            (ATTENDANCE to page(200, """{"courses":[],"occurrences":[]}""")) +
+            (CHAT to page(200, NO_CHAT)),
     )
 
     /** An account with every kind of thing in it. */
@@ -161,6 +164,8 @@ class PretendServer(private val opened: File? = null) : ExternalResource() {
         pages[classes(PRACTICAL)] = page(200, change(example("course-classes")))
         pages[notes(PRACTICAL)] = page(200, change(example("course-notes")))
         pages[note(NOTE)] = page(200, change(example("note")))
+        pages[CHAT] = page(200, change(example("chat")))
+        pages[search("se")] = page(200, change(example("search")))
         for (month in listOf("2026-11", "2026-12")) pages[calendar(month)] = page(200, change(example("calendar-$month")))
     }
 
@@ -215,7 +220,7 @@ class PretendServer(private val opened: File? = null) : ExternalResource() {
         val opened = OpenedFiles(openedFolder)
         val sessions = Sessions(SessionStore(sessionFile, key), SavedCopyStore(copyFile), SessionStore(phoneFile, phoneKey), opened)
         val api = ApiClient(ours.url("/").newBuilder().host("localhost").build(), sessions, http)
-        return AppParts(sessions, api, PhoneReminders(sessions, api, phone, patience).also { phone.reminders = it }, StoredFiles(api, sessions, opened, http) { free }, clock)
+        return AppParts(sessions, api, PhoneReminders(sessions, api, phone, patience).also { phone.reminders = it }, StoredFiles(api, sessions, opened, http) { free }, clock, lookEvery = java.time.Duration.ofMillis(50))
     }
 
     /** The released app, version 1, with [other] as GitHub. */
@@ -236,6 +241,9 @@ class PretendServer(private val opened: File? = null) : ExternalResource() {
     /** The file itself, from [other]. */
     fun sendFile(bytes: ByteArray, change: MockResponse.Builder.() -> Unit = {}) =
         other.enqueue(MockResponse.Builder().code(200).body(Buffer().write(bytes)).apply(change).build())
+
+    /** An answer in the chat, piece by piece. */
+    fun pieces(text: String = exampleText("chat-events.txt")): MockResponse = MockResponse.Builder().addHeader("Content-Type", "text/event-stream").body(text).throttleBody(200, 1, TimeUnit.MILLISECONDS).build()
 
     /** The request arrives, and the connection breaks halfway through the answer. */
     fun lostConnection() = page(200).newBuilder().onResponseBody(SocketEffect.CloseSocket()).build()
@@ -282,6 +290,11 @@ class PretendServer(private val opened: File? = null) : ExternalResource() {
         fun attachment(id: String) = "/api/v1/attachments/$id/file"
 
         const val CLASS_FILE = "/api/v1/class-files/00000000-0000-4000-8000-000000000801/file"
+
+        const val CHAT = "/api/v1/assistant/chat"
+        const val NO_CHAT = """{"answering":false,"messages":[]}"""
+
+        fun search(words: String) = "/api/v1/search?q=$words"
 
         fun calendar(month: String) = "/api/v1/calendar?month=$month"
 

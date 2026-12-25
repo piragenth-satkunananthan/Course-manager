@@ -17,6 +17,7 @@ import dev.piragenth.coursemanager.session.Sessions
 import dev.piragenth.coursemanager.updates.Updates
 import java.io.File
 import java.time.Clock
+import java.time.Duration
 import kotlin.concurrent.thread
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
@@ -29,6 +30,8 @@ class AppParts(
     val clock: Clock = Clock.systemUTC(),
     /** Null in the test build: it would offer the real app, which is a second app. */
     val updates: Updates? = null,
+    /** How long the chat waits before it looks again for an answer whose connection dropped. */
+    val lookEvery: Duration = Duration.ofSeconds(3),
 )
 
 open class CourseManager : Application() {
