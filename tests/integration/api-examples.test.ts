@@ -501,6 +501,18 @@ it("the Student's settings, and Resume on the paused banner", async () => {
   await expect(text(await patch({ autoChangesPaused: false }))).toMatchFileSnapshot(example("settings-resumed"));
 });
 
+it("the reminder settings: saved, and refused by the server's rules", async () => {
+  await seedAccount();
+  await app.signIn(EMAIL, PASSWORD);
+  const patch = (body: unknown) => app.call(settings.PATCH, "PATCH", "/api/v1/settings", { body });
+  const refused = await patch({ notify: { quietStart: "06:00", quietEnd: "08:00" } }); // the digest is at 07:00
+  expect(refused.status).toBe(400);
+  await expect(errorText(refused.json)).toMatchFileSnapshot(example("settings-reminders-refused"));
+  const saved = await patch(request("settings-reminders-request"));
+  expect(saved.status).toBe(200);
+  await expect(text(saved.json)).toMatchFileSnapshot(example("settings-reminders"));
+});
+
 it("the API's errors, by status", async () => {
   await seedDashboard();
   const errors: Record<number, unknown> = {};

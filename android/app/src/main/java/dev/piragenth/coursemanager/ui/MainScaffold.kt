@@ -257,7 +257,7 @@ private fun CouldNotLoad(model: StudentViewModel, modifier: Modifier) {
 }
 
 @Composable
-private fun problemText(problem: ApiResult<Nothing>?) =
+internal fun problemText(problem: ApiResult<Nothing>?) =
     stringResource(if (problem == ApiResult.NoConnection) R.string.no_connection else R.string.something_wrong)
 
 @Composable

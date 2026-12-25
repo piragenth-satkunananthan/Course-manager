@@ -16,6 +16,7 @@ import dev.piragenth.coursemanager.reminders.PhoneReminders
 import dev.piragenth.coursemanager.ui.StudentViewModel
 import dev.piragenth.coursemanager.ui.activity.ActivityFilter
 import dev.piragenth.coursemanager.ui.notes.NoteViewModel
+import dev.piragenth.coursemanager.ui.settings.ReminderTimesViewModel
 import dev.piragenth.coursemanager.ui.timetable.LinkDraft
 import dev.piragenth.coursemanager.ui.timetable.TimesDraft
 import dev.piragenth.coursemanager.waitUntil
@@ -85,6 +86,7 @@ class RecordedRequestsTest {
             path == SIGN_IN -> 200 to example("sign-in")
             path == "/api/auth/sign-out" -> 200 to """{"success":true}"""
             path.startsWith("/api/v1/calendar?month=") -> 200 to example("calendar-${path.substringAfter("=")}")
+            path == PretendServer.SETTINGS && body.orEmpty().contains("\"digestOn\":true") -> 200 to example("settings-reminders")
             path == PretendServer.SETTINGS -> 200 to example("settings-resumed")
             path == PretendServer.OLDER -> 200 to example("activity-older")
             path == PretendServer.activity("all") -> 200 to example("activity")
@@ -209,6 +211,21 @@ class RecordedRequestsTest {
         wait("results") { model.search.found != null }
     }
 
+    /** The five fields with a value, then what can be off turned off: null has to be accepted too. */
+    private fun changeReminders(api: ApiClient) {
+        val model = ReminderTimesViewModel(api)
+        fun save(change: (ReminderTimes) -> ReminderTimes) {
+            for (field in ReminderField.entries) model.choose(field) { it.with(change(it), setOf(field)) }
+            model.save()
+            wait("saved") { model.saved }
+            model.shown()
+        }
+        model.load()
+        wait("the reminder settings") { model.settings != null }
+        save { it.copy(digestTime = LocalTime.parse("06:30"), reminderHours = 8, secondReminderHours = 48, quietStart = LocalTime.parse("22:30"), quietEnd = LocalTime.parse("06:00")) }
+        save { it.copy(digestOn = false, secondReminderHours = null, quietStart = null, quietEnd = null) }
+    }
+
     /** Every change to one class, each on a class that no other one of them changes. */
     private fun changeClasses() {
         fun move(what: String, open: StudentViewModel.() -> Unit, fill: TimesDraft.() -> Unit) = act(what) {
@@ -316,6 +333,7 @@ class RecordedRequestsTest {
         openFiles()
         askAndSearch(activity)
         changeClasses()
+        changeReminders(server.parts.api)
         act("mark all") { markAllPresent(null) }
         act("mark all of a Course") { markAllPresent(checkNotNull(loaded).courses.single { it.code == "EX2030" }.id) }
         val phone = example("phone-request")

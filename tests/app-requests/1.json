@@ -5104,6 +5104,94 @@
         }
     },
     {
+        "method": "PATCH",
+        "path": "/api/v1/settings",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{\"notify\":{\"digestOn\":false,\"secondReminderHours\":null,\"quietStart\":null,\"quietEnd\":null}}",
+        "status": 200,
+        "reply": {
+            "autoChangesPaused": false,
+            "readClassFiles": false,
+            "notify": {
+                "digestOn": true,
+                "digestTime": "07:00",
+                "digestDays": 2,
+                "reminderHours": 4,
+                "secondReminderHours": null,
+                "quietStart": null,
+                "quietEnd": null
+            },
+            "alertsOff": [],
+            "email": {
+                "address": "student@example.com",
+                "pending": null,
+                "loginEmail": "student@example.com"
+            },
+            "dashboard": {
+                "dueSoonDays": 14,
+                "order": [
+                    "overdue",
+                    "today",
+                    "dueSoon",
+                    "tbaExams",
+                    "checkThese",
+                    "recent"
+                ],
+                "hidden": []
+            },
+            "defaults": {
+                "dueTime": "23:59",
+                "weekStart": "monday",
+                "timeFormat": "24h"
+            },
+            "setupStep": null
+        }
+    },
+    {
+        "method": "PATCH",
+        "path": "/api/v1/settings",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{\"notify\":{\"digestOn\":true,\"digestTime\":\"06:30\",\"reminderHours\":8,\"secondReminderHours\":48,\"quietStart\":\"22:30\",\"quietEnd\":\"06:00\"}}",
+        "status": 200,
+        "reply": {
+            "autoChangesPaused": false,
+            "readClassFiles": false,
+            "notify": {
+                "digestOn": true,
+                "digestTime": "06:30",
+                "digestDays": 2,
+                "reminderHours": 8,
+                "secondReminderHours": 48,
+                "quietStart": "22:30",
+                "quietEnd": "06:00"
+            },
+            "alertsOff": [],
+            "email": {
+                "address": "student@example.com",
+                "pending": null,
+                "loginEmail": "student@example.com"
+            },
+            "dashboard": {
+                "dueSoonDays": 14,
+                "order": [
+                    "overdue",
+                    "today",
+                    "dueSoon",
+                    "tbaExams",
+                    "checkThese",
+                    "recent"
+                ],
+                "hidden": []
+            },
+            "defaults": {
+                "dueTime": "23:59",
+                "weekStart": "monday",
+                "timeFormat": "24h"
+            },
+            "setupStep": null
+        }
+    },
+    {
         "method": "POST",
         "path": "/api/v1/unknown-courses/00000000-0000-4000-8000-000000000601/resolve",
         "contentType": "application/json; charset=utf-8",

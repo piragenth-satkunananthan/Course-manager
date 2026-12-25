@@ -57,7 +57,7 @@ import dev.piragenth.coursemanager.ui.theme.Colour
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppSettingsScreen(model: AppSettingsViewModel, onBack: () -> Unit) {
+fun AppSettingsScreen(model: AppSettingsViewModel, onReminderSettings: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     Scaffold(
         topBar = {
@@ -74,6 +74,7 @@ fun AppSettingsScreen(model: AppSettingsViewModel, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Reminders(model.reminders)
+            ActionButton(R.drawable.ic_clock, stringResource(R.string.reminder_settings), onClick = onReminderSettings)
             ActionButton(R.drawable.ic_external_link, stringResource(R.string.open_website)) { context.openWebsite() }
             ActionButton(
                 R.drawable.ic_log_out,

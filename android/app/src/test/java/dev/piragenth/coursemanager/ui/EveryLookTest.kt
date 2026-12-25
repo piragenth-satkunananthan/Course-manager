@@ -803,6 +803,40 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
     }
 
     @Test
+    fun `reminder settings, a refusal, and one that couldn't be read`() {
+        server.signedIn()
+        server.pages[PretendServer.SETTINGS] = server.page(200, example("settings-reminders"))
+        open()
+        screen.openAppSettings()
+        waitFor("Reminder settings")
+        screen.onNodeWithText("Reminder settings").performClick()
+        waitFor("Quiet hours end")
+        val name = "reminder-settings"
+        check(
+            name, "Reminder settings", "These settings hold for both the emails and your phone reminders. The Daily Digest comes only by email.",
+            "Daily Digest", "Final Reminder", "Second reminder", "Quiet hours start", "Quiet hours end",
+            "A reminder that would fall in quiet hours comes just before they start. Alerts that need action now are sent even in quiet hours.", "Save reminder settings",
+        )
+        screen.onNode(hasText("Final Reminder") and hasClickAction()).performScrollTo().performClick()
+        waitFor("1 hour before")
+        picture("$name-list")
+        screen.onNodeWithText("1 hour before").performClick()
+        server.answer(400, example("settings-reminders-refused"))
+        screen.onNodeWithText("Save reminder settings").performScrollTo().performClick()
+        waitFor("The digest can't be sent during quiet hours")
+        check("$name-refused", "Daily Digest", "Save reminder settings")
+        screen.onNodeWithContentDescription("Back").performClick()
+        waitFor("Discard your changes?")
+        checkDialog("$name-leave", "Discard your changes?", "Keep editing", "Discard")
+        screen.onNode(hasText("Discard") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        server.pages[PretendServer.SETTINGS] = server.page(500)
+        waitFor("Phone reminders")
+        screen.onNodeWithText("Reminder settings").performScrollTo().performClick()
+        waitFor("Something went wrong. Try again.")
+        check("$name-failed", "Something went wrong. Try again.", "Try again")
+    }
+
+    @Test
     fun `app settings, and sign out without a connection`() {
         server.signedIn()
         open()
@@ -810,7 +844,7 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         waitFor("Sign out")
         waitFor("Phone reminders")
         check(
-            "app-settings", "App settings", "Phone reminders", "Before each Deadline and when something needs you, as well as the email",
+            "app-settings", "App settings", "Phone reminders", "Before each Deadline and when something needs you, as well as the email", "Reminder settings",
             "Open the website", "Sign out", "Version ${BuildConfig.VERSION_NAME}",
         )
         server.disconnect()

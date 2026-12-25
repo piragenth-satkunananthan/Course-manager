@@ -1,6 +1,6 @@
 # Trying the Android app's test build on your phone
 
-For the product owner (#191, #192, #193, #195, #198, #199, #208, #209, #210, #211). It takes about 10 minutes, part 5 needs a day with classes, part 6 needs changes the AI made, and part 4 needs a phone that is left alone for a while. The test build uses the real site and your real account, so a tick in it is a real tick. On the phone it is called **Course-manager (test)** and has an id of its own, so it can be installed beside the real app. **Once the real app is on the phone, tap Not now when the test build asks about reminders, or every reminder comes twice. When you have finished, sign out in it and remove it.**
+For the product owner (#191, #192, #193, #195, #198, #199, #208, #209, #210, #211, #212). It takes about 10 minutes, part 5 needs a day with classes, part 6 needs changes the AI made, and part 4 needs a phone that is left alone for a while. The test build uses the real site and your real account, so a tick in it is a real tick. On the phone it is called **Course-manager (test)** and has an id of its own, so it can be installed beside the real app. **Once the real app is on the phone, tap Not now when the test build asks about reminders, or every reminder comes twice. When you have finished, sign out in it and remove it.**
 
 You need the phone (Android 13 or newer), a USB cable that carries data, and the laptop that has the project.
 
@@ -182,7 +182,23 @@ These change your real timetable and your real Zoom links. Use a class that is w
 | 91 | With a form open and something typed, turn on airplane mode and save. Turn it off and save again | keep what you typed, then save it. The class is there once |
 | 92 | Go through one form with TalkBack, and with the largest text | read each field with its message, with nothing cut off |
 
-## 11. Afterwards
+## 11. Reminder settings
+
+These settings are real: they change your emails too. Write down what you have now, and put it back at the end.
+
+| | Do this | It should |
+|---|---|---|
+| 93 | Open **⋮** → **App settings** → **Reminder settings** beside the website's Settings → Notifications | show the same Daily Digest, Final Reminder, Second reminder and quiet hours. "Digest covers" is only on the website |
+| 94 | Change the Final Reminder and the second reminder, save, then reload the website | say "Saved", and the website has the same |
+| 95 | Set quiet hours from 22:00 to 06:00 and save | be the same on the website |
+| 96 | With the digest at 07:00, set quiet hours from 06:00 to 08:00 and save | say "The digest can't be sent during quiet hours". The website still has the old ones |
+| 97 | Leave the page open, change "Digest covers" and the digest's time on the website, and come back to the app | show the new digest time. Save another setting: "Digest covers" on the website stays as you set it |
+| 98 | Choose something, turn on airplane mode without leaving the page, and save | say that there was no answer. Turn airplane mode off and save again: "Saved" |
+| 99 | Choose something and go back without saving | ask first |
+| 100 | Set the Final Reminder to 1 hour before, and add a test Assignment that is due a little more than 1 hour from now, outside quiet hours | bring the email and the phone reminder, both within 10 minutes of their time |
+| 101 | Turn on the largest text and look at the page | stay easy to read, with nothing cut off |
+
+## 12. Afterwards
 
 - **Turn USB debugging off**, and Auto Blocker on again. A test build is open to inspection: with USB debugging on, someone with your unlocked phone and a cable could copy your session out of it.
 - Remove the test build when you no longer need it. Signing out first ends its session on the server.

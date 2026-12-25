@@ -43,6 +43,8 @@ import dev.piragenth.coursemanager.ui.search.SearchScreen
 import dev.piragenth.coursemanager.ui.settings.AppSettingsScreen
 import dev.piragenth.coursemanager.ui.settings.AppSettingsViewModel
 import dev.piragenth.coursemanager.ui.settings.ReminderQuestion
+import dev.piragenth.coursemanager.ui.settings.ReminderTimesScreen
+import dev.piragenth.coursemanager.ui.settings.ReminderTimesViewModel
 import dev.piragenth.coursemanager.ui.signin.SignInScreen
 import dev.piragenth.coursemanager.ui.signin.SignInViewModel
 import dev.piragenth.coursemanager.ui.timetable.ClassDetails
@@ -64,6 +66,9 @@ data object Activity
 
 @Serializable
 data object AppSettings
+
+@Serializable
+data object ReminderSettingsRoute
 
 @Serializable
 data object AttendanceRoute
@@ -163,7 +168,14 @@ private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
             )
         }
         composable<AppSettings> {
-            AppSettingsScreen(viewModel { AppSettingsViewModel(parts.api, parts.reminders) }, onBack = { nav.popBackStack<AppSettings>(inclusive = true) })
+            AppSettingsScreen(
+                viewModel { AppSettingsViewModel(parts.api, parts.reminders) },
+                onReminderSettings = { nav.navigate(ReminderSettingsRoute) { launchSingleTop = true } },
+                onBack = { nav.popBackStack<AppSettings>(inclusive = true) },
+            )
+        }
+        composable<ReminderSettingsRoute> {
+            ReminderTimesScreen(viewModel { ReminderTimesViewModel(parts.api) }, onBack = { nav.popBackStack<ReminderSettingsRoute>(inclusive = true) })
         }
     }
     val draft = model.draft
