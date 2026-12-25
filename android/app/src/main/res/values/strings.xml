@@ -396,7 +396,7 @@
         <item quantity="one">%d change applied.</item>
         <item quantity="other">%d changes applied.</item>
     </plurals>
-    <string name="flagged_to_check">%1$s %2$d flagged to check.</string>
+    <string name="flagged_to_check" tools:ignore="PluralsCandidate">%1$s %2$d flagged to check.</string>
     <string name="will_be_ignored">“%s” will be ignored</string>
     <plurals name="changes_waiting">
         <item quantity="one">%d change waiting</item>
