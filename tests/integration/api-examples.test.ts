@@ -572,3 +572,14 @@ it("a Note written on the phone, and one changed elsewhere meanwhile", async () 
   expect(late.status).toBe(409);
   await expect(errorText(late.json)).toMatchFileSnapshot(example("note-changed"));
 });
+
+it("a new Note, and one that is gone", async () => {
+  await seedActivity();
+  await app.signIn(EMAIL, PASSWORD);
+  const added = await app.call(notes.POST, "POST", `/api/v1/courses/${PRACTICAL}/notes`, { id: PRACTICAL, body: request("note-new-request") });
+  expect(added.status).toBe(201);
+  await expect(text({ ...added.json, id: NOTE, updatedAt: "2026-11-19T05:00:00.000Z" })).toMatchFileSnapshot(example("note-new")); // its id and time are new every time
+  const gone = await app.call(note.DELETE, "DELETE", `/api/v1/notes/${DELETED}`, { id: DELETED });
+  expect(gone.status).toBe(404);
+  await expect(errorText(gone.json)).toMatchFileSnapshot(example("note-gone"));
+});

@@ -17,6 +17,7 @@ import dev.piragenth.coursemanager.files.StoredFile
 import dev.piragenth.coursemanager.reminders.PhoneReminders
 import dev.piragenth.coursemanager.ui.StudentViewModel
 import dev.piragenth.coursemanager.ui.activity.ActivityFilter
+import dev.piragenth.coursemanager.ui.deadlines.Drafts
 import dev.piragenth.coursemanager.ui.notes.NoteViewModel
 import dev.piragenth.coursemanager.ui.notes.edit.NoteWriting
 import dev.piragenth.coursemanager.ui.settings.ReminderTimesViewModel
@@ -104,7 +105,9 @@ class RecordedRequestsTest {
             path.endsWith("/resolve") -> 200 to example(if (field(body, "action") == "ignore") "unknown-ignore" else "unknown-nickname")
             path == PretendServer.ATTENDANCE -> 200 to example("attendance-all")
             path == PretendServer.classes(PretendServer.PRACTICAL) -> 200 to example("course-classes")
+            method == "POST" && path == PretendServer.notes(PretendServer.PRACTICAL) -> 201 to example("note-new")
             path == PretendServer.notes(PretendServer.PRACTICAL) -> 200 to example("course-notes")
+            method == "GET" && path == PretendServer.note(WITHOUT_FILES) -> 200 to example("note-new").replace(PretendServer.NOTE, WITHOUT_FILES)
             method == "GET" && path == PretendServer.note(PretendServer.NOTE) -> 200 to example("note")
             path.endsWith("/file") -> 302 to null
             method == "GET" -> 200 to example(path.substringAfterLast("/"))
@@ -177,6 +180,19 @@ class RecordedRequestsTest {
         model.openAttendance()
         model.openCourse(PretendServer.PRACTICAL)
         wait("Attendance and a Course") { model.loaded?.run { attendance != null && course != null } == true }
+        val drafts = Drafts()
+        val adding = StudentViewModel(server.parts, drafts)
+        adding.load()
+        wait("the Courses") { adding.canChange && !adding.loading }
+        adding.addNote(checkNotNull(adding.loaded).everyCourse.single { it.id == PretendServer.PRACTICAL })
+        checkNotNull(adding.newNote).title.setTextAndPlaceCursorAtEnd("Week 7: Graphs")
+        adding.saveNewNote()
+        wait("a new Note") { drafts.note != null }
+        val gone = NoteViewModel(server.parts.api, server.parts.files, WITHOUT_FILES, server.clock)
+        gone.load()
+        wait("the Note to delete") { gone.shown != null }
+        gone.deleteNote()
+        wait("a Note is deleted") { gone.noteDeleted }
     }
 
     /** A Note, an Attachment and a Class File. */
@@ -398,6 +414,7 @@ class RecordedRequestsTest {
     private companion object {
         const val SIGN_IN = "/api/auth/sign-in/email"
         const val ASK = "/api/v1/assistant/messages"
+        const val WITHOUT_FILES = "00000000-0000-4000-8000-000000000611"
         const val NO_ATTACHMENT = "00000000-0000-4000-8000-000000000699"
         const val REPORT = "00000000-0000-4000-8000-000000000303"
         const val CA_TEST = "00000000-0000-4000-8000-000000000311"

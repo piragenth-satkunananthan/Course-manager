@@ -1,0 +1,17 @@
+{
+  "id": "00000000-0000-4000-8000-000000000612",
+  "courseId": "00000000-0000-4000-8000-000000000110",
+  "courseCode": "EX2011",
+  "title": "Week 7: Graphs",
+  "body": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph"
+      }
+    ]
+  },
+  "version": 1,
+  "updatedAt": "2026-11-19T05:00:00.000Z",
+  "attachments": []
+}

@@ -227,6 +227,8 @@ On a Note made for this.
 | 115 | Turn on airplane mode, type, and go back | say that the changes aren't on the server yet. Keep editing, turn airplane mode off: "Saved" |
 | 116 | Type something, turn the phone, and leave the app for a minute | still show all of it |
 | 117 | Type in Tamil or Sinhala, with suggestions, and by swiping or speaking if you use that | write the right words |
+| 118 | On a Course's page, tap "Add Note", type a title and add it | open the new Note, ready to be written. It is on the website too |
+| 119 | In that Note, go back once and choose ⋮, "Delete Note" | ask first, and then show the Course without it. It is gone on the website too |
 
 ## 14. Afterwards
 

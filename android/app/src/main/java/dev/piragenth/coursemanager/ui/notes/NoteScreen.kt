@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -100,6 +101,7 @@ fun NoteScreen(
     writing: NoteWriting?,
     onWrite: ((Note) -> Unit)?,
     onWritten: () -> Unit,
+    onDeleted: (String) -> Unit,
     onBack: () -> Unit,
 ) {
     LifecycleStartEffect(model) {
@@ -119,9 +121,10 @@ fun NoteScreen(
     val leave = { if (model.uploader.busy) leaving = true else onBack() }
     BackHandler(model.uploader.busy, leave)
     if (leaving) StopAdding(onStop = onBack, onStay = { leaving = false })
+    if (model.noteDeleted) LaunchedEffect(Unit) { onDeleted(shown?.note?.title.orEmpty()) }
     val snackbar = remember { SnackbarHostState() }
     model.deleted?.let { told ->
-        val text = told.name?.let { stringResource(R.string.deleted, it) } ?: stringResource(R.string.attachment_not_deleted)
+        val text = told.name?.let { stringResource(R.string.deleted, it) } ?: told.why ?: stringResource(R.string.not_deleted)
         LaunchedEffect(told) {
             snackbar.showSnackbar(text)
             model.toldDeleted(told)
@@ -143,6 +146,7 @@ fun NoteScreen(
                     IconButton(onClick = model::load, enabled = !model.loading) {
                         Icon(painterResource(R.drawable.ic_refresh_cw), stringResource(R.string.refresh))
                     }
+                    if (note != null) NoteMenu(note, enabled = !model.deletingNote && !model.uploader.busy, model::deleteNote)
                 },
             )
         },
@@ -242,14 +246,38 @@ private fun AttachmentRow(attachment: Attachment, model: NoteViewModel, words: D
 }
 
 @Composable
-private fun AttachmentMenu(attachment: Attachment, onDelete: () -> Unit) {
+private fun AttachmentMenu(attachment: Attachment, onDelete: () -> Unit) = DeleteMenu(
+    stringResource(R.string.actions_for, attachment.fileName),
+    stringResource(R.string.delete),
+    stringResource(R.string.delete_title, attachment.fileName),
+    stringResource(R.string.attachment_delete_text),
+    enabled = true,
+    onDelete,
+)
+
+@Composable
+private fun NoteMenu(note: Note, enabled: Boolean, onDelete: () -> Unit) {
+    val files = note.attachments.size
+    DeleteMenu(
+        stringResource(R.string.actions_for_note),
+        stringResource(R.string.delete_note),
+        stringResource(R.string.delete_title, note.title),
+        if (files == 0) stringResource(R.string.note_delete_text) else pluralStringResource(R.plurals.note_delete_text_files, files, files),
+        enabled,
+        onDelete,
+    )
+}
+
+/** ⋮ with one thing in it, which asks first. */
+@Composable
+private fun DeleteMenu(label: String, action: String, title: String, text: String, enabled: Boolean, onDelete: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
     Box {
-        IconButton({ open = true }) { Icon(painterResource(R.drawable.ic_ellipsis_vertical), stringResource(R.string.actions_for, attachment.fileName)) }
+        IconButton({ open = true }, enabled = enabled) { Icon(painterResource(R.drawable.ic_ellipsis_vertical), label) }
         DropdownMenu(open, { open = false }) {
             DropdownMenuItem(
-                { Text(stringResource(R.string.delete), color = Colour.Destructive.value) },
+                { Text(action, color = Colour.Destructive.value) },
                 onClick = {
                     open = false
                     asking = true
@@ -260,8 +288,8 @@ private fun AttachmentMenu(attachment: Attachment, onDelete: () -> Unit) {
     if (!asking) return
     AlertDialog(
         onDismissRequest = { asking = false },
-        title = { Text(stringResource(R.string.delete_title, attachment.fileName)) },
-        text = { Text(stringResource(R.string.attachment_delete_text)) },
+        title = { Text(title) },
+        text = { Text(text) },
         dismissButton = { TextButton({ asking = false }) { Text(stringResource(R.string.cancel)) } },
         confirmButton = {
             TextButton({

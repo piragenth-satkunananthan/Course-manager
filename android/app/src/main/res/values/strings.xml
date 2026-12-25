@@ -291,6 +291,17 @@
     <string name="note_gone">This Note isn\'t there any more.</string>
     <string name="notes_need_connection">Notes aren\'t kept on this phone. Connect to read them.</string>
     <!-- Writing a Note: the website's words (note-editor.tsx) -->
+    <string name="add_note">Add Note</string>
+    <string name="add_note_to">Add a Note to %s</string>
+    <string name="enter_title">Enter a title</string>
+    <string name="note_unsure">No answer from the server, so the Note may have been added all the same. Look at the list before you add it again.</string>
+    <string name="actions_for_note">Actions for this Note</string>
+    <string name="delete_note">Delete Note</string>
+    <string name="note_delete_text">The Note is deleted. It can\'t be undone.</string>
+    <plurals name="note_delete_text_files">
+        <item quantity="one">The Note and its Attachment are deleted. It can\'t be undone.</item>
+        <item quantity="other">The Note and its %d Attachments are deleted. It can\'t be undone.</item>
+    </plurals>
     <string name="note_title">Note title</string>
     <string name="note_title_empty">Enter a title. The last saved title is kept until you do.</string>
     <string name="note_hint">Write here</string>
@@ -328,7 +339,7 @@
     <string name="attachment_unreadable">The phone couldn\'t read this file. Try again, or choose it again.</string>
     <string name="actions_for">Actions for %s</string>
     <string name="attachment_delete_text">The Attachment is deleted. It can\'t be undone.</string>
-    <string name="attachment_not_deleted">Couldn\'t delete the Attachment. Try again.</string>
+    <string name="not_deleted">Couldn\'t delete it. Try again.</string>
     <string name="stop_adding">Stop adding Attachments?</string>
     <string name="stop_adding_text">What isn\'t added yet won\'t be. The ones already added stay.</string>
     <string name="keep_adding">Keep adding</string>
