@@ -37,6 +37,7 @@ import dev.piragenth.coursemanager.ui.deadlines.DeadlinesScreen
 import dev.piragenth.coursemanager.ui.deadlines.Drafts
 import dev.piragenth.coursemanager.ui.deadlines.rememberDetails
 import dev.piragenth.coursemanager.ui.home.HomeScreen
+import dev.piragenth.coursemanager.ui.notes.NewNoteDialog
 import dev.piragenth.coursemanager.ui.notes.NoteScreen
 import dev.piragenth.coursemanager.ui.notes.NoteViewModel
 import dev.piragenth.coursemanager.ui.search.SearchScreen
@@ -103,6 +104,7 @@ fun App(parts: AppParts) {
             drafts.open = null
             drafts.ofClass = null
             drafts.closeNote()
+            drafts.newNote = null
             taps.clear()
         }
         wasSignedIn = now is SessionState.SignedIn
@@ -172,6 +174,10 @@ private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
                     drafts.closeNote()
                     model.load() // its title is in the Course's list
                 },
+                onDeleted = {
+                    model.noteDeleted(it)
+                    nav.popBackStack<NoteRoute>(inclusive = true)
+                },
                 onBack = { nav.popBackStack<NoteRoute>(inclusive = true) },
             )
         }
@@ -196,11 +202,13 @@ private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
     }
     if (draft != null && loaded != null) DeadlineForm(draft, loaded, model)
     if (classDraft != null && loaded != null) ClassForm(classDraft, loaded, model)
+    val newNote = model.newNote
+    if (newNote != null) NewNoteDialog(newNote, model::saveNewNote, model::closeNewNote)
     ReminderQuestion(parts.reminders)
 
     val tap = taps.open
     val writing = model.writing
-    val formOpen = draft != null || classDraft != null || writing != null
+    val formOpen = draft != null || classDraft != null || writing != null || newNote != null
     // After signing in again, or after the phone closed the app
     LaunchedEffect(writing) { if (writing != null) nav.navigate(NoteRoute(writing.id)) { launchSingleTop = true } }
     LaunchedEffect(tap, formOpen) {

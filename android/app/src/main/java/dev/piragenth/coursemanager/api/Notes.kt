@@ -46,3 +46,7 @@ class UploadTicket(val attachmentId: String, val uploadUrl: String)
 /** The body of `PATCH /notes/:id`. What is null stays as it is. */
 @Serializable
 class NoteChange(val expectedVersion: Int, val title: String? = null, val body: JsonElement? = null)
+
+/** The body of `POST /courses/:id/notes`. */
+@Serializable
+class NoteCreate(val title: String)

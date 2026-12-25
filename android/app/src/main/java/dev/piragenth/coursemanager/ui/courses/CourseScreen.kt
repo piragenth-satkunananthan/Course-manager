@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -125,6 +126,12 @@ private fun CoursePage(course: Course, loaded: Loaded, model: StudentViewModel, 
         else {
             if (page.notes.isEmpty()) none("notes") { stringResource(R.string.no_notes) }
             items(page.notes, { "note ${it.id}" }) { NoteRow(it, words) { frame.onOpen(NoteRoute(it.id)) } }
+        }
+        item("add note") {
+            OutlinedButton({ model.addNote(course) }, Modifier.heightIn(min = 48.dp), enabled = model.canChange) {
+                Icon(painterResource(R.drawable.ic_plus), null, Modifier.padding(end = 8.dp).size(20.dp))
+                Text(stringResource(R.string.add_note))
+            }
         }
         item("open notes") {
             val context = LocalContext.current

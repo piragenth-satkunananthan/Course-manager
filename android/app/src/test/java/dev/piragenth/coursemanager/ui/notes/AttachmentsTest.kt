@@ -213,7 +213,7 @@ class AttachmentsTest : OpenedApp() {
         open()
         server.answer(500, "oops")
         delete()
-        waitFor("Couldn't delete the Attachment. Try again.")
+        waitFor("Couldn't delete it. Try again.")
         assertTrue(there("Lab answers.docx"))
         server.answer(404, example("attachment-gone"))
         delete()

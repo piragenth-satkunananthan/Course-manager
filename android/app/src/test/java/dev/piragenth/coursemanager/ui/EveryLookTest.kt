@@ -454,6 +454,27 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
     }
 
     @Test
+    fun `adding and deleting a Note`() {
+        openFull()
+        openNote()
+        screen.waitUntil(10_000) { screen.onAllNodes(hasTestTag(NOTE)).fetchSemanticsNodes().isNotEmpty() }
+        check("note-bar")
+        screen.onNodeWithContentDescription("Actions for this Note").performClick()
+        screen.onNodeWithText("Delete Note").performClick()
+        checkDialog("note-delete", "Delete Week 5: Trees?", "The Note and its 5 Attachments are deleted. It can't be undone.", "Cancel", "Delete")
+        screen.onNodeWithText("Cancel").performClick()
+        screen.onNodeWithContentDescription("Back").performClick()
+        checkList(COURSE, "note-add", "Add Note")
+        screen.onNodeWithText("Add Note").performClick()
+        checkDialog("note-new", "Add a Note to EX2011", "Cancel")
+        server.answer(server.lostConnection())
+        screen.onNode(hasText("Note title") and hasSetTextAction()).performTextInput("Graphs")
+        screen.onNode(hasText("Add Note") and hasAnyAncestor(isDialog())).performClick()
+        waitFor("No answer from the server, so the Note may have been added all the same. Look at the list before you add it again.")
+        checkDialog("note-unsure", "Cancel")
+    }
+
+    @Test
     fun `adding and deleting Attachments`() {
         openFull()
         openNote()

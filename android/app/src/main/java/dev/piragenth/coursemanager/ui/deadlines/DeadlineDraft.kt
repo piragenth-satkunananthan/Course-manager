@@ -17,6 +17,7 @@ import dev.piragenth.coursemanager.api.ExamBody
 import dev.piragenth.coursemanager.api.Note
 import dev.piragenth.coursemanager.ui.Form
 import dev.piragenth.coursemanager.ui.FormNotice
+import dev.piragenth.coursemanager.ui.notes.NewNote
 import dev.piragenth.coursemanager.ui.notes.edit.NoteWriting
 import dev.piragenth.coursemanager.ui.timetable.ClassDraft
 import java.time.LocalDate
@@ -30,6 +31,7 @@ class Drafts : ViewModel() {
     var open by mutableStateOf<DeadlineDraft?>(null)
     var ofClass by mutableStateOf<ClassDraft?>(null)
     var note by mutableStateOf<NoteWriting?>(null)
+    var newNote by mutableStateOf<NewNote?>(null)
 
     fun write(note: Note, owner: String, parts: AppParts) {
         this.note = NoteWriting(note, owner, parts.api, viewModelScope, parts.clock)

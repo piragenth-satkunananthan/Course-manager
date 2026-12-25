@@ -42,8 +42,30 @@ class NoteViewModel(private val api: ApiClient, private val files: StoredFiles, 
     var deleted by mutableStateOf<Deleted?>(null)
         private set
 
-    /** [name] is null when it couldn't be deleted. */
-    class Deleted(val name: String?)
+    /** [name] is null when it couldn't be deleted; then [why] is the server's own sentence, if it gave one. */
+    class Deleted(val name: String?, val why: String? = null)
+
+    /** The whole Note was deleted here. */
+    var noteDeleted by mutableStateOf(false)
+        private set
+    var deletingNote by mutableStateOf(false)
+        private set
+
+    fun deleteNote() {
+        val note = shown?.note
+        if (note == null || deletingNote || uploader.busy) return
+        deletingNote = true
+        viewModelScope.launch {
+            val reply = api.delete("/notes/$id")
+            if (reply is ApiResult.Ok || reply is ApiResult.Refused && reply.status == 404) {
+                for (it in note.attachments) files.forget(StoredFile(FileKind.Attachment, it.id, it.fileName))
+                noteDeleted = true
+            } else if (reply != ApiResult.SignedOut) {
+                deleted = Deleted(null, (reply as? ApiResult.Refused)?.error?.message)
+            }
+            deletingNote = false
+        }
+    }
 
     private var deleting = emptySet<String>()
 

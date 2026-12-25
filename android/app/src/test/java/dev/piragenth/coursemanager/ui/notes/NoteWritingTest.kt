@@ -6,18 +6,22 @@ import android.view.inputmethod.InputConnection
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextRange
 import androidx.lifecycle.Lifecycle
 import dev.piragenth.coursemanager.EMAIL
 import dev.piragenth.coursemanager.PASSWORD
+import dev.piragenth.coursemanager.PretendServer
 import dev.piragenth.coursemanager.PretendServer.Companion.NOTE as ID
 import dev.piragenth.coursemanager.PretendServer.Companion.note
 import dev.piragenth.coursemanager.SET_COOKIE
@@ -340,5 +344,116 @@ class NoteWritingTest : OpenedApp() {
         open("""{"type":"doc","content":[{"type":"table"},{"type":"paragraph"}]}""")
         assertTrue(there("Edit on the website"))
         screen.onNodeWithContentDescription("Edit").assertDoesNotExist()
+    }
+
+    private fun course() {
+        openHome()
+        screen.openFromMore("Courses")
+        waitForScreen(COURSES_LIST)
+        tap("EX2011 Example Course 1 Practical")
+        waitForScreen(COURSE)
+        waitFor("Week 5: Trees")
+    }
+
+    private fun title() = screen.onNode(hasText("Note title") and hasSetTextAction())
+
+    @Test
+    fun `a new Note opens ready to be written`() {
+        course()
+        tap("Add Note")
+        waitFor("Add a Note to EX2011")
+        confirm("Add Note")
+        waitFor("Enter a title")
+        assertTrue(server.noMoreRequests())
+        title().performTextInput(" Week 7: Graphs ")
+        server.answer(400, """{"error":{"code":"VALIDATION","message":"x","requestId":"r","fieldErrors":{"title":"Not this one"}}}""")
+        confirm("Add Note")
+        waitFor("Not this one")
+        assertEquals(Json.parseToJsonElement(example("note-new-request")), Json.parseToJsonElement(server.request().body!!.utf8()))
+        server.answer(201, example("note-new"))
+        confirm("Add Note")
+        waitForScreen(WRITING)
+        assertEquals("POST /api/v1/courses/${PretendServer.PRACTICAL}/notes", server.request().let { "${it.method} ${it.target}" })
+        assertTrue(there("Week 7: Graphs") && there("Write here"))
+        assertFalse(there("Add a Note to EX2011"))
+        press("Back")
+        waitForScreen(NOTE)
+        press("Back")
+        waitForScreen(COURSE)
+    }
+
+    @Test
+    fun `a new Note without an answer may be there already, and says so`() {
+        course()
+        tap("Add Note")
+        title().performTextInput("Week 7: Graphs")
+        server.answer(server.lostConnection())
+        confirm("Add Note")
+        waitFor("No answer from the server, so the Note may have been added all the same.")
+        server.request()
+        assertTrue("not sent again by itself", server.noMoreRequests())
+        tap("Cancel")
+        assertFalse(there("Add a Note to EX2011"))
+    }
+
+    private fun signInAgain() {
+        waitFor("You were signed out. Sign in again.")
+        server.answer(200, "{}", "Set-Cookie" to SET_COOKIE)
+        screen.onNodeWithText("Email (required)").performTextInput(EMAIL)
+        screen.onNodeWithText("Password (required)").performTextInput(PASSWORD)
+        screen.onNodeWithText("Sign in").performClick()
+    }
+
+    private fun typedAndSignedOut() {
+        course()
+        tap("Add Note")
+        title().performTextInput("Week 7: Graphs")
+        server.answer(401, "{}")
+        confirm("Add Note")
+        waitFor("Email (required)")
+    }
+
+    @Test
+    fun `the title of a new Note is still there after signing in again`() {
+        typedAndSignedOut()
+        signInAgain()
+        waitFor("Add a Note to EX2011")
+        assertTrue(there("Week 7: Graphs"))
+    }
+
+    @Test
+    fun `another account doesn't see the title of a new Note`() {
+        typedAndSignedOut()
+        server.pages[PretendServer.SETTINGS] = server.page(200, example("settings").replace(EMAIL, "another@example.com"))
+        signInAgain()
+        waitFor("Overdue (2)")
+        assertFalse(there("Add a Note to EX2011") || there("Week 7: Graphs"))
+    }
+
+    private fun confirm(button: String) = screen.onNode(hasText(button) and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+
+    @Test
+    fun `a Note is deleted after a question`() {
+        open()
+        press("Actions for this Note")
+        tap("Delete Note")
+        waitFor("Delete Week 5: Trees?")
+        assertTrue(there("The Note and its 5 Attachments are deleted. It can't be undone."))
+        tap("Cancel")
+        assertTrue(server.noMoreRequests())
+        server.answer(500, """{"error":{"code":"INTERNAL","message":"Couldn't delete the Note: some Attachments couldn't be erased. Try again.","requestId":"r"}}""")
+        press("Actions for this Note")
+        tap("Delete Note")
+        confirm("Delete")
+        waitFor("some Attachments couldn't be erased")
+        assertEquals("DELETE ${note(ID)}", server.request().let { "${it.method} ${it.target}" })
+        server.pages[PretendServer.notes(PretendServer.PRACTICAL)] = server.page(200, "[]")
+        server.answer(204, "")
+        press("Actions for this Note")
+        tap("Delete Note")
+        confirm("Delete")
+        waitForScreen(COURSE)
+        waitFor("Deleted Week 5: Trees")
+        waitFor("No Notes yet.")
     }
 }

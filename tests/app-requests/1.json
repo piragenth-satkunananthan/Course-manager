@@ -3602,6 +3602,30 @@
         ]
     },
     {
+        "method": "POST",
+        "path": "/api/v1/courses/00000000-0000-4000-8000-000000000110/notes",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{\"title\":\"Week 7: Graphs\"}",
+        "status": 201,
+        "reply": {
+            "id": "00000000-0000-4000-8000-000000000612",
+            "courseId": "00000000-0000-4000-8000-000000000110",
+            "courseCode": "EX2011",
+            "title": "Week 7: Graphs",
+            "body": {
+                "type": "doc",
+                "content": [
+                    {
+                        "type": "paragraph"
+                    }
+                ]
+            },
+            "version": 1,
+            "updatedAt": "2026-11-19T05:00:00.000Z",
+            "attachments": []
+        }
+    },
+    {
         "method": "GET",
         "path": "/api/v1/dashboard",
         "contentType": null,
@@ -4299,6 +4323,38 @@
         "body": null,
         "status": 204,
         "reply": null
+    },
+    {
+        "method": "DELETE",
+        "path": "/api/v1/notes/00000000-0000-4000-8000-000000000611",
+        "contentType": null,
+        "body": null,
+        "status": 204,
+        "reply": null
+    },
+    {
+        "method": "GET",
+        "path": "/api/v1/notes/00000000-0000-4000-8000-000000000611",
+        "contentType": null,
+        "body": null,
+        "status": 200,
+        "reply": {
+            "id": "00000000-0000-4000-8000-000000000611",
+            "courseId": "00000000-0000-4000-8000-000000000110",
+            "courseCode": "EX2011",
+            "title": "Week 7: Graphs",
+            "body": {
+                "type": "doc",
+                "content": [
+                    {
+                        "type": "paragraph"
+                    }
+                ]
+            },
+            "version": 1,
+            "updatedAt": "2026-11-19T05:00:00.000Z",
+            "attachments": []
+        }
     },
     {
         "method": "GET",

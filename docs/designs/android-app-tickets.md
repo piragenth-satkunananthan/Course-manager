@@ -228,3 +228,4 @@ Built the way ticket 15 tested: a field for each paragraph, with the Note's data
 - [ ] A Note holding something the app can't show, or with a shape the website's editor would never make, opens read-only, with "Edit on the website"
 - [ ] A file up to 20 MB is added with the phone's own file picker, without a storage permission; a too big or wrong file is refused with the website's message
 - [ ] Typed text survives a lost connection, a 401 and the app being closed by the phone
+- [ ] Added on 2026-12-25 with the product owner's yes: a Note can be made from a Course's page, and deleted after a question

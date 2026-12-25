@@ -29,6 +29,8 @@ import dev.piragenth.coursemanager.api.DeadlineItem
 import dev.piragenth.coursemanager.api.Decided
 import dev.piragenth.coursemanager.api.ExamBody
 import dev.piragenth.coursemanager.api.Marked
+import dev.piragenth.coursemanager.api.Note
+import dev.piragenth.coursemanager.api.NoteCreate
 import dev.piragenth.coursemanager.api.NoteSummary
 import dev.piragenth.coursemanager.api.Occurrence
 import dev.piragenth.coursemanager.api.PauseChange
@@ -50,6 +52,7 @@ import dev.piragenth.coursemanager.ui.ask.Chat
 import dev.piragenth.coursemanager.ui.deadlines.DeadlineDraft
 import dev.piragenth.coursemanager.ui.deadlines.Drafts
 import dev.piragenth.coursemanager.ui.deadlines.localDate
+import dev.piragenth.coursemanager.ui.notes.NewNote
 import dev.piragenth.coursemanager.ui.search.Search
 import dev.piragenth.coursemanager.ui.timetable.ChangedMeanwhile
 import dev.piragenth.coursemanager.ui.timetable.ClassChanges
@@ -138,7 +141,7 @@ sealed interface Message {
  * What every screen behind the sign-in shows, loaded together so they always agree and are all there offline. It lives as
  * long as the sign-in.
  */
-class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) : ViewModel() {
+class StudentViewModel(private val parts: AppParts, private val drafts: Drafts = Drafts()) : ViewModel() {
     private val api = parts.api
     private val sessions = parts.sessions
     private val clock = parts.clock
@@ -535,6 +538,50 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
 
     /** The Note that is being written, once it is known to be this Student's. */
     val writing get() = drafts.note?.takeIf { it.owner == owner }
+
+    val newNote get() = drafts.newNote?.takeIf { loaded?.saved == false && it.owner == owner }
+
+    fun addNote(course: Course) {
+        if (canChange) drafts.newNote = NewNote(owner, course.id, course.code)
+    }
+
+    fun closeNewNote() {
+        drafts.newNote = null
+    }
+
+    /** Then the new Note opens, ready to be written. */
+    fun saveNewNote() {
+        val new = newNote ?: return
+        if (new.saving) return
+        val title = new.title.text.trim().toString()
+        if (title.isEmpty()) {
+            new.problem = NewNote.Problem.NoTitle
+            return
+        }
+        new.saving = true
+        new.problem = null
+        viewModelScope.launch {
+            when (val reply = api.post<NoteCreate, Note>("/courses/${new.courseId}/notes", NoteCreate(title))) {
+                is ApiResult.Ok -> {
+                    drafts.newNote = null
+                    drafts.write(reply.value, new.owner, parts)
+                    load()
+                }
+                is ApiResult.Refused -> new.problem = NewNote.Problem.Refused(reply.error?.run { fieldErrors["title"] ?: message })
+                ApiResult.NoConnection -> {
+                    new.problem = NewNote.Problem.NoAnswer
+                    load() // is it in the list?
+                }
+                ApiResult.SignedOut -> Unit // Sign in is showing; the title is still there after it
+            }
+            new.saving = false
+        }
+    }
+
+    fun noteDeleted(title: String) {
+        message = Message.Deleted(title)
+        load()
+    }
 
     val owner get() = loaded?.settings?.email?.loginEmail.orEmpty()
 
