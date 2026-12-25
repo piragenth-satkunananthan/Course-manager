@@ -53,6 +53,7 @@ class NoteSaver(
     private var sending = false
     private var timer: Job? = null
     private var failures = 0
+    private var closed = false
 
     /** Sent without an answer. One of them may be what the server has now, and then nothing was changed elsewhere. */
     private val unsure = ArrayDeque<NoteChange>()
@@ -83,13 +84,15 @@ class NoteSaver(
         if (mine != null) now()
     }
 
+    /** What isn't saved is given up. One that is on its way may still arrive, but isn't sent again. */
     fun stop() {
+        closed = true
         timer?.cancel()
         title = null
         body = null
     }
 
-    private val stopped get() = status is SaveStatus.Conflict || status == SaveStatus.Gone
+    private val stopped get() = closed || status is SaveStatus.Conflict || status == SaveStatus.Gone
 
     /** The save is a job of its own: a change that starts the wait again must not cut it off. */
     private fun after(milliseconds: Long) {
@@ -110,6 +113,7 @@ class NoteSaver(
         status = SaveStatus.Saving
         val reply = send(change)
         sending = false
+        if (closed) return
         when (reply) {
             is ApiResult.Ok -> saved(reply.value.version)
             is ApiResult.Refused -> refused(reply, change)

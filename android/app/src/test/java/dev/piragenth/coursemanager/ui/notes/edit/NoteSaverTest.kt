@@ -144,6 +144,18 @@ class NoteSaverTest {
     }
 
     @Test
+    fun `after Discard, one that was on its way isn't sent again`() = runTest {
+        val saver = saver()
+        val slow = CompletableDeferred<ApiResult<Note>>().also(replies::addLast)
+        saver.type("a")
+        wait(this, 1_500)
+        saver.stop()
+        slow.complete(ApiResult.NoConnection)
+        wait(this, 90_000)
+        assertEquals(1, sent.size)
+    }
+
+    @Test
     fun `signed out, it keeps the text and goes on when asked`() = runTest {
         val saver = saver()
         answer(ApiResult.SignedOut)
