@@ -1,0 +1,53 @@
+[
+  {
+    "id": "00000000-0000-4000-8000-000000000210",
+    "courseId": "00000000-0000-4000-8000-000000000110",
+    "kind": "tutorial",
+    "weekday": 1,
+    "startTime": "14:00",
+    "endTime": "15:00",
+    "location": null,
+    "repeatEveryWeeks": 1,
+    "startsWeek": 1,
+    "sessionGroupId": null,
+    "effectiveFrom": null,
+    "effectiveUntil": "2026-09-11",
+    "version": 1,
+    "sessionGroupName": null,
+    "otherSessionGroup": false
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000208",
+    "courseId": "00000000-0000-4000-8000-000000000110",
+    "kind": "lab",
+    "weekday": 2,
+    "startTime": "13:00",
+    "endTime": "15:00",
+    "location": "Lab 3",
+    "repeatEveryWeeks": 2,
+    "startsWeek": 2,
+    "sessionGroupId": "00000000-0000-4000-8000-000000000022",
+    "effectiveFrom": "2026-09-14",
+    "effectiveUntil": "2026-10-02",
+    "version": 1,
+    "sessionGroupName": "Group A",
+    "otherSessionGroup": false
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000209",
+    "courseId": "00000000-0000-4000-8000-000000000110",
+    "kind": "lab",
+    "weekday": 3,
+    "startTime": "13:00",
+    "endTime": "15:00",
+    "location": null,
+    "repeatEveryWeeks": 1,
+    "startsWeek": 1,
+    "sessionGroupId": "00000000-0000-4000-8000-000000000023",
+    "effectiveFrom": null,
+    "effectiveUntil": null,
+    "version": 1,
+    "sessionGroupName": "Group C",
+    "otherSessionGroup": true
+  }
+]

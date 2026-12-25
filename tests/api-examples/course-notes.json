@@ -1,0 +1,18 @@
+[
+  {
+    "id": "00000000-0000-4000-8000-000000000611",
+    "courseId": "00000000-0000-4000-8000-000000000110",
+    "title": "From WhatsApp",
+    "attachmentCount": 0,
+    "fromWhatsApp": true,
+    "updatedAt": "2026-11-09T05:00:00.000Z"
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000612",
+    "courseId": "00000000-0000-4000-8000-000000000110",
+    "title": "Week 5: Trees",
+    "attachmentCount": 0,
+    "fromWhatsApp": false,
+    "updatedAt": "2026-11-18T05:00:00.000Z"
+  }
+]

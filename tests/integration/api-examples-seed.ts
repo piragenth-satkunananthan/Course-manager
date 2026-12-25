@@ -1,6 +1,7 @@
 // The made-up data behind tests/api-examples/ (#191): one row for every kind of thing GET /api/v1/dashboard can send, with
 // fixed ids and times, so the real route's reply is always the same. Everything here is invented: the repository is public.
 // Released apps' recordings (tests/app-requests/) use these ids and values: only add.
+import { eq } from "drizzle-orm";
 import { encrypt, loadKey } from "@/server/crypto";
 import { auth } from "@/server/auth";
 import { db, pool } from "@/server/db/client";
@@ -25,6 +26,8 @@ export const MOVED = id(411); // the Auto Change that is undone
 export const KEPT = id(413); // the Auto Change that can't be
 export const MISSED = id(44); // the Possibly Missed message an Assignment is added from
 export const NOTHING_MUCH = id(45); // the one that is dismissed
+export const PRACTICAL = id(110); // the Course whose page is opened
+export const LECTURES = id(103); // the Course that has classes to mark
 /** Only there so that a first page of the Activity Log is full: `activity.json` leaves them out. */
 export const isFiller = (item: { id?: string }) => !!item.id && item.id > id(550) && item.id < id(600);
 
@@ -155,6 +158,24 @@ export async function seedLists() {
   await db.insert(t.exam).values([
     { ...s, id: id(331), courseId: id(102), title: "CA test 0", date: "2026-11-05", startTime: "09:00" },
     { ...s, id: id(332), courseId: id(109), title: "Exam of an archived Semester" },
+  ]);
+
+  // What only a Course's page and Attendance show (#208): a Practical Course with groups, nicknames, Notes, and classes of
+  // every kind of repeat. Its meetings so far are Excused, so nothing more is there to mark; it is shown on no later day.
+  await db.insert(t.course).values({ ...s, id: PRACTICAL, semesterId: id(1), code: "EX2011", name: "Example Course 1 Practical", lecturerName: "Dr Example", colour: "cyan", practicalOfCourseId: id(101) });
+  await db.insert(t.sessionGroup).values([{ ...s, id: id(22), courseId: PRACTICAL, name: "Group A" }, { ...s, id: id(23), courseId: PRACTICAL, name: "Group C" }]);
+  await db.update(t.course).set({ sessionGroupId: id(22) }).where(eq(t.course.id, PRACTICAL));
+  await db.insert(t.courseNickname).values([{ ...s, id: id(24), courseId: PRACTICAL, nickname: "example lab" }, { ...s, id: id(25), courseId: PRACTICAL, nickname: "practical 1" }]);
+  const weekly = { ...s, courseId: PRACTICAL, startTime: "13:00", endTime: "15:00" };
+  await db.insert(t.classSession).values([
+    { ...weekly, id: id(208), kind: "lab", weekday: 2, location: "Lab 3", sessionGroupId: id(22), repeatEveryWeeks: 2, startsWeek: 2, effectiveFrom: "2026-09-14", effectiveUntil: "2026-10-02" },
+    { ...weekly, id: id(209), kind: "lab", weekday: 3, sessionGroupId: id(23) },
+    { ...weekly, id: id(210), kind: "tutorial", weekday: 1, startTime: "14:00", effectiveUntil: "2026-09-11" },
+  ]);
+  await db.insert(t.attendance).values([[208, "2026-09-15"], [208, "2026-09-29"], [210, "2026-09-07"]].map(([n, occurrenceDate]) => ({ ...s, classSessionId: id(n as number), occurrenceDate: occurrenceDate as string, status: "excused" as const })));
+  await db.insert(t.note).values([
+    { ...s, id: id(611), courseId: PRACTICAL, kind: "from_whatsapp", title: "From WhatsApp", createdAt: before(10 * DAY), updatedAt: before(10 * DAY) },
+    { ...s, id: id(612), courseId: PRACTICAL, title: "Week 5: Trees", createdAt: before(DAY), updatedAt: before(DAY) },
   ]);
 }
 
