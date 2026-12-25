@@ -130,7 +130,7 @@ describe("what is found (P3, P4)", () => {
     await aiTick(exam, key);
     expect(asked[0]!.messages[0]!.file!.text).toBe(EXAM);
     expect((await a(exams.GET, "GET", "/exams")).json).toEqual([]);
-    expect(await items()).toEqual([expect.objectContaining({ type: "possibly_missed", reason: "From a photo, not added. Check it: CS2010 Final exam 2026-12-14 09:00. Hard to read: 09:00.", fileId: f.id })]);
+    expect(await items()).toEqual([expect.objectContaining({ type: "possibly_missed", reason: "From a photo, not added. Check it: CS2010 Final exam 2026-12-14 09:00. Hard to read: 09:00.", fileId: f.id, fileName: "Photo.jpg" })]);
     await storePhotos(studentId, { key, storage });
     expect(await stored(f.id)).toBe(true);
     expect(await files()).toMatchObject([{ status: "saved", photo: false }]);

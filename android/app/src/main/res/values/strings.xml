@@ -353,6 +353,7 @@
     <string name="megabytes">%s MB</string>
     <string name="from_sender">from %s</string>
     <string name="open_file">Open file</string>
+    <string name="open_photo">Open photo</string>
     <string name="opening">Opening…</string>
     <string name="opening_percent">Opening… %d%%</string>
     <string name="file_gone">%s isn\'t there any more.</string>

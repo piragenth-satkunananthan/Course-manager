@@ -229,6 +229,7 @@ On a Note made for this.
 | 117 | Type in Tamil or Sinhala, with suggestions, and by swiping or speaking if you use that | write the right words |
 | 118 | On a Course's page, tap "Add Note", type a title and add it | open the new Note, ready to be written. It is on the website too |
 | 119 | In that Note, go back once and choose ⋮, "Delete Note" | ask first, and then show the Course without it. It is gone on the website too |
+| 120 | In Activity, find a "Possibly missed" item that says "From a photo", and tap "Open photo" | show the photo. It needs a Class Group with photos switched on |
 
 ## 14. Afterwards
 

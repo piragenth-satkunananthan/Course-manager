@@ -200,6 +200,11 @@ private fun PossiblyMissedRow(missed: PossiblyMissed, words: DateWords, model: S
         if (missed.reason != null) Small(missed.reason, Modifier.padding(top = 4.dp))
     }
     Source(missed.message, words)
+    if (missed.fileId != null) {
+        val stored = StoredFile(FileKind.ClassFile, missed.fileId, missed.fileName.orEmpty())
+        OutlinedButton({ model.opener.open(stored) }, Modifier.padding(top = 8.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.open_photo)) }
+        OpeningLine(model.opener, stored)
+    }
     val enabled = model.canChange && !model.isPressed(missed.inboxMessageId)
     val size = Modifier.heightIn(min = 48.dp)
     FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {

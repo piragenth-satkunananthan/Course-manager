@@ -12,9 +12,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
+import dev.piragenth.coursemanager.PretendServer
 import dev.piragenth.coursemanager.PretendServer.Companion.CLASS_FILE
 import dev.piragenth.coursemanager.PretendServer.Companion.PDF
 import dev.piragenth.coursemanager.PretendServer.Companion.attachment
+import dev.piragenth.coursemanager.example
 import dev.piragenth.coursemanager.openFromMore
 import dev.piragenth.coursemanager.ui.OpenedApp
 import dev.piragenth.coursemanager.ui.activity.ACTIVITY_LIST
@@ -134,6 +136,25 @@ class OpenFileTest : OpenedApp() {
         tap("Open file")
         val started = viewer()
         assertEquals("Example dates.pdf", started.name())
+        assertArrayEquals(bytes, started.read())
+    }
+
+    @Test
+    fun `the photo a listed message was read from opens, and other messages have no button`() {
+        val reason = "\"reason\": \"The month isn't written\","
+        val example = example("activity")
+        assertTrue(reason in example)
+        openHome()
+        val id = CLASS_FILE.removePrefix("/api/v1/class-files/").removeSuffix("/file")
+        server.pages[PretendServer.activity("all")] = server.page(200, example.replace(reason, "$reason \"fileId\": \"$id\", \"fileName\": \"Photo.jpg\","))
+        tab("Activity")
+        waitFor("Open photo")
+        assertEquals(1, screen.onAllNodes(hasText("Open photo") and hasClickAction()).fetchSemanticsNodes().size)
+        server.sendFile(bytes)
+        tap("Open photo")
+        val started = viewer()
+        assertEquals("Photo.jpg", started.name())
+        assertEquals("image/jpeg", started.type)
         assertArrayEquals(bytes, started.read())
     }
 
