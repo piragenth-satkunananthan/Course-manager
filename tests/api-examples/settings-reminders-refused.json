@@ -1,0 +1,10 @@
+{
+  "error": {
+    "code": "VALIDATION",
+    "message": "The digest can't be sent during quiet hours",
+    "requestId": "00000000-0000-4000-8000-000000000000",
+    "fieldErrors": {
+      "digestTime": "The digest can't be sent during quiet hours"
+    }
+  }
+}

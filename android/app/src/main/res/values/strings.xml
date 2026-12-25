@@ -431,6 +431,31 @@
 
     <!-- App settings -->
     <string name="app_settings">App settings</string>
+
+    <!-- Reminder settings: the website's words (notifications-section.tsx) -->
+    <string name="reminder_settings">Reminder settings</string>
+    <string name="reminder_settings_text">These settings hold for both the emails and your phone reminders. The Daily Digest comes only by email.</string>
+    <string name="daily_digest">Daily Digest</string>
+    <string name="final_reminder">Final Reminder</string>
+    <string name="second_reminder">Second reminder</string>
+    <string name="quiet_start">Quiet hours start</string>
+    <string name="quiet_end">Quiet hours end</string>
+    <string name="quiet_hours_text">A reminder that would fall in quiet hours comes just before they start. Alerts that need action now are sent even in quiet hours.</string>
+    <string name="off">Off</string>
+    <string name="at_time">At %s</string>
+    <plurals name="hours_before">
+        <item quantity="one">%d hour before</item>
+        <item quantity="other">%d hours before</item>
+    </plurals>
+    <plurals name="days_before">
+        <item quantity="one">%d day before</item>
+        <item quantity="other">%d days before</item>
+    </plurals>
+    <string name="week_before">1 week before</string>
+    <string name="save_reminder_settings">Save reminder settings</string>
+    <string name="settings_no_answer">No answer from the server, so your changes may not be saved. Check your connection and save again.</string>
+    <string name="leave_unsaved">Discard your changes?</string>
+
     <string name="back">Back</string>
     <string name="open_website">Open the website</string>
     <string name="no_browser">No browser to open the website with</string>

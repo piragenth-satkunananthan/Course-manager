@@ -256,7 +256,9 @@ data class Settings(val defaults: Defaults, val email: Email = Email()) {
         val weekStart: String,
         /** What an Assignment added without a time gets. */
         @Serializable(TimeText::class) val dueTime: LocalTime = LocalTime.of(23, 59),
-    )
+    ) {
+        val twelveHour get() = timeFormat == "12h"
+    }
 
     @Serializable
     data class Email(val loginEmail: String = "")

@@ -1,0 +1,10 @@
+{
+  "notify": {
+    "digestOn": true,
+    "digestTime": "06:30",
+    "reminderHours": 8,
+    "secondReminderHours": 48,
+    "quietStart": "22:30",
+    "quietEnd": "06:00"
+  }
+}

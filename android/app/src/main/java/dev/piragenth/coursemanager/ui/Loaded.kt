@@ -58,7 +58,7 @@ data class Loaded(
     /** Only while a Course is open. */
     val course: CoursePage? = null,
 ) {
-    val twelveHour get() = settings.defaults.timeFormat == "12h"
+    val twelveHour get() = settings.defaults.twelveHour
     val weekStart get() = if (settings.defaults.weekStart == "sunday") DayOfWeek.SUNDAY else DayOfWeek.MONDAY
 
     /** Yesterday's classes are never shown as today's. */

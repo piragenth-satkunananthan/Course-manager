@@ -19,7 +19,7 @@ import { Dashboard } from "@/shared/schemas/dashboard";
 import { PhonePut, PhoneRegisterAgain } from "@/shared/schemas/phone";
 import { OnlineLinkSet } from "@/shared/schemas/online-class";
 import { SearchResults } from "@/shared/schemas/search";
-import { Settings } from "@/shared/schemas/settings";
+import { Settings, SettingsUpdate } from "@/shared/schemas/settings";
 import { CourseClassSession, Occurrence, SessionChange, SessionChangeCreate, SessionChangeUpdate } from "@/shared/schemas/timetable";
 
 const FOLDER = new URL("../api-examples/", import.meta.url);
@@ -43,6 +43,8 @@ const SCHEMAS: Record<string, z.ZodType> = {
   "exams.json": z.array(Exam),
   "phone-register-again.json": PhoneRegisterAgain,
   "semesters.json": z.array(Semester),
+  "settings-reminders-refused.json": ErrorBody,
+  "settings-reminders.json": Settings,
   "settings-resumed.json": Settings,
   "settings.json": Settings,
   // Last: a thing's name in NOT_SHOWN is the first place it is found.
@@ -107,6 +109,7 @@ const REQUESTS: Record<string, [z.ZodType, boolean]> = {
   "exam-new-request.json": [ExamCreate, true],
   "exam-no-date-request.json": [ExamUpdate, false],
   "phone-request.json": [PhonePut, true],
+  "settings-reminders-request.json": [SettingsUpdate, true],
   "unknown-ignore-request.json": [UnknownCourseResolve, true],
   "unknown-nickname-request.json": [UnknownCourseResolve, true],
 };
@@ -121,11 +124,10 @@ const NOT_SHOWN = [
   ".problem: a value",
   // The server always writes it; optional for the contract.
   ".items[].event.text: left out",
-  // Settings the app doesn't read: it takes only the time format and whether Auto Changes are paused.
+  // Settings the app doesn't read: it takes only the time format, whether Auto Changes are paused, and the reminder settings.
   ...["ai", "overflow", "recording", "whatsapp"].map((group) => `.alertsOff[]: ${group}`),
   ".defaults.weekStart: sunday",
   ".email.pending: a value",
-  ...["quietEnd", "quietStart", "secondReminderHours"].map((setting) => `.notify.${setting}: a value`),
   ".setupStep: a value",
 ];
 
