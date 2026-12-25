@@ -10,7 +10,10 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import dev.piragenth.coursemanager.api.ApiResult
 import dev.piragenth.coursemanager.example
+import java.time.LocalDate
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -391,5 +394,16 @@ class ChangeClassTest : ChangingClasses() {
         press("Discard")
         waitForNo("Reschedule EX2010 Tutorial")
         assertTrue(server.noMoreRequests())
+    }
+
+    @Test
+    fun `an extra class whose day was cleared can be sent again after no answer`() = runBlocking {
+        server.signedIn()
+        val changes = ClassChanges(server.parts.api)
+        val draft = TimesDraft("", null, LocalDate.parse("2026-11-21")).apply { date = null }
+        server.answer(server.lostConnection())
+        assertEquals(ApiResult.NoConnection, changes.save(draft))
+        server.answer(400, example("class-extra-empty"))
+        assertEquals(400, (changes.save(draft) as ApiResult.Refused).status)
     }
 }

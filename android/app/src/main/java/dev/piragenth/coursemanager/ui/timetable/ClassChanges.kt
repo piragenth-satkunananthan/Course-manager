@@ -93,7 +93,7 @@ class ClassChanges(private val api: ApiClient) {
             is ApiResult.Ok -> draft.known = now.value.filter { it.status == ClassChange.EXTRA }.mapNotNull { it.sessionChangeId }.toSet()
             else -> return now.done()
         }
-        draft.unanswered = body
+        draft.unanswered = body.takeIf { date != null } // without a day the server adds nothing
         val reply = api.post<ClassChange, SessionChange>("/session-changes", body)
         if (reply is ApiResult.Refused && reply.status < 500) draft.unanswered = null // else it may have been added
         return reply.done()
