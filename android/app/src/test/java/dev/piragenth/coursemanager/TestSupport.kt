@@ -18,6 +18,8 @@ import dev.piragenth.coursemanager.session.SessionStore
 import dev.piragenth.coursemanager.session.Sessions
 import dev.piragenth.coursemanager.updates.Updates
 import java.io.File
+import java.io.FileNotFoundException
+import java.nio.charset.Charset
 import java.time.Clock
 import java.time.DayOfWeek
 import java.time.Instant
@@ -130,7 +132,18 @@ class PretendServer(private val opened: File? = null) : ExternalResource() {
     val copyFile get() = File(folder.root, "copy")
     val phoneFile get() = File(folder.root, "phone")
     val updateFile get() = File(folder.root, "update")
-    val savedFiles get() = folder.root.walk().filter { it.isFile }.toList()
+    /** What is on the disk, read at once. The app writes a new file and renames it, so one can go between the list and the reading: then all again. */
+    val savedFiles: List<SavedFile>
+        get() {
+            repeat(100) {
+                try {
+                    return folder.root.walk().filter { it.isFile }.map { SavedFile(it.name, it.readBytes()) }.toList()
+                } catch (_: FileNotFoundException) {
+                    Thread.sleep(1)
+                }
+            }
+            error("the app's files keep changing")
+        }
     val key = MemoryKey()
     val phoneKey = MemoryKey()
     val phone = FakePhone()
@@ -312,6 +325,12 @@ class PretendServer(private val opened: File? = null) : ExternalResource() {
         val FILTERS = listOf("all", "changes", "attention")
         val LISTS = listOf("assignments", "exams", "courses", "semesters").map { "/api/v1/$it" }
     }
+}
+
+class SavedFile(val name: String, private val bytes: ByteArray) {
+    fun readBytes() = bytes
+
+    fun readText(charset: Charset = Charsets.UTF_8) = bytes.toString(charset)
 }
 
 val Sessions.isSignedIn get() = state.value is SessionState.SignedIn
