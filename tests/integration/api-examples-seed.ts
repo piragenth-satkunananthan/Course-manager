@@ -27,9 +27,39 @@ export const KEPT = id(413); // the Auto Change that can't be
 export const MISSED = id(44); // the Possibly Missed message an Assignment is added from
 export const NOTHING_MUCH = id(45); // the one that is dismissed
 export const PRACTICAL = id(110); // the Course whose page is opened
+export const NOTE = id(612); // the Note that is read: it has every block and style, and five Attachments
+export const PDF = id(621); // the Attachment that is opened
+export const CLASS_FILE = id(801); // the Class File that is opened
 export const LECTURES = id(103); // the Course that has classes to mark
 /** Only there so that a first page of the Activity Log is full: `activity.json` leaves them out. */
 export const isFiller = (item: { id?: string }) => !!item.id && item.id > id(550) && item.id < id(600);
+
+/** Every block and style a Note can hold (src/shared/schemas/note.ts), in the ways they can stand in one another. */
+type Block = { type: string; attrs?: object; marks?: Block[]; text?: string; content?: Block[] };
+const words = (text: string, ...marks: Block[]): Block => ({ type: "text", text, ...(marks.length ? { marks } : {}) });
+const mark = (type: string): Block => ({ type });
+const link = (href: string): Block => ({ type: "link", attrs: { href } });
+const block = (type: string, ...content: Block[]): Block => ({ type, ...(content.length ? { content } : {}) });
+const line = (...content: Block[]) => block("paragraph", ...content);
+const heading = (level: number, text: string): Block => ({ ...block("heading", words(text)), attrs: { level } });
+const EVERY_BLOCK = block(
+  "doc",
+  heading(2, "What a tree is"),
+  line(words("A tree has "), words("nodes", mark("bold")), words(" and "), words("edges", mark("italic")), words(". It has "), words("many roots", mark("strike")), words(" "), words("one root", mark("underline")), words(", called "), words("root", mark("code")), words(".")),
+  line(),
+  line(words("Read "), words("the ", link("https://example.com/trees?part=1&all=yes")), words("chapter", link("https://example.com/trees?part=1&all=yes"), mark("bold")), words(" or write to "), words("the lecturer", link("mailto:lecturer@example.com")), words("."), block("hardBreak"), words("\u0bae\u0bb0\u0bae\u0bcd is Tamil for tree \u{1F333}")),
+  heading(3, "Kinds"),
+  block(
+    "bulletList",
+    block("listItem", line(words("Binary")), block("orderedList", block("listItem", line(words("Full"))), block("listItem", line(words("Complete")), block("bulletList", block("listItem", line(words("Filled from the left"))))))),
+    block("listItem", line(words("B-tree")), block("blockquote", line(words("Used by most databases.")))),
+    block("listItem", line()),
+  ),
+  block("blockquote", line(words("Remember:")), block("orderedList", block("listItem", line(words("Height"))), block("listItem", line(words("Depth"))))),
+  { ...block("codeBlock", words("def depth(node):\n\n\treturn 0 if node is None else 1 + max(depth(node.left), depth(node.right))")), attrs: { language: "python" } },
+  block("horizontalRule"),
+  line(words("Exam: "), words("old rule", link("https://example.com/old"), mark("strike"))),
+);
 
 /** An account that can sign in, with nothing in it: what a new Student has. */
 export async function seedAccount(settings: Partial<typeof t.user.$inferInsert> = {}) {
@@ -175,8 +205,17 @@ export async function seedLists() {
   await db.insert(t.attendance).values([[208, "2026-09-15"], [208, "2026-09-29"], [210, "2026-09-07"]].map(([n, occurrenceDate]) => ({ ...s, classSessionId: id(n as number), occurrenceDate: occurrenceDate as string, status: "excused" as const })));
   await db.insert(t.note).values([
     { ...s, id: id(611), courseId: PRACTICAL, kind: "from_whatsapp", title: "From WhatsApp", createdAt: before(10 * DAY), updatedAt: before(10 * DAY) },
-    { ...s, id: id(612), courseId: PRACTICAL, title: "Week 5: Trees", createdAt: before(DAY), updatedAt: before(DAY) },
+    { ...s, id: NOTE, courseId: PRACTICAL, title: "Week 5: Trees", body: EVERY_BLOCK, createdAt: before(DAY), updatedAt: before(DAY) },
   ]);
+  const file = { ...s, noteId: NOTE, status: "ready" as const, contentType: "application/pdf" };
+  const office = "application/vnd.openxmlformats-officedocument";
+  await db.insert(t.attachment).values([
+    { ...file, id: PDF, fileName: "Trees, part 1.pdf", sizeBytes: 2_202_010, source: "whatsapp" as const, inboxMessageId: id(41), createdAt: before(5) },
+    { ...file, id: id(622), fileName: "Lab answers.docx", contentType: `${office}.wordprocessingml.document`, sizeBytes: 18_000, createdAt: before(4) },
+    { ...file, id: id(623), fileName: "Marks.xlsx", contentType: `${office}.spreadsheetml.sheet`, sizeBytes: 1024, createdAt: before(3) },
+    { ...file, id: id(624), fileName: "\u0bae\u0bb0\u0b99\u0bcd\u0b95\u0bb3\u0bcd \"Trees\".pptx", contentType: `${office}.presentationml.presentation`, sizeBytes: 20_971_520, createdAt: before(2) },
+    { ...file, id: id(625), fileName: "Whiteboard.PNG", contentType: "image/png", sizeBytes: 1, createdAt: before(1) },
+  ].map((f) => ({ ...f, blobName: `${STUDENT}/${f.id}` })));
 }
 
 /** The lists', and what only the timetable shows: tomorrow, a class moved over a month's edge, and a named Break Week. */

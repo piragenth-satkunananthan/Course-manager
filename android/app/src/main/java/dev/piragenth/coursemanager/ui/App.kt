@@ -36,6 +36,8 @@ import dev.piragenth.coursemanager.ui.deadlines.DeadlinesScreen
 import dev.piragenth.coursemanager.ui.deadlines.Drafts
 import dev.piragenth.coursemanager.ui.deadlines.rememberDetails
 import dev.piragenth.coursemanager.ui.home.HomeScreen
+import dev.piragenth.coursemanager.ui.notes.NoteScreen
+import dev.piragenth.coursemanager.ui.notes.NoteViewModel
 import dev.piragenth.coursemanager.ui.settings.AppSettingsScreen
 import dev.piragenth.coursemanager.ui.settings.AppSettingsViewModel
 import dev.piragenth.coursemanager.ui.settings.ReminderQuestion
@@ -69,6 +71,9 @@ data object Courses
 /** Only the id: Android saves routes to disk. */
 @Serializable
 data class CourseRoute(val id: String)
+
+@Serializable
+data class NoteRoute(val id: String)
 
 /** Sign in, or the app: whichever the session says. A session that ends anywhere brings Sign in back by itself. */
 @Composable
@@ -136,6 +141,14 @@ private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
         composable<CourseRoute> { entry ->
             val route = entry.toRoute<CourseRoute>()
             CourseScreen(route.id, model, frame(null) { nav.popBackStack(route, inclusive = true) }, details)
+        }
+        composable<NoteRoute> { entry ->
+            val id = entry.toRoute<NoteRoute>().id
+            NoteScreen(
+                viewModel { NoteViewModel(parts.api, parts.files, id, parts.clock) },
+                DateWords(LocalResources.current, model.loaded?.twelveHour == true),
+                onBack = { nav.popBackStack<NoteRoute>(inclusive = true) },
+            )
         }
         composable<AppSettings> {
             AppSettingsScreen(viewModel { AppSettingsViewModel(parts.api, parts.reminders) }, onBack = { nav.popBackStack<AppSettings>(inclusive = true) })

@@ -33,6 +33,7 @@ The test build is `dev.piragenth.coursemanager.test`. Only a release from GitHub
 | `session/` | `Sessions`: whether the Student is signed in. `SessionStore`: the encrypted file |
 | `reminders/` | `PhoneReminders`: whether the server may send this phone reminders. `ReminderNotifications`: shows one from its encrypted message, without calling the server. `ReminderService`: what Firebase calls |
 | `updates/` | `Updates`: asks GitHub at most once a day whether there is a newer version. Off in the test build |
+| `files/` | `StoredFiles` fetches an Attachment or a Class File: `ApiClient.link` asks our server where it is, and a connection without the session gets it. `OpenedFiles` keeps it in the cache until sign-out, at most 100 MB. `OpenFile` starts the phone's viewer |
 | `ui/` | `App`: Sign in or the signed-in screens, and their routes. `StudentViewModel`: what they all show, and every change. One folder per screen |
 | `ui/activity/` | `ActivityLog`: the Activity Log's pages. In memory only: nothing of it is ever written to the phone or a log |
 | `ui/theme/` | `Colour`: the website's colours. `AppTheme`: Material's parts in them |

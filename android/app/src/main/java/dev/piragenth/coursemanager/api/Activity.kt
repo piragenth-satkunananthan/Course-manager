@@ -55,12 +55,12 @@ class UnknownCourse(val id: String, val name: String, val status: String, val op
     override val key get() = id
 }
 
-/** A file from the Class Group that the AI read, with what it changed. */
+/** A file from the Class Group that the AI read, with what it changed. [fileId] is null once the file is erased. */
 @Serializable
-class ClassFile(val id: String, val fileName: String, val otherRows: Int, val truncated: Boolean, val changes: List<AutoChange>) : ActivityItem {
+class ClassFile(val id: String, val fileId: String?, val fileName: String, val otherRows: Int, val truncated: Boolean, val changes: List<AutoChange>) : ActivityItem {
     override val key get() = id
 
-    fun with(change: AutoChange) = ClassFile(id, fileName, otherRows, truncated, changes.map { if (it.id == change.id) change else it })
+    fun with(change: AutoChange) = ClassFile(id, fileId, fileName, otherRows, truncated, changes.map { if (it.id == change.id) change else it })
 }
 
 /** [text]: the server's sentence, so a [kind] this version doesn't know can be read too. */

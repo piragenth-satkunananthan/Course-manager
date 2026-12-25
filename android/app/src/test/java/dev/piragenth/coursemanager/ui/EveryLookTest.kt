@@ -45,10 +45,12 @@ import dev.piragenth.coursemanager.ui.courses.COURSE
 import dev.piragenth.coursemanager.ui.courses.COURSES_LIST
 import dev.piragenth.coursemanager.ui.deadlines.DEADLINES_LIST
 import dev.piragenth.coursemanager.ui.home.HOME_LIST
+import dev.piragenth.coursemanager.ui.notes.NOTE
 import dev.piragenth.coursemanager.ui.theme.AppTheme
 import dev.piragenth.coursemanager.ui.theme.Colour
 import dev.piragenth.coursemanager.ui.timetable.TIMETABLE_LIST
 import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.milliseconds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -73,7 +75,7 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
     }
 
     @get:Rule(order = 1)
-    val server = PretendServer()
+    val server = PretendServer(opened = File(RuntimeEnvironment.getApplication().cacheDir, "files"))
 
     @get:Rule(order = 2)
     val screen = createAndroidComposeRule<ComponentActivity>()
@@ -356,6 +358,94 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         screen.onNodeWithTag(COURSE).performScrollToNode(hasText("Practical of EX2010"))
         openCourse("Practical of EX2010")
         checkList(COURSE, "course-theory", "Practical Course: EX2011", "Lab sheet 3", "CA test 1")
+    }
+
+    private fun openNote() {
+        screen.openFromMore("Courses")
+        screen.waitUntil(10_000) { screen.onAllNodes(hasTestTag(COURSES_LIST)).fetchSemanticsNodes().isNotEmpty() }
+        screen.onNodeWithTag(COURSES_LIST).performScrollToNode(hasText("EX2011 Example Course 1 Practical"))
+        openCourse("EX2011 Example Course 1 Practical")
+        screen.onNodeWithTag(COURSE).performScrollToNode(hasText("Week 5: Trees"))
+        screen.onNodeWithText("Week 5: Trees").performClick()
+    }
+
+    /** With other blocks in the example's Note. */
+    private fun noteWith(blocks: String) {
+        val reply = example("note")
+        val from = reply.indexOf("\"body\": {")
+        val changed = reply.replaceRange(from, reply.indexOf("\"version\"", from), "\"body\": {\"type\":\"doc\",\"content\":[$blocks]},\n  ")
+        server.pages[PretendServer.note(PretendServer.NOTE)] = server.page(200, changed)
+    }
+
+    @Test
+    fun `a Note with everything in it`() {
+        openFull()
+        openNote()
+        for ((n, text) in listOf(
+            "Week 5: Trees", "What a tree is", "A tree has nodes", "Read the chapter", "Kinds", "Complete", "Filled from the left", "Used by most databases.",
+            "Remember:", "def depth(node):", "Exam: old rule", "Edit on the website", "Trees, part 1.pdf", "மரங்கள்", "Whiteboard.PNG",
+        ).withIndex()) {
+            screen.waitUntil(10_000) { screen.onAllNodes(hasTestTag(NOTE)).fetchSemanticsNodes().isNotEmpty() }
+            screen.onNodeWithTag(NOTE).performScrollToNode(hasText(text, substring = true))
+            check("note-$n")
+        }
+    }
+
+    @Test
+    fun `lists nine deep, a long word and a part it can't show`() {
+        openFull()
+        fun list(depth: Int): String = """{"type":"${if (depth % 2 == 0) "orderedList" else "bulletList"}","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Depth $depth of the lists"}]}${if (depth < 9) "," + list(depth + 1) else ""}]}]}"""
+        noteWith(list(1) + """,{"type":"image"},{"type":"paragraph","content":[{"type":"text","text":"${"unbreakable".repeat(12)}"}]}""")
+        openNote()
+        checkList(NOTE, "note-deep", "Depth 1 of the lists", "Depth 9 of the lists", "The app can't show something here. Open this Note on the website to see it.")
+        screen.onNodeWithTag(NOTE).performScrollToNode(hasText("unbreakable", substring = true))
+        check("note-deep-word")
+    }
+
+    @Test
+    fun `a Note that is gone, and offline`() {
+        openFull()
+        server.pages[PretendServer.note(PretendServer.NOTE)] = server.page(404, """{"error":{"code":"NOT_FOUND","message":"x"}}""")
+        openNote()
+        waitFor("This Note isn't there any more.")
+        check("note-gone", "This Note isn't there any more.")
+        server.disconnect()
+        screen.onNodeWithContentDescription("Refresh").performClick()
+        waitFor("Notes aren't kept on this phone. Connect to read them.")
+        check("note-offline", "Notes aren't kept on this phone. Connect to read them.", "Try again")
+    }
+
+    @Test
+    fun `a file on its way, and each way one doesn't open`() {
+        val name = "மரங்கள் \"Trees\".pptx"
+        val file = PretendServer.attachment("00000000-0000-4000-8000-000000000624")
+        openFull()
+        openNote()
+        screen.waitUntil(10_000) { screen.onAllNodes(hasTestTag(NOTE)).fetchSemanticsNodes().isNotEmpty() }
+        fun tapFile() {
+            screen.onNodeWithTag(NOTE).performScrollToNode(hasText(name))
+            screen.onNodeWithText(name).performClick()
+        }
+        server.pages[file] = server.link()
+        server.sendFile(ByteArray(1_000_000)) { throttleBody(100_000, 1, TimeUnit.SECONDS) }
+        tapFile()
+        screen.waitUntil(10_000) { screen.waitForIdle(); server.openedFiles.any { it.length() > 0 } }
+        screen.onNodeWithTag(NOTE).performScrollToNode(hasContentDescription("Opening…"))
+        check("file-opening")
+        server.pages[file] = server.page(404, """{"error":{"code":"NOT_FOUND","message":"x"}}""")
+        screen.onNodeWithTag(NOTE).performScrollToNode(hasText("Marks.xlsx"))
+        server.pages[PretendServer.attachment("00000000-0000-4000-8000-000000000623")] = server.page(500)
+        screen.onNodeWithText("Marks.xlsx").performClick() // stops the first
+        waitFor("Couldn't open Marks.xlsx. Try again.")
+        tapFile()
+        waitFor("$name isn't there any more.")
+        checkList(NOTE, "file-gone", "$name isn't there any more.")
+        server.free = 0
+        server.pages[file] = server.link()
+        server.sendFile(ByteArray(10))
+        tapFile()
+        waitFor("There isn't enough space on this phone for $name. Free some space and try again.")
+        checkList(NOTE, "file-no-space", "There isn't enough space on this phone for $name. Free some space and try again.")
     }
 
     @Test

@@ -6,6 +6,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as auth from "@/app/api/auth/[...all]/route";
 import * as activity from "@/app/api/v1/activity/route";
+import * as attachmentFile from "@/app/api/v1/attachments/[id]/file/route";
+import * as classFile from "@/app/api/v1/class-files/[id]/file/route";
+import * as note from "@/app/api/v1/notes/[id]/route";
 import * as assignments from "@/app/api/v1/assignments/route";
 import * as assignment from "@/app/api/v1/assignments/[id]/route";
 import * as status from "@/app/api/v1/assignments/[id]/status/route";
@@ -39,16 +42,19 @@ const ROUTES: [string, Partial<Record<string, Parameters<AppClient["call"]>[0]>>
   ["/api/v1/assignments", { GET: assignments.GET, POST: assignments.POST }],
   [`/api/v1/assignments/${ID}`, { PATCH: assignment.PATCH, DELETE: assignment.DELETE }],
   [`/api/v1/assignments/${ID}/status`, { PUT: status.PUT }],
+  [`/api/v1/attachments/${ID}/file`, { GET: attachmentFile.GET }],
   ["/api/v1/attendance", { GET: attendance.GET, PUT: attendance.PUT, DELETE: attendance.DELETE }],
   ["/api/v1/attendance/bulk", { POST: attendanceBulk.POST }],
   [`/api/v1/auto-changes/${ID}/undo`, { POST: undo.POST }],
   ["/api/v1/calendar", { GET: calendar.GET }],
+  [`/api/v1/class-files/${ID}/file`, { GET: classFile.GET }],
   ["/api/v1/courses", { GET: courses.GET }],
   [`/api/v1/courses/${ID}/class-sessions`, { GET: classSessions.GET }],
   [`/api/v1/courses/${ID}/notes`, { GET: notes.GET }],
   ["/api/v1/dashboard", { GET: dashboard.GET }],
   ["/api/v1/exams", { GET: exams.GET, POST: exams.POST }],
   [`/api/v1/exams/${ID}`, { PATCH: exam.PATCH, DELETE: exam.DELETE }],
+  [`/api/v1/notes/${ID}`, { GET: note.GET }],
   ["/api/v1/phone", { PUT: phone.PUT, DELETE: phone.DELETE }],
   [`/api/v1/possibly-missed/${ID}/dismiss`, { POST: dismiss.POST }],
   ["/api/v1/semesters", { GET: semesters.GET }],
@@ -129,6 +135,7 @@ for (const [key, versions] of requests) {
     const id = new RegExp(`^${route}$`).exec(path)![1];
     const reply = await app.call(handler, sent.method, sent.path, { id, text: sent.body ?? undefined, contentType: sent.contentType ?? undefined });
     expect(reply.status).toBe(sent.status);
+    if (sent.status === 302) expect(new URL(reply.headers.get("location")!).searchParams.get("sig")).toBeTruthy(); // where a file can be read
     if (sent.path !== SIGN_IN) expect(lost(sent.reply, reply.json)).toEqual([]); // the app reads only the cookie there
   });
 }

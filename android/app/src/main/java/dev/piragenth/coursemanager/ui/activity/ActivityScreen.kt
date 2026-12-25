@@ -37,6 +37,10 @@ import dev.piragenth.coursemanager.api.Deadline
 import dev.piragenth.coursemanager.api.OtherEntry
 import dev.piragenth.coursemanager.api.PossiblyMissed
 import dev.piragenth.coursemanager.api.UnknownCourse
+import dev.piragenth.coursemanager.files.FileKind
+import dev.piragenth.coursemanager.files.OpenWhenReady
+import dev.piragenth.coursemanager.files.OpeningLine
+import dev.piragenth.coursemanager.files.StoredFile
 import dev.piragenth.coursemanager.ui.Badge
 import dev.piragenth.coursemanager.ui.Card
 import dev.piragenth.coursemanager.ui.Choice
@@ -63,6 +67,7 @@ const val ACTIVITY_LIST = "activity"
 @Composable
 fun ActivityScreen(model: StudentViewModel, frame: Frame) {
     LaunchedEffect(Unit) { model.activity.open() }
+    OpenWhenReady(model.opener)
     MainScaffold(stringResource(R.string.activity), model, frame) { loaded -> Entries(loaded, model) }
 }
 
@@ -162,6 +167,11 @@ private fun ClassFileRow(file: ClassFile, words: DateWords, model: StudentViewMo
         stringResource(R.string.file_read, file.fileName, found.joinToString(", ")),
     ) { if (file.truncated) Small(stringResource(R.string.file_long), Modifier.padding(top = 4.dp)) }
     file.changes.firstOrNull()?.sources?.forEach { Source(it, words) }
+    if (file.fileId != null) {
+        val stored = StoredFile(FileKind.ClassFile, file.fileId, file.fileName)
+        OutlinedButton({ model.opener.open(stored) }, Modifier.padding(top = 8.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.open_file)) }
+        OpeningLine(model.opener, stored)
+    }
     val open = file.changes.count { it.undoneAt == null }
     if (open > 1) OnWebsite(stringResource(R.string.undo_all, open), "/activity?filter=changes", model)
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

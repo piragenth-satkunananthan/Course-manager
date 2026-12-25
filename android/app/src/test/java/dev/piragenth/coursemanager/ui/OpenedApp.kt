@@ -17,17 +17,19 @@ import dev.piragenth.coursemanager.AppParts
 import dev.piragenth.coursemanager.PretendServer
 import dev.piragenth.coursemanager.ui.home.HOME_LIST
 import dev.piragenth.coursemanager.ui.theme.AppTheme
+import java.io.File
 import java.time.Instant
 import java.util.TimeZone
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 
 /** The whole app on a phone far from Colombo, for a Student who is signed in. */
 abstract class OpenedApp {
     @get:Rule(order = 0)
-    val server = PretendServer()
+    val server = PretendServer(opened = File(RuntimeEnvironment.getApplication().cacheDir, "files")) // a viewer gets nothing from another folder
 
     @get:Rule(order = 1)
     val screen = createAndroidComposeRule<ComponentActivity>()

@@ -3,10 +3,13 @@ package dev.piragenth.coursemanager
 import android.content.ComponentName
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import androidx.core.content.FileProvider
+import dev.piragenth.coursemanager.files.StoredFileProvider
 import dev.piragenth.coursemanager.reminders.ReminderService
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -78,6 +81,21 @@ class NothingLeavesThePhoneTest {
         val sources = File("src/main/java").walk().filter { it.isFile }.toList()
         assertTrue(sources.isNotEmpty())
         assertEquals(emptyList<String>(), sources.filter { logs.containsMatchIn(it.readText()) }.map { it.name })
+    }
+
+    @Test
+    fun `only opened files can be given to another app, one at a time, and they are in the cache`() {
+        val provider = app.packageManager.getProviderInfo(ComponentName(app, StoredFileProvider::class.java), 0)
+        assertFalse(provider.exported)
+        assertTrue(provider.grantUriPermissions)
+        assertEquals("${app.packageName}.files", provider.authority) // the test build and the app can be on one phone
+        fun share(file: File) = FileProvider.getUriForFile(app, provider.authority, file)
+        val opened = CourseManager.openedFiles(app).new()
+        assertTrue(opened.path.startsWith("${app.cacheDir.path}/files/"))
+        assertEquals("content", share(opened).scheme)
+        for (own in listOf(File(app.noBackupFilesDir, "session"), File(app.filesDir, "x"), File(app.cacheDir, "x"), File(app.cacheDir, "files/../x"))) {
+            assertThrows(own.path, IllegalArgumentException::class.java) { share(own) }
+        }
     }
 
     @Test
