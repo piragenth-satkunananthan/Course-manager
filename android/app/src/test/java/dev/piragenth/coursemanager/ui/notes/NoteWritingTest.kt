@@ -396,6 +396,40 @@ class NoteWritingTest : OpenedApp() {
         assertFalse(there("Add a Note to EX2011"))
     }
 
+    private fun signInAgain() {
+        waitFor("You were signed out. Sign in again.")
+        server.answer(200, "{}", "Set-Cookie" to SET_COOKIE)
+        screen.onNodeWithText("Email (required)").performTextInput(EMAIL)
+        screen.onNodeWithText("Password (required)").performTextInput(PASSWORD)
+        screen.onNodeWithText("Sign in").performClick()
+    }
+
+    private fun typedAndSignedOut() {
+        course()
+        tap("Add Note")
+        title().performTextInput("Week 7: Graphs")
+        server.answer(401, "{}")
+        confirm("Add Note")
+        waitFor("Email (required)")
+    }
+
+    @Test
+    fun `the title of a new Note is still there after signing in again`() {
+        typedAndSignedOut()
+        signInAgain()
+        waitFor("Add a Note to EX2011")
+        assertTrue(there("Week 7: Graphs"))
+    }
+
+    @Test
+    fun `another account doesn't see the title of a new Note`() {
+        typedAndSignedOut()
+        server.pages[PretendServer.SETTINGS] = server.page(200, example("settings").replace(EMAIL, "another@example.com"))
+        signInAgain()
+        waitFor("Overdue (2)")
+        assertFalse(there("Add a Note to EX2011") || there("Week 7: Graphs"))
+    }
+
     private fun confirm(button: String) = screen.onNode(hasText(button) and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
 
     @Test

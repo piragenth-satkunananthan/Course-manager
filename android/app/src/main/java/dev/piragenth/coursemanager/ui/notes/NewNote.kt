@@ -20,8 +20,8 @@ import dev.piragenth.coursemanager.R
 import dev.piragenth.coursemanager.ui.Notice
 import dev.piragenth.coursemanager.ui.theme.Colour
 
-/** A Note that isn't there yet: it needs a title first. */
-class NewNote(val courseId: String, val courseCode: String) {
+/** A Note that isn't there yet: it needs a title first. [owner] is whose it is: another account signing in must not see it. */
+class NewNote(val owner: String, val courseId: String, val courseCode: String) {
     val title = TextFieldState()
     var saving by mutableStateOf(false)
     var problem by mutableStateOf<Problem?>(null)

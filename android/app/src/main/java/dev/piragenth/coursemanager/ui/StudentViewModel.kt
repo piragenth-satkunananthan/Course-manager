@@ -539,10 +539,10 @@ class StudentViewModel(private val parts: AppParts, private val drafts: Drafts =
     /** The Note that is being written, once it is known to be this Student's. */
     val writing get() = drafts.note?.takeIf { it.owner == owner }
 
-    val newNote get() = drafts.newNote?.takeIf { loaded?.saved == false }
+    val newNote get() = drafts.newNote?.takeIf { loaded?.saved == false && it.owner == owner }
 
     fun addNote(course: Course) {
-        if (canChange) drafts.newNote = NewNote(course.id, course.code)
+        if (canChange) drafts.newNote = NewNote(owner, course.id, course.code)
     }
 
     fun closeNewNote() {
@@ -551,7 +551,7 @@ class StudentViewModel(private val parts: AppParts, private val drafts: Drafts =
 
     /** Then the new Note opens, ready to be written. */
     fun saveNewNote() {
-        val new = drafts.newNote ?: return
+        val new = newNote ?: return
         if (new.saving) return
         val title = new.title.text.trim().toString()
         if (title.isEmpty()) {
@@ -564,7 +564,7 @@ class StudentViewModel(private val parts: AppParts, private val drafts: Drafts =
             when (val reply = api.post<NoteCreate, Note>("/courses/${new.courseId}/notes", NoteCreate(title))) {
                 is ApiResult.Ok -> {
                     drafts.newNote = null
-                    drafts.write(reply.value, owner, parts)
+                    drafts.write(reply.value, new.owner, parts)
                     load()
                 }
                 is ApiResult.Refused -> new.problem = NewNote.Problem.Refused(reply.error?.run { fieldErrors["title"] ?: message })
