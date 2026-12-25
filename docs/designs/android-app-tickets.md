@@ -207,15 +207,24 @@ If Google's account can't be opened from Sri Lanka, the product owner chooses on
 
 A throwaway test, not a screen. Android's formatted text input is new, and its guide doesn't mention lists, links or code blocks.
 
-- [ ] Made-up Notes with every block type and style, lists inside lists included, are loaded into an editor and written back. **Pass: the result is identical when nothing was typed, and only the typed part differs otherwise**
-- [ ] It says which Compose version is needed, and whether that version is stable
-- [ ] The result and a recommendation are in the spec. If it fails, writing Notes stays on the website and ticket 16 is dropped
+**Done on 2026-12-24: it passes on the laptop, so ticket 16 stays.** The result is in the spec, "Writing Notes: the test". The phone's own keyboard is not tested yet; ticket 16 starts with that.
+
+- [x] Made-up Notes with every block type and style, lists inside lists included, are loaded into an editor and written back. **Pass: the result is identical when nothing was typed, and only the typed part differs otherwise**
+- [x] It says which Compose version is needed, and whether that version is stable
+- [x] The result and a recommendation are in the spec. If it fails, writing Notes stays on the website and ticket 16 is dropped
 
 ---
 
 ## 16. Write Notes and add Attachments
 
+Built the way ticket 15 tested: a field for each paragraph, with the Note's data as the only truth.
+
+- [ ] **First, 15 minutes on the real phone with the editor from `spikes/android-note/`:** type with suggestions on, swipe, dictate, press Enter and Backspace in a list in a list and at the last visible line, and undo. **If Backspace at the start of a line or typing straight after Enter can't be made reliable there, stop and ask:** writing Notes then stays on the website
+- [ ] The tests of ticket 15 pass against the app's own editor, on a phone-sized screen
+- [ ] Buttons for bold, italic, headings, lists, links and code change only the selected text or its block. They were not part of the test, so they get the same before-and-after check
+- [ ] Undo is the editor's own, never a text field's. The product owner decides whether Redo, a line break inside a paragraph and links from typed addresses are wanted
+- [ ] Turning the phone while writing loses nothing. Typing in Sinhala and Tamil works
 - [ ] Autosave and "This Note was changed on another device" (Keep mine, Load the other version) work as on the website
-- [ ] A Note holding something the app can't show opens read-only, with "Edit on the website"
+- [ ] A Note holding something the app can't show, or with a shape the website's editor would never make, opens read-only, with "Edit on the website"
 - [ ] A file up to 20 MB is added with the phone's own file picker, without a storage permission; a too big or wrong file is refused with the website's message
 - [ ] Typed text survives a lost connection, a 401 and the app being closed by the phone
