@@ -28,10 +28,13 @@ import * as notes from "@/app/api/v1/courses/[id]/notes/route";
 import * as dashboard from "@/app/api/v1/dashboard/route";
 import * as exams from "@/app/api/v1/exams/route";
 import * as exam from "@/app/api/v1/exams/[id]/route";
+import * as onlineClasses from "@/app/api/v1/online-classes/route";
 import * as phone from "@/app/api/v1/phone/route";
 import * as dismiss from "@/app/api/v1/possibly-missed/[id]/dismiss/route";
 import * as search from "@/app/api/v1/search/route";
 import * as semesters from "@/app/api/v1/semesters/route";
+import * as sessionChanges from "@/app/api/v1/session-changes/route";
+import * as sessionChange from "@/app/api/v1/session-changes/[id]/route";
 import * as settings from "@/app/api/v1/settings/route";
 import * as unknown from "@/app/api/v1/unknown-courses/[id]/resolve/route";
 import { pool } from "@/server/db/client";
@@ -70,10 +73,13 @@ const ROUTES: [string, Partial<Record<string, Parameters<AppClient["call"]>[0]>>
   ["/api/v1/exams", { GET: exams.GET, POST: exams.POST }],
   [`/api/v1/exams/${ID}`, { PATCH: exam.PATCH, DELETE: exam.DELETE }],
   [`/api/v1/notes/${ID}`, { GET: note.GET }],
+  ["/api/v1/online-classes", { PUT: onlineClasses.PUT }],
   ["/api/v1/phone", { PUT: phone.PUT, DELETE: phone.DELETE }],
   [`/api/v1/possibly-missed/${ID}/dismiss`, { POST: dismiss.POST }],
   ["/api/v1/search", { GET: search.GET }],
   ["/api/v1/semesters", { GET: semesters.GET }],
+  ["/api/v1/session-changes", { POST: sessionChanges.POST }],
+  [`/api/v1/session-changes/${ID}`, { PATCH: sessionChange.PATCH, DELETE: sessionChange.DELETE }],
   ["/api/v1/settings", { GET: settings.GET, PATCH: settings.PATCH }],
   [`/api/v1/unknown-courses/${ID}/resolve`, { POST: unknown.POST }],
 ];

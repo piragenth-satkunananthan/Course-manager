@@ -82,7 +82,10 @@ data class DeadlineItem(
 @Serializable
 data class Occurrence(
     val classSessionId: String?,
+    val courseId: String,
     val sessionChangeId: String?,
+    /** Sent back with a change to the change. */
+    val sessionChangeVersion: Int?,
     val kind: String,
     @Serializable(DateText::class) val date: LocalDate,
     @Serializable(TimeText::class) val startTime: LocalTime,
@@ -96,6 +99,8 @@ data class Occurrence(
     val sessionGroupName: String?,
     val attendance: String?,
     val onlineLink: String?,
+    /** The link is its class's of every week, not this day's own. */
+    val onlineLinkEvery: Boolean,
     val onlineLinkFrom: SourceMessage?,
     val recordingLink: String?,
     /** Why it wasn't recorded, or not all of it. */

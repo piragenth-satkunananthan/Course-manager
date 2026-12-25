@@ -31,9 +31,9 @@ class ClassRulesTest {
         val status: String,
     ) {
         fun occurrence() = Occurrence(
-            classSessionId, sessionChangeId, "lecture", LocalDate.parse(date), LocalTime.parse(startTime), LocalTime.parse(endTime), location = null,
+            classSessionId, courseId = "", sessionChangeId, sessionChangeVersion = null, "lecture", LocalDate.parse(date), LocalTime.parse(startTime), LocalTime.parse(endTime), location = null,
             originalDate?.let(LocalDate::parse), originalStartTime = null, status, "EX1010", "blue", sessionGroupName = null, attendance = null,
-            onlineLink = null, onlineLinkFrom = null, recordingLink = null, recordingError = null,
+            onlineLink = null, onlineLinkEvery = false, onlineLinkFrom = null, recordingLink = null, recordingError = null,
         )
     }
 

@@ -250,7 +250,7 @@ class DeadlinesTest {
             json.mapValues { (name, value) ->
                 when {
                     name in MAY_BE_SAVED || name in READ_AS_A_DATE -> value
-                    name in OBJECTS && value is JsonNull -> value
+                    (name in OBJECTS || name == "sessionChangeVersion") && value is JsonNull -> value // a version is a number
                     value is JsonPrimitive && (value.isString || value is JsonNull) -> JsonPrimitive(MARKER)
                     else -> marked(value)
                 }

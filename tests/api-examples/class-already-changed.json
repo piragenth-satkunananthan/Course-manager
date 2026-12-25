@@ -1,0 +1,21 @@
+{
+  "error": {
+    "code": "CONFLICT",
+    "message": "This class already has a change. Edit that one instead.",
+    "requestId": "00000000-0000-4000-8000-000000000000",
+    "existingId": "00000000-0000-4000-8000-000000000399",
+    "current": {
+      "id": "00000000-0000-4000-8000-000000000399",
+      "courseId": "00000000-0000-4000-8000-000000000101",
+      "classSessionId": "00000000-0000-4000-8000-000000000207",
+      "kind": "cancel",
+      "sessionKind": null,
+      "originalDate": "2026-11-20",
+      "newDate": null,
+      "newStartTime": null,
+      "newEndTime": null,
+      "newLocation": null,
+      "version": 1
+    }
+  }
+}

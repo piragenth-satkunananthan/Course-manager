@@ -1,0 +1,9 @@
+{
+  "kind": "reschedule",
+  "classSessionId": "00000000-0000-4000-8000-000000000207",
+  "date": "2026-11-20",
+  "newDate": "2026-11-21",
+  "newStart": "14:00",
+  "newEnd": "15:00",
+  "newLocation": "Hall 5"
+}

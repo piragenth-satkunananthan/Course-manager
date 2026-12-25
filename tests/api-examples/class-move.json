@@ -1,0 +1,13 @@
+{
+  "id": "00000000-0000-4000-8000-000000000399",
+  "courseId": "00000000-0000-4000-8000-000000000101",
+  "classSessionId": "00000000-0000-4000-8000-000000000207",
+  "kind": "reschedule",
+  "sessionKind": null,
+  "originalDate": "2026-11-20",
+  "newDate": "2026-11-21",
+  "newStartTime": "14:00",
+  "newEndTime": "15:00",
+  "newLocation": "Hall 5",
+  "version": 1
+}

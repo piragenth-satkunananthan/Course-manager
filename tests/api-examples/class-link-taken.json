@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "CONFLICT",
+    "message": "The recorder already has this class, so its link can't be changed now.",
+    "requestId": "00000000-0000-4000-8000-000000000000"
+  }
+}

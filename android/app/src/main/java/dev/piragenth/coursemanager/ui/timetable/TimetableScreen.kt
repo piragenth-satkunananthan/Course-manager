@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -154,6 +156,12 @@ private fun DayList(loaded: Loaded, model: StudentViewModel, words: DateWords, d
         classes(day, loaded, model, words, details)
         if (day.classes.isEmpty() && day.offDay == null) {
             item("no classes") { Text(stringResource(R.string.no_classes_on, words.day(date)), color = Colour.MutedForeground.value) }
+        }
+        if (model.canChange && loaded.courses.isNotEmpty()) item("extra") {
+            OutlinedButton(model::addExtraClass, Modifier.heightIn(min = 48.dp)) {
+                Icon(painterResource(R.drawable.ic_plus), null, Modifier.padding(end = 8.dp).size(20.dp))
+                Text(stringResource(R.string.add_extra_class))
+            }
         }
         if (due.isNotEmpty()) item("due") { Heading(stringResource(R.string.due)) }
         items(due, { "${it.type} ${it.item.id}" }) { DeadlineRow(it, model, words) { details.open(it) } }

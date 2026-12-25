@@ -11,24 +11,19 @@ import dev.piragenth.coursemanager.api.Deadline
 import dev.piragenth.coursemanager.api.DeadlineBody
 import dev.piragenth.coursemanager.api.DeadlineItem
 import dev.piragenth.coursemanager.api.ExamBody
+import dev.piragenth.coursemanager.ui.Form
+import dev.piragenth.coursemanager.ui.FormNotice
+import dev.piragenth.coursemanager.ui.timetable.ClassDraft
 import java.time.LocalDate
 import java.time.LocalTime
 
 /**
- * The open Assignment or Exam form. It outlives the sign-in, so what was typed is still there when the server ends the session and
- * the Student signs in again. In memory only: a description or topic may not be written to the phone (A9).
+ * The open form. It outlives the sign-in, so what was typed is still there when the server ends the session and
+ * the Student signs in again. In memory only: a description, a topic or a Zoom link may not be written to the phone (A9).
  */
 class Drafts : ViewModel() {
     var open by mutableStateOf<DeadlineDraft?>(null)
-}
-
-/** What the form says above its fields. [text] is the server's own sentence. */
-sealed interface FormNotice {
-    data class Refused(val text: String?) : FormNotice
-
-    data class Reloaded(val text: String) : FormNotice
-
-    data object NoConnection : FormNotice
+    var ofClass by mutableStateOf<ClassDraft?>(null)
 }
 
 /**
@@ -43,7 +38,7 @@ class DeadlineDraft(
     courseId: String = "",
     description: String = "",
     var from: String? = null,
-) {
+) : Form {
     val isAssignment = type == Deadline.ASSIGNMENT
     var existing by mutableStateOf(existing)
     var courseId by mutableStateOf(courseId)
@@ -63,11 +58,9 @@ class DeadlineDraft(
     val location = TextFieldState()
     val topics = TextFieldState()
 
-    var saving by mutableStateOf(false)
-    var notice by mutableStateOf<FormNotice?>(null)
-
-    /** The server's message for each field, by its name in the API. */
-    var errors by mutableStateOf<Map<String, String>>(emptyMap())
+    override var saving by mutableStateOf(false)
+    override var notice by mutableStateOf<FormNotice?>(null)
+    override var errors by mutableStateOf<Map<String, String>>(emptyMap())
 
     /** A new one that was sent and got no answer: it may be on the server all the same. */
     var unanswered: DeadlineBody? = null
@@ -98,7 +91,7 @@ class DeadlineDraft(
             topics = topics.text.toString(),
         )
 
-    val changed get() = body != start
+    override val changed get() = body != start
 
     /** It changed meanwhile: the form starts again from the latest values. */
     fun reload(item: DeadlineItem) {

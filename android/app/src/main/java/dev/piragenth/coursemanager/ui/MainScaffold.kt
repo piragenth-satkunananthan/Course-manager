@@ -58,7 +58,9 @@ import dev.piragenth.coursemanager.R
 import dev.piragenth.coursemanager.api.ApiResult
 import dev.piragenth.coursemanager.api.Deadline
 import dev.piragenth.coursemanager.api.DeadlineItem
+import dev.piragenth.coursemanager.ui.Message.ClassDone.What
 import dev.piragenth.coursemanager.ui.theme.Colour
+import dev.piragenth.coursemanager.ui.timetable.className
 
 /** The screens of the bottom bar. */
 enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
@@ -283,6 +285,20 @@ internal fun text(message: Message): String = when (message) {
         if (message.toCheck == 0) applied else stringResource(R.string.flagged_to_check, applied, message.toCheck)
     }
     is Message.Ignored -> stringResource(R.string.will_be_ignored, message.name)
+    is Message.ClassDone -> {
+        val name = className(message.o)
+        when (message.what) {
+            What.Cancelled -> stringResource(R.string.class_cancelled, name, DateWords(LocalResources.current, twelveHour = false).day(message.o.date))
+            What.Restored -> stringResource(R.string.class_restored, name)
+            What.UsualTime -> stringResource(R.string.class_usual_time, name)
+            What.ExtraRemoved -> stringResource(R.string.extra_removed)
+            What.LinkRemoved -> stringResource(R.string.link_removed)
+            What.EveryLinkRemoved -> stringResource(R.string.link_removed_every, name)
+        }
+    }
+    Message.LinkSaved -> stringResource(R.string.link_saved)
+    Message.ClassChanged -> stringResource(R.string.class_changed)
+    Message.ClassUnsure -> stringResource(R.string.class_unsure)
     Message.ChatCleared -> stringResource(R.string.chat_cleared)
     Message.Unsure -> stringResource(R.string.unsure)
     Message.MarkUnsure -> stringResource(R.string.mark_unsure)

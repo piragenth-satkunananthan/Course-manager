@@ -17,9 +17,10 @@ import { Semester } from "@/shared/schemas/semester";
 import { ErrorBody } from "@/shared/schemas/common";
 import { Dashboard } from "@/shared/schemas/dashboard";
 import { PhonePut, PhoneRegisterAgain } from "@/shared/schemas/phone";
+import { OnlineLinkSet } from "@/shared/schemas/online-class";
 import { SearchResults } from "@/shared/schemas/search";
 import { Settings } from "@/shared/schemas/settings";
-import { CourseClassSession, Occurrence } from "@/shared/schemas/timetable";
+import { CourseClassSession, Occurrence, SessionChange, SessionChangeCreate, SessionChangeUpdate } from "@/shared/schemas/timetable";
 
 const FOLDER = new URL("../api-examples/", import.meta.url);
 const Errors = z.record(z.string(), ErrorBody);
@@ -59,6 +60,14 @@ const SCHEMAS: Record<string, z.ZodType> = {
   "chat-cancelled.json": AssistantDecided,
   "chat-undone.json": AssistantAction,
   "chat.json": AssistantChat,
+  "class-already-changed.json": ErrorBody,
+  "class-cancel.json": SessionChange,
+  "class-extra-empty.json": ErrorBody,
+  "class-extra.json": SessionChange,
+  "class-link-refused.json": ErrorBody,
+  "class-link-taken.json": ErrorBody,
+  "class-move-edit.json": SessionChange,
+  "class-move.json": SessionChange,
   "course-classes.json": z.array(CourseClassSession),
   "course-notes.json": z.array(NoteSummary),
   "exam-changed.json": ErrorBody,
@@ -76,7 +85,7 @@ const SCHEMAS: Record<string, z.ZodType> = {
 };
 const EVENTS = "chat-events.txt"; // an answer in pieces
 const BETTER_AUTHS = ["sign-in-errors.json", "sign-in.json"]; // not the API's shape, so no schema of ours
-/** What the app sends (#196, #198, #199, #208, #210), and whether the API takes it. */
+/** What the app sends (#196, #198, #199, #208, #210, #211), and whether the API takes it. */
 const REQUESTS: Record<string, [z.ZodType, boolean]> = {
   "assignment-edit-request.json": [AssignmentUpdate, true],
   "assignment-empty-request.json": [AssignmentCreate, false],
@@ -86,6 +95,14 @@ const REQUESTS: Record<string, [z.ZodType, boolean]> = {
   "attendance-extra-request.json": [AttendancePut, true],
   "attendance-weekly-request.json": [AttendancePut, true],
   "chat-request.json": [AssistantSend, true],
+  "class-cancel-request.json": [SessionChangeCreate, true],
+  "class-extra-empty-request.json": [SessionChangeCreate, false],
+  "class-extra-request.json": [SessionChangeCreate, true],
+  "class-link-every-request.json": [OnlineLinkSet, true],
+  "class-link-refused-request.json": [OnlineLinkSet, false],
+  "class-link-request.json": [OnlineLinkSet, true],
+  "class-move-edit-request.json": [SessionChangeUpdate, true],
+  "class-move-request.json": [SessionChangeCreate, true],
   "exam-edit-request.json": [ExamUpdate, true],
   "exam-new-request.json": [ExamCreate, true],
   "exam-no-date-request.json": [ExamUpdate, false],
@@ -97,9 +114,7 @@ const read = (file: string): unknown => JSON.parse(readFileSync(new URL(file, FO
 
 /** What the schemas allow and no example shows, each with the reason. */
 const NOT_SHOWN = [
-  // A fault in the server (500), and the extra-class route, which the app doesn't use yet.
-  "[].error.code: INTERNAL",
-  "[].error.existingId: there",
+  "[].error.code: INTERNAL", // a fault in the server (500)
   // The app's own tests change an example to show these: ui/ask/AskTest.kt.
   ".message.proposal.status: expired",
   ".message: null",
