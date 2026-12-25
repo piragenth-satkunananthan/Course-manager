@@ -74,3 +74,19 @@ No 429 (rate limit) was seen. NVIDIA's image screening was down for the whole ru
 
 - When `--probe` shows 200 for a model, run the full test and fill in the table.
 - Most promising: nvidia/nemotron-3.5-super-vl-120b-a12b, the account's one large model built for images (qwen/qwen4-35b-a3b also takes images). The test has to show it.
+
+## Azure's text reader, 2026-12-25
+
+NVIDIA still refused every image, so the picture step was tried elsewhere: Azure Document Intelligence (`prebuilt-layout`, API 2024-11-30, Markdown output, free plan, Central India) turned each picture into text, and the app's AI models got that text with the same prompt and scoring. Only the 8 made-up pictures were sent, never the real timetable. Each was read twice.
+
+| Model | Dated pictures (6 pictures, 45 items, two runs) | Weekly grids (`grid-rows`, `grid-rows-wa`) | Seconds a picture |
+|---|---|---|---|
+| nvidia/nemotron-3.5-super-vl-120b-a12b | **90/90**, nothing wrong or invented | no usable answer in 4 tries: 12,000 tokens used up | 15 to 47 |
+| qwen/qwen4-35b-a3b | **90/90**, nothing wrong or invented | one try: 6/9, 2 wrong times, 1 missing | 15 to 45 (up to 246 earlier that evening) |
+| moonshotai/kimi-k3.1-pro | not measured: 504 on 5 of 5 tries | - | - |
+
+The words of the weekly grids were read, but merged cells came back under the wrong hour. So the full test isn't passed: only dated pictures are good enough.
+
+Tesseract 5.5.5, which could run on the server, used 41 to 86 MB a picture. It read the printed lists and the notice, but found none of the 4 items in the dark screenshot, and got 3 of 10 codes wrong or missing in the photo of a screen.
+
+**Not measured:** real photos, with real glare, blur and angles. The design that follows from this: [designs/class-photos.md](designs/class-photos.md).
