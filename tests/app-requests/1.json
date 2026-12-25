@@ -4725,6 +4725,140 @@
         }
     },
     {
+        "method": "PATCH",
+        "path": "/api/v1/notes/00000000-0000-4000-8000-000000000612",
+        "contentType": "application/json; charset=utf-8",
+        "body": "{\"expectedVersion\":1,\"title\":\"Week 5: Trees again\",\"body\":{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Trees\"}]},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Every \"},{\"type\":\"text\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://example.com/trees\"}},{\"type\":\"bold\"}],\"text\":\"node\"},{\"type\":\"text\",\"marks\":[{\"type\":\"italic\"}],\"text\":\" counts\"}]}]}]},{\"type\":\"codeBlock\",\"attrs\":{\"language\":null},\"content\":[{\"type\":\"text\",\"text\":\"depth(node)\"}]}]}}",
+        "status": 200,
+        "reply": {
+            "id": "00000000-0000-4000-8000-000000000612",
+            "courseId": "00000000-0000-4000-8000-000000000110",
+            "courseCode": "EX2011",
+            "title": "Week 5: Trees again",
+            "body": {
+                "type": "doc",
+                "content": [
+                    {
+                        "type": "heading",
+                        "attrs": {
+                            "level": 2
+                        },
+                        "content": [
+                            {
+                                "text": "Trees",
+                                "type": "text"
+                            }
+                        ]
+                    },
+                    {
+                        "type": "bulletList",
+                        "content": [
+                            {
+                                "type": "listItem",
+                                "content": [
+                                    {
+                                        "type": "paragraph",
+                                        "content": [
+                                            {
+                                                "text": "Every ",
+                                                "type": "text"
+                                            },
+                                            {
+                                                "text": "node",
+                                                "type": "text",
+                                                "marks": [
+                                                    {
+                                                        "type": "link",
+                                                        "attrs": {
+                                                            "href": "https://example.com/trees"
+                                                        }
+                                                    },
+                                                    {
+                                                        "type": "bold"
+                                                    }
+                                                ]
+                                            },
+                                            {
+                                                "text": " counts",
+                                                "type": "text",
+                                                "marks": [
+                                                    {
+                                                        "type": "italic"
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "type": "codeBlock",
+                        "attrs": {
+                            "language": null
+                        },
+                        "content": [
+                            {
+                                "text": "depth(node)",
+                                "type": "text"
+                            }
+                        ]
+                    }
+                ]
+            },
+            "version": 2,
+            "updatedAt": "2026-11-19T05:00:00.000Z",
+            "attachments": [
+                {
+                    "id": "00000000-0000-4000-8000-000000000621",
+                    "noteId": "00000000-0000-4000-8000-000000000612",
+                    "fileName": "Trees, part 1.pdf",
+                    "contentType": "application/pdf",
+                    "sizeBytes": 2202010,
+                    "from": "Example Sender",
+                    "createdAt": "2026-11-19T04:55:00.000Z"
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000622",
+                    "noteId": "00000000-0000-4000-8000-000000000612",
+                    "fileName": "Lab answers.docx",
+                    "contentType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "sizeBytes": 18000,
+                    "from": null,
+                    "createdAt": "2026-11-19T04:56:00.000Z"
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000623",
+                    "noteId": "00000000-0000-4000-8000-000000000612",
+                    "fileName": "Marks.xlsx",
+                    "contentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "sizeBytes": 1024,
+                    "from": null,
+                    "createdAt": "2026-11-19T04:57:00.000Z"
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000624",
+                    "noteId": "00000000-0000-4000-8000-000000000612",
+                    "fileName": "மரங்கள் \"Trees\".pptx",
+                    "contentType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                    "sizeBytes": 20971520,
+                    "from": null,
+                    "createdAt": "2026-11-19T04:58:00.000Z"
+                },
+                {
+                    "id": "00000000-0000-4000-8000-000000000625",
+                    "noteId": "00000000-0000-4000-8000-000000000612",
+                    "fileName": "Whiteboard.PNG",
+                    "contentType": "image/png",
+                    "sizeBytes": 1,
+                    "from": null,
+                    "createdAt": "2026-11-19T04:59:00.000Z"
+                }
+            ]
+        }
+    },
+    {
         "method": "POST",
         "path": "/api/v1/notes/00000000-0000-4000-8000-000000000612/attachments",
         "contentType": "application/json; charset=utf-8",

@@ -42,7 +42,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -58,9 +57,6 @@ import dev.piragenth.coursemanager.ui.Small
 import dev.piragenth.coursemanager.ui.DateWords
 import dev.piragenth.coursemanager.ui.theme.Colour
 import dev.piragenth.coursemanager.ui.inColombo
-
-/** The page on which a Note is written, for tests. */
-const val WRITING = "writing"
 
 /** Writing one Note. It saves by itself. [onClose]: everything is saved, or the Student gave up what isn't. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -102,7 +98,7 @@ fun NoteWritingScreen(writing: NoteWriting, words: DateWords, onClose: () -> Uni
     ) { bars ->
         Column(Modifier.padding(bars).fillMaxSize().imePadding()) {
             (saver.status as? SaveStatus.Conflict)?.let { ChangedElsewhere(writing, it.other, onClose) }
-            NoteFields(editor, Modifier.weight(1f).fillMaxWidth().testTag(WRITING), PaddingValues(16.dp, 8.dp, 16.dp, 24.dp)) {
+            NoteFields(editor, Modifier.weight(1f).fillMaxWidth(), PaddingValues(16.dp, 8.dp, 16.dp, 24.dp)) {
                 item("title") { Title(writing) }
             }
             Tools(editor, onLink = { linking = editor.place })

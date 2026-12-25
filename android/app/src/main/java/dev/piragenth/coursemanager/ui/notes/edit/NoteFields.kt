@@ -59,6 +59,9 @@ import dev.piragenth.coursemanager.ui.notes.style
 import dev.piragenth.coursemanager.ui.theme.Colour
 import kotlinx.serialization.json.JsonObject
 
+/** The scrolling part of a Note that is being written, for tests. */
+const val WRITING = "writing"
+
 /** The Note's fields, with [above] in the same list before them: [NoteEditor.above] says how many rows that is. */
 @Composable
 fun NoteFields(editor: NoteEditor, modifier: Modifier = Modifier, padding: PaddingValues = PaddingValues(), above: LazyListScope.() -> Unit = {}) {
@@ -79,7 +82,7 @@ fun NoteFields(editor: NoteEditor, modifier: Modifier = Modifier, padding: Paddi
         val width = maxWidth - 32.dp
         LazyColumn(
             // The fields' own Undo knows neither the styles nor the other blocks
-            Modifier.onPreviewKeyEvent { e -> (e.isCtrlPressed && e.key == Key.Z).also { if (it && e.type == KeyEventType.KeyDown) editor.undo() } },
+            Modifier.testTag(WRITING).onPreviewKeyEvent { e -> (e.isCtrlPressed && e.key == Key.Z).also { if (it && e.type == KeyEventType.KeyDown) editor.undo() } },
             editor.list,
             padding,
         ) {

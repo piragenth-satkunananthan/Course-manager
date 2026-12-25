@@ -560,3 +560,15 @@ it("the API's errors, by status", async () => {
   expect(Object.keys(errors)).toEqual(["400", "401", "403", "404", "409", "429"]);
   await expect(text(errors)).toMatchFileSnapshot(example("error"));
 });
+
+it("a Note written on the phone, and one changed elsewhere meanwhile", async () => {
+  await seedActivity();
+  await app.signIn(EMAIL, PASSWORD);
+  const write = () => app.call(note.PATCH, "PATCH", `/api/v1/notes/${NOTE}`, { id: NOTE, body: request("note-edit-request") });
+  const written = await write();
+  expect(written.status).toBe(200);
+  await expect(text(written.json)).toMatchFileSnapshot(example("note-edit"));
+  const late = await write();
+  expect(late.status).toBe(409);
+  await expect(errorText(late.json)).toMatchFileSnapshot(example("note-changed"));
+});

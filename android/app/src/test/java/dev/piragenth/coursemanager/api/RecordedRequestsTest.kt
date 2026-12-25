@@ -2,6 +2,7 @@ package dev.piragenth.coursemanager.api
 
 import android.os.Looper
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.lifecycle.viewModelScope
 import dev.piragenth.coursemanager.BuildConfig
 import dev.piragenth.coursemanager.EMAIL
 import dev.piragenth.coursemanager.PASSWORD
@@ -17,6 +18,7 @@ import dev.piragenth.coursemanager.reminders.PhoneReminders
 import dev.piragenth.coursemanager.ui.StudentViewModel
 import dev.piragenth.coursemanager.ui.activity.ActivityFilter
 import dev.piragenth.coursemanager.ui.notes.NoteViewModel
+import dev.piragenth.coursemanager.ui.notes.edit.NoteWriting
 import dev.piragenth.coursemanager.ui.settings.ReminderTimesViewModel
 import dev.piragenth.coursemanager.ui.timetable.LinkDraft
 import dev.piragenth.coursemanager.ui.timetable.TimesDraft
@@ -103,13 +105,14 @@ class RecordedRequestsTest {
             path == PretendServer.ATTENDANCE -> 200 to example("attendance-all")
             path == PretendServer.classes(PretendServer.PRACTICAL) -> 200 to example("course-classes")
             path == PretendServer.notes(PretendServer.PRACTICAL) -> 200 to example("course-notes")
-            path == PretendServer.note(PretendServer.NOTE) -> 200 to example("note")
+            method == "GET" && path == PretendServer.note(PretendServer.NOTE) -> 200 to example("note")
             path.endsWith("/file") -> 302 to null
             method == "GET" -> 200 to example(path.substringAfterLast("/"))
             path == "/api/v1/online-classes" -> 204 to null
             path == "/api/v1/session-changes" && field(body, "kind") == "cancel" -> 201 to example("class-cancel")
             path == "/api/v1/session-changes" -> 201 to example(if (field(body, "kind") == "extra") "class-extra" else "class-move")
             method == "PATCH" && path.startsWith("/api/v1/session-changes/") -> 200 to example("class-move-edit")
+            method == "PATCH" && path == PretendServer.note(PretendServer.NOTE) -> 200 to example("note-edit")
             path == "/api/v1/notes/${PretendServer.NOTE}/attachments" -> 201 to example("attachment-ticket")
             path.startsWith("/api/v1/attachments/") && path.endsWith("/complete") -> 200 to example("attachment")
             path == "/api/v1/attachments/$NO_ATTACHMENT" -> 404 to example("attachment-gone") // the replay has no storage to delete from
@@ -185,6 +188,11 @@ class RecordedRequestsTest {
         note.uploader.add(listOf(PickedFile("Trees, part 2.pdf", 5) { "%PDF-".byteInputStream() }))
         server.other.enqueue(server.page(201, ""))
         wait("an Attachment is added") { note.uploader.all.isEmpty() }
+        val writing = NoteWriting(checkNotNull(note.shown).note, EMAIL, server.parts.api, note.viewModelScope, server.clock)
+        val new = ApiJson.decodeFromString<NoteChange>(example("note-edit-request"))
+        writing.saver.change(new.title, new.body)
+        writing.saver.now()
+        wait("a Note is written") { !writing.saver.unsaved }
         note.delete(Attachment(NO_ATTACHMENT, "Gone.pdf", "application/pdf", 1, null, server.clock.instant()))
         wait("an Attachment is deleted") { note.deleted != null }
         for (file in files) {

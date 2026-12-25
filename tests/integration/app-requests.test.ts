@@ -77,7 +77,7 @@ const ROUTES: [string, Partial<Record<string, Parameters<AppClient["call"]>[0]>>
   ["/api/v1/dashboard", { GET: dashboard.GET }],
   ["/api/v1/exams", { GET: exams.GET, POST: exams.POST }],
   [`/api/v1/exams/${ID}`, { PATCH: exam.PATCH, DELETE: exam.DELETE }],
-  [`/api/v1/notes/${ID}`, { GET: note.GET }],
+  [`/api/v1/notes/${ID}`, { GET: note.GET, PATCH: note.PATCH }],
   [`/api/v1/notes/${ID}/attachments`, { POST: noteAttachments.POST }],
   ["/api/v1/online-classes", { PUT: onlineClasses.PUT }],
   ["/api/v1/phone", { PUT: phone.PUT, DELETE: phone.DELETE }],
