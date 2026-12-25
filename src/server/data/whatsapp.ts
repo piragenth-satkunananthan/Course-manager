@@ -1,6 +1,6 @@
 // The WhatsApp Link from the web app's side (design file 47): reads the status and groups, and writes requests
 // that the worker's poller acts on within 2 seconds (§8). The web app never talks to WhatsApp itself.
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/server/db/client";
 import { course, semester, waGroup, waSession } from "@/server/db/schema";
 import { invalid, notFound } from "@/server/http/errors";
@@ -8,7 +8,7 @@ import type { GroupLink, WaGroup, WhatsAppStatus } from "@/shared/schemas/whatsa
 import { iso } from "./util";
 
 const ensureSession = (studentId: string) => db.insert(waSession).values({ studentId }).onConflictDoNothing();
-const toGroup = (g: typeof waGroup.$inferSelect): WaGroup => ({ id: g.id, subject: g.subject, linkedCourseId: g.linkedCourseId, linkedSemesterId: g.linkedSemesterId });
+const toGroup = (g: typeof waGroup.$inferSelect): WaGroup => ({ id: g.id, subject: g.subject, linkedCourseId: g.linkedCourseId, linkedSemesterId: g.linkedSemesterId, readPhotos: g.readPhotos });
 
 export async function getWhatsApp(studentId: string): Promise<WhatsAppStatus> {
   await ensureSession(studentId);
@@ -54,11 +54,25 @@ export async function linkGroup(studentId: string, groupId: string, link: GroupL
       linkedCourseId: link && "courseId" in link ? link.courseId : null,
       linkedSemesterId: link && "semesterId" in link ? link.semesterId : null,
       linkedAt: link ? new Date() : null,
+      readPhotos: false, // the notice is about one group and one link
     })
     .where(and(eq(waGroup.studentId, studentId), eq(waGroup.id, groupId)))
     .returning();
   await requestGroupList(studentId);
   return link ? toGroup(row!) : null;
+}
+
+/** Photos of a Class Group are read only after the Student switches it on: its pinned notice must say so first (#140, P2, P6). */
+export async function setReadPhotos(studentId: string, groupId: string, on: boolean) {
+  const [row] = await db
+    .update(waGroup)
+    .set({ readPhotos: on })
+    .where(and(eq(waGroup.studentId, studentId), eq(waGroup.id, groupId), on ? isNotNull(waGroup.linkedSemesterId) : undefined))
+    .returning();
+  if (row) return toGroup(row);
+  const [g] = await db.select({ id: waGroup.id }).from(waGroup).where(and(eq(waGroup.studentId, studentId), eq(waGroup.id, groupId)));
+  if (!g) throw notFound("Group");
+  throw invalid("on", "Only a Class Group's photos can be read");
 }
 
 /** The worker reloads the linked groups and fetches the group names again, so a new group shows up in Settings. */

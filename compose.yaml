@@ -90,6 +90,7 @@ services:
       ATTACHMENTS_WORKER_SAS: ${ATTACHMENTS_WORKER_SAS:-}
       # The recorder VM's resource id (#127, ADR-0008): started and deallocated through the managed identity. Empty: never.
       RECORDER_VM_ID: ${RECORDER_VM_ID:-}
+      PHOTO_READER_URL: ${PHOTO_READER_URL:-}
       # Phone reminders (#192): the Firebase service account's JSON key, base64 on one line. Empty: no phone reminders.
       FIREBASE_SERVICE_ACCOUNT: ${FIREBASE_SERVICE_ACCOUNT:-}
     # No container healthcheck: health_signal(scheduler), the banner and the healthchecks.io ping cover it (§10).

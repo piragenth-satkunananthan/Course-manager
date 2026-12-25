@@ -135,6 +135,8 @@ const NOT_SHOWN = [
   ".problem: a value",
   // The server always writes it; optional for the contract.
   ".items[].event.text: left out",
+  // The photo a listed item was read from (#140): the website opens it; the app shows the reason, which says what was found.
+  ".items[].possibly_missed.fileId: there",
   // Settings the app doesn't read: it takes only the time format, whether Auto Changes are paused, and the reminder settings.
   ...["ai", "overflow", "recording", "whatsapp"].map((group) => `.alertsOff[]: ${group}`),
   ".defaults.weekStart: sunday",

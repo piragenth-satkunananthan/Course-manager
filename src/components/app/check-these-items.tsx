@@ -56,6 +56,11 @@ export function PossiblyMissedItem({ item, data }: { item: Missed; data: AddForm
         {theoryId && data.current && (
           <Button variant="outline" onClick={() => setAdding("course")}>Add Practical Course</Button>
         )}
+        {item.fileId && (
+          <Button variant="outline" asChild>
+            <a href={`/api/v1/class-files/${item.fileId}/file`} target="_blank" rel="noopener">Open photo</a>
+          </Button>
+        )}
         <Button variant="outline" onClick={() => setAdding("assignment")}>Add Assignment</Button>
         <Button variant="outline" onClick={() => setAdding("exam")}>Add Exam</Button>
         <Button variant="ghost" onClick={() => dismiss()} disabled={pending}>Dismiss</Button>

@@ -13,7 +13,8 @@ export type PairingRequest = z.output<typeof PairingRequest>;
 export const GroupLink = z.union([z.strictObject({ courseId: Id }), z.strictObject({ semesterId: Id })], { error: "Link to one Course or to the Semester" });
 export type GroupLink = z.output<typeof GroupLink>;
 
-export const WaGroup = z.object({ id: Id, subject: z.string(), linkedCourseId: Id.nullable(), linkedSemesterId: Id.nullable() });
+export const WaGroup = z.object({ id: Id, subject: z.string(), linkedCourseId: Id.nullable(), linkedSemesterId: Id.nullable(), readPhotos: z.boolean().default(false) });
+export const ReadPhotos = z.strictObject({ on: z.boolean({ error: "Choose on or off" }) });
 export type WaGroup = z.infer<typeof WaGroup>;
 export const WhatsAppStatus = z.object({
   status: z.enum(["unlinked", "pairing", "connected", "logged_out", "error"]),

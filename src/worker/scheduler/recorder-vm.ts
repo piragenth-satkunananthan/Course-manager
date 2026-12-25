@@ -8,28 +8,18 @@ import { db } from "@/server/db/client";
 import { recorderVmTrying, user } from "@/server/db/schema";
 import { needsRestart, recorderAction, recorderLost, restarting, TELL_AFTER_MIN, vmTrying } from "@/server/domain/recorder";
 import { log } from "@/server/log";
+import { azureToken } from "../azure-token";
 
 export type RecorderVm = { powerState(): Promise<string>; start(): Promise<void>; deallocate(): Promise<void> };
 
 const COMPUTE_API = "api-version=2026-04-01";
 const ARM = "https://management.azure.com/";
-let token: { value: string; until: number } | null = null; // the managed identity's, kept until 5 minutes before it expires
-
-async function bearer() {
-  if (token && Date.now() < token.until) return token.value;
-  const imds = process.env.AZURE_IMDS_URL ?? "http://169.254.169.254";
-  const res = await fetch(`${imds}/metadata/identity/oauth2/token?api-version=2018-02-01&resource=${encodeURIComponent(ARM)}`, { headers: { Metadata: "true" }, signal: AbortSignal.timeout(10_000) });
-  if (!res.ok) throw new Error(`managed identity token: ${res.status}`);
-  const t = (await res.json()) as { access_token: string; expires_on: string };
-  token = { value: t.access_token, until: Number(t.expires_on) * 1000 - 5 * 60_000 };
-  return token.value;
-}
 
 export function azureVm(vmId = process.env.RECORDER_VM_ID): RecorderVm | null {
   if (!vmId) return null;
   const base = (process.env.AZURE_MANAGEMENT_URL ?? ARM).replace(/\/$/, "");
   const call = async (method: "GET" | "POST", action: string) => {
-    const res = await fetch(`${base}${vmId}/${action}?${COMPUTE_API}`, { method, headers: { authorization: `Bearer ${await bearer()}` }, signal: AbortSignal.timeout(30_000) });
+    const res = await fetch(`${base}${vmId}/${action}?${COMPUTE_API}`, { method, headers: { authorization: `Bearer ${await azureToken(ARM)}` }, signal: AbortSignal.timeout(30_000) });
     if (!res.ok) throw new Error(`recorder vm ${action}: ${res.status}`);
     return res;
   };

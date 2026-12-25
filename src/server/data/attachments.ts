@@ -140,7 +140,7 @@ export async function eraseClassFiles(tx: Tx, studentId: string, { semesterId, i
     eq(waFile.studentId, studentId), isNull(waFile.courseId), id ? eq(waFile.id, id) : undefined,
     semesterId ? inArray(waFile.inboxMessageId, tx.select({ id: inboxMessage.id }).from(inboxMessage).where(and(eq(inboxMessage.studentId, studentId), eq(inboxMessage.semesterId, semesterId)))) : undefined,
   );
-  const rows = await tx.update(waFile).set({ status: "skipped", textEnc: null, mediaEnc: null, nextAttemptAt: null }).where(where).returning({ id: waFile.id });
+  const rows = await tx.update(waFile).set({ status: "skipped", textEnc: null, mediaEnc: null, photoEnc: null, unsureEnc: null, nextAttemptAt: null }).where(where).returning({ id: waFile.id });
   await deleteBlobsOrThrow(rows.map((r) => `${studentId}/${r.id}`), message);
 }
 

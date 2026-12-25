@@ -2,19 +2,20 @@
 // Note, one at a time. A PDF, Word or Excel file from the Class Group (M4, #134, #135) is stored and its text read for the AI instead. It runs apart from Ingest, so a failed download never touches messages or reminders. Logs hold
 // ids and sizes only, never names.
 import { createHash } from "node:crypto";
-import { and, asc, eq, inArray, isNull, lte, or } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or, sql, sum } from "drizzle-orm";
 import { decrypt, encrypt } from "@/server/crypto";
 import { storageUsed, withFilesLock } from "@/server/data/attachments";
 import { db, type Tx } from "@/server/db/client";
-import { activityEvent, attachment, course, inboxMessage, note, user, waFile, waGroup } from "@/server/db/schema";
+import { activityEvent, aiBatch, attachment, course, inboxMessage, note, user, waFile, waGroup } from "@/server/db/schema";
 import { type WorkerStorage, workerFirstBytes, workerPutBlob } from "@/server/files/blob";
 import { extensionOf, kindOf, matchesMagic, MAX_TOTAL_BYTES } from "@/server/files/rules";
 import { log } from "@/server/log";
 import type { WaMedia } from "../whatsapp/classify";
 import { readFile } from "./read-file";
+import { PhotoRefused, photoReader, type PhotoText, type ReadPhoto } from "./read-photo";
 
 export type Download = (media: WaMedia, size: number) => Promise<Uint8Array<ArrayBuffer>>;
-type Deps = { key: Buffer; storage: WorkerStorage; download: Download };
+type Deps = { key: Buffer; storage: WorkerStorage; download: Download; readPhoto?: ReadPhoto | null };
 type Row = typeof waFile.$inferSelect;
 
 const BACKOFF_MIN = [1, 10, 60, 360]; // then given up (spec #117)
@@ -42,32 +43,83 @@ async function fetchFile(f: Row, { key, download }: Deps) {
 }
 const isFull = async (f: Row) => (await storageUsed(f.studentId, { except: f.id })) + f.sizeBytes > MAX_TOTAL_BYTES;
 
+const readsPhotos = async (f: Row) => {
+  const [g] = await db.select({ on: waGroup.readPhotos }).from(waGroup).innerJoin(inboxMessage, eq(inboxMessage.waGroupId, waGroup.id)).where(eq(inboxMessage.id, f.inboxMessageId));
+  return !!g?.on;
+};
+
 /** A caption held for its Class File goes to the AI by itself now. */
 const releaseCaption = (tx: Tx | typeof db, f: Row) => tx.update(inboxMessage).set({ nextAttemptAt: null }).where(and(eq(inboxMessage.id, f.inboxMessageId), eq(inboxMessage.status, "pending")));
+
+const PAGES_A_MONTH = 450; // of the 500 that are free (P5)
+/** A picture's text, from Azure (#140). Null: it can't be read, or the month's free pages are used up. */
+async function readPicture(f: Row, bytes: Uint8Array<ArrayBuffer>, readPhoto: Deps["readPhoto"]): Promise<PhotoText | null> {
+  if (!readPhoto) return null;
+  const [used] = await db.select({ pages: sum(waFile.ocrPages).mapWith(Number) }).from(waFile).where(gte(waFile.ocrAt, sql`date_trunc('month', now(), 'UTC')`));
+  if ((used?.pages ?? 0) >= PAGES_A_MONTH) return null;
+  try {
+    const read = await readPhoto(bytes);
+    await db.update(waFile).set({ ocrAt: new Date(), ocrPages: read.pages }).where(eq(waFile.id, f.id)); // counted even if it is skipped below
+    return read;
+  } catch (e) {
+    if (!(e instanceof PhotoRefused)) throw e; // tried again later
+    log.warn("photo not read", { fileId: f.id, error: e });
+    return null;
+  }
+}
+
+/** Photos the AI found something in are stored; until then they are only in the database, encrypted. */
+export async function storePhotos(studentId: string, { key, storage }: Pick<Deps, "key" | "storage">) {
+  // Its group was switched off before the AI read it: it isn't kept at all. (One deleted for everyone is erased in ingest.ts.)
+  const off = db.select({ id: inboxMessage.id }).from(inboxMessage).innerJoin(waGroup, eq(waGroup.id, inboxMessage.waGroupId)).where(and(eq(inboxMessage.studentId, studentId), eq(waGroup.readPhotos, false)));
+  await db.update(waFile).set({ status: "skipped", photoEnc: null, unsureEnc: null, textEnc: null }).where(and(eq(waFile.studentId, studentId), isNotNull(waFile.photoEnc), isNull(waFile.batchId), inArray(waFile.inboxMessageId, off)));
+  const due = await db.select({ f: waFile }).from(waFile).innerJoin(aiBatch, eq(aiBatch.id, waFile.batchId)).where(and(eq(waFile.studentId, studentId), isNotNull(waFile.photoEnc), isNotNull(aiBatch.finishedAt))).limit(5);
+  for (const { f } of due)
+    await withFilesLock(studentId, async (tx) => {
+      const [still] = await tx.select({ photo: waFile.photoEnc }).from(waFile).where(and(eq(waFile.id, f.id), isNotNull(waFile.photoEnc))).for("update");
+      if (!still) return; // erased meanwhile
+      const blobName = `${studentId}/${f.id}`;
+      if (!(await workerFirstBytes(storage, blobName))) await workerPutBlob(storage, blobName, new Uint8Array(Buffer.from(decrypt(still.photo!, key), "base64")), kindOf(f.fileName)!.contentType);
+      await tx.update(waFile).set({ photoEnc: null }).where(eq(waFile.id, f.id));
+    });
+}
 
 /** A Class File (M4, #134): stored, and its text kept encrypted for the AI's next round. */
 async function saveClassFile(f: Row, deps: Deps): Promise<"saved" | "skipped" | "full"> {
   if (await isFull(f)) return "full";
   const bytes = await fetchFile(f, deps);
-  const read = await readFile(bytes, extensionOf(f.fileName));
+  const isPhoto = kindOf(f.fileName)!.label === "Photo";
+  const own = isPhoto ? { problem: "no_text" as const } : await readFile(bytes, extensionOf(f.fileName));
+  const scan = "problem" in own && own.problem === "no_text" && (await readsPhotos(f)); // asked right before it leaves for Azure (P2)
+  const seen = scan ? await readPicture(f, bytes, deps.readPhoto) : null;
+  const nothing = isPhoto && !!seen && !seen.text.trim(); // a picture of no words
   return withFilesLock(f.studentId, async (tx) => {
     // During the download: deleted for everyone, the Semester archived, the group unlinked, or reading switched off.
     const [still] = await tx
-      .select({ id: waFile.id })
+      .select({ id: waFile.id, photos: waGroup.readPhotos })
       .from(waFile)
       .innerJoin(inboxMessage, eq(inboxMessage.id, waFile.inboxMessageId))
       .innerJoin(waGroup, and(eq(waGroup.id, inboxMessage.waGroupId), eq(waGroup.linkedSemesterId, inboxMessage.semesterId)))
       .innerJoin(user, and(eq(user.id, waFile.studentId), eq(user.readClassFiles, true)))
       .where(and(eq(waFile.id, f.id), inArray(waFile.status, ["pending", "no_space"]), isNull(inboxMessage.revokedAt)))
       .for("update", { of: waFile });
-    if (!still) return "skipped";
+    if (!still || (isPhoto && !still.photos)) return "skipped";
+    const read = still.photos && seen?.text.trim() ? seen : own;
+    if (isPhoto && !("text" in read)) {
+      // Not kept: it is still in the group. One without words isn't mentioned either (P4).
+      await tx.update(waFile).set({ status: "skipped", mediaEnc: null, nextAttemptAt: null, readStatus: "no_text" }).where(eq(waFile.id, f.id));
+      if (!nothing) await tx.insert(activityEvent).values({ studentId: f.studentId, kind: "file_unread", payload: { fileName: f.fileName } });
+      await releaseCaption(tx, f);
+      return "saved";
+    }
     const blobName = `${f.studentId}/${f.id}`;
     // The worker's link can't overwrite: after a crash the checked file may be there already.
-    if (!(await workerFirstBytes(deps.storage, blobName))) await workerPutBlob(deps.storage, blobName, bytes, kindOf(f.fileName)!.contentType);
+    if (!isPhoto && !(await workerFirstBytes(deps.storage, blobName))) await workerPutBlob(deps.storage, blobName, bytes, kindOf(f.fileName)!.contentType);
+    const picture = read === seen && { unsureEnc: encrypt(JSON.stringify(seen.unsure), deps.key), ...(isPhoto && { photoEnc: encrypt(Buffer.from(bytes).toString("base64"), deps.key) }) };
     const result = "text" in read ? { readStatus: "read" as const, textEnc: encrypt(read.text, deps.key), truncated: read.truncated } : { readStatus: read.problem };
-    await tx.update(waFile).set({ status: "saved", mediaEnc: null, attempts: 0, nextAttemptAt: null, ...result }).where(eq(waFile.id, f.id));
+    await tx.update(waFile).set({ status: "saved", mediaEnc: null, attempts: 0, nextAttemptAt: null, ...result, ...picture }).where(eq(waFile.id, f.id));
+    if (seen || !("text" in read)) await releaseCaption(tx, f); // a picture's caption is read by itself
     if (!("text" in read)) {
-      await releaseCaption(tx, f);
       await tx.insert(activityEvent).values({ studentId: f.studentId, kind: "file_unread", payload: { fileId: f.id, fileName: f.fileName } });
     }
     return "saved";
@@ -119,7 +171,7 @@ async function save(f: Row & { courseId: string }, deps: Deps): Promise<"saved" 
 /** Saves the oldest file that is due. Returns what happened, or null when nothing is waiting. */
 export async function saveNext(studentId: string, deps: Deps, now = new Date()): Promise<"saved" | "skipped" | "full" | "retry" | "failed" | null> {
   const [next] = await db
-    .select({ f: waFile, revokedAt: inboxMessage.revokedAt, linkedCourseId: waGroup.linkedCourseId, linkedSemesterId: waGroup.linkedSemesterId, semesterId: inboxMessage.semesterId, reading: user.readClassFiles })
+    .select({ f: waFile, revokedAt: inboxMessage.revokedAt, linkedCourseId: waGroup.linkedCourseId, linkedSemesterId: waGroup.linkedSemesterId, semesterId: inboxMessage.semesterId, reading: user.readClassFiles, photos: waGroup.readPhotos })
     .from(waFile)
     .innerJoin(inboxMessage, eq(inboxMessage.id, waFile.inboxMessageId))
     .innerJoin(waGroup, eq(waGroup.id, inboxMessage.waGroupId))
@@ -150,8 +202,9 @@ export async function saveNext(studentId: string, deps: Deps, now = new Date()):
       return "failed" as const;
     });
   // Deleted for everyone before it was downloaded (D6), or the group was unlinked or moved to another Course meanwhile,
-  // or reading Class Files was switched off.
-  const wanted = courseId ? next.linkedCourseId === courseId : next.reading && !!next.linkedSemesterId && next.linkedSemesterId === next.semesterId;
+  // or reading Class Files, or that group's photos, was switched off.
+  const photoOff = kindOf(f.fileName)?.label === "Photo" && !next.photos;
+  const wanted = courseId ? next.linkedCourseId === courseId : next.reading && !photoOff && !!next.linkedSemesterId && next.linkedSemesterId === next.semesterId;
   if (revokedAt || !wanted) {
     await skip();
     return "skipped";
@@ -176,11 +229,13 @@ export async function saveNext(studentId: string, deps: Deps, now = new Date()):
 /** The loop: every 10 seconds while WhatsApp is connected, until nothing is waiting. `download` is null while it isn't. */
 export function startFileSaver(studentId: string, o: { key: Buffer; storage: WorkerStorage; download: () => Download | null }) {
   let running = false;
+  const readPhoto = photoReader();
   return setInterval(async () => {
     if (running) return;
     running = true;
     try {
-      for (let d = o.download(); d; d = o.download()) if (!(await saveNext(studentId, { key: o.key, storage: o.storage, download: d }))) break;
+      for (let d = o.download(); d; d = o.download()) if (!(await saveNext(studentId, { key: o.key, storage: o.storage, download: d, readPhoto }))) break;
+      await storePhotos(studentId, o);
     } catch (e) {
       log.error("file saver failed", { error: e });
     } finally {

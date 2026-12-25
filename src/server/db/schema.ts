@@ -723,6 +723,7 @@ export const waGroup = pgTable(
     linkedCourseId: uuid("linked_course_id").references(() => course.id, { onDelete: "set null" }),
     linkedSemesterId: uuid("linked_semester_id").references(() => semester.id, { onDelete: "set null" }),
     linkedAt: timestamp("linked_at", { withTimezone: true }),
+    readPhotos: boolean("read_photos").default(false).notNull(), // #140: off until this Class Group has been told
   },
   (t) => [
     uniqueIndex("wa_group_jid_unique").on(t.studentId, t.waJid),
@@ -793,6 +794,11 @@ export const waFile = pgTable(
     // Class Files only. After saving, attempts and next_attempt_at count the AI's tries.
     readStatus: waFileRead("read_status"),
     textEnc: bytea("text_enc"),
+    // Read from a picture by Azure (#140): when, how many of the month's free pages it took, and the words it was unsure of.
+    ocrAt: timestamp("ocr_at", { withTimezone: true }),
+    ocrPages: integer("ocr_pages").default(0).notNull(),
+    unsureEnc: bytea("unsure_enc"),
+    photoEnc: bytea("photo_enc"), // a photo until the AI has read it: then it is stored, or erased when nothing was in it (P4)
     truncated: boolean("truncated").default(false).notNull(), // only the first 40 pages or 60,000 characters were read (F10)
     batchId: uuid("batch_id").references(() => aiBatch.id, { onDelete: "set null" }),
     createdAt: createdAt(),

@@ -2,7 +2,8 @@
 // and never logged. Duplicates are skipped, so offline redelivery is harmless.
 import { jidNormalizedUser, type WASocket } from "baileys";
 import { attachmentKind } from "@/shared/attachment-kinds";
-import { and, arrayOverlaps, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, arrayOverlaps, eq, inArray, isNotNull, isNull, like, ne, or, sql } from "drizzle-orm";
+import { FROM_PHOTO } from "@/server/domain/photo-found";
 import { alias } from "drizzle-orm/pg-core";
 import { encrypt, senderHash } from "@/server/crypto";
 import { db, type Tx } from "@/server/db/client";
@@ -156,7 +157,8 @@ export class Ingest {
           // A file not saved yet is dropped; a saved one is the Student's copy and stays (D6 of #117).
           await db.delete(waFile).where(and(inArray(waFile.inboxMessageId, this.versions(original.id)), ne(waFile.status, "saved"), isNotNull(waFile.courseId)));
           // A Class File's row is all that names its blob, which a crash may have left already: kept until that is erased.
-          await db.update(waFile).set({ status: "skipped", mediaEnc: null, nextAttemptAt: null }).where(and(inArray(waFile.inboxMessageId, this.versions(original.id)), ne(waFile.status, "saved"), isNull(waFile.courseId)));
+          // A photo that isn't stored yet goes too, with its text (#140).
+          await db.update(waFile).set({ status: "skipped", mediaEnc: null, nextAttemptAt: null, photoEnc: null, unsureEnc: null, textEnc: null }).where(and(inArray(waFile.inboxMessageId, this.versions(original.id)), or(ne(waFile.status, "saved"), isNotNull(waFile.photoEnc)), isNull(waFile.courseId)));
         }
         await db.insert(inboxMessage).values({ ...base, waMessageId: `${r.id}:revoke`, kind: "revoke", editOf: original?.id ?? null, sentAt }).onConflictDoNothing();
         await this.settleUnreadEdits(db, group.groupId, r.id);
@@ -212,11 +214,15 @@ export class Ingest {
         if (!r.photo && !(name && ["PDF", "Word", "Excel"].includes(attachmentKind(name)!.label))) return;
         const [me] = await tx.select({ on: user.readClassFiles }).from(user).where(eq(user.id, this.studentId));
         if (!me?.on) return;
-        if (r.photo) await tx.insert(activityEvent).values({ studentId: this.studentId, kind: "file_unread", payload: { fileName: r.photo } });
+        // Only from a Class Group the Student switched photos on for (P2). Else only one sent as a file is mentioned, as before.
+        const [g] = r.photo ? await tx.select({ on: waGroup.readPhotos }).from(waGroup).where(eq(waGroup.id, group.groupId)) : [];
+        const file = r.file ?? (g?.on ? r.photo?.file : undefined);
+        if (r.photo && !file && (r.photo.asFile || g?.on)) await tx.insert(activityEvent).values({ studentId: this.studentId, kind: "file_unread", payload: { fileName: r.photo.name } });
         if (r.tooLarge) await tx.insert(activityEvent).values({ studentId: this.studentId, kind: "file_too_large", payload: { fileName: r.tooLarge } });
-        if (!r.file || (await this.isRepeat(tx, r.file.sha256, group.semesterId))) return;
-        await tx.insert(waFile).values({ ...this.fileRow(row.id, r.file), readStatus: "waiting" });
-        if (message.kind === "text") await tx.update(inboxMessage).set({ nextAttemptAt: new Date(Date.now() + CAPTION_WAIT_MS) }).where(eq(inboxMessage.id, row.id));
+        if (!file || (await this.isRepeat(tx, file.sha256, group.semesterId))) return;
+        await tx.insert(waFile).values({ ...this.fileRow(row.id, file), readStatus: "waiting" });
+        // A photo's caption is read by itself, as before: it may be applied, and what is in the photo may not.
+        if (message.kind === "text" && !r.photo) await tx.update(inboxMessage).set({ nextAttemptAt: new Date(Date.now() + CAPTION_WAIT_MS) }).where(eq(inboxMessage.id, row.id));
         return;
       }
       if (r.tooLarge) await tx.insert(activityEvent).values({ studentId: this.studentId, kind: "file_too_large", payload: { fileName: r.tooLarge } });
@@ -259,8 +265,10 @@ export class Ingest {
       .update(waFile)
       .set({ inboxMessageId: editId, batchId: null, ...RETRY_NOW })
       .where(and(inArray(waFile.inboxMessageId, this.versions(originalId)), isNull(waFile.courseId), inArray(waFile.readStatus, ["waiting", "read"]), inArray(waFile.status, ["pending", "no_space", "saved"])))
-      .returning({ id: waFile.id });
+      .returning({ id: waFile.id, ocrAt: waFile.ocrAt });
     if (!moved) return;
+    // What a photo was listed for is listed again with the edit, once it is read again (#140).
+    if (moved.ocrAt) await tx.update(inboxMessage).set({ possiblyMissed: false }).where(and(inArray(inboxMessage.id, this.versions(originalId)), like(inboxMessage.decisionReason, `${FROM_PHOTO}%`)));
     await tx.update(inboxMessage).set({ nextAttemptAt: new Date(Date.now() + CAPTION_WAIT_MS) }).where(eq(inboxMessage.id, editId));
     await supersedeCaptions(tx, this.studentId, originalId, editId);
   }
