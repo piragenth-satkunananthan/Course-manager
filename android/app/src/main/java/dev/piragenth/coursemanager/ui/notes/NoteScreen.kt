@@ -1,10 +1,16 @@
 package dev.piragenth.coursemanager.ui.notes
 
+import android.content.ActivityNotFoundException
 import android.content.res.Resources
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,34 +22,56 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.piragenth.coursemanager.R
 import dev.piragenth.coursemanager.api.ApiResult
 import dev.piragenth.coursemanager.api.Attachment
+import dev.piragenth.coursemanager.files.ATTACHMENT_TYPES
 import dev.piragenth.coursemanager.files.FileKind
-import dev.piragenth.coursemanager.files.FileOpener
 import dev.piragenth.coursemanager.files.OpenWhenReady
 import dev.piragenth.coursemanager.files.OpeningLine
 import dev.piragenth.coursemanager.files.StoredFile
+import dev.piragenth.coursemanager.files.Upload
+import dev.piragenth.coursemanager.files.UploadProblem
+import dev.piragenth.coursemanager.files.Uploader
+import dev.piragenth.coursemanager.files.picked
 import dev.piragenth.coursemanager.ui.Card
 import dev.piragenth.coursemanager.ui.DateWords
 import dev.piragenth.coursemanager.ui.Loading
@@ -59,7 +87,7 @@ import java.util.Locale
 /** The scrolling part of a Note, for tests. */
 const val NOTE = "note"
 
-/** One Note, to read. It is written on the website. */
+/** One Note, to read, and its Attachments. It is written on the website. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NoteScreen(model: NoteViewModel, words: DateWords, onBack: () -> Unit) {
@@ -69,12 +97,25 @@ fun NoteScreen(model: NoteViewModel, words: DateWords, onBack: () -> Unit) {
     }
     OpenWhenReady(model.opener)
     val shown = model.shown
+    var leaving by remember { mutableStateOf(false) }
+    val leave = { if (model.uploader.busy) leaving = true else onBack() }
+    BackHandler(model.uploader.busy, leave)
+    if (leaving) StopAdding(onStop = onBack, onStay = { leaving = false })
+    val snackbar = remember { SnackbarHostState() }
+    model.deleted?.let { told ->
+        val text = told.name?.let { stringResource(R.string.deleted, it) } ?: stringResource(R.string.attachment_not_deleted)
+        LaunchedEffect(told) {
+            snackbar.showSnackbar(text)
+            model.toldDeleted(told)
+        }
+    }
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text(shown?.note?.courseCode ?: stringResource(R.string.note), Modifier.semantics { heading() }) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_left), stringResource(R.string.back)) }
+                    IconButton(onClick = leave) { Icon(painterResource(R.drawable.ic_arrow_left), stringResource(R.string.back)) }
                 },
                 actions = {
                     IconButton(onClick = model::load, enabled = !model.loading) {
@@ -88,7 +129,7 @@ fun NoteScreen(model: NoteViewModel, words: DateWords, onBack: () -> Unit) {
         when {
             shown != null -> Column(inside.fillMaxSize()) {
                 if (model.problem != null) NotRefreshed(model, words.moment(shown.at))
-                PullToRefreshBox(model.loading, model::load, Modifier.fillMaxWidth().weight(1f)) { Body(shown, model.opener, words) }
+                PullToRefreshBox(model.loading, model::load, Modifier.fillMaxWidth().weight(1f)) { Body(shown, model, words) }
             }
             model.problem != null && !model.loading -> CouldNotLoad(model, inside)
             else -> Loading(inside)
@@ -118,7 +159,7 @@ private fun CouldNotLoad(model: NoteViewModel, modifier: Modifier) {
 }
 
 @Composable
-private fun Body(shown: NoteViewModel.Shown, opener: FileOpener, words: DateWords) {
+private fun Body(shown: NoteViewModel.Shown, model: NoteViewModel, words: DateWords) {
     val note = shown.note
     val context = LocalContext.current
     BoxWithConstraints {
@@ -140,13 +181,16 @@ private fun Body(shown: NoteViewModel.Shown, opener: FileOpener, words: DateWord
                 )
             }
             if (note.attachments.isEmpty()) item("no attachments") { Small(stringResource(R.string.no_attachments)) }
-            items(note.attachments, { "file ${it.id}" }) { AttachmentRow(it, opener, words) }
+            items(note.attachments, { "file ${it.id}" }) { AttachmentRow(it, model, words) }
+            items(model.uploader.all) { UploadRow(it, model.uploader) }
+            item("add") { AddAttachment(model.uploader) }
         }
     }
 }
 
 @Composable
-private fun AttachmentRow(attachment: Attachment, opener: FileOpener, words: DateWords) {
+private fun AttachmentRow(attachment: Attachment, model: NoteViewModel, words: DateWords) {
+    val opener = model.opener
     val file = StoredFile(FileKind.Attachment, attachment.id, attachment.fileName)
     val kind = kindOf(attachment.contentType)
     val about = listOfNotNull(
@@ -157,20 +201,128 @@ private fun AttachmentRow(attachment: Attachment, opener: FileOpener, words: Dat
     )
     Column(Modifier.padding(bottom = 8.dp)) {
         Card {
-            Row(
-                Modifier.fillMaxWidth().clickable(role = Role.Button) { opener.open(file) }.heightIn(min = 56.dp).padding(12.dp, 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(painterResource(kind?.icon ?: R.drawable.ic_file_text), null, Modifier.size(20.dp), tint = Colour.MutedForeground.value)
-                Column(Modifier.weight(1f)) {
-                    Text(attachment.fileName, style = MaterialTheme.typography.titleSmall)
-                    Small(about.joinToString(" · "))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.weight(1f).clickable(role = Role.Button) { opener.open(file) }.heightIn(min = 56.dp).padding(12.dp, 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(painterResource(kind?.icon ?: R.drawable.ic_file_text), null, Modifier.size(20.dp), tint = Colour.MutedForeground.value)
+                    Column(Modifier.weight(1f)) {
+                        Text(attachment.fileName, style = MaterialTheme.typography.titleSmall)
+                        Small(about.joinToString(" · "))
+                    }
                 }
+                AttachmentMenu(attachment) { model.delete(attachment) }
             }
         }
         OpeningLine(opener, file)
     }
 }
+
+@Composable
+private fun AttachmentMenu(attachment: Attachment, onDelete: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(false) }
+    Box {
+        IconButton({ open = true }) { Icon(painterResource(R.drawable.ic_ellipsis_vertical), stringResource(R.string.actions_for, attachment.fileName)) }
+        DropdownMenu(open, { open = false }) {
+            DropdownMenuItem(
+                { Text(stringResource(R.string.delete), color = Colour.Destructive.value) },
+                onClick = {
+                    open = false
+                    asking = true
+                },
+            )
+        }
+    }
+    if (!asking) return
+    AlertDialog(
+        onDismissRequest = { asking = false },
+        title = { Text(stringResource(R.string.delete_title, attachment.fileName)) },
+        text = { Text(stringResource(R.string.attachment_delete_text)) },
+        dismissButton = { TextButton({ asking = false }) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = {
+            TextButton({
+                asking = false
+                onDelete()
+            }) { Text(stringResource(R.string.delete), color = Colour.Destructive.value) }
+        },
+    )
+}
+
+/** A file on its way, or why it wasn't added. */
+@Composable
+private fun UploadRow(upload: Upload, uploader: Uploader) {
+    val name = upload.file.name
+    Column(Modifier.padding(bottom = 8.dp)) {
+        Card {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val problem = upload.problem
+                if (problem == null) {
+                    val percent = upload.percent
+                    val said = stringResource(R.string.adding, name)
+                    // Without the number for TalkBack, which would read out every one.
+                    Column(
+                        Modifier.clearAndSetSemantics {
+                            contentDescription = said
+                            liveRegion = LiveRegionMode.Polite
+                        },
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(name, style = MaterialTheme.typography.titleSmall)
+                        if (percent == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator({ percent / 100f }, Modifier.fillMaxWidth())
+                        Small(if (percent == null) stringResource(R.string.loading) else stringResource(R.string.adding_percent, percent))
+                    }
+                    return@Column
+                }
+                Text(name, style = MaterialTheme.typography.titleSmall)
+                val why = when (problem) {
+                    UploadProblem.NotAllowed -> stringResource(R.string.attachment_not_allowed)
+                    UploadProblem.TooBig -> stringResource(R.string.attachment_too_big)
+                    UploadProblem.Unreadable -> stringResource(R.string.attachment_unreadable)
+                    UploadProblem.NotAdded -> stringResource(R.string.attachment_not_added)
+                    is UploadProblem.Refused -> problem.text
+                }
+                Notice(why, Colour.Destructive, Colour.DestructiveSubtle)
+                Row(Modifier.align(Alignment.End)) {
+                    TextButton({ uploader.dismiss(upload) }) { Text(stringResource(R.string.dismiss)) }
+                    if (problem.canRetry) TextButton({ uploader.retry(upload) }) { Text(stringResource(R.string.retry)) }
+                }
+            }
+        }
+    }
+}
+
+/** The phone's own file picker: it gives the app the chosen files and nothing else, so no permission is needed. */
+@Composable
+private fun AddAttachment(uploader: Uploader) {
+    val files = LocalContext.current.applicationContext.contentResolver
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { chosen -> uploader.add(chosen.map(files::picked)) }
+    val context = LocalContext.current
+    val none = stringResource(R.string.no_app_for_link)
+    OutlinedButton(
+        {
+            try {
+                picker.launch(ATTACHMENT_TYPES.values.distinct().toTypedArray())
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(context, none, Toast.LENGTH_LONG).show()
+            }
+        },
+        Modifier.padding(top = 8.dp).heightIn(min = 48.dp),
+    ) {
+        Icon(painterResource(R.drawable.ic_paperclip), null, Modifier.padding(end = 8.dp).size(20.dp))
+        Text(stringResource(R.string.add_attachment))
+    }
+}
+
+@Composable
+private fun StopAdding(onStop: () -> Unit, onStay: () -> Unit) = AlertDialog(
+    onDismissRequest = onStay,
+    title = { Text(stringResource(R.string.stop_adding)) },
+    text = { Text(stringResource(R.string.stop_adding_text)) },
+    dismissButton = { TextButton(onStay) { Text(stringResource(R.string.keep_adding)) } },
+    confirmButton = { TextButton(onStop) { Text(stringResource(R.string.stop)) } },
+)
 
 /** The website's words for the kinds of files (src/shared/attachment-kinds.ts). */
 internal enum class AttachmentKind(@StringRes val label: Int, @DrawableRes val icon: Int) {

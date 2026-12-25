@@ -126,7 +126,7 @@ class NoteScreenTest : OpenedApp() {
     fun `an empty Note says so, and one without Attachments`() {
         open { withBody("""{"type":"paragraph"}""")(it).replace(Regex("\"attachments\": \\[[\\s\\S]*]"), "\"attachments\": []") }
         assertTrue(there("This Note is empty."))
-        assertTrue(there("No Attachments."))
+        assertTrue(there("No Attachments yet."))
     }
 
     @Test
@@ -157,7 +157,7 @@ class NoteScreenTest : OpenedApp() {
         tap("Try again")
         screen.waitForIdle()
         waitFor("Something went wrong. Try again.")
-        assertFalse(there("No Attachments."))
+        assertFalse(there("No Attachments yet."))
     }
 
     @Test

@@ -15,9 +15,13 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.ResponseBody
+import okio.BufferedSink
 
 enum class FileKind { Attachment, ClassFile }
 
@@ -167,6 +171,69 @@ class StoredFiles(
         }
         return null
     }
+
+    /** Puts all of [file] at [link], a place in storage made for it. Null when it is there. Leaving the screen stops it. */
+    suspend fun send(link: String, file: PickedFile, size: Long, percent: (Int) -> Unit): UploadProblem? = withContext(Dispatchers.IO) {
+        val url = link.toHttpUrlOrNull()?.takeIf { it.isHttps } ?: return@withContext UploadProblem.NotAdded
+        val body = FileBody(file, size, percent)
+        val call = http.newCall(Request.Builder().url(url).header("x-ms-blob-type", "BlockBlob").put(body).build())
+        coroutineScope {
+            val stop = launch {
+                try {
+                    awaitCancellation()
+                } finally {
+                    call.cancel()
+                }
+            }
+            val sent = try {
+                call.execute().use { it.isSuccessful }
+            } catch (_: IOException) {
+                false
+            }
+            ensureActive()
+            stop.cancel()
+            if (sent) null else if (body.unreadable) UploadProblem.Unreadable else UploadProblem.NotAdded
+        }
+    }
+
+    private class FileBody(private val file: PickedFile, private val size: Long, private val percent: (Int) -> Unit) : RequestBody() {
+        /** It was the file that failed, not the connection. */
+        var unreadable = false
+            private set
+
+        override fun contentType() = "application/octet-stream".toMediaType()
+
+        override fun contentLength() = size
+
+        override fun writeTo(sink: BufferedSink) {
+            reading { file.open() }.use { from ->
+                val some = ByteArray(64 * 1024)
+                var done = 0L
+                var told = -1
+                while (done < size) {
+                    val read = reading { from.read(some, 0, minOf(some.size.toLong(), size - done).toInt()).takeIf { it > 0 } }
+                    sink.write(some, 0, read)
+                    done += read
+                    val now = (done * 100 / size).toInt()
+                    if (now != told) percent(now)
+                    told = now
+                }
+            }
+        }
+
+        private fun <T> reading(read: () -> T?): T = try {
+            read() ?: throw IOException("the file ended early")
+        } catch (e: IOException) {
+            unreadable = true
+            throw e
+        } catch (e: RuntimeException) { // its app decides what it throws
+            unreadable = true
+            throw IOException(e)
+        }
+    }
+
+    /** It was deleted on the server. */
+    suspend fun forget(file: StoredFile) = withContext(Dispatchers.IO) { kept.delete(file.diskName) }
 
     private inline fun <T> writing(write: () -> T): T = try {
         write()

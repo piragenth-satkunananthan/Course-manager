@@ -198,7 +198,22 @@ These settings are real: they change your emails too. Write down what you have n
 | 100 | Set the Final Reminder to 1 hour before, and add a test Assignment that is due a little more than 1 hour from now, outside quiet hours | bring the email and the phone reminder, both within 10 minutes of their time |
 | 101 | Turn on the largest text and look at the page | stay easy to read, with nothing cut off |
 
-## 12. Afterwards
+## 12. Adding Attachments
+
+On a Note made for this, with files that may be deleted.
+
+| # | Do this | It should |
+|---|---|---|
+| 102 | Open the Note, tap "Add Attachment" | open the phone's own file picker, without asking for a permission |
+| 103 | Choose a PDF and a photo together | show each with its progress, one after the other, and then list both |
+| 104 | Open the same Note on the website | show both, and open them |
+| 105 | Add a file from Google Drive in the picker | work as with a file on the phone |
+| 106 | Add a file bigger than 20 MB, or a ZIP if the picker lets you choose one | say why it can't be added |
+| 107 | Add a file of about 15 MB, and turn on airplane mode while it is on its way | say that it couldn't be added. Turn airplane mode off and tap "Retry": it is listed once |
+| 108 | Go back while a file is on its way | ask first |
+| 109 | Delete one with ⋮ | ask first, and then it is gone on the website too |
+
+## 13. Afterwards
 
 - **Turn USB debugging off**, and Auto Blocker on again. A test build is open to inspection: with USB debugging on, someone with your unlocked phone and a cable could copy your session out of it.
 - Remove the test build when you no longer need it. Signing out first ends its session on the server.
