@@ -10,9 +10,12 @@ import * as assignments from "@/app/api/v1/assignments/route";
 import * as assignment from "@/app/api/v1/assignments/[id]/route";
 import * as status from "@/app/api/v1/assignments/[id]/status/route";
 import * as attendance from "@/app/api/v1/attendance/route";
+import * as attendanceBulk from "@/app/api/v1/attendance/bulk/route";
 import * as undo from "@/app/api/v1/auto-changes/[id]/undo/route";
 import * as calendar from "@/app/api/v1/calendar/route";
 import * as courses from "@/app/api/v1/courses/route";
+import * as classSessions from "@/app/api/v1/courses/[id]/class-sessions/route";
+import * as notes from "@/app/api/v1/courses/[id]/notes/route";
 import * as dashboard from "@/app/api/v1/dashboard/route";
 import * as exams from "@/app/api/v1/exams/route";
 import * as exam from "@/app/api/v1/exams/[id]/route";
@@ -36,10 +39,13 @@ const ROUTES: [string, Partial<Record<string, Parameters<AppClient["call"]>[0]>>
   ["/api/v1/assignments", { GET: assignments.GET, POST: assignments.POST }],
   [`/api/v1/assignments/${ID}`, { PATCH: assignment.PATCH, DELETE: assignment.DELETE }],
   [`/api/v1/assignments/${ID}/status`, { PUT: status.PUT }],
-  ["/api/v1/attendance", { PUT: attendance.PUT, DELETE: attendance.DELETE }],
+  ["/api/v1/attendance", { GET: attendance.GET, PUT: attendance.PUT, DELETE: attendance.DELETE }],
+  ["/api/v1/attendance/bulk", { POST: attendanceBulk.POST }],
   [`/api/v1/auto-changes/${ID}/undo`, { POST: undo.POST }],
   ["/api/v1/calendar", { GET: calendar.GET }],
   ["/api/v1/courses", { GET: courses.GET }],
+  [`/api/v1/courses/${ID}/class-sessions`, { GET: classSessions.GET }],
+  [`/api/v1/courses/${ID}/notes`, { GET: notes.GET }],
   ["/api/v1/dashboard", { GET: dashboard.GET }],
   ["/api/v1/exams", { GET: exams.GET, POST: exams.POST }],
   [`/api/v1/exams/${ID}`, { PATCH: exam.PATCH, DELETE: exam.DELETE }],

@@ -1,15 +1,19 @@
 package dev.piragenth.coursemanager.ui
 
 import dev.piragenth.coursemanager.api.AttendanceKey
+import dev.piragenth.coursemanager.api.AttendancePage
 import dev.piragenth.coursemanager.api.AttendanceToday
 import dev.piragenth.coursemanager.api.AutoChange
 import dev.piragenth.coursemanager.api.Course
 import dev.piragenth.coursemanager.api.Dashboard
 import dev.piragenth.coursemanager.api.Deadline
 import dev.piragenth.coursemanager.api.DeadlineItem
+import dev.piragenth.coursemanager.api.NoteSummary
 import dev.piragenth.coursemanager.api.Occurrence
 import dev.piragenth.coursemanager.api.OffDay
+import dev.piragenth.coursemanager.api.Semester
 import dev.piragenth.coursemanager.api.Settings
+import dev.piragenth.coursemanager.api.WeeklyClass
 import dev.piragenth.coursemanager.session.DeadlineRef
 import dev.piragenth.coursemanager.session.SavedClass
 import dev.piragenth.coursemanager.session.SavedCopy
@@ -22,9 +26,14 @@ import dev.piragenth.coursemanager.ui.timetable.key
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.TemporalAdjusters
 
 /** One day of the timetable. [due] only names the Deadlines: what is shown comes from the lists, so a change is seen here too. */
 data class Day(val classes: List<Occurrence>, val offDay: OffDay?, val due: List<DeadlineRef>)
+
+/** What only an open Course shows. Never saved. [archived]: its Deadlines, newest first, when the Course is archived; those are in no other list. */
+data class CoursePage(val id: String, val classes: List<WeeklyClass>, val notes: List<NoteSummary>, val archived: List<Deadline>)
 
 /**
  * All the screens show, asked for at one moment ([at]). [saved]: it is the phone's own copy, which has only the fields of
@@ -41,12 +50,28 @@ data class Loaded(
     /** The month of [at], and that of the day the timetable shows. */
     val days: Map<LocalDate, Day>,
     val saved: Boolean = false,
+    /** Archived ones too, in the server's order. Never saved, like the rest below. */
+    val everyCourse: List<Course> = emptyList(),
+    val semesters: List<Semester> = emptyList(),
+    /** Only while Attendance is open. */
+    val attendance: AttendancePage? = null,
+    /** Only while a Course is open. */
+    val course: CoursePage? = null,
 ) {
     val twelveHour get() = settings.defaults.timeFormat == "12h"
     val weekStart get() = if (settings.defaults.weekStart == "sunday") DayOfWeek.SUNDAY else DayOfWeek.MONDAY
 
     /** Yesterday's classes are never shown as today's. */
     fun isFromToday(now: Instant) = at.inColombo().toLocalDate() == now.inColombo().toLocalDate()
+
+    /** Every day of it is here. Beside another month it may have only its first or last days, and the rest would look free. */
+    fun hasMonth(month: YearMonth) = (1..month.lengthOfMonth()).all { month.atDay(it) in days }
+
+    /** The 6 weeks that show [month], as the server sends them. */
+    fun grid(month: YearMonth): List<LocalDate> {
+        val first = month.atDay(1).with(TemporalAdjusters.previousOrSame(weekStart))
+        return List(42) { first.plusDays(it.toLong()) }
+    }
 
     /** With what has become overdue since. */
     fun overdue(now: Instant) = dashboard.overdue + dashboard.upcoming.filter { it.isOverdue(now) }
@@ -73,7 +98,8 @@ data class Loaded(
 
     /** The class whose [key] is written like this. */
     fun occurrence(key: String): Occurrence? =
-        days.values.firstNotNullOfOrNull { day -> day.classes.find { it.key.toString() == key } } ?: dashboard.todaySessions.find { it.key.toString() == key }
+        days.values.firstNotNullOfOrNull { day -> day.classes.find { it.key.toString() == key } }
+            ?: (dashboard.todaySessions + attendance?.occurrences.orEmpty()).find { it.key.toString() == key }
 
     /** With the Attendance mark the server has now; null when it was cleared. */
     fun marked(key: AttendanceKey, status: String?): Loaded {
@@ -81,6 +107,7 @@ data class Loaded(
         return copy(
             dashboard = dashboard.copy(todaySessions = dashboard.todaySessions.updated()),
             days = days.mapValues { (_, day) -> day.copy(classes = day.classes.updated()) },
+            attendance = attendance?.run { copy(occurrences = occurrences.updated()) },
         )
     }
 
@@ -166,7 +193,12 @@ fun SavedCopy.toLoaded() = Loaded(
     ),
     assignments = assignments.map(::toItem),
     exams = exams.map(::toItem),
-    courses = courses.map { Course(it.id, semesterId = "", it.code, it.colour, archivedAt = null) },
+    courses = courses.map {
+        Course(
+            it.id, semesterId = "", it.code, name = "", lecturerName = null, it.colour, practicalOfCourseId = null, archivedAt = null,
+            nicknames = emptyList(), sessionGroups = emptyList(), mySessionGroupId = null,
+        )
+    },
     settings = Settings(Settings.Defaults(timeFormat, weekStart)),
     days = days.associate { day -> day.date to Day(day.classes.map(::toClass), day.offDayKind?.let { OffDay(it, name = null) }, day.due) },
     saved = true,

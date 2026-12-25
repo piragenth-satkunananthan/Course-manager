@@ -37,7 +37,7 @@ The test build is `dev.piragenth.coursemanager.test`. Only a release from GitHub
 | `ui/activity/` | `ActivityLog`: the Activity Log's pages. In memory only: nothing of it is ever written to the phone or a log |
 | `ui/theme/` | `Colour`: the website's colours. `AppTheme`: Material's parts in them |
 
-- **A new screen** gets a route and a `composable` in `ui/App.kt`, a view model that takes `ApiClient`, and its states in `EveryLookTest`.
+- **A new screen** gets a route and a `composable` in `ui/App.kt`, a view model that takes `ApiClient`, and its states in `EveryLookTest`. One that shows what `StudentViewModel` loads, and needs a request of its own, adds it to `Wanted` there: then refresh, offline and retry work as everywhere.
 - **A new API call** is `api.get<Reply>("/path")`. A 401 erases the session and shows Sign in by itself.
 - **The server's address** is in `app/build.gradle.kts` and nowhere else.
 - **Firebase's settings** are in `app/google-services.json`, for both app names. They are public by design and hold no key of the server's. The build reads them into `BuildConfig`, without Google's plugin. Nothing reaches Google before the Student has agreed to reminders.

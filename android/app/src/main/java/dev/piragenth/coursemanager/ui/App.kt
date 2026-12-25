@@ -22,10 +22,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import dev.piragenth.coursemanager.AppParts
 import dev.piragenth.coursemanager.reminders.Taps
 import dev.piragenth.coursemanager.session.SessionState
 import dev.piragenth.coursemanager.ui.activity.ActivityScreen
+import dev.piragenth.coursemanager.ui.attendance.AttendanceScreen
+import dev.piragenth.coursemanager.ui.courses.CourseScreen
+import dev.piragenth.coursemanager.ui.courses.CoursesScreen
 import dev.piragenth.coursemanager.ui.deadlines.DeadlineDetails
 import dev.piragenth.coursemanager.ui.deadlines.DeadlineForm
 import dev.piragenth.coursemanager.ui.deadlines.DeadlinesScreen
@@ -55,6 +59,16 @@ data object Activity
 
 @Serializable
 data object AppSettings
+
+@Serializable
+data object AttendanceRoute
+
+@Serializable
+data object Courses
+
+/** Only the id: Android saves routes to disk. */
+@Serializable
+data class CourseRoute(val id: String)
 
 /** Sign in, or the app: whichever the session says. A session that ends anywhere brings Sign in back by itself. */
 @Composable
@@ -94,7 +108,7 @@ private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
         parts.updates?.opened()
         onStopOrDispose {}
     }
-    fun frame(tab: Tab) = Frame(
+    fun frame(tab: Tab?, onBack: (() -> Unit)? = null) = Frame(
         tab,
         onTab = {
             val route: Any = when (it) {
@@ -109,13 +123,20 @@ private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
                 restoreState = true
             }
         },
-        onAppSettings = { nav.navigate(AppSettings) { launchSingleTop = true } },
+        onOpen = { nav.navigate(it) { launchSingleTop = it !is CourseRoute } }, // a Course opens its Practical Course on top
+        onBack,
     )
     NavHost(nav, startDestination = Home) {
         composable<Home> { HomeScreen(model, parts.reminders, parts.updates, frame(Tab.Home), details) }
         composable<Timetable> { TimetableScreen(model, frame(Tab.Timetable), details) }
         composable<Deadlines> { DeadlinesScreen(model, frame(Tab.Deadlines), details) }
         composable<Activity> { ActivityScreen(model, frame(Tab.Activity)) }
+        composable<AttendanceRoute> { AttendanceScreen(model, frame(null) { nav.popBackStack<AttendanceRoute>(inclusive = true) }, details) }
+        composable<Courses> { CoursesScreen(model, frame(null) { nav.popBackStack<Courses>(inclusive = true) }) }
+        composable<CourseRoute> { entry ->
+            val route = entry.toRoute<CourseRoute>()
+            CourseScreen(route.id, model, frame(null) { nav.popBackStack(route, inclusive = true) }, details)
+        }
         composable<AppSettings> {
             AppSettingsScreen(viewModel { AppSettingsViewModel(parts.api, parts.reminders) }, onBack = { nav.popBackStack<AppSettings>(inclusive = true) })
         }

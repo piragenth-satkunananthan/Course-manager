@@ -11,9 +11,12 @@ import * as deleteAccount from "@/app/api/v1/account/delete/route";
 import * as dashboard from "@/app/api/v1/dashboard/route";
 import * as assignments from "@/app/api/v1/assignments/route";
 import * as attendance from "@/app/api/v1/attendance/route";
+import * as attendanceBulk from "@/app/api/v1/attendance/bulk/route";
 import * as undo from "@/app/api/v1/auto-changes/[id]/undo/route";
 import * as calendar from "@/app/api/v1/calendar/route";
 import * as courses from "@/app/api/v1/courses/route";
+import * as classSessions from "@/app/api/v1/courses/[id]/class-sessions/route";
+import * as notes from "@/app/api/v1/courses/[id]/notes/route";
 import * as exams from "@/app/api/v1/exams/route";
 import * as exam from "@/app/api/v1/exams/[id]/route";
 import * as phone from "@/app/api/v1/phone/route";
@@ -23,7 +26,7 @@ import * as settings from "@/app/api/v1/settings/route";
 import { pool } from "@/server/db/client";
 import type { Banner } from "@/shared/schemas/dashboard";
 import { PASSWORD, resetData } from "./api";
-import { BANNERS, CA_TEST, DELETED, EMAIL, isFiller, KEPT, MOVED, NOTHING_MUCH, NOW, REPORT, seedAccount, seedActivity, seedBreakWeek, seedDashboard, seedHealthy, seedLists, seedTimetable } from "./api-examples-seed";
+import { BANNERS, CA_TEST, DELETED, EMAIL, isFiller, KEPT, LECTURES, MOVED, NOTHING_MUCH, NOW, PRACTICAL, REPORT, seedAccount, seedActivity, seedBreakWeek, seedDashboard, seedHealthy, seedLists, seedTimetable } from "./api-examples-seed";
 import { AppClient } from "./app-client";
 
 let app: AppClient;
@@ -243,6 +246,34 @@ it("Attendance marked too early, marked and cleared, with the very bodies the ap
     expect(await app.call(attendance.DELETE, "DELETE", `/api/v1/attendance?${key}`)).toMatchObject({ status: 204, json: null });
   }
   expect((await marks()).rowCount).toBe(0);
+});
+
+it("what Attendance and a Course's page read, and Mark all shown as Present, with the very body the app sends", async () => {
+  await seedTimetable();
+  await app.signIn(EMAIL, PASSWORD);
+  const read = async (name: string, handler: Parameters<AppClient["call"]>[0], path: string, id?: string) => {
+    const { status, json } = await app.call(handler, "GET", `/api/v1/${path}`, { id });
+    expect(status).toBe(200);
+    await expect(text(json)).toMatchFileSnapshot(example(name));
+    return json;
+  };
+  await read("attendance-all", attendance.GET, "attendance?show=all");
+  expect(await read("course-classes", classSessions.GET, `courses/${PRACTICAL}/class-sessions`, PRACTICAL)).toHaveLength(3);
+  expect((await read("course-notes", notes.GET, `courses/${PRACTICAL}/notes`, PRACTICAL))[0].fromWhatsApp).toBe(true);
+
+  const marks = async () => (await pool.query("select class_session_id, occurrence_date::text, session_change_id, status from attendance order by 1, 2, 3")).rows;
+  const before = await marks();
+  const body = request("attendance-bulk-request");
+  expect(body).toEqual({ courseId: LECTURES });
+  const markAll = () => app.call(attendanceBulk.POST, "POST", "/api/v1/attendance/bulk", { body });
+  const marked = await markAll();
+  expect(marked.status).toBe(200);
+  await expect(text(marked.json)).toMatchFileSnapshot(example("attendance-bulk"));
+  // A phone that got no answer may ask twice; and a mark that was there is never changed.
+  expect(await markAll()).toMatchObject({ status: 200, json: { marked: 0 } });
+  const after = await marks();
+  expect(after).toEqual(expect.arrayContaining(before));
+  expect(after).toHaveLength(before.length + marked.json.marked);
 });
 
 it("a phone given, given again and taken back, with the very body the app sends", async () => {

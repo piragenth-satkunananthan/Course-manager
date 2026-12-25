@@ -7,15 +7,17 @@ import { expect, it } from "vitest";
 import * as z from "zod";
 import { ActivityPage, AutoChangeItem } from "@/shared/schemas/activity";
 import { Assignment, AssignmentCreate, AssignmentUpdate } from "@/shared/schemas/assignment";
-import { Attendance, AttendancePut } from "@/shared/schemas/attendance";
+import { Attendance, AttendanceBulk, AttendancePut, AttendanceSummary } from "@/shared/schemas/attendance";
 import { CalendarMonth } from "@/shared/schemas/calendar";
 import { Course } from "@/shared/schemas/course";
 import { Exam, ExamCreate, ExamUpdate } from "@/shared/schemas/exam";
+import { NoteSummary } from "@/shared/schemas/note";
 import { Semester } from "@/shared/schemas/semester";
 import { ErrorBody } from "@/shared/schemas/common";
 import { Dashboard } from "@/shared/schemas/dashboard";
 import { PhonePut, PhoneRegisterAgain } from "@/shared/schemas/phone";
 import { Settings } from "@/shared/schemas/settings";
+import { CourseClassSession, Occurrence } from "@/shared/schemas/timetable";
 
 const FOLDER = new URL("../api-examples/", import.meta.url);
 const Errors = z.record(z.string(), ErrorBody);
@@ -46,7 +48,11 @@ const SCHEMAS: Record<string, z.ZodType> = {
   "activity-changes.json": ActivityPage,
   "activity-older.json": ActivityPage,
   "assignment-from-message.json": Assignment,
+  "attendance-all.json": z.object({ courses: z.array(AttendanceSummary), occurrences: z.array(Occurrence) }),
+  "attendance-bulk.json": z.object({ marked: z.number().int() }),
   "auto-change-undone.json": AutoChangeItem,
+  "course-classes.json": z.array(CourseClassSession),
+  "course-notes.json": z.array(NoteSummary),
   "exam-changed.json": ErrorBody,
   "exam-edit.json": Exam,
   "exam-new.json": Exam,
@@ -55,12 +61,13 @@ const SCHEMAS: Record<string, z.ZodType> = {
   "undo-blocked.json": ErrorBody,
 };
 const BETTER_AUTHS = ["sign-in-errors.json", "sign-in.json"]; // not the API's shape, so no schema of ours
-/** What the app sends (#196, #198, #199), and whether the API takes it. */
+/** What the app sends (#196, #198, #199, #208), and whether the API takes it. */
 const REQUESTS: Record<string, [z.ZodType, boolean]> = {
   "assignment-edit-request.json": [AssignmentUpdate, true],
   "assignment-empty-request.json": [AssignmentCreate, false],
   "assignment-from-message-request.json": [AssignmentCreate, true],
   "assignment-new-request.json": [AssignmentCreate, true],
+  "attendance-bulk-request.json": [AttendanceBulk, true],
   "attendance-extra-request.json": [AttendancePut, true],
   "attendance-weekly-request.json": [AttendancePut, true],
   "exam-edit-request.json": [ExamUpdate, true],
@@ -72,12 +79,6 @@ const read = (file: string): unknown => JSON.parse(readFileSync(new URL(file, FO
 
 /** What the schemas allow and no example shows, each with the reason. */
 const NOT_SHOWN = [
-  // Only Courses whose state is red are sent, and those always have marks.
-  ".attendance.red[].ratePercent: null",
-  ".attendance.red[].canMiss: null",
-  ".attendance.red[].state: none",
-  ".attendance.red[].state: ok",
-  ".attendance.red[].state: amber",
   // A fault in the server (500), and the extra-class route, which the app doesn't use yet.
   "[].error.code: INTERNAL",
   "[].error.existingId: there",
@@ -89,8 +90,6 @@ const NOT_SHOWN = [
   ".email.pending: a value",
   ...["quietEnd", "quietStart", "secondReminderHours"].map((setting) => `.notify.${setting}: a value`),
   ".setupStep: a value",
-  // Of a Course it takes only the code, the colour, its Semester and whether it is archived.
-  ...["lecturerName", "mySessionGroupId", "practicalOfCourseId"].map((field) => `[].${field}: a value`),
 ];
 
 /**

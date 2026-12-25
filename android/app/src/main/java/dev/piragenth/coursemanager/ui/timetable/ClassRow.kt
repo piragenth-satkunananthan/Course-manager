@@ -56,7 +56,7 @@ internal fun LazyListScope.classes(day: Day, loaded: Loaded, model: StudentViewM
 }
 
 @Composable
-private fun ClassRow(o: Occurrence, model: StudentViewModel, words: DateWords, saved: Boolean, onOpen: () -> Unit) {
+internal fun ClassRow(o: Occurrence, model: StudentViewModel, words: DateWords, saved: Boolean, onOpen: () -> Unit) {
     Card {
         Column {
             // Read as one sentence, and opens the details; the marks below it are controls of their own.
@@ -98,7 +98,7 @@ private fun ClassRow(o: Occurrence, model: StudentViewModel, words: DateWords, s
 }
 
 @DrawableRes
-private fun kindIcon(kind: String) = when (kind) {
+internal fun kindIcon(kind: String) = when (kind) {
     "tutorial" -> R.drawable.ic_users
     "lab" -> R.drawable.ic_flask_conical
     else -> R.drawable.ic_presentation
@@ -106,11 +106,14 @@ private fun kindIcon(kind: String) = when (kind) {
 
 /** "EX2010 Lecture". */
 @Composable
-internal fun className(o: Occurrence) = "${o.courseCode} " + when (o.kind) {
+internal fun className(o: Occurrence) = "${o.courseCode} ${kindName(o.kind)}"
+
+@Composable
+internal fun kindName(kind: String) = when (kind) {
     "lecture" -> stringResource(R.string.lecture)
     "tutorial" -> stringResource(R.string.tutorial)
     "lab" -> stringResource(R.string.lab)
-    else -> unknownWord(o.kind)
+    else -> unknownWord(kind)
 }
 
 @Composable

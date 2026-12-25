@@ -30,6 +30,41 @@
     "recordOnline": false
   },
   {
+    "id": "00000000-0000-4000-8000-000000000110",
+    "semesterId": "00000000-0000-4000-8000-000000000001",
+    "code": "EX2011",
+    "name": "Example Course 1 Practical",
+    "lecturerName": "Dr Example",
+    "colour": "cyan",
+    "practicalOfCourseId": "00000000-0000-4000-8000-000000000101",
+    "archivedAt": null,
+    "nicknames": [
+      {
+        "id": "00000000-0000-4000-8000-000000000024",
+        "nickname": "example lab"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000025",
+        "nickname": "practical 1"
+      }
+    ],
+    "sessionGroups": [
+      {
+        "id": "00000000-0000-4000-8000-000000000022",
+        "courseId": "00000000-0000-4000-8000-000000000110",
+        "name": "Group A"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000023",
+        "courseId": "00000000-0000-4000-8000-000000000110",
+        "name": "Group C"
+      }
+    ],
+    "mySessionGroupId": "00000000-0000-4000-8000-000000000022",
+    "attendanceMinPercent": 80,
+    "recordOnline": false
+  },
+  {
     "id": "00000000-0000-4000-8000-000000000102",
     "semesterId": "00000000-0000-4000-8000-000000000001",
     "code": "EX2020",

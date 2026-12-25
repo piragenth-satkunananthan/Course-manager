@@ -5,6 +5,7 @@ import dev.piragenth.coursemanager.R
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -15,6 +16,8 @@ val COLOMBO: ZoneId = ZoneId.of("Asia/Colombo")
 
 private val DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK)
 private val DAY_AND_YEAR = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.UK)
+private val DAY_OF_MONTH = DateTimeFormatter.ofPattern("d MMM", Locale.UK)
+private val MONTH = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.UK)
 private val HOURS_24 = DateTimeFormatter.ofPattern("HH:mm", Locale.UK)
 private val HOURS_12 = DateTimeFormatter.ofPattern("h:mm a", Locale.UK)
 
@@ -27,6 +30,12 @@ class DateWords(private val resources: Resources, private val twelveHour: Boolea
 
     /** "Fri 20 Nov 2026". */
     fun dayAndYear(date: LocalDate): String = DAY_AND_YEAR.format(date)
+
+    /** "20 Nov". */
+    fun dayOfMonth(date: LocalDate): String = DAY_OF_MONTH.format(date)
+
+    /** "November 2026". */
+    fun month(month: YearMonth): String = MONTH.format(month)
 
     /** "14:05", or "2:05 pm". */
     fun time(time: LocalTime): String = if (twelveHour) HOURS_12.format(time).lowercase(Locale.UK) else HOURS_24.format(time)

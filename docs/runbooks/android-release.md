@@ -116,7 +116,7 @@ The test build stays on the phone until the new app is known to install. Write d
 1. Turn Auto Blocker off: Settings → **Security and privacy** → **Auto Blocker**.
 2. In the phone's browser open <https://github.com/piragenth-satkunananthan/Course-manager/releases/latest>. It must show the version whose run was green (part 3, step 7). Download the APK and open it. Allow the browser to install apps when asked.
 3. Open the new app only as far as its Sign in screen. If the install is refused, stop: the test build still works and still gets reminders.
-4. In **Course-manager (test)**: App settings → **Sign out**, then remove it. With both signed in, every reminder comes twice. If you remove it without signing out, one email comes later that says this phone no longer gets reminders.
+4. In **Course-manager (test)**: **⋮** → App settings → **Sign out**, then remove it. With both signed in, every reminder comes twice. If you remove it without signing out, one email comes later that says this phone no longer gets reminders.
 5. Sign in to the new app, allow reminders, and add it to **Never sleeping apps** (the path is in [`android-test-build.md`](android-test-build.md), part 4).
 6. Take the browser's permission to install apps away again, and turn Auto Blocker on.
 

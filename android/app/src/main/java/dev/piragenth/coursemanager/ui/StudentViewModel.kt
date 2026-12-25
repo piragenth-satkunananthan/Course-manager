@@ -12,7 +12,9 @@ import dev.piragenth.coursemanager.api.ApiJson
 import dev.piragenth.coursemanager.api.ApiResult
 import dev.piragenth.coursemanager.api.AssignmentBody
 import dev.piragenth.coursemanager.api.Attendance
+import dev.piragenth.coursemanager.api.AttendanceBulk
 import dev.piragenth.coursemanager.api.AttendanceKey
+import dev.piragenth.coursemanager.api.AttendancePage
 import dev.piragenth.coursemanager.api.AttendancePut
 import dev.piragenth.coursemanager.api.AutoChange
 import dev.piragenth.coursemanager.api.CalendarMonth
@@ -22,18 +24,22 @@ import dev.piragenth.coursemanager.api.Deadline
 import dev.piragenth.coursemanager.api.DeadlineBody
 import dev.piragenth.coursemanager.api.DeadlineItem
 import dev.piragenth.coursemanager.api.ExamBody
+import dev.piragenth.coursemanager.api.Marked
+import dev.piragenth.coursemanager.api.NoteSummary
 import dev.piragenth.coursemanager.api.Occurrence
 import dev.piragenth.coursemanager.api.PauseChange
 import dev.piragenth.coursemanager.api.PossiblyMissed
 import dev.piragenth.coursemanager.api.Semester
 import dev.piragenth.coursemanager.api.Settings
 import dev.piragenth.coursemanager.api.StatusChange
+import dev.piragenth.coursemanager.api.WeeklyClass
 import dev.piragenth.coursemanager.reminders.ReminderTap
 import dev.piragenth.coursemanager.session.DeadlineRef
 import dev.piragenth.coursemanager.ui.activity.ActivityLog
 import dev.piragenth.coursemanager.ui.deadlines.DeadlineDraft
 import dev.piragenth.coursemanager.ui.deadlines.Drafts
 import dev.piragenth.coursemanager.ui.deadlines.FormNotice
+import dev.piragenth.coursemanager.ui.deadlines.localDate
 import dev.piragenth.coursemanager.ui.timetable.key
 import dev.piragenth.coursemanager.ui.timetable.nextMark
 import java.time.Duration
@@ -72,6 +78,12 @@ sealed interface Message {
 
     /** An Attendance mark was sent and no answer came: the server may have it all the same. */
     data object MarkUnsure : Message
+
+    /** How many classes the server marked Present, which can be more or fewer than the phone knew of. */
+    data class AllMarked(val count: Int) : Message
+
+    /** The same as [MarkUnsure], for all of them. */
+    data object MarksUnsure : Message
 
     data class Undone(val summary: String) : Message {
         override fun toString() = "Undone"
@@ -119,6 +131,13 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
         },
     )
 
+    /** What the open screens need besides what every load brings. */
+    private data class Wanted(val day: LocalDate?, val attendance: Boolean, val courseId: String?)
+
+    private var attendanceOpen = false
+    private var courseOpen: String? = null
+    private val wanted get() = Wanted(chosenDay, attendanceOpen, courseOpen)
+
     private var loadJob: Job? = null
 
     /** Counts the loads that worked. */
@@ -140,6 +159,9 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
 
     /** Attendance marks on their way to the server. Null is one being cleared, so ask with `in`. */
     private val marking = mutableStateMapOf<AttendanceKey, String?>()
+
+    /** "Mark all shown as Present" is on its way to the server. */
+    private var markingAll by mutableStateOf(false)
 
     /** Counts the start and the end of every change, so a reply asked for before one isn't shown after it. */
     private var changes = 0
@@ -167,14 +189,14 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
         loadJob = viewModelScope.launch {
             readingCopy.join()
             var changesBefore: Int
-            var dayBefore: LocalDate?
+            var before: Wanted
             var reply: ApiResult<Loaded>
             do {
                 changesBefore = changes
-                dayBefore = chosenDay
-                reply = ask(dayBefore)
-                // Moved on meanwhile, to a day that wasn't asked for. A day the server leaves out isn't asked for again.
-                val missed = reply is ApiResult.Ok && chosenDay != dayBefore && day !in reply.value.days
+                before = wanted
+                reply = ask(before)
+                // Something else was opened meanwhile, which wasn't asked for. What the server leaves out isn't asked for again.
+                val missed = reply is ApiResult.Ok && wanted != before && !reply.value.hasAllWanted()
             } while (reply is ApiResult.Ok && (changesBefore != changes || missed))
             now = clock.instant()
             when (val got = reply) {
@@ -191,10 +213,13 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
         }
     }
 
-    /** Asks for everything, with the month of [day] too. */
-    private suspend fun ask(day: LocalDate?): ApiResult<Loaded> = coroutineScope {
+    private fun Loaded.hasAllWanted() =
+        hasMonth(YearMonth.from(day)) && (attendance != null || !attendanceOpen) && (courseOpen == null || course?.id == courseOpen)
+
+    /** Asks for everything, and for what is [wanted] too. */
+    private suspend fun ask(wanted: Wanted): ApiResult<Loaded> = coroutineScope {
         val at = clock.instant()
-        val months = setOfNotNull(at.inColombo().toLocalDate(), day).map(YearMonth::from).distinct()
+        val months = setOfNotNull(at.inColombo().toLocalDate(), wanted.day).map(YearMonth::from).distinct()
             .map { async { api.get<CalendarMonth>("/calendar?month=$it") } }
         val dashboard = async { api.get<Dashboard>("/dashboard") }
         val settings = async { api.get<Settings>("/settings") }
@@ -202,14 +227,14 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
         val exams = async { api.get<List<DeadlineItem>>("/exams") }
         val courses = async { api.get<List<Course>>("/courses") }
         val semesters = async { api.get<List<Semester>>("/semesters") }
-        for (reply in awaitAll(dashboard, settings, assignments, exams, courses, semesters, *months.toTypedArray())) {
-            when (reply) {
-                is ApiResult.Ok -> Unit
-                is ApiResult.Refused -> return@coroutineScope reply
-                ApiResult.NoConnection -> return@coroutineScope ApiResult.NoConnection
-                ApiResult.SignedOut -> return@coroutineScope ApiResult.SignedOut
-            }
-        }
+        val attendance = if (wanted.attendance) async { api.get<AttendancePage>("/attendance?show=all") } else null
+        val classes = wanted.courseId?.let { async { api.get<List<WeeklyClass>>("/courses/$it/class-sessions") } }
+        val notes = wanted.courseId?.let { async { api.get<List<NoteSummary>>("/courses/$it/notes") } }
+        awaitAll(dashboard, settings, assignments, exams, courses, semesters, *listOfNotNull(attendance).toTypedArray(), *months.toTypedArray())
+            .firstNotNullOfOrNull { it.failure() }?.let { return@coroutineScope it }
+        // A Course that was deleted elsewhere is refused by its own two. That must not keep everything else from loading.
+        val opened = courses.await().value().find { it.id == wanted.courseId }
+        if (opened != null) listOfNotNull(classes, notes).awaitAll().firstNotNullOfOrNull { it.failure() }?.let { return@coroutineScope it }
         val open = semesters.await().value().filter { it.archivedAt == null }.map { it.id }.toSet()
         val active = courses.await().value().filter { it.archivedAt == null && it.semesterId in open }
         val ids = active.map { it.id }.toSet()
@@ -224,8 +249,26 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
                 months.awaitAll().flatMap { it.value().days }.associate { day ->
                     day.date to Day(day.occurrences, day.offDay, day.deadlines.map { DeadlineRef(it.type, it.item.id) })
                 },
+                everyCourse = courses.await().value(),
+                semesters = semesters.await().value(),
+                attendance = attendance?.await()?.value(),
+                course = if (opened == null || classes == null || notes == null) null else CoursePage(
+                    opened.id,
+                    classes.await().value(),
+                    notes.await().value(),
+                    archived = if (opened.id in ids) emptyList() else
+                        (assignments.await().value().map { Deadline(Deadline.ASSIGNMENT, it) } + exams.await().value().map { Deadline(Deadline.EXAM, it) })
+                            .filter { it.item.courseId == opened.id }.sortedByDescending { it.item.localDate },
+                ),
             ),
         )
+    }
+
+    private fun ApiResult<*>.failure(): ApiResult<Nothing>? = when (this) {
+        is ApiResult.Ok -> null
+        is ApiResult.Refused -> this
+        ApiResult.NoConnection -> ApiResult.NoConnection
+        ApiResult.SignedOut -> ApiResult.SignedOut
     }
 
     private fun <T> ApiResult<T>.value() = (this as ApiResult.Ok).value
@@ -259,6 +302,39 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
     fun goTo(date: LocalDate) {
         chosenDay = date.takeIf { it != today }
         if (loaded?.days?.containsKey(date) == false) load()
+    }
+
+    /** The month view, at [month]: it needs all its days, where the day view needs one. */
+    fun showMonth(month: YearMonth = YearMonth.from(day)) {
+        if (month != YearMonth.from(day)) chosenDay = month.atDay(1).takeIf { month != YearMonth.from(today) }
+        if (loaded?.hasMonth(month) != true) load()
+    }
+
+    fun openAttendance() {
+        attendanceOpen = true
+        if (loaded?.attendance == null) load()
+    }
+
+    fun closeAttendance() {
+        attendanceOpen = false
+        loadWithoutIt()
+    }
+
+    fun openCourse(id: String) {
+        courseOpen = id
+        if (loaded?.course?.id != id) load()
+    }
+
+    /** Only if it is still the open one: the next Course opens before this one closes. */
+    fun closeCourse(id: String) {
+        if (courseOpen != id) return
+        courseOpen = null
+        loadWithoutIt()
+    }
+
+    /** What a closed screen couldn't load must not leave the others saying "Couldn't refresh". */
+    private fun loadWithoutIt() {
+        if (problem is ApiResult.Refused) load()
     }
 
     /** The Submitted tick. Unticking gives back the status from before. */
@@ -296,9 +372,9 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
         }
     }
 
-    fun isMarking(o: Occurrence) = o.key in marking
+    fun isMarking(o: Occurrence) = markingAll || o.key in marking
 
-    fun markOf(o: Occurrence) = if (isMarking(o)) marking[o.key] else o.attendance
+    fun markOf(o: Occurrence) = if (o.key in marking) marking[o.key] else o.attendance
 
     /** Present, Absent or Excused shows at once, and goes back if the server doesn't agree. Tapping the chosen one clears it. */
     fun mark(o: Occurrence, tapped: String) {
@@ -322,6 +398,33 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
             }
             if (reply != ApiResult.SignedOut) load() // the warning and the number to mark, or what the server really has
             marking.remove(key)
+        }
+    }
+
+    val canMarkAll get() = canChange && !loading && !markingAll && marking.isEmpty()
+
+    /**
+     * Every class that has started and has no mark, in one Course or in all. The server knows them: a mark made elsewhere
+     * stays, and asking twice changes nothing.
+     */
+    fun markAllPresent(courseId: String?) {
+        if (markingAll || marking.isNotEmpty() || !canChange) return
+        markingAll = true
+        changes++
+        viewModelScope.launch {
+            val reply = api.post<AttendanceBulk, Marked>("/attendance/bulk", AttendanceBulk(courseId))
+            changes++
+            when (reply) {
+                is ApiResult.Ok -> message = Message.AllMarked(reply.value.marked)
+                is ApiResult.Refused -> message = Message.NotSaved(reply.error?.message, noConnection = false)
+                ApiResult.NoConnection -> {
+                    message = Message.MarksUnsure
+                    problem = ApiResult.NoConnection
+                }
+                ApiResult.SignedOut -> Unit
+            }
+            if (reply != ApiResult.SignedOut) load()
+            markingAll = false
         }
     }
 
@@ -364,7 +467,7 @@ class StudentViewModel(parts: AppParts, private val drafts: Drafts = Drafts()) :
     }
 
     /** True once what the server has now is shown. */
-    private suspend fun loadNow(): Boolean {
+    suspend fun loadNow(): Boolean {
         val before = goodLoads.value
         load()
         loadJob?.join()

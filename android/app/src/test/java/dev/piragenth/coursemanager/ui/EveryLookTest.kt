@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelectable
@@ -33,10 +34,15 @@ import dev.piragenth.coursemanager.PretendServer
 import dev.piragenth.coursemanager.R
 import dev.piragenth.coursemanager.api.Deadline
 import dev.piragenth.coursemanager.example
+import dev.piragenth.coursemanager.openAppSettings
+import dev.piragenth.coursemanager.openFromMore
 import dev.piragenth.coursemanager.reminders.PhoneReminders
 import dev.piragenth.coursemanager.reminders.ReminderTap
 import dev.piragenth.coursemanager.reminders.Taps
 import dev.piragenth.coursemanager.ui.activity.ACTIVITY_LIST
+import dev.piragenth.coursemanager.ui.attendance.ATTENDANCE_LIST
+import dev.piragenth.coursemanager.ui.courses.COURSE
+import dev.piragenth.coursemanager.ui.courses.COURSES_LIST
 import dev.piragenth.coursemanager.ui.deadlines.DEADLINES_LIST
 import dev.piragenth.coursemanager.ui.home.HOME_LIST
 import dev.piragenth.coursemanager.ui.theme.AppTheme
@@ -249,6 +255,119 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         check("timetable-offline", "Connect to see this day.", "Offline. Last updated 10:30. Changes are off until you're connected.")
     }
 
+    private fun openFull() {
+        server.signedIn()
+        server.fullAccount()
+        open()
+        waitFor("WhatsApp disconnected since 09:45. New announcements aren't being read.")
+    }
+
+    @Test
+    fun `the month, one that failed, and offline`() {
+        openFull()
+        openTimetable()
+        screen.onNodeWithText("Month").performClick()
+        screen.waitUntil(10_000) { screen.onAllNodes(hasContentDescription("Thu 19 Nov", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        check("month", "Day", "Month", "November 2026")
+        screen.onNode(hasContentDescription("Sun 6 Dec", substring = true)).performScrollTo()
+        check("month-end")
+        server.pages[PretendServer.calendar("2026-12")] = server.page(500)
+        screen.onNodeWithContentDescription("Next month").performClick()
+        waitFor("This month couldn't be loaded. Try again.")
+        check("month-failed", "December 2026", "This month", "This month couldn't be loaded. Try again.")
+        server.disconnect()
+        screen.onNodeWithText("Try again").performClick()
+        waitFor("Connect to see this month.")
+        check("month-offline", "Connect to see this month.")
+    }
+
+    @Test
+    fun `the More menu`() {
+        openFull()
+        screen.onNodeWithContentDescription("More").performClick()
+        screen.waitForIdle()
+        for (item in listOf("Courses", "Attendance", "App settings")) {
+            val node = screen.onNode(hasText(item) and hasAnyAncestor(isPopup())).assertIsDisplayed().fetchSemanticsNode()
+            with(screen.density) { assertTrue(item, node.size.height.toDp() >= 47.9.dp) }
+        }
+    }
+
+    @Test
+    fun `attendance to mark, its question, and all`() {
+        openFull()
+        screen.openFromMore("Attendance")
+        checkList(
+            ATTENDANCE_LIST, "attendance", "To mark", "Attendance: 100% · min 80% · You can miss 4 more",
+            "Pick your Session Group on the website so only your classes count.", "Attendance: 44% · min 80% · The minimum can't be reached",
+            "Below the minimum", "This assumes you attend every class left.", "Mark all shown as Present", "Mon 9 Nov",
+        )
+        screen.onNodeWithTag(ATTENDANCE_LIST).performScrollToNode(hasText("Mark all shown as Present"))
+        screen.onNodeWithText("Mark all shown as Present").performClick()
+        waitFor("Mark 3 classes in all Courses as Present?")
+        checkDialog("attendance-question", "Mark 3 classes in all Courses as Present?", "Mark as Present", "Cancel")
+        screen.onNodeWithText("Cancel").performClick()
+        screen.onNodeWithTag(ATTENDANCE_LIST).performScrollToNode(hasText("All"))
+        screen.onNodeWithText("All").performClick()
+        checkList(ATTENDANCE_LIST, "attendance-all", "Mon 2 Nov", "Tue 15 Sept")
+    }
+
+    @Test
+    fun `attendance that failed, and offline`() {
+        openFull()
+        server.pages[PretendServer.ATTENDANCE] = server.page(500)
+        screen.openFromMore("Attendance")
+        waitFor("Your Attendance couldn't be loaded. Try again.")
+        check("attendance-failed", "Your Attendance couldn't be loaded. Try again.", "Try again")
+        server.disconnect()
+        screen.onNodeWithText("Try again").performClick()
+        waitFor("Connect to see your Attendance.")
+        check("attendance-offline", "Connect to see your Attendance.")
+    }
+
+    /** Once its classes and Notes are there: they come after the rest. */
+    private fun openCourse(name: String) {
+        screen.onNodeWithText(name).performClick()
+        screen.waitUntil(10_000) {
+            screen.waitForIdle()
+            screen.onAllNodes(hasTestTag(COURSE)).fetchSemanticsNodes().isNotEmpty() &&
+                screen.onAllNodes(hasContentDescription("Refresh") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun `courses with Archived open, an archived Course, and one with everything`() {
+        openFull()
+        screen.openFromMore("Courses")
+        checkList(COURSES_LIST, "courses", "Semester 1", "EX2011 Example Course 1 Practical", "Dr Example", "Short course", "Archived (2)")
+        screen.onNodeWithText("Archived (2)").performClick()
+        checkList(COURSES_LIST, "courses-archived", "EX1090 Example Course 9", "Last Semester")
+        screen.onNodeWithTag(COURSES_LIST).performScrollToNode(hasText("EX1090 Example Course 9"))
+        openCourse("EX1090 Example Course 9")
+        checkList(COURSE, "course-archived", "Archived", "No weekly classes yet.", "Exam of an archived Semester", "No Notes yet.")
+        screen.onNodeWithContentDescription("Back").performClick()
+        screen.waitUntil(10_000) { screen.onAllNodes(hasTestTag(COURSE)).fetchSemanticsNodes().isEmpty() }
+        screen.onNodeWithTag(COURSES_LIST).performScrollToNode(hasText("EX2011 Example Course 1 Practical"))
+        openCourse("EX2011 Example Course 1 Practical")
+        checkList(
+            COURSE, "course", "EX2011 Example Course 1 Practical", "example lab, practical 1", "Practical of EX2010", "Edit on the website",
+            "Tuesday 13:00 to 15:00 Lab", "Every 2 weeks from week 2 · from 14 Sept until 2 Oct · Lab 3 · Group A", "Other Session Group",
+            "No Deadlines for EX2011.", "Week 5: Trees", "Open Notes on the website",
+        )
+        screen.onNodeWithTag(COURSE).performScrollToNode(hasText("Practical of EX2010"))
+        openCourse("Practical of EX2010")
+        checkList(COURSE, "course-theory", "Practical Course: EX2011", "Lab sheet 3", "CA test 1")
+    }
+
+    @Test
+    fun `courses without any`() {
+        server.signedIn()
+        open()
+        waitFor("No classes today.")
+        screen.openFromMore("Courses")
+        waitFor("Add a Course on the website")
+        check("courses-empty", "No Courses yet. Assignments and Exams belong to a Course, so add one first.", "Add a Course on the website")
+    }
+
     @Test
     fun `a class's details, with a mark that was refused`() {
         server.signedIn()
@@ -446,7 +565,7 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
     fun `app settings, and sign out without a connection`() {
         server.signedIn()
         open()
-        screen.onNodeWithContentDescription("App settings").performClick()
+        screen.openAppSettings()
         waitFor("Sign out")
         waitFor("Phone reminders")
         check(
@@ -473,7 +592,7 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
             "Continue", "Not now",
         )
         screen.onNodeWithText("Not now").performClick()
-        screen.onNodeWithContentDescription("App settings").performClick()
+        screen.openAppSettings()
         waitFor("Phone reminders")
         // Android has already been asked, so it answers by itself that the app has the permission. The reminders are still blocked.
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)

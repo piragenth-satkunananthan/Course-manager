@@ -31,6 +31,7 @@ import dev.piragenth.coursemanager.PretendServer.Companion.OLDER
 import dev.piragenth.coursemanager.PretendServer.Companion.SETTINGS
 import dev.piragenth.coursemanager.PretendServer.Companion.activity
 import dev.piragenth.coursemanager.example
+import dev.piragenth.coursemanager.openAppSettings
 import dev.piragenth.coursemanager.ui.App
 import dev.piragenth.coursemanager.ui.theme.AppTheme
 import java.time.Instant
@@ -330,7 +331,7 @@ class DeadlinesTest {
     fun `sign out erases the copy`() {
         openDeadlines()
         screen.waitUntil(WAIT) { server.copyFile.exists() }
-        screen.onNodeWithContentDescription("App settings").performClick()
+        screen.openAppSettings()
         server.answer(200, """{"success":true}""")
         screen.onNodeWithText("Sign out").performClick()
         waitFor("Sign in to see what's due.")

@@ -21,6 +21,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -43,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -65,10 +67,10 @@ enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
     Activity(R.string.activity, R.drawable.ic_activity),
 }
 
-/** Where a screen of the bottom bar stands, and the ways out of it. */
-class Frame(val tab: Tab, val onTab: (Tab) -> Unit, val onAppSettings: () -> Unit)
+/** Where a screen stands, and the ways out of it. [tab] is null on a screen opened from another one, which has [onBack]. */
+class Frame(val tab: Tab?, val onTab: (Tab) -> Unit, val onOpen: (Any) -> Unit, val onBack: (() -> Unit)? = null)
 
-/** What the screens of the bottom bar have in common. [content] is shown once there is something to show. */
+/** What the screens behind the sign-in have in common. [content] is shown once there is something to show. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScaffold(title: String, model: StudentViewModel, frame: Frame, content: @Composable (Loaded) -> Unit) {
@@ -85,19 +87,20 @@ fun MainScaffold(title: String, model: StudentViewModel, frame: Frame, content: 
         topBar = {
             TopAppBar(
                 title = { Text(title, Modifier.semantics { heading() }) },
+                navigationIcon = {
+                    if (frame.onBack != null) IconButton(frame.onBack) { Icon(painterResource(R.drawable.ic_arrow_left), stringResource(R.string.back)) }
+                },
                 actions = {
                     // Pulling down does the same, but not for everyone: TalkBack and a keyboard need a button.
                     IconButton(onClick = model::load, enabled = !model.loading) {
                         Icon(painterResource(R.drawable.ic_refresh_cw), stringResource(R.string.refresh))
                     }
-                    IconButton(onClick = frame.onAppSettings) {
-                        Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.app_settings))
-                    }
+                    if (frame.tab != null) MoreMenu(frame)
                 },
             )
         },
         bottomBar = {
-            NavigationBar {
+            if (frame.tab != null) NavigationBar {
                 for (tab in Tab.entries) {
                     NavigationBarItem(
                         selected = tab == frame.tab,
@@ -110,7 +113,7 @@ fun MainScaffold(title: String, model: StudentViewModel, frame: Frame, content: 
         },
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            if (model.canChange && model.loaded?.courses.orEmpty().isNotEmpty()) {
+            if (frame.tab != null && model.canChange && model.loaded?.courses.orEmpty().isNotEmpty()) {
                 AddButton(model)
             }
         },
@@ -136,6 +139,31 @@ private fun TabName(tab: Tab) {
     val phone = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(phone.density, phone.fontScale.coerceAtMost(1.3f))) {
         Text(stringResource(tab.label), maxLines = 1)
+    }
+}
+
+/** The screens that have no place in the bottom bar: a fifth name doesn't fit on a small phone. */
+@Composable
+private fun MoreMenu(frame: Frame) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton({ open = true }) { Icon(painterResource(R.drawable.ic_ellipsis_vertical), stringResource(R.string.more)) }
+        DropdownMenu(open, { open = false }) {
+            for ((route, label, icon) in listOf(
+                Triple(Courses, R.string.courses, R.drawable.ic_book_open),
+                Triple(AttendanceRoute, R.string.attendance, R.drawable.ic_user_check),
+                Triple(AppSettings, R.string.app_settings, R.drawable.ic_settings),
+            )) {
+                DropdownMenuItem(
+                    { Text(stringResource(label)) },
+                    onClick = {
+                        open = false
+                        frame.onOpen(route)
+                    },
+                    leadingIcon = { Icon(painterResource(icon), null) },
+                )
+            }
+        }
     }
 }
 
@@ -203,6 +231,17 @@ internal fun Loading(modifier: Modifier) {
     }
 }
 
+/** In place of what isn't there, and never "there is none". [waiting]: its request is on its way, or hasn't started yet. */
+@Composable
+internal fun NotLoaded(model: StudentViewModel, @StringRes needsConnection: Int, @StringRes failed: Int, waiting: Boolean = model.loading) {
+    val why = when {
+        waiting -> R.string.loading
+        model.problem == ApiResult.NoConnection -> needsConnection
+        else -> failed
+    }
+    Text(stringResource(why), color = Colour.MutedForeground.value)
+}
+
 @Composable
 private fun CouldNotLoad(model: StudentViewModel, modifier: Modifier) {
     val context = LocalContext.current
@@ -234,6 +273,8 @@ internal fun text(message: Message): String = when (message) {
     Message.Dismissed -> stringResource(R.string.dismissed)
     Message.Unsure -> stringResource(R.string.unsure)
     Message.MarkUnsure -> stringResource(R.string.mark_unsure)
+    is Message.AllMarked -> pluralStringResource(R.plurals.all_marked, message.count, message.count)
+    Message.MarksUnsure -> stringResource(R.string.marks_unsure)
     Message.ReminderGone -> stringResource(R.string.reminder_gone)
     is Message.NotSaved -> message.reason ?: stringResource(if (message.noConnection) R.string.not_saved_no_connection else R.string.something_wrong)
 }
@@ -241,7 +282,8 @@ internal fun text(message: Message): String = when (message) {
 /** What the app can't do yet, on the website. */
 @Composable
 internal fun WebsiteLink(text: String, onClick: () -> Unit) {
-    TextButton(onClick, Modifier.heightIn(min = 48.dp)) {
+    // The usual round ends cut into the letters once the text has several lines.
+    TextButton(onClick, Modifier.heightIn(min = 48.dp), shape = MaterialTheme.shapes.small) {
         Text(text, Modifier.weight(1f, fill = false))
         Icon(painterResource(R.drawable.ic_external_link), null, Modifier.padding(start = 8.dp).size(16.dp))
     }

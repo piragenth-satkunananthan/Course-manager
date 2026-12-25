@@ -1,5 +1,11 @@
 package dev.piragenth.coursemanager
 
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
 import dev.piragenth.coursemanager.api.ApiClient
 import dev.piragenth.coursemanager.reminders.Phone
 import dev.piragenth.coursemanager.reminders.PhoneReminders
@@ -132,7 +138,8 @@ class PretendServer : ExternalResource() {
     val pages = ConcurrentHashMap(
         mapOf(DASHBOARD to page(200, example("dashboard-empty")), SETTINGS to page(200, example("settings-resumed"))) +
             LISTS.map { it to page(200, "[]") } +
-            FILTERS.map { activity(it) to page(200, """{"items":[],"nextCursor":null}""") },
+            FILTERS.map { activity(it) to page(200, """{"items":[],"nextCursor":null}""") } +
+            (ATTENDANCE to page(200, """{"courses":[],"occurrences":[]}""")),
     )
 
     /** An account with every kind of thing in it. */
@@ -141,6 +148,9 @@ class PretendServer : ExternalResource() {
         for (list in LISTS) pages[list] = page(200, change(example(list.substringAfterLast("/"))))
         for (filter in FILTERS) pages[activity(filter)] = page(200, change(example(if (filter == "all") "activity" else "activity-$filter")))
         pages[OLDER] = page(200, change(example("activity-older")))
+        pages[ATTENDANCE] = page(200, change(example("attendance-all")))
+        pages[classes(PRACTICAL)] = page(200, change(example("course-classes")))
+        pages[notes(PRACTICAL)] = page(200, change(example("course-notes")))
         for (month in listOf("2026-11", "2026-12")) pages[calendar(month)] = page(200, change(example("calendar-$month")))
     }
 
@@ -161,7 +171,7 @@ class PretendServer : ExternalResource() {
         val phone = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
         ours.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
-                val page = (pages[request.target] ?: emptyMonth(request.target)).takeIf { request.method == "GET" }
+                val page = (pages[request.target] ?: emptyMonth(request.target) ?: emptyList(request.target)).takeIf { request.method == "GET" }
                 if (page != null) return page.also { pagesRead += request.target }
                 requests += request
                 return queue.dispatch(request)
@@ -186,6 +196,9 @@ class PretendServer : ExternalResource() {
         val days = (0L..41).joinToString { """{"date":"${first.plusDays(it)}","occurrences":[],"deadlines":[],"offDay":null}""" }
         return page(200, """{"month":"$month","days":[$days]}""")
     }
+
+    /** Of a Course no test has put in [pages]. */
+    private fun emptyList(target: String) = if (Regex("/api/v1/courses/[^/]+/(class-sessions|notes)").matches(target)) page(200, "[]") else null
 
     /** The app as it starts, with whatever is on the disk. */
     fun newParts(): AppParts {
@@ -233,6 +246,15 @@ class PretendServer : ExternalResource() {
     companion object {
         const val DASHBOARD = "/api/v1/dashboard"
         const val SETTINGS = "/api/v1/settings"
+        const val ATTENDANCE = "/api/v1/attendance?show=all"
+
+        /** The Course whose page has an example, a Practical Course. */
+        const val PRACTICAL = "00000000-0000-4000-8000-000000000110"
+
+        fun classes(courseId: String) = "/api/v1/courses/$courseId/class-sessions"
+
+        fun notes(courseId: String) = "/api/v1/courses/$courseId/notes"
+
         fun calendar(month: String) = "/api/v1/calendar?month=$month"
 
         fun activity(filter: String) = "/api/v1/activity?filter=$filter"
@@ -245,6 +267,14 @@ class PretendServer : ExternalResource() {
 }
 
 val Sessions.isSignedIn get() = state.value is SessionState.SignedIn
+
+/** What the menu in the top bar opens. */
+fun ComposeTestRule.openFromMore(name: String) {
+    onNodeWithContentDescription("More").performClick()
+    onNode(hasText(name) and hasAnyAncestor(isPopup())).performClick()
+}
+
+fun ComposeTestRule.openAppSettings() = openFromMore("App settings")
 
 /** For what happens on another thread. */
 fun waitUntil(what: String, done: () -> Boolean) {
