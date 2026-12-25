@@ -22,7 +22,10 @@ class SavedFilesTest {
         val app = thread {
             while (System.nanoTime() < until) File(folder, "copy.new").apply { writeText("saved") }.renameTo(server.copyFile)
         }
-        while (app.isAlive) assertEquals("saved", server.savedFiles.first { it.name == "copy" }.readText())
+        while (app.isAlive) {
+            val read = server.savedFiles.associate { it.name to it.readText() } // the new file too, which goes when it is renamed
+            assertEquals("saved", read["copy"])
+        }
         app.join()
     }
 }
