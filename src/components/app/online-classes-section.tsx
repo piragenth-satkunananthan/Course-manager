@@ -12,17 +12,20 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { apiFetch, toastApiError } from "@/lib/api-fetch";
 import { DRIVE_RESULTS, type DriveView } from "@/shared/schemas/google-drive";
+import { type RecordingSettings, Settings } from "@/shared/schemas/settings";
+import { Choice } from "./defaults-section";
 
 type CourseSwitch = { id: string; label: string; recordOnline: boolean };
 
 const day = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Colombo", day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
 
-export function OnlineClassesSection({ drive, courses }: { drive: DriveView; courses: CourseSwitch[] }) {
+export function OnlineClassesSection({ drive, courses, recording }: { drive: DriveView; courses: CourseSwitch[]; recording: RecordingSettings }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const [dialog, setDialog] = useState<{ kind: "disconnect" } | { kind: "consent"; course: CourseSwitch } | null>(null);
   const [pending, setPending] = useState<string | null>(null);
+  const [picture, setPicture] = useState(recording);
 
   // Back from Google: say how it went once, then drop ?drive= from the address.
   const result = params.get("drive") as keyof typeof DRIVE_RESULTS | null;
@@ -47,6 +50,16 @@ export function OnlineClassesSection({ drive, courses }: { drive: DriveView; cou
     setPending(null);
     setDialog(null);
     if (!res.ok) return toastApiError(res.error);
+    router.refresh();
+  }
+
+  async function savePicture(change: Partial<RecordingSettings>) {
+    setPending("picture");
+    const res = await apiFetch("/settings", { method: "PATCH", body: { recording: change }, schema: Settings });
+    setPending(null);
+    if (!res.ok) return toastApiError(res.error);
+    setPicture(res.data.recording);
+    toast.success("Recording settings saved");
     router.refresh();
   }
 
@@ -113,6 +126,27 @@ export function OnlineClassesSection({ drive, courses }: { drive: DriveView; cou
         <p className="mt-2 text-sm text-muted-foreground">Add Courses to the current Semester to choose which are recorded.</p>
       )}
       <p className="mt-2 text-sm text-muted-foreground">Off for every Course until you turn it on.{!connected && " Connect Google Drive first, or recordings will have nowhere to go."}</p>
+
+      <h3 className="mt-6 font-semibold">Recording settings</h3>
+      <div className="mt-2 grid gap-4 md:grid-cols-2">
+        <Choice
+          label="Smoothness"
+          value={String(picture.fps)}
+          onChange={(v) => savePicture({ fps: Number(v) })}
+          disabled={pending === "picture"}
+          options={[{ value: "15", label: "Standard (15 frames a second)" }, { value: "25", label: "Smooth (25 frames a second)" }]}
+        />
+        <Choice
+          label="Picture quality"
+          value={picture.quality}
+          onChange={(v) => savePicture({ quality: v as RecordingSettings["quality"] })}
+          disabled={pending === "picture"}
+          options={[{ value: "small", label: "Small file" }, { value: "standard", label: "Standard" }, { value: "high", label: "High" }]}
+        />
+      </div>
+      <p className="mt-2 text-sm text-muted-foreground">
+        For every Course, from the next recording on. Standard suits slides and writing. Smooth and High make bigger files, so they fill your Google Drive sooner. Zoom may still send fewer frames.
+      </p>
 
       <AlertDialog open={dialog?.kind === "disconnect"} onOpenChange={(o) => !o && setDialog(null)}>
         <AlertDialogContent>

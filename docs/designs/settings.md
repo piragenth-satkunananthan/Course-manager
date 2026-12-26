@@ -37,6 +37,8 @@ Each section saves on its own with a Save button (U7 conflict rule) and shows "S
 | AI | Model | a list of the models the key can use | `nvidia/nemotron-3-ultra-550b-a55b` |
 | Email and alerts | Send emails to | an email address, confirmed by a link sent to it | the login email |
 | Email and alerts | Alerts | on/off per kind: WhatsApp disconnected, AI failing, too many changes in one batch, an online class not recorded or Google Drive almost full (#129) | all on |
+| Online classes | Smoothness (#232) | Standard (15 frames a second) / Smooth (25) | Standard |
+| Online classes | Picture quality (#232) | Small file / Standard / High (x264 CRF 28 / 23 / 18); the resolution stays the same | Standard |
 | Defaults | Default due time | when a message gives a due date but no time | 23:59 |
 | Defaults | Week starts on | Monday / Sunday | Monday |
 | Defaults | Time format | 24-hour (14:00) / 12-hour (2:00 pm) | 24-hour |
@@ -53,6 +55,7 @@ Each section saves on its own with a Save button (U7 conflict rule) and shows "S
 - **Email address:** the new address is used only after its confirmation link is opened; until then, emails go to the old one. Sign-in still uses the login email.
 - **Default due time:** applies to new Assignments only (from the AI and the Add form); existing ones keep their times. It is filled in when such an Assignment is created with no time; the AI prompt is unchanged, so no eval runs (product owner, 2026-11-26). "None" keeps the original meaning: no time stored, counted as 23:59.
 - **Week starts on and time format:** display only: the week grid, the month view, the Deadlines lists' "This week", and times in the app and in emails. Date pickers are the browser's own and follow it. Data is unchanged.
+- **Recording settings (#232):** one choice for every Course, saved at once, used from the next class given to the recorder. The recorder takes only these values and records anything else as Standard. The chat can't change them.
 - **Dashboard sections:** Overdue can be moved but not hidden (it's how missed deadlines show).
 
 ### The AI key and model (security; needs ADR-0007)

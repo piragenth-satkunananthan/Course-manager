@@ -33,5 +33,9 @@
     "weekStart": "monday",
     "timeFormat": "12h"
   },
+  "recording": {
+    "fps": 15,
+    "quality": "standard"
+  },
   "setupStep": null
 }

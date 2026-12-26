@@ -119,8 +119,8 @@ export async function takeNextClass(now: Date) {
           .onConflictDoNothing()
           .returning({ id: onlineClass.id });
     if (!taken) continue;
-    const [u] = await db.select({ name: user.name }).from(user).where(eq(user.id, c.studentId));
-    return { id: taken.id, link: c.link, joinAs: `${u!.name} (recorder)`, courseCode: c.courseCode, kind: c.kind, date: c.date, startTime: c.startTime, endTime: c.endTime };
+    const [u] = await db.select({ name: user.name, fps: user.recordFps, quality: user.recordQuality }).from(user).where(eq(user.id, c.studentId));
+    return { id: taken.id, link: c.link, joinAs: `${u!.name} (recorder)`, courseCode: c.courseCode, kind: c.kind, date: c.date, startTime: c.startTime, endTime: c.endTime, fps: u!.fps, quality: u!.quality };
   }
   return null;
 }

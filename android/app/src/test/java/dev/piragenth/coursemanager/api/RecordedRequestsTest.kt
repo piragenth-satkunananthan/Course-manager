@@ -20,6 +20,7 @@ import dev.piragenth.coursemanager.ui.activity.ActivityFilter
 import dev.piragenth.coursemanager.ui.deadlines.Drafts
 import dev.piragenth.coursemanager.ui.notes.NoteViewModel
 import dev.piragenth.coursemanager.ui.notes.edit.NoteWriting
+import dev.piragenth.coursemanager.ui.settings.RecordingSettingsViewModel
 import dev.piragenth.coursemanager.ui.settings.ReminderTimesViewModel
 import dev.piragenth.coursemanager.ui.timetable.LinkDraft
 import dev.piragenth.coursemanager.ui.timetable.TimesDraft
@@ -92,6 +93,7 @@ class RecordedRequestsTest {
             path == "/api/auth/sign-out" -> 200 to """{"success":true}"""
             path.startsWith("/api/v1/calendar?month=") -> 200 to example("calendar-${path.substringAfter("=")}")
             path == PretendServer.SETTINGS && body.orEmpty().contains("\"digestOn\":true") -> 200 to example("settings-reminders")
+            path == PretendServer.SETTINGS && body.orEmpty().contains("\"recording\"") -> 200 to example("settings-recording")
             path == PretendServer.SETTINGS -> 200 to example("settings-resumed")
             path == PretendServer.OLDER -> 200 to example("activity-older")
             path == PretendServer.activity("all") -> 200 to example("activity")
@@ -260,6 +262,20 @@ class RecordedRequestsTest {
         save { it.copy(digestOn = false, secondReminderHours = null, quietStart = null, quietEnd = null) }
     }
 
+    /** Each choice on its own, as the app sends them. */
+    private fun changeRecording(api: ApiClient) {
+        val model = RecordingSettingsViewModel(api)
+        fun save(change: RecordingChange.Part) {
+            model.save(change)
+            wait("saved") { model.saved }
+            model.shown()
+        }
+        model.load()
+        wait("the recording settings") { model.picture != null }
+        for (fps in listOf(25, 15)) save(RecordingChange.Part(fps = fps))
+        for (quality in listOf("small", "high", "standard")) save(RecordingChange.Part(quality = quality))
+    }
+
     /** Every change to one class, each on a class that no other one of them changes. */
     private fun changeClasses() {
         fun move(what: String, open: StudentViewModel.() -> Unit, fill: TimesDraft.() -> Unit) = act(what) {
@@ -368,6 +384,7 @@ class RecordedRequestsTest {
         askAndSearch(activity)
         changeClasses()
         changeReminders(server.parts.api)
+        changeRecording(server.parts.api)
         act("mark all") { markAllPresent(null) }
         act("mark all of a Course") { markAllPresent(checkNotNull(loaded).courses.single { it.code == "EX2030" }.id) }
         val phone = example("phone-request")

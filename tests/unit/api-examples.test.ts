@@ -47,6 +47,7 @@ const SCHEMAS: Record<string, z.ZodType> = {
   "exams.json": z.array(Exam),
   "phone-register-again.json": PhoneRegisterAgain,
   "semesters.json": z.array(Semester),
+  "settings-recording.json": Settings,
   "settings-reminders-refused.json": ErrorBody,
   "settings-reminders.json": Settings,
   "settings-resumed.json": Settings,
@@ -120,6 +121,7 @@ const REQUESTS: Record<string, [z.ZodType, boolean]> = {
   "exam-new-request.json": [ExamCreate, true],
   "exam-no-date-request.json": [ExamUpdate, false],
   "phone-request.json": [PhonePut, true],
+  "settings-recording-request.json": [SettingsUpdate, true],
   "settings-reminders-request.json": [SettingsUpdate, true],
   "unknown-ignore-request.json": [UnknownCourseResolve, true],
   "unknown-nickname-request.json": [UnknownCourseResolve, true],
@@ -138,7 +140,10 @@ const NOT_SHOWN = [
   // The photo a listed item was read from (#140): the app's own test changes an example to show it (PossiblyMissedTest).
   ".items[].possibly_missed.fileId: there",
   ".items[].possibly_missed.fileName: there",
-  // Settings the app doesn't read: it takes only the time format, whether Auto Changes are paused, and the reminder settings.
+  // The app's own tests choose these: ui/settings/RecordingSettingsTest.kt, api/RecordedRequestsTest.kt.
+  ".recording.quality: high",
+  ".recording.quality: small",
+  // Settings the app doesn't read: it takes only the time format, whether Auto Changes are paused, and the reminder and recording settings.
   ...["ai", "overflow", "recording", "whatsapp"].map((group) => `.alertsOff[]: ${group}`),
   ".defaults.weekStart: sunday",
   ".email.pending: a value",

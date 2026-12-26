@@ -43,7 +43,16 @@ export const DashboardSettings = z.object({
 });
 export type DashboardSettings = z.infer<typeof DashboardSettings>;
 
-export const Settings = z.object({ autoChangesPaused: z.boolean(), readClassFiles: z.boolean(), notify: NotifySettings, alertsOff: z.array(z.enum(ALERT_GROUP_IDS)), email: EmailSetting, dashboard: DashboardSettings, defaults: DefaultsSettings, setupStep: z.number().int().min(1).max(5).nullable() });
+// How online classes are recorded. The recorder knows the same values (recorder/lib.sh, picture_args).
+export const RECORDING_FPS = [15, 25] as const;
+export const RECORDING_QUALITIES = ["small", "standard", "high"] as const;
+export const RecordingSettings = z.object({
+  fps: oneOf(RECORDING_FPS, "Choose one of the listed choices"),
+  quality: z.enum(RECORDING_QUALITIES, { error: "Choose one of the listed choices" }),
+});
+export type RecordingSettings = z.infer<typeof RecordingSettings>;
+
+export const Settings = z.object({ autoChangesPaused: z.boolean(), readClassFiles: z.boolean(), notify: NotifySettings, alertsOff: z.array(z.enum(ALERT_GROUP_IDS)), email: EmailSetting, dashboard: DashboardSettings, defaults: DefaultsSettings, recording: RecordingSettings, setupStep: z.number().int().min(1).max(5).nullable() });
 export type Settings = z.infer<typeof Settings>;
 export const SettingsUpdate = z
   .strictObject({
@@ -53,6 +62,7 @@ export const SettingsUpdate = z
     alertsOff: z.array(z.enum(ALERT_GROUP_IDS, { error: "Choose from the listed alerts" })),
     dashboard: DashboardSettings.strict().partial(),
     defaults: DefaultsSettings.strict().partial(),
+    recording: RecordingSettings.strict().partial(),
     // The setup wizard (#63): 2-5 is Next, null is Finish or Skip setup, 1 is "Set up a new Semester".
     setupStep: z.number().int().min(1).max(5).nullable(),
   })

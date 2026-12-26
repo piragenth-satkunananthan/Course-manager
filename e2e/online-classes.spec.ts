@@ -35,6 +35,21 @@ test("connect Google Drive and turn recording on for a Course", async ({ page },
   await page.screenshot({ path: `test-results/screenshots/${info.project.name}-online-classes.png`, fullPage: true });
   await page.reload();
   await expect(record).toBeChecked();
+  // How they are recorded (#232): each choice is saved at once.
+  const pick = async (label: string, choice: string) => {
+    await section.getByRole("combobox", { name: label }).click();
+    await page.getByRole("option", { name: choice }).click();
+    await expect(section.getByRole("combobox", { name: label })).toHaveText(choice);
+    await expect(section.getByRole("combobox", { name: label })).toBeEnabled();
+  };
+  await expect(section.getByRole("combobox", { name: "Smoothness" })).toHaveText("Standard (15 frames a second)");
+  await pick("Smoothness", "Smooth (25 frames a second)");
+  await pick("Picture quality", "High");
+  expect(await auditLayout(page, phone ? 44 : 40)).toMatchObject({ sidewaysScroll: 0, small: [] });
+  await section.screenshot({ path: `test-results/screenshots/${info.project.name}-recording-settings.png` });
+  await page.reload();
+  await expect(section.getByRole("combobox", { name: "Smoothness" })).toHaveText("Smooth (25 frames a second)");
+  await expect(section.getByRole("combobox", { name: "Picture quality" })).toHaveText("High");
   await record.click(); // turning off needs no confirmation
   await expect(record).not.toBeChecked();
 
