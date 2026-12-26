@@ -81,7 +81,7 @@ export default async function SettingsPage() {
           courses={courses.map((c) => ({ id: c.id, label: `${c.code} ${c.name}`, code: c.practicalOfCourseId ? undefined : c.code }))}
         />
         <CalendarFeedSection initial={feed} />
-        <OnlineClassesSection drive={drive} courses={courses.map((c) => ({ id: c.id, label: `${c.code} ${c.name}`, recordOnline: c.recordOnline }))} />
+        <OnlineClassesSection drive={drive} recording={settings.recording} courses={courses.map((c) => ({ id: c.id, label: `${c.code} ${c.name}`, recordOnline: c.recordOnline }))} />
         <AppearanceSection initial={parseTheme((await cookies()).get(THEME_COOKIE)?.value)} />
         <DataSection used={used} />
         <AccountSection email={email} />

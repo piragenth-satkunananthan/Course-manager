@@ -11,6 +11,7 @@ import * as courses from "@/app/api/v1/courses/route";
 import * as onlineClasses from "@/app/api/v1/online-classes/route";
 import * as semesters from "@/app/api/v1/semesters/route";
 import * as changes from "@/app/api/v1/session-changes/route";
+import * as settings from "@/app/api/v1/settings/route";
 import * as timetable from "@/app/api/v1/timetable/route";
 import { decrypt, loadKey } from "@/server/crypto";
 import { exportData } from "@/server/data/export";
@@ -174,12 +175,22 @@ describe("the recorder API", () => {
     const got = await recorder(next.GET);
     expect(got).toEqual({
       status: 200,
-      json: { id: expect.any(String), link: LINK, joinAs: "Student (recorder)", courseCode: "CS2010", kind: "lecture", date: "2026-11-12", startTime: "10:00", endTime: "12:00" },
+      json: { id: expect.any(String), link: LINK, joinAs: "Student (recorder)", courseCode: "CS2010", kind: "lecture", date: "2026-11-12", startTime: "10:00", endTime: "12:00", fps: 15, quality: "standard" },
     });
     expect((await recorder(next.GET)).status).toBe(204);
     const [r] = await rows();
     expect(r).toMatchObject({ id: got.json.id, status: "starting", class_session_id: lectureId });
     expect(decrypt(r.link_enc, loadKey())).toBe(LINK);
+  });
+
+  it("gives the recorder the Student's smoothness and picture quality (#232)", async () => {
+    const save = (recording: object) => a(settings.PATCH, "PATCH", "/settings", { body: { recording } });
+    expect((await save({ fps: 25 })).json.recording).toEqual({ fps: 25, quality: "standard" }); // one at a time
+    expect((await save({ quality: "high" })).json.recording).toEqual({ fps: 25, quality: "high" });
+    for (const wrong of [{ fps: 60 }, { quality: "best" }, { crf: 1 }]) expect((await save(wrong)).status).toBe(400);
+    await setLink("2026-11-12", LINK, true);
+    clock("2026-11-12", "09:45");
+    expect((await recorder(next.GET)).json).toMatchObject({ link: LINK, fps: 25, quality: "high" });
   });
 
   it("gives out a one-class link up to 15 minutes after the start, and not later", async () => {

@@ -175,6 +175,33 @@ describe("the recording starts when the recorder is let in", () => {
   });
 });
 
+describe("the Student's smoothness and picture quality (#232)", () => {
+  // start_part itself, with ffmpeg's arguments written down instead of a recording.
+  const recorded = async (given: object | null) => {
+    const dir = mkdtempSync(join(tmpdir(), "recorder-picture-"));
+    tool(dir, "ffmpeg", `echo "$*" >"${dir}/args"`);
+    tool(dir, "pactl", "echo sink");
+    const write = given ? `picture_args '${JSON.stringify(given)}' >"$DIR/picture"; ` : "";
+    await script({ PATH: `${dir}:${PATH}`, DIR: dir }, `${write}PART=0; start_part "640 360 0 0"; wait`);
+    const args = readFileSync(join(dir, "args"), "utf8");
+    rmSync(dir, { recursive: true, force: true });
+    return [/-framerate (\S+)/.exec(args)?.[1], /-crf (\S+)/.exec(args)?.[1]].join(" ");
+  };
+
+  it("records as chosen", async () => {
+    expect(await recorded({ fps: 15, quality: "standard" })).toBe("15 23");
+    expect(await recorded({ fps: 25, quality: "high" })).toBe("25 18");
+    expect(await recorded({ fps: 25, quality: "small" })).toBe("25 28");
+  });
+
+  it("records as Standard when the app doesn't say, or says what it doesn't know", async () => {
+    expect(await recorded({})).toBe("15 23"); // an app from before #232
+    expect(await recorded({ fps: 60, quality: "best" })).toBe("15 23");
+    expect(await recorded({ fps: "25; x", quality: 7 })).toBe("15 23");
+    expect(await recorded(null)).toBe("15 23"); // a class kept from before the update
+  });
+});
+
 describe("mask_draw: the part of the screen OCR may not read", () => {
   it("blanks a found shared screen, so text on the host's slides can't look like Zoom's (the #125 false waiting_room)", async () => {
     expect(await fn("mask_draw", "1322 940 300 140")).toBe(

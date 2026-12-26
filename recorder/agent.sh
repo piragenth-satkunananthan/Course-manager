@@ -87,6 +87,7 @@ record_class() {
   begins=$(epoch "$date" "$start")
   PART=0 PARTLY=""
   mkdir -p "$DIR"
+  picture_args "$j" >"$DIR/picture"
   drive_name "$j" >"$DIR/unfinished" && sync "$DIR/unfinished"
   log "class $id: leaving by $(date -u -d "@$leave" +%FT%TZ)"
   set_status "$id" starting || { give_back "$DIR"; return; }

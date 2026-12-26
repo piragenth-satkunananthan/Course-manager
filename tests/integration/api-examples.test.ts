@@ -539,6 +539,14 @@ it("the reminder settings: saved, and refused by the server's rules", async () =
   await expect(text(saved.json)).toMatchFileSnapshot(example("settings-reminders"));
 });
 
+it("the recording settings (#232)", async () => {
+  await seedAccount();
+  await app.signIn(EMAIL, PASSWORD);
+  const saved = await app.call(settings.PATCH, "PATCH", "/api/v1/settings", { body: request("settings-recording-request") });
+  expect(saved.status).toBe(200);
+  await expect(text(saved.json)).toMatchFileSnapshot(example("settings-recording"));
+});
+
 it("the API's errors, by status", async () => {
   await seedDashboard();
   const errors: Record<number, unknown> = {};

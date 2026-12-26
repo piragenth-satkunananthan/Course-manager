@@ -231,7 +231,14 @@ On a Note made for this.
 | 119 | In that Note, go back once and choose ⋮, "Delete Note" | ask first, and then show the Course without it. It is gone on the website too |
 | 120 | In Activity, find a "Possibly missed" item that says "From a photo", and tap "Open photo" | show the photo. It needs a Class Group with photos switched on |
 
-## 14. Afterwards
+## 14. Recording settings
+
+| # | Do this | It should |
+|---|---|---|
+| 121 | Open **⋮** → **App settings** → **Recording settings** beside the website's Settings → Online classes | show the same Smoothness and Picture quality |
+| 122 | Change one of them, then reload the website | say "Saved", and the website has the same. The next recording uses it |
+
+## 15. Afterwards
 
 - **Turn USB debugging off**, and Auto Blocker on again. A test build is open to inspection: with USB debugging on, someone with your unlocked phone and a cable could copy your session out of it.
 - Remove the test build when you no longer need it. Signing out first ends its session on the server.

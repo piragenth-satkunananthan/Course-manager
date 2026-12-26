@@ -45,12 +45,18 @@ export const user = pgTable("user", {
   weekStart: text("week_start").$type<"monday" | "sunday">().default("monday").notNull(),
   timeFormat: text("time_format").$type<"24h" | "12h">().default("24h").notNull(),
   dashboardLayout: jsonb("dashboard_layout").$type<{ order: string[]; hidden: string[] }>(),
+  // How online classes are recorded: frames a second, and how much the picture is compressed.
+  recordFps: integer("record_fps").default(15).notNull(),
+  recordQuality: text("record_quality").$type<"small" | "standard" | "high">().default("standard").notNull(),
   // The setup wizard (M2, #63): the step to open, 1-5; null once finished or skipped. Rows from before the migration
   // stay null (it is split by hand: add the column, then set the default), so only new accounts start at 1.
   setupStep: smallint("setup_step").default(1),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-}, (t) => [check("user_setup_step_chk", sql`${t.setupStep} between 1 and 5`)]);
+}, (t) => [
+  check("user_setup_step_chk", sql`${t.setupStep} between 1 and 5`),
+  check("user_recording_chk", sql`${t.recordFps} in (15, 25) and ${t.recordQuality} in ('small', 'standard', 'high')`),
+]);
 
 export const session = pgTable(
   "session",

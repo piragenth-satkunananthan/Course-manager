@@ -309,6 +309,13 @@
       "when": 1798217109371,
       "tag": "0043_class_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798260908166,
+      "tag": "0044_recording_settings",
+      "breakpoints": true
     }
   ]
 }

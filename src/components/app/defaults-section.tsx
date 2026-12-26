@@ -15,12 +15,12 @@ const NO_TIME = "23:59";
 const DEFAULTS: DefaultsSettings = { dueTime: NO_TIME, weekStart: "monday", timeFormat: "24h" }; // the original behaviour
 const TIMES = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
 
-function Choice({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
+export function Choice({ label, value, onChange, options, disabled }: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; disabled?: boolean }) {
   const id = useId();
   return (
     <div className="space-y-2">
       <label htmlFor={id} className="block text-sm font-medium">{label}</label>
-      <Select value={value} onValueChange={onChange}>
+      <Select value={value} onValueChange={onChange} disabled={disabled}>
         <SelectTrigger id={id} className="w-full">
           <SelectValue />
         </SelectTrigger>

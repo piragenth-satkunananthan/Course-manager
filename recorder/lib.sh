@@ -365,23 +365,36 @@ PART_FORMAT=(-movflags +empty_moov+default_base_moof -frag_duration 2000000 -flu
 
 PARTLY="" # why the class is only partly recorded (one of REASON_*), when it is
 
-# start_part W H X Y: a new part of only that area, no pointer, 15 fps, CRF 23, Zoom's sound (D11). Sets FF. With no sound to
+# The Student's Smoothness and Picture quality, kept in the class's folder as "<fps> <crf>", so that parts joined after a
+# crash are encoded as they were recorded. picture_args JSON: them from /api/recorder/next's JSON, with only the choices
+# the app has (RECORDING_FPS and RECORDING_QUALITIES in src/shared/schemas/settings.ts): anything else is Standard.
+picture_args() {
+  jq -r '"\(if .fps == 25 then 25 else 15 end) \({small: 28, high: 18}[.quality | strings] // 23)"' <<<"$1" 2>/dev/null || echo "15 23"
+}
+picture() { # DIR: sets FPS and CRF
+  FPS=15 CRF=23
+  [[ $(cat "$1/picture" 2>/dev/null) =~ ^(15|25)\ (18|23|28)$ ]] && FPS=${BASH_REMATCH[1]} CRF=${BASH_REMATCH[2]}
+  return 0
+}
+
+# start_part W H X Y: a new part of only that area, no pointer, FPS and CRF from picture, Zoom's sound (D11). Sets FF. With no sound to
 # be had (PulseAudio has died) the picture is recorded alone, with silence, so that the parts still go together.
 # ffmpeg, as abc, writes to a file root opened for it, so abc needs no folder in which it could swap a part or plant a link.
 # s6-setuidgid and not desk: a function in the background would make FF a shell, and stop_part would miss ffmpeg.
 start_part() {
-  local w h x y sink sound
+  local w h x y sink sound FPS CRF
   read -r w h x y <<<"$1"
+  picture "$DIR"
   PART=$((PART + 1))
   sink=$(desk pactl get-default-sink 2>/dev/null)
   sound=(-f pulse -i "$sink.monitor") # what the meeting sounds like
   [[ -n $sink ]] || { log "no sound to record"; PARTLY=$REASON_SOUND; sound=(-f lavfi -i anullsrc=r=48000:cl=stereo); }
   HOME=/config s6-setuidgid abc ffmpeg -nostdin -hide_banner -loglevel warning \
-    -f x11grab -draw_mouse 0 -framerate 15 -video_size "${w}x${h}" -i "$DISPLAY+$x,$y" "${sound[@]}" \
-    -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac -b:a 96k \
+    -f x11grab -draw_mouse 0 -framerate "$FPS" -video_size "${w}x${h}" -i "$DISPLAY+$x,$y" "${sound[@]}" \
+    -c:v libx264 -preset veryfast -crf "$CRF" -pix_fmt yuv420p -c:a aac -b:a 96k \
     "${PART_FORMAT[@]}" -f mp4 pipe:1 >"$DIR/$(printf 'part-%03d.mp4' "$PART")" 2>>"$DIR/ffmpeg.log" &
   FF=$!
-  log "part $PART: ${w}x${h} at $x,$y"
+  log "part $PART: ${w}x${h} at $x,$y, $FPS fps, CRF $CRF"
 }
 
 stop_part() { # ffmpeg finishes the part on TERM (and exits 255); one that hangs is killed, and the part still plays
@@ -409,6 +422,7 @@ drop_silent() { # DIR N: its parts before part N in which nothing was heard
 join_parts() (
   dir=$1 out=$2 first="" same=1 W=0 H=0 list="" fc="" av=""
   parts=() in=()
+  picture "$dir"
   for p in "$dir"/part-*.mp4; do
     # Its size, only if it has a first video packet: a part ffmpeg never got going has none.
     read -r w h < <(reader ffprobe -v error "${FROM_FD[@]}" -select_streams v:0 -read_intervals '%+#1' -show_entries stream=width,height:packet=size -of json fd: 2>/dev/null <"$p" |
@@ -435,7 +449,7 @@ join_parts() (
       av+="[v$i][$i:a]"
     done
     reader ffmpeg -nostdin -loglevel error -y "${in[@]}" -filter_complex "$fc${av}concat=n=${#parts[@]}:v=1:a=1[v][a]" -map '[v]' -map '[a]' \
-      -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart -f mp4 "/dev/fd/$to"
+      -c:v libx264 -preset veryfast -crf "$CRF" -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart -f mp4 "/dev/fd/$to"
   fi
   rc=$?
   pkill -KILL -u nobody 2>/dev/null # nothing a part started may go on writing to it
