@@ -12,7 +12,7 @@ import { extensionOf, kindOf, matchesMagic, MAX_TOTAL_BYTES } from "@/server/fil
 import { log } from "@/server/log";
 import type { WaMedia } from "../whatsapp/classify";
 import { readFile } from "./read-file";
-import { PhotoRefused, photoReader, type PhotoText, type ReadPhoto } from "./read-photo";
+import { MAX_CHARS, PhotoRefused, photoReader, type PhotoText, type ReadPhoto } from "./read-photo";
 
 export type Download = (media: WaMedia, size: number) => Promise<Uint8Array<ArrayBuffer>>;
 type Deps = { key: Buffer; storage: WorkerStorage; download: Download; readPhoto?: ReadPhoto | null };
@@ -21,6 +21,7 @@ type Row = typeof waFile.$inferSelect;
 const BACKOFF_MIN = [1, 10, 60, 360]; // then given up (spec #117)
 const FULL_RECHECK_MIN = 10; // our own count only: WhatsApp isn't contacted
 const EVERY_MS = 10_000;
+const TRIES_FOR_PAGES = 2; // 11 minutes
 /** The file isn't what WhatsApp or its name said: trying again can't help. */
 class BadFile extends Error {}
 
@@ -51,14 +52,15 @@ const readsPhotos = async (f: Row) => {
 /** A caption held for its Class File goes to the AI by itself now. */
 const releaseCaption = (tx: Tx | typeof db, f: Row) => tx.update(inboxMessage).set({ nextAttemptAt: null }).where(and(eq(inboxMessage.id, f.inboxMessageId), eq(inboxMessage.status, "pending")));
 
+const PAGES_A_FILE = 2; // all that the free plan reads at a time
 const PAGES_A_MONTH = 450; // of the 500 that are free (P5)
 /** A picture's text, from Azure (#140). Null: it can't be read, or the month's free pages are used up. */
-async function readPicture(f: Row, bytes: Uint8Array<ArrayBuffer>, readPhoto: Deps["readPhoto"]): Promise<PhotoText | null> {
+async function readPicture(f: Row, bytes: Uint8Array<ArrayBuffer>, readPhoto: Deps["readPhoto"], only?: number[]): Promise<PhotoText | null> {
   if (!readPhoto) return null;
   const [used] = await db.select({ pages: sum(waFile.ocrPages).mapWith(Number) }).from(waFile).where(gte(waFile.ocrAt, sql`date_trunc('month', now(), 'UTC')`));
   if ((used?.pages ?? 0) >= PAGES_A_MONTH) return null;
   try {
-    const read = await readPhoto(bytes);
+    const read = await (only ? readPhoto(bytes, only) : readPhoto(bytes));
     await db.update(waFile).set({ ocrAt: new Date(), ocrPages: read.pages }).where(eq(waFile.id, f.id)); // counted even if it is skipped below
     return read;
   } catch (e) {
@@ -90,8 +92,15 @@ async function saveClassFile(f: Row, deps: Deps): Promise<"saved" | "skipped" | 
   const bytes = await fetchFile(f, deps);
   const isPhoto = kindOf(f.fileName)!.label === "Photo";
   const own = isPhoto ? { problem: "no_text" as const } : await readFile(bytes, extensionOf(f.fileName));
-  const scan = "problem" in own && own.problem === "no_text" && (await readsPhotos(f)); // asked right before it leaves for Azure (P2)
-  const seen = scan ? await readPicture(f, bytes, deps.readPhoto) : null;
+  const pictures = ("text" in own && own.pictures) || []; // pages of a PDF that also has text (#234)
+  const only = pictures.length ? pictures.slice(0, PAGES_A_FILE) : undefined;
+  const scan = (only || ("problem" in own && own.problem === "no_text")) && (await readsPhotos(f)); // asked right before it leaves for Azure (P2)
+  const seen = scan
+    ? await readPicture(f, bytes, deps.readPhoto, only).catch((e) => {
+        if (!only || f.attempts < TRIES_FOR_PAGES) throw e;
+        return null; // its own text doesn't wait any longer
+      })
+    : null;
   const nothing = isPhoto && !!seen && !seen.text.trim(); // a picture of no words
   return withFilesLock(f.studentId, async (tx) => {
     // During the download: deleted for everyone, the Semester archived, the group unlinked, or reading switched off.
@@ -104,7 +113,11 @@ async function saveClassFile(f: Row, deps: Deps): Promise<"saved" | "skipped" | 
       .where(and(eq(waFile.id, f.id), inArray(waFile.status, ["pending", "no_space"]), isNull(inboxMessage.revokedAt)))
       .for("update", { of: waFile });
     if (!still || (isPhoto && !still.photos)) return "skipped";
-    const read = still.photos && seen?.text.trim() ? seen : own;
+    const fromPicture = still.photos && seen?.text.trim() ? seen : null;
+    const read = !fromPicture ? own
+      : "text" in own ? { text: `${own.text.slice(0, MAX_CHARS - fromPicture.text.length)}\n\n${fromPicture.text}`, truncated: own.truncated || fromPicture.truncated }
+      : { text: fromPicture.text, truncated: fromPicture.truncated || ("pages" in own && (own.pages ?? 0) > fromPicture.pages) };
+    const unread = still.photos && seen ? pictures.slice(PAGES_A_FILE) : pictures;
     if (isPhoto && !("text" in read)) {
       // Not kept: it is still in the group. One without words isn't mentioned either (P4).
       await tx.update(waFile).set({ status: "skipped", mediaEnc: null, nextAttemptAt: null, readStatus: "no_text" }).where(eq(waFile.id, f.id));
@@ -115,12 +128,12 @@ async function saveClassFile(f: Row, deps: Deps): Promise<"saved" | "skipped" | 
     const blobName = `${f.studentId}/${f.id}`;
     // The worker's link can't overwrite: after a crash the checked file may be there already.
     if (!isPhoto && !(await workerFirstBytes(deps.storage, blobName))) await workerPutBlob(deps.storage, blobName, bytes, kindOf(f.fileName)!.contentType);
-    const picture = read === seen && { unsureEnc: encrypt(JSON.stringify(seen.unsure), deps.key), ...(isPhoto && { photoEnc: encrypt(Buffer.from(bytes).toString("base64"), deps.key) }) };
+    const picture = fromPicture && { unsureEnc: encrypt(JSON.stringify(fromPicture.unsure), deps.key), ...(isPhoto && { photoEnc: encrypt(Buffer.from(bytes).toString("base64"), deps.key) }) };
     const result = "text" in read ? { readStatus: "read" as const, textEnc: encrypt(read.text, deps.key), truncated: read.truncated } : { readStatus: read.problem };
     await tx.update(waFile).set({ status: "saved", mediaEnc: null, attempts: 0, nextAttemptAt: null, ...result, ...picture }).where(eq(waFile.id, f.id));
-    if (seen || !("text" in read)) await releaseCaption(tx, f); // a picture's caption is read by itself
-    if (!("text" in read)) {
-      await tx.insert(activityEvent).values({ studentId: f.studentId, kind: "file_unread", payload: { fileId: f.id, fileName: f.fileName } });
+    if (fromPicture || !("text" in read)) await releaseCaption(tx, f); // a picture's caption is read by itself
+    if (!("text" in read) || unread.length) {
+      await tx.insert(activityEvent).values({ studentId: f.studentId, kind: "file_unread", payload: { fileId: f.id, fileName: f.fileName, ...("text" in read && { pages: unread }) } });
     }
     return "saved";
   });

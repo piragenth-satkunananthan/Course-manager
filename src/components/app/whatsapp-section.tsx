@@ -82,7 +82,7 @@ function ReadPhotosSwitch({ group }: { group: WaGroup }) {
         <Switch id={id} checked={group.readPhotos} onCheckedChange={save} disabled={pending} aria-describedby={`${id}-help`} />
       </div>
       <p id={`${id}-help`} className="mt-1 text-sm text-muted-foreground">
-        {group.readPhotos ? "On: " : "Off. Tell this group before you turn it on: "}every photo and scanned PDF posted here is read by Microsoft Azure and NVIDIA. What is found is listed to check in the Activity Log, never added by itself. A photo with nothing in it is erased.
+        {group.readPhotos ? "On: " : "Off. Tell this group before you turn it on: "}every photo and scanned PDF page posted here is read by Microsoft Azure and NVIDIA. What is found is listed to check in the Activity Log, never added by itself. A photo with nothing in it is erased.
       </p>
     </div>
   );

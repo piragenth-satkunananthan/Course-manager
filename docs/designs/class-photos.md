@@ -17,6 +17,10 @@ a photo in a Class Group that is switched on (P2), or a PDF without text
        └─ a word of a code, date or time that Azure is unsure of → Possibly Missed
 ```
 
+### A PDF with text and scanned pages (#234, approved 2026-12-26)
+
+A page counts as a scan when a picture covers a quarter of it or more and it has fewer than 300 characters of text. The first 2 such pages, wherever they are, go to Azure if the group is switched on. Their text goes to the AI together with the PDF's own, so **everything found in that file is listed to check**, also what was typed. If Azure doesn't answer in 3 tries (11 minutes), refuses, or finds no words, the PDF's own text is read and applied as before. Activity names every such page that wasn't read, also when the group is off. A page with a large picture and more text than that isn't noticed, nor are pictures in Word and Excel files.
+
 ## Decisions
 
 | # | Question | Decided |
@@ -32,7 +36,7 @@ a photo in a Class Group that is switched on (P2), or a PDF without text
 
 ## Limits of the free plan
 
-500 pages a month, 4 MB a file, one request a second, and only the first 2 pages of a PDF. A photo over 4 MB is listed as "Couldn't read", not made smaller: WhatsApp's own photos are far below that, and the server has little memory (decided while building). For a longer scan, Activity says that only 2 pages were read.
+500 pages a month, 4 MB a file, one request a second, and 2 pages of a PDF: its first 2, or the ones the app names (checked on the free plan on 2026-12-26). A photo over 4 MB is listed as "Couldn't read", not made smaller: WhatsApp's own photos are far below that, and the server has little memory (decided while building). For a longer scan, Activity says that only its first part was read.
 
 ## Access
 

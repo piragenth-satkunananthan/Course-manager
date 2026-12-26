@@ -38,7 +38,7 @@ WhatsApp (Class Group) ──► worker: Ingest
 file saver (#119): download, check, store
 file reader (new, one file at a time, in a child process)
   ├─ PDF / Word / Excel → plain text that keeps table rows and columns
-  ├─ no text in it (a scan) → Azure, if the group's photos are switched on; otherwise "couldn't read"
+  ├─ no text in it (a scan), or on some pages (#234) → Azure, if the group's photos are switched on; otherwise "couldn't read"
   └─ text stored encrypted on wa_file
 AI loop: one batch for this file alone = caption + file text + the usual context
   └─ validate → apply in one transaction → Auto Changes, all in one batch
