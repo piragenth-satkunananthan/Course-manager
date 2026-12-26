@@ -9,8 +9,10 @@ const MEMORY_KB = 200 * 1024; // everything, on top of an idle Node: a file's un
 const TIMEOUT_MS = 60_000;
 const MAX_ANSWER = 1_000_000; // bytes; 60,000 characters of text are far less
 
-const Answer = z.union([z.strictObject({ text: z.string(), truncated: z.boolean() }), z.strictObject({ problem: z.enum(["no_text", "failed"]) })]);
-/** `no_text`: a scan. `failed`: damaged, password-protected, too big to read, or it took too long. */
+const Pictures = z.array(z.number().int().positive());
+const Answer = z.union([z.strictObject({ text: z.string(), truncated: z.boolean(), pictures: Pictures.optional() }), z.strictObject({ problem: z.enum(["no_text", "failed"]), pages: z.number().optional() })]);
+const Looked = z.strictObject({ pictures: Pictures });
+/** `pictures`: a PDF's pages with a large picture and little text (#234), or that may be one. `no_text`: a scan, of `pages` pages. `failed`: damaged, password-protected, too big to read, or it took too long. */
 export type FileText = z.infer<typeof Answer>;
 
 // In the image both are built files next to each other; in tests and `tsx` runs both are TypeScript, which
@@ -44,9 +46,11 @@ export function readFile(bytes: Uint8Array, ext: string, o: { script?: string; t
     child.stdin.on("error", () => undefined); // it ended before reading everything
     child.on("error", () => resolve({ problem: "failed" }));
     child.on("close", (code) => {
-      if (code !== 0) return resolve({ problem: "failed" });
+      const [first = "", second] = out.split("\n");
+      if (code !== 0 && second === undefined) return resolve({ problem: "failed" }); // ended before its answer was complete
       try {
-        resolve(Answer.parse(JSON.parse(out)));
+        const answer = Answer.parse(JSON.parse(first));
+        resolve(second && "text" in answer ? { ...answer, ...Looked.parse(JSON.parse(second)) } : answer);
       } catch {
         resolve({ problem: "failed" });
       }

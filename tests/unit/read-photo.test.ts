@@ -7,11 +7,13 @@ let server: Server;
 let base: string;
 let asked: string[];
 let sent: Buffer;
+let urls: string[];
 let answer: { status: number; where: string; polls: object[] };
 const done = (content: string, words: object[] = []) => ({ status: "succeeded", analyzeResult: { content, pages: [{ words }] } });
 
 beforeEach(async () => {
   asked = [];
+  urls = [];
   server = createServer(async (req, res) => {
     const parts: Buffer[] = [];
     for await (const p of req) parts.push(p as Buffer);
@@ -19,6 +21,7 @@ beforeEach(async () => {
     asked.push(`${req.method} ${req.url!.split("?")[0]} ${req.headers.authorization}`);
     if (req.method === "POST") {
       sent = Buffer.concat(parts);
+      urls.push(req.url!);
       return res.writeHead(answer.status, { "operation-location": answer.where }).end("the photo says 12 May");
     }
     if (req.method === "DELETE") return res.writeHead(204).end();
@@ -42,6 +45,12 @@ it("sends the photo with the VM's own token, waits, and deletes the result there
   expect([...sent]).toEqual([1, 2, 3]);
   expect(asked.map((a) => a.split(" ")[0])).toEqual(["POST", "GET", "GET", "DELETE"]);
   expect(asked.every((a) => a.endsWith("Bearer from-the-vm"))).toBe(true);
+});
+
+it("asks for the first pages of a file, or for the ones named", async () => {
+  await read();
+  await photoReader(base, { everyMs: 1 })!(new Uint8Array([1]), [3, 5]);
+  expect(urls.map((u) => new URL(u, base).searchParams.get("pages"))).toEqual([null, "3,5"]);
 });
 
 it("names the codes, dates and times Azure isn't sure of, once each", async () => {

@@ -53,9 +53,29 @@ describe("a PDF", () => {
   });
 
   it("says why a file can't be read: no text, a password, or not a PDF", async () => {
-    expect(await readFile(makePdf([[]]), "pdf")).toEqual({ problem: "no_text" });
+    expect(await readFile(makePdf([[], [], []]), "pdf")).toEqual({ problem: "no_text", pages: 3 });
     expect(await readFile(new Uint8Array(readFileSync("tests/fixtures/password.pdf")), "pdf")).toEqual({ problem: "failed" });
     expect(await readFile(new Uint8Array(Buffer.from("%PDF-1.4 nonsense")), "pdf")).toEqual({ problem: "failed" });
+  });
+
+  it("names the pages with a large picture and little text (#234)", async () => {
+    const title = [{ x: 50, y: 800, text: "Exam timetable" }];
+    const full = Array.from({ length: 30 }, (_, i) => ({ x: 50, y: 800 - i * 12, text: "a whole page of real text" }));
+    const pdf = makePdf([title, title, full, title, [], []], { pictures: { 1: [60, 60], 2: [500, 700], 3: [500, 400], 5: [500, 700] } });
+    expect(await readFile(pdf, "pdf")).toMatchObject({ truncated: false, pictures: [2, 5] }); // not a logo, a page of text, or an empty page
+  });
+
+  it("looks at a scan of a whole page, and one too big to look at costs neither the text nor the page", async () => {
+    const title = [{ x: 50, y: 800, text: "Exam timetable" }];
+    for (const pixels of [3000, 12_000]) expect(await readFile(makePdf([title], { pictures: { 1: [500, 700] }, pixels }), "pdf")).toMatchObject({ text: "Exam timetable", pictures: [1] });
+  }, 40_000);
+
+  it.each([
+    ["crashes", "process.abort()"],
+    ["hangs", "setInterval(() => {}, 1000)"],
+  ])("a reader that %s after the text keeps it, and every page it had doubts about", async (_, then) => {
+    const body = `process.stdout.write('{"text":"t","truncated":false,"pictures":[1,4]}\\n', () => { ${then} })`;
+    expect(await readFile(makePdf([timetable]), "pdf", { script: child(body), timeoutMs: 3_000 })).toEqual({ text: "t", truncated: false, pictures: [1, 4] });
   });
 
   it.each([

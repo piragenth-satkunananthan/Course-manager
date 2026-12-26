@@ -222,7 +222,7 @@ describe("what is found (P3, P4)", () => {
 });
 
 describe("a scanned PDF", () => {
-  const pdf = makePdf([[]]) as Uint8Array<ArrayBuffer>;
+  const pdf = makePdf([[], [], []]) as Uint8Array<ArrayBuffer>;
   const postPdf = (caption?: string) => ingest.handle("messages.upsert", { type: "notify", messages: [{ key: from("S1"), messageTimestamp: Math.floor(Date.now() / 1000), pushName: "Kavin", message: { documentMessage: { fileName: "exams.pdf", fileLength: pdf.length, mediaKey: new Uint8Array([9]), fileSha256: createHash("sha256").update(pdf).digest(), directPath: "/v/S1", caption } } }] });
   const savePdf = () => saveNext(studentId, { key, storage, download: async () => pdf, readPhoto: read });
 
@@ -233,16 +233,16 @@ describe("a scanned PDF", () => {
     expect(await items()).toMatchObject([{ type: "event", kind: "file_unread" }]);
   });
 
-  it("is read when it is on: listed to check, and says when only 2 pages were read", async () => {
+  it("is read when it is on: listed to check, and says when it was longer than what was read", async () => {
     await on(true);
-    read.mockResolvedValue({ text: EXAM, pages: 2, truncated: true, unsure: [] });
+    read.mockResolvedValue({ text: EXAM, pages: 2, truncated: false, unsure: [] }); // Azure doesn't say that there was a third
     await postPdf();
     await savePdf();
     const [f] = await files();
     expect(await stored(f.id)).toBe(true);
     await aiTick(exam, key);
     expect((await a(exams.GET, "GET", "/exams")).json).toEqual([]);
-    expect(await items()).toMatchObject([{ type: "possibly_missed", fileId: f.id, reason: expect.stringContaining("Only its first 2 pages were read.") }]);
+    expect(await items()).toMatchObject([{ type: "possibly_missed", fileId: f.id, reason: expect.stringContaining("Only its first part was read.") }]);
   });
 
   it("with nothing in it is listed as read, and kept", async () => {
@@ -260,6 +260,66 @@ describe("a scanned PDF", () => {
     await savePdf();
     await aiTick(exam, key, later(6));
     expect(asked[0]!.messages[0]).not.toHaveProperty("file");
+    expect((await a(exams.GET, "GET", "/exams")).json).toHaveLength(1);
+  });
+});
+
+describe("a PDF with text and scanned pages (#234)", () => {
+  const typed = [{ x: 50, y: 800, text: "Exam timetable, Year 2" }];
+  const pdf = makePdf([typed, typed, [], []], { pictures: { 2: [500, 700], 3: [500, 700], 4: [500, 700] } }) as Uint8Array<ArrayBuffer>;
+  const postPdf = (caption?: string) => ingest.handle("messages.upsert", { type: "notify", messages: [{ key: from("M1"), messageTimestamp: Math.floor(Date.now() / 1000), pushName: "Kavin", message: { documentMessage: { fileName: "exams.pdf", fileLength: pdf.length, mediaKey: new Uint8Array([9]), fileSha256: createHash("sha256").update(pdf).digest(), directPath: "/v/M1", caption } } }] });
+  const savePdf = () => saveNext(studentId, { key, storage, download: async () => pdf, readPhoto: read });
+  const unread = async () => (await items()).filter((i) => i.kind === "file_unread").map((i) => i.text);
+
+  it("the first 2 such pages are read along with its text, listed to check, and the rest are named", async () => {
+    await on(true);
+    await postPdf();
+    expect(await savePdf()).toBe("saved");
+    expect(read).toHaveBeenCalledExactlyOnceWith(expect.anything(), [2, 3]);
+    expect(await unread()).toEqual(["Couldn't read the pictures on page 4 of exams.pdf. Check them yourself."]);
+    await aiTick(exam, key);
+    expect(asked[0]!.messages[0]!.file!.text).toMatch(/Exam timetable, Year 2[^]*CS2010 Data Structures/);
+    expect((await a(exams.GET, "GET", "/exams")).json).toEqual([]);
+    expect((await items()).filter((i) => i.type === "possibly_missed")).toMatchObject([{ reason: "From a photo, not added. Check it: CS2010 Final exam 2026-12-14 09:00." }]);
+  });
+
+  it("with the group off its text is applied as before, and the pages are named", async () => {
+    await postPdf();
+    await savePdf();
+    expect(read).not.toHaveBeenCalled();
+    expect(await unread()).toEqual(["Couldn't read the pictures on pages 2, 3 and 4 of exams.pdf. Check them yourself."]);
+    await aiTick(exam, key);
+    expect((await a(exams.GET, "GET", "/exams")).json).toHaveLength(1);
+  });
+
+  it("refused by Azure, or nothing in the pictures: its text is applied as before", async () => {
+    await on(true);
+    read.mockResolvedValue({ text: " ", pages: 2, truncated: false, unsure: [] });
+    await postPdf("the exam list");
+    await savePdf();
+    await aiTick(exam, key, later(6));
+    expect(asked[0]!.messages[0]!.file!.text).toContain("Year 2");
+    expect((await a(exams.GET, "GET", "/exams")).json).toHaveLength(1);
+  });
+
+  it("doesn't wait for Azure for ever: after 3 tries its text is read alone", async () => {
+    await on(true);
+    read.mockRejectedValue(new Error("photo reader: 503"));
+    await postPdf();
+    const tryAt = (min: number) => saveNext(studentId, { key, storage, download: async () => pdf, readPhoto: read }, later(min));
+    expect([await tryAt(0), await tryAt(2), await tryAt(20)]).toEqual(["retry", "retry", "saved"]);
+    expect(await unread()).toEqual(["Couldn't read the pictures on pages 2, 3 and 4 of exams.pdf. Check them yourself."]);
+    await aiTick(exam, key, later(21));
+    expect((await a(exams.GET, "GET", "/exams")).json).toHaveLength(1);
+  });
+
+  it("switched off while Azure reads it: only its own text is kept and applied", async () => {
+    await on(true);
+    read.mockImplementation(async () => (await on(false), { text: EXAM, pages: 2, truncated: false, unsure: [] }));
+    await postPdf();
+    await savePdf();
+    await aiTick(exam, key);
+    expect(asked[0]!.messages[0]!.file!.text).not.toContain("CS2010");
     expect((await a(exams.GET, "GET", "/exams")).json).toHaveLength(1);
   });
 });

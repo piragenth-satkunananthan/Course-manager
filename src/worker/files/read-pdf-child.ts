@@ -1,10 +1,13 @@
-// The PDF reader's own process (#134), started by read-file.ts: a PDF on stdin, one JSON answer on stdout. It parses a
+// The PDF reader's own process (#134), started by read-file.ts: a PDF on stdin, its JSON answer on stdout, and on a second line the pages that are pictures (#234). It parses a
 // file someone else made, so it has a small heap, a time limit and no secrets, and nothing it does can stop the worker.
 import { buffer } from "node:stream/consumers";
-import { getDocumentProxy } from "unpdf";
+import { getDocumentProxy, inspectPages } from "unpdf";
 
 const MAX_PAGES = 40;
 const MAX_CHARS = 60_000; // F10
+const LITTLE_TEXT = 300; // characters without spaces: a title above a scanned table, not a page of text
+const LARGE_PICTURE = 0.25; // of the page: a table, not a logo
+const LOOK_MS = 20_000;
 const COLUMN_GAP = "  ";
 type Word = { str: string; x: number; y: number; width: number; fontSize: number }; // points, from the bottom left
 
@@ -53,12 +56,24 @@ function pageText(words: Word[]) {
 const pdf = await getDocumentProxy(new Uint8Array(await buffer(process.stdin)), { verbosity: 0 });
 let text = "";
 let page = 0;
+const little: number[] = [];
 while (page < Math.min(pdf.numPages, MAX_PAGES) && text.length <= MAX_CHARS) {
   // One page at a time, so a long file never holds all its pages in memory.
   const p = await pdf.getPage(++page);
   const { items } = await p.getTextContent();
   const words = items.flatMap((i) => ("str" in i && i.str.trim() ? [{ str: i.str, x: i.transform[4], y: i.transform[5], width: i.width, fontSize: Math.hypot(i.transform[2], i.transform[3]), turn: (Math.round(Math.atan2(i.transform[1], i.transform[0]) / (Math.PI / 2)) + 4) % 4 }] : []));
+  if (words.reduce((n, w) => n + w.str.replace(/\s/g, "").length, 0) < LITTLE_TEXT) little.push(page);
   text += (text && "\n\n") + pageText(upright(words));
   p.cleanup();
 }
-process.stdout.write(JSON.stringify(text.trim() ? { text: text.slice(0, MAX_CHARS), truncated: text.length > MAX_CHARS || page < pdf.numPages } : { problem: "no_text" }), () => process.exit(0));
+const say = (o: object) => new Promise<void>((done) => process.stdout.write(`${JSON.stringify(o)}\n`, () => done()));
+if (!text.trim()) await say({ problem: "no_text", pages: pdf.numPages });
+else {
+  // Said before looking at pictures: one too big for this process then costs neither the text nor the page.
+  await say({ text: text.slice(0, MAX_CHARS), truncated: text.length > MAX_CHARS || page < pdf.numPages, pictures: little });
+  const until = Date.now() + LOOK_MS;
+  const pictures: number[] = [];
+  for (const n of little) if (Date.now() > until || (await inspectPages(pdf, { pages: [n] })).pages[0]!.imageCoverage >= LARGE_PICTURE) pictures.push(n);
+  if (little.length) await say({ pictures });
+}
+process.exit(0);

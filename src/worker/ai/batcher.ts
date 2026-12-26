@@ -98,8 +98,8 @@ async function claimFile(now: Date) {
       .where(and(
         eq(waFile.status, "saved"), eq(waFile.readStatus, "read"), isNull(waFile.batchId), or(isNull(waFile.nextAttemptAt), lte(waFile.nextAttemptAt, now)),
         isNull(inboxMessage.revokedAt), eq(user.readClassFiles, true), eq(user.autoChangesPaused, false),
-        // Read from a picture (#140): only while its group is switched on, and after its caption.
-        or(isNull(waFile.ocrAt), and(eq(waGroup.readPhotos, true), or(notInArray(inboxMessage.kind, ["text", "edit"]), notInArray(inboxMessage.status, ["pending", "processing"])))),
+        // Read from a picture (#140), which `unsure_enc` marks, all of it or some pages: only while its group is switched on, and after its caption.
+        or(isNull(waFile.unsureEnc), and(eq(waGroup.readPhotos, true), or(notInArray(inboxMessage.kind, ["text", "edit"]), notInArray(inboxMessage.status, ["pending", "processing"])))),
       ))
       .orderBy(asc(inboxMessage.sentAt))
       .limit(1)
@@ -203,7 +203,7 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
   );
   const [group] = await db.select().from(waGroup).where(eq(waGroup.id, batch!.waGroupId));
   // Beside a file, a caption that was already read alone isn't read twice.
-  const isRead = (r: (typeof rows)[number]) => !!file && !file.ocrAt && !!r.decision;
+  const isRead = (r: (typeof rows)[number]) => !!file && !file.unsureEnc && !!r.decision;
   const messages: AiContext["messages"] = rows.map((r) => ({
     id: r.id,
     sender: r.senderName,
@@ -272,12 +272,12 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
     const superseded = new Set(dropped.filter((d) => d.reason === SUPERSEDED).flatMap((d) => d.messageIds));
     const flagged = new Set([...dropped.filter((d) => !isHandled(d.reason)).flatMap((d) => d.messageIds), ...overflow.flatMap((o) => o.sourceMessageIds)]);
     const textOf = new Map(messages.map((m) => [m.id, m.text]));
-    if (file?.ocrAt) {
+    if (file?.unsureEnc) {
       // From a picture (#140): nothing is applied by itself. What was found is listed to check; a photo with nothing in it goes at once (P3, P4).
       const r = rows[0]!;
       const missed = [...valid, ...overflow];
       const decided = decisions.get(r.id);
-      const reason = missed.length ? photoFound(missed, ctx) + (file.truncated ? " Only its first 2 pages were read." : "") : decided?.decision === "possibly_missed" || flagged.size ? `${FROM_PHOTO}: ${decided?.reason ?? "something could not be read"}` : null;
+      const reason = missed.length ? photoFound(missed, ctx) + (file.truncated ? " Only its first part was read." : "") : decided?.decision === "possibly_missed" || flagged.size ? `${FROM_PHOTO}: ${decided?.reason ?? "something could not be read"}` : null;
       await db.transaction(async (tx) => {
         const [kept] = await tx.select({ id: waFile.id }).from(waFile).where(and(eq(waFile.id, file.id), eq(waFile.status, "saved"))).for("update");
         if (reason && kept) await tx.update(inboxMessage).set({ status: "done", decision: "possibly_missed", decisionReason: reason.slice(0, 1_000), possiblyMissed: true, possiblyMissedAt: new Date(), processingStartedAt: null }).where(eq(inboxMessage.id, r.id));

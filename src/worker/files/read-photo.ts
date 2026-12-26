@@ -5,7 +5,7 @@ import { azureToken } from "../azure-token";
 
 const API = "api-version=2024-11-30";
 const RESOURCE = "https://cognitiveservices.azure.com/";
-const MAX_CHARS = 60_000; // as for any Class File (F10)
+export const MAX_CHARS = 60_000; // as for any Class File (F10)
 const SURE = 0.8; // Azure's own confidence in a word, from 0 to 1
 
 const Result = z.object({
@@ -18,7 +18,8 @@ const Result = z.object({
 
 /** `unsure`: words with a digit (codes, dates, times) that Azure itself isn't sure of. */
 export type PhotoText = { text: string; pages: number; truncated: boolean; unsure: string[] };
-export type ReadPhoto = (bytes: Uint8Array<ArrayBuffer>) => Promise<PhotoText>;
+/** `only`: these pages of a PDF, not its first 2. */
+export type ReadPhoto = (bytes: Uint8Array<ArrayBuffer>, only?: number[]) => Promise<PhotoText>;
 
 /** The free pages of the month are used up, or Azure refused this file: trying again soon can't help. */
 export class PhotoRefused extends Error {}
@@ -39,8 +40,8 @@ export function photoReader(url = process.env.PHOTO_READER_URL, o: { everyMs?: n
     if ([400, 403, 413, 415].includes(res.status)) throw new PhotoRefused(`photo reader: ${res.status}`);
     throw new Error(`photo reader: ${res.status}`);
   };
-  return async (bytes) => {
-    const sent = await call("POST", new URL(`/documentintelligence/documentModels/prebuilt-layout:analyze?${API}&outputContentFormat=markdown`, base), bytes);
+  return async (bytes, only) => {
+    const sent = await call("POST", new URL(`/documentintelligence/documentModels/prebuilt-layout:analyze?${API}&outputContentFormat=markdown${only ? `&pages=${only.join(",")}` : ""}`, base), bytes);
     const result = new URL(sent.headers.get("operation-location") ?? "", base);
     if (result.origin !== base.origin) throw new Error("photo reader: an answer from another address"); // the token goes there
     const until = Date.now() + (o.timeoutMs ?? 120_000);
