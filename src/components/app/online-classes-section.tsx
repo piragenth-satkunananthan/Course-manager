@@ -9,6 +9,7 @@ import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { apiFetch, toastApiError } from "@/lib/api-fetch";
 import { DRIVE_RESULTS, type DriveView } from "@/shared/schemas/google-drive";
@@ -26,6 +27,8 @@ export function OnlineClassesSection({ drive, courses, recording }: { drive: Dri
   const [dialog, setDialog] = useState<{ kind: "disconnect" } | { kind: "consent"; course: CourseSwitch } | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [picture, setPicture] = useState(recording);
+  const [name, setName] = useState(recording.name);
+  const [nameError, setNameError] = useState<string | null>(null);
 
   // Back from Google: say how it went once, then drop ?drive= from the address.
   const result = params.get("drive") as keyof typeof DRIVE_RESULTS | null;
@@ -60,6 +63,19 @@ export function OnlineClassesSection({ drive, courses, recording }: { drive: Dri
     if (!res.ok) return toastApiError(res.error);
     setPicture(res.data.recording);
     toast.success("Recording settings saved");
+    router.refresh();
+  }
+
+  async function saveName(e: React.FormEvent) {
+    e.preventDefault();
+    setPending("picture");
+    setNameError(null);
+    const res = await apiFetch("/settings", { method: "PATCH", body: { recording: { name } }, schema: Settings });
+    setPending(null);
+    if (!res.ok) return setNameError(res.error.fieldErrors?.recording ?? res.error.message);
+    setPicture(res.data.recording);
+    setName(res.data.recording.name);
+    toast.success("Name in Zoom saved");
     router.refresh();
   }
 
@@ -147,6 +163,28 @@ export function OnlineClassesSection({ drive, courses, recording }: { drive: Dri
       <p className="mt-2 text-sm text-muted-foreground">
         For every Course, from the next recording on. Standard suits slides and writing. Smooth and High make bigger files, so they fill your Google Drive sooner. Zoom may still send fewer frames.
       </p>
+      <form onSubmit={saveName} noValidate className="mt-4 space-y-2">
+        <label htmlFor="recorder-name" className="block text-sm font-medium">Name in Zoom</label>
+        <div className="flex flex-wrap gap-2">
+          <Input
+            id="recorder-name"
+            autoComplete="off"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setNameError(null);
+            }}
+            aria-invalid={!!nameError}
+            aria-describedby={nameError ? "recorder-name-error recorder-name-help" : "recorder-name-help"}
+            className="md:max-w-xs"
+          />
+          <Button type="submit" variant="outline" disabled={pending === "picture" || name.trim() === picture.name} className="max-md:w-full">Save name</Button>
+        </div>
+        {nameError && <p id="recorder-name-error" role="alert" className="text-sm text-destructive">{nameError}</p>}
+        <p id="recorder-name-help" className="text-sm text-muted-foreground">
+          The recorder joins each class as <span className="break-words">&ldquo;{picture.name}&rdquo;</span>. A new name is for classes that start more than 15 minutes from now. Zoom doesn&apos;t show the class that it&apos;s recording, so tell them yourself.
+        </p>
+      </form>
 
       <AlertDialog open={dialog?.kind === "disconnect"} onOpenChange={(o) => !o && setDialog(null)}>
         <AlertDialogContent>
@@ -165,7 +203,7 @@ export function OnlineClassesSection({ drive, courses, recording }: { drive: Dri
           <AlertDialogHeader>
             <AlertDialogTitle>Record {dialog?.kind === "consent" ? dialog.course.label : ""} online classes?</AlertDialogTitle>
             <AlertDialogDescription>
-              A recorder joins each online class as &ldquo;your name (recorder)&rdquo; and records what&apos;s shown and said. Only turn this on if the lecturer and the class agreed to it being recorded.
+              A recorder joins each online class as &ldquo;{picture.name}&rdquo; and records what&apos;s shown and said. Zoom doesn&apos;t show the class that it&apos;s recording, so tell them yourself. Only turn this on if the lecturer and the class agreed to it being recorded.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

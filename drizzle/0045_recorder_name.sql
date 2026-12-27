@@ -1,0 +1,1 @@
+ALTER TABLE "user" ADD COLUMN "recorder_name" text;

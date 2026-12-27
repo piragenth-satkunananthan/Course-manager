@@ -50,8 +50,28 @@ test("connect Google Drive and turn recording on for a Course", async ({ page },
   await page.reload();
   await expect(section.getByRole("combobox", { name: "Smoothness" })).toHaveText("Smooth (25 frames a second)");
   await expect(section.getByRole("combobox", { name: "Picture quality" })).toHaveText("High");
+  // The name it joins Zoom with (#236).
+  const zoomName = section.getByRole("textbox", { name: "Name in Zoom" });
+  await expect(zoomName).toHaveValue("Student");
+  await zoomName.fill("Waiting room");
+  await section.getByRole("button", { name: "Save name" }).click();
+  await expect(section.getByRole("alert")).toContainText("Choose another name");
+  await zoomName.fill(" Kavin ");
+  await expect(section.getByRole("alert")).toHaveCount(0);
+  await section.getByRole("button", { name: "Save name" }).click();
+  await expect(section.getByText("“Kavin”")).toBeVisible();
+  await expect(zoomName).toHaveValue("Kavin");
+  await expect(section.getByRole("button", { name: "Save name" })).toBeDisabled();
+  expect(await auditLayout(page, phone ? 44 : 40)).toMatchObject({ sidewaysScroll: 0, small: [] });
+  await section.screenshot({ path: `test-results/screenshots/${info.project.name}-recorder-name.png` });
+  await page.reload();
+  await expect(section.getByRole("combobox", { name: "Picture quality" })).toHaveText("High"); // filled in by the browser: the page is ready for clicks
+  await expect(zoomName).toHaveValue("Kavin");
   await record.click(); // turning off needs no confirmation
   await expect(record).not.toBeChecked();
+  await record.click();
+  await expect(page.getByRole("alertdialog")).toContainText("joins each online class as “Kavin”");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
 
   // Back from Google having refused: a message, and the address is cleaned up.
   await page.goto("/settings?drive=denied#online-classes");

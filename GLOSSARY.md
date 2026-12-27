@@ -75,7 +75,7 @@ The video of one Online class, kept in the Student's own Google Drive in its Cou
 _Avoid_: Capture, replay, upload
 
 **Recorder**:
-The separate computer that joins an Online class as "<the Student's name> (recorder)", records it and puts the Recording in the Student's Drive. It runs only around class times.
+The separate computer that joins an Online class under a name chosen in Settings, records it and puts the Recording in the Student's Drive. It runs only around class times.
 _Avoid_: Bot, agent, Zoom bot
 
 ## Work

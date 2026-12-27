@@ -237,6 +237,7 @@ On a Note made for this.
 |---|---|---|
 | 121 | Open **⋮** → **App settings** → **Recording settings** beside the website's Settings → Online classes | show the same Smoothness and Picture quality |
 | 122 | Change one of them, then reload the website | say "Saved", and the website has the same. The next recording uses it |
+| 123 | Type another **Name in Zoom** and tap **Save name** | say "Saved" and "The recorder joins each class as “…”". The keyboard doesn't cover the field, and the website has the same name |
 
 ## 15. Afterwards
 

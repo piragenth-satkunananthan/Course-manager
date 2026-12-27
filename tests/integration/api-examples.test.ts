@@ -545,6 +545,12 @@ it("the recording settings (#232)", async () => {
   const saved = await app.call(settings.PATCH, "PATCH", "/api/v1/settings", { body: request("settings-recording-request") });
   expect(saved.status).toBe(200);
   await expect(text(saved.json)).toMatchFileSnapshot(example("settings-recording"));
+  const named = await app.call(settings.PATCH, "PATCH", "/api/v1/settings", { body: request("settings-recorder-name-request") });
+  expect(named.status).toBe(200);
+  await expect(text(named.json)).toMatchFileSnapshot(example("settings-recorder-name"));
+  const refused = await app.call(settings.PATCH, "PATCH", "/api/v1/settings", { body: request("settings-recorder-name-refused-request") });
+  expect(refused.status).toBe(400);
+  await expect(errorText(refused.json)).toMatchFileSnapshot(example("settings-recorder-name-refused"));
 });
 
 it("the API's errors, by status", async () => {

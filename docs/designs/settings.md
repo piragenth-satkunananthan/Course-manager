@@ -39,6 +39,7 @@ Each section saves on its own with a Save button (U7 conflict rule) and shows "S
 | Email and alerts | Alerts | on/off per kind: WhatsApp disconnected, AI failing, too many changes in one batch, an online class not recorded or Google Drive almost full (#129) | all on |
 | Online classes | Smoothness (#232) | Standard (15 frames a second) / Smooth (25) | Standard |
 | Online classes | Picture quality (#232) | Small file / Standard / High (x264 CRF 28 / 23 / 18); the resolution stays the same | Standard |
+| Online classes | Name in Zoom (#236) | 1–40 characters | the account's name |
 | Defaults | Default due time | when a message gives a due date but no time | 23:59 |
 | Defaults | Week starts on | Monday / Sunday | Monday |
 | Defaults | Time format | 24-hour (14:00) / 12-hour (2:00 pm) | 24-hour |
@@ -56,6 +57,7 @@ Each section saves on its own with a Save button (U7 conflict rule) and shows "S
 - **Default due time:** applies to new Assignments only (from the AI and the Add form); existing ones keep their times. It is filled in when such an Assignment is created with no time; the AI prompt is unchanged, so no eval runs (product owner, 2026-11-26). "None" keeps the original meaning: no time stored, counted as 23:59.
 - **Week starts on and time format:** display only: the week grid, the month view, the Deadlines lists' "This week", and times in the app and in emails. Date pickers are the browser's own and follow it. Data is unchanged.
 - **Recording settings (#232):** one choice for every Course, saved at once, used from the next class given to the recorder. The recorder takes only these values and records anything else as Standard. The chat can't change them.
+- **Name in Zoom (#236):** the name the recorder joins with, exactly as typed; until then the account's own. "(recorder)" is no longer added (product owner, 2026-12-27; it was D7 of spec #124), so the settings and the question before a Course is recorded say that Zoom doesn't show the class that it is recording. 1–40 characters in any script. Refused: invisible characters, and the phrases the recorder tells Zoom's screens apart by, because its own name is on those screens (a test compares the list with `recorder/lib.sh`). The recorder gets it with the class, up to 15 minutes before the start, and keeps it for that class; the settings say so. The chat can't change it.
 - **Dashboard sections:** Overdue can be moved but not hidden (it's how missed deadlines show).
 
 ### The AI key and model (security; needs ADR-0007)

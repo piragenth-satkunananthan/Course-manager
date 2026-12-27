@@ -64,7 +64,7 @@ async function take(request: APIRequestContext, code: string) {
   const next = await request.get("/api/recorder/next", { headers });
   expect(next.status()).toBe(200);
   const given = await next.json();
-  expect(given).toMatchObject({ link: LINK, courseCode: code, kind: "lecture", joinAs: "Student (recorder)" });
+  expect(given).toMatchObject({ link: LINK, courseCode: code, kind: "lecture", joinAs: "Student" });
   const report = async (data: object) => expect((await request.post(`/api/recorder/${given.id}/status`, { headers, data })).status()).toBe(204);
   return { id: given.id as string, report };
 }

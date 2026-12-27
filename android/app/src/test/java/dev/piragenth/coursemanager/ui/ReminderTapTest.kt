@@ -2,6 +2,7 @@ package dev.piragenth.coursemanager.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isSelectable
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelProvider
 import dev.piragenth.coursemanager.AppParts
 import dev.piragenth.coursemanager.EMAIL
@@ -18,6 +20,7 @@ import dev.piragenth.coursemanager.PASSWORD
 import dev.piragenth.coursemanager.PretendServer
 import dev.piragenth.coursemanager.SET_COOKIE
 import dev.piragenth.coursemanager.example
+import dev.piragenth.coursemanager.openAppSettings
 import dev.piragenth.coursemanager.reminders.ReminderTap
 import dev.piragenth.coursemanager.reminders.Taps
 import dev.piragenth.coursemanager.ui.theme.AppTheme
@@ -323,6 +326,25 @@ class ReminderTapTest {
         screen.onNodeWithText("Discard").performClick()
         waitFor("Questions 1 to 4")
         screen.onNode(hasText("In progress") and isSelectable()).assertIsSelected()
+    }
+
+    @Test
+    fun `a tap with a typed name in Zoom waits until it is discarded`() {
+        openHome()
+        server.pages[PretendServer.SETTINGS] = server.page(200, example("settings-resumed"))
+        screen.openAppSettings()
+        waitFor("Recording settings")
+        screen.onNodeWithText("Recording settings").performClick()
+        waitFor("joins each class as")
+        screen.onNode(hasSetTextAction()).performTextReplacement("Typed so far")
+        screen.waitForIdle() // the app knows of it before anyone can tap
+        tap("Lab sheet 3")
+        screen.onNodeWithText("Typed so far").assertExists()
+        assertTrue(!there("Questions 1 to 4"))
+        screen.onNodeWithContentDescription("Back").performClick()
+        screen.onNodeWithText("Discard").performClick()
+        waitFor("Questions 1 to 4")
+        waitForHandled()
     }
 
     private companion object {

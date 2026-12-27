@@ -48,6 +48,7 @@ export const user = pgTable("user", {
   // How online classes are recorded: frames a second, and how much the picture is compressed.
   recordFps: integer("record_fps").default(15).notNull(),
   recordQuality: text("record_quality").$type<"small" | "standard" | "high">().default("standard").notNull(),
+  recorderName: text("recorder_name"), // the name it joins Zoom with; null: the account's name
   // The setup wizard (M2, #63): the step to open, 1-5; null once finished or skipped. Rows from before the migration
   // stay null (it is split by hand: add the column, then set the default), so only new accounts start at 1.
   setupStep: smallint("setup_step").default(1),
