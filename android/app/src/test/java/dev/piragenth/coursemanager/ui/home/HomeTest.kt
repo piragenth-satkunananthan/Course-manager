@@ -83,7 +83,7 @@ class HomeTest {
         val headings = screen.onAllNodes(isHeading()).fetchSemanticsNodes().sortedBy { it.boundsInRoot.top }.map { it.config[SemanticsProperties.Text].single().text }
         assertEquals(
             listOf(
-                "Home", "Today · Thu 19 Nov", "Attendance", "Overdue (2)", "Due soon (next 10 days)", "Today", "Tomorrow", "Mon 23 Nov", "Thu 26 Nov",
+                "Home", "Today · Thu 19 Nov", "Tomorrow · Fri 20 Nov", "Attendance", "Overdue (2)", "Due soon (next 10 days)", "Today", "Tomorrow", "Mon 23 Nov", "Thu 26 Nov",
                 "Check these (4)", "Exams with date TBA (1)", "Recent changes (48 h)",
             ),
             headings,
@@ -114,6 +114,25 @@ class HomeTest {
         assertEquals(listOf("13:00 to 15:00", "EX2040 Lab", "Lab 2", "Cancelled"), sentence("EX2040 Lab"))
         assertEquals(listOf("15:00 to 17:00", "EX2050 Lecture", "Hall 3", "Moved from Wed 18 Nov, 09:00"), sentence("EX2050 Lecture"))
         assertEquals(listOf("Semester 1: ends Fri 5 Feb", "Undone"), sentence("Semester 1: ends Fri 5 Feb"))
+    }
+
+    @Test
+    fun `tomorrow's classes, and what is due then until it is submitted, which opens that day`() {
+        openExample()
+        assertEquals(listOf("11:00 to 12:00", "EX2010 Tutorial", "Hall 4"), sentence("EX2010 Tutorial"))
+        screen.onNodeWithText("Due tomorrow: Lab sheet 4").performClick()
+        waitFor("Timetable")
+        assertEquals(1, screen.onAllNodes(isHeading() and hasText("Fri 20 Nov")).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `a class moved to tomorrow while the app was loading may be in both days`() {
+        openExample { page ->
+            page.replace("00000000-0000-4000-8000-000000000205", "00000000-0000-4000-8000-000000000207")
+                .replace("\"originalDate\": \"2026-11-18\"", "\"originalDate\": \"2026-11-20\"")
+        }
+        assertEquals("EX2050 Lecture", sentence("EX2050 Lecture")[1]) // today's
+        assertEquals("EX2010 Tutorial", sentence("EX2010 Tutorial")[1]) // tomorrow's, of the same key
     }
 
     @Test
@@ -369,6 +388,8 @@ class HomeTest {
         leaveFor(seconds = 60) // midnight
         waitFor("Offline. Last updated Thu 19 Nov, 10:30. Changes are off until you're connected.")
         screen.onNodeWithText("Today · Fri 20 Nov").assertExists()
+        screen.onNodeWithText("Tomorrow · Sat 21 Nov").assertExists()
+        screen.onNodeWithText("No classes tomorrow.").assertExists()
         assertEquals(listOf("11:00 to 12:00", "EX2010 Tutorial", "Hall 4"), sentence("EX2010 Tutorial")) // the new day's
         screen.onNodeWithText("EX2020 Tutorial").assertDoesNotExist()
         assertEquals("Due today", sentence("Lab sheet 4").last())

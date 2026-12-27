@@ -3830,6 +3830,8 @@
                 "kind": "holiday",
                 "name": "Example Holiday"
             },
+            "tomorrowSessions": [],
+            "tomorrowOffDay": null,
             "attendance": {
                 "unmarked": 3,
                 "red": [

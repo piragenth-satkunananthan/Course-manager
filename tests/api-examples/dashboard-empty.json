@@ -2,6 +2,8 @@
   "overdue": [],
   "todaySessions": [],
   "todayOffDay": null,
+  "tomorrowSessions": [],
+  "tomorrowOffDay": null,
   "attendance": {
     "unmarked": 0,
     "red": []

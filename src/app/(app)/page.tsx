@@ -17,10 +17,35 @@ import { isHappeningNow } from "@/server/domain/occurrences";
 import { addDays, todayIn } from "@/server/domain/time";
 import { requireStudentId } from "@/server/session";
 import type { Dashboard, Deadline } from "@/shared/schemas/dashboard";
+import type { OffDayLabel } from "@/shared/schemas/semester";
+import type { Occurrence } from "@/shared/schemas/timetable";
 
 const localDate = (d: Deadline) => (d.type === "assignment" ? d.item.dueDate : d.item.date!);
 
-// The dashboard (design-system §7.1), fixed order: Overdue → Today → Due soon → TBA Exams → Check these → Recent changes.
+/** The classes of today or tomorrow, then its off-day by name (#45), under any extra or moved class that still meets. */
+function DayClasses({ day, sessions, offDay }: { day: "today" | "tomorrow"; sessions: Occurrence[]; offDay: OffDayLabel | null }) {
+  return (
+    <>
+      {sessions.length > 0 && (
+        <ul className="mt-2 space-y-2" aria-label={day === "today" ? "Today's classes" : "Tomorrow's classes"}>
+          {sessions.map((o) => (
+            <SessionItem key={occurrenceKey(o)} o={o} now={isHappeningNow(o, new Date())} />
+          ))}
+        </ul>
+      )}
+      {offDay ? (
+        <p className="mt-2 flex items-center gap-2 text-muted-foreground">
+          <CalendarOff size={20} strokeWidth={1.75} aria-hidden="true" />
+          {offDayText(offDay, sessions.length > 0)}
+        </p>
+      ) : (
+        sessions.length === 0 && <p className="mt-2 text-muted-foreground">No classes {day}.</p>
+      )}
+    </>
+  );
+}
+
+// The dashboard (design-system §7.1), fixed order: Overdue → Today and Tomorrow → Due soon → TBA Exams → Check these → Recent changes.
 // Banners are in the (app) layout.
 export default async function DashboardPage() {
   const studentId = await requireStudentId();
@@ -78,24 +103,19 @@ export default async function DashboardPage() {
       <Fragment key="today">
         <section aria-labelledby="today-heading" className="mt-6">
           <h2 id="today-heading" className="text-title font-semibold">Today · {formatDate(today)}</h2>
-          {dashboard.todaySessions.length > 0 && (
-            <ul className="mt-2 space-y-2" aria-label="Today's classes">
-              {dashboard.todaySessions.map((o) => (
-                <SessionItem key={occurrenceKey(o)} o={o} now={isHappeningNow(o, new Date())} />
-              ))}
-            </ul>
-          )}
-          {/* Today's off-day by name (#45), under any extra or moved class that still meets. */}
-          {dashboard.todayOffDay ? (
-            <p className="mt-2 flex items-center gap-2 text-muted-foreground">
-              <CalendarOff size={20} strokeWidth={1.75} aria-hidden="true" />
-              {offDayText(dashboard.todayOffDay, dashboard.todaySessions.length > 0)}
-            </p>
-          ) : (
-            dashboard.todaySessions.length === 0 && <p className="mt-2 text-muted-foreground">No classes today.</p>
+          <DayClasses day="today" sessions={dashboard.todaySessions} offDay={dashboard.todayOffDay} />
+        </section>
+        {/* What the Student looks for in the evening (#247). Its Deadlines are under Due soon, so here they are only named. */}
+        <section aria-labelledby="tomorrow-heading" className="mt-6">
+          <h2 id="tomorrow-heading" className="text-title font-semibold">Tomorrow · {formatDate(tomorrow)}</h2>
+          <DayClasses day="tomorrow" sessions={dashboard.tomorrowSessions} offDay={dashboard.tomorrowOffDay} />
+          {byDay.has(tomorrow) && (
+            <Link href={`/timetable?date=${tomorrow}`} className="inline-flex min-h-11 items-center font-medium wrap-anywhere text-primary underline md:min-h-10">
+              Due tomorrow: {byDay.get(tomorrow)!.map((d) => d.item.title).join(", ")} ›
+            </Link>
           )}
         </section>
-        {/* Attendance (#53, decision A3: right after Today), only when a Course is red or classes wait to be marked. */}
+        {/* Attendance (#53, decision A3: right after Today, with tomorrow), only when a Course is red or classes wait to be marked. */}
         {(dashboard.attendance.red.length > 0 || dashboard.attendance.unmarked > 0) && (
           <section aria-labelledby="attendance-heading" className="mt-6">
             <h2 id="attendance-heading" className="text-title font-semibold">Attendance</h2>

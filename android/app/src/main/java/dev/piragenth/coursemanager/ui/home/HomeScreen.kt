@@ -101,7 +101,7 @@ private fun Sections(
         for (section in dashboard.sections.distinct()) {
             when (section) {
                 "overdue" -> overdue(loaded, model, words, details)
-                "today" -> today(loaded, model, words, details) { frame.onOpen(AttendanceRoute) }
+                "today" -> today(loaded, model, words, details, frame)
                 "dueSoon" -> dueSoon(loaded, model, words, details)
                 "tbaExams" -> tbaExams(loaded, model, words, details, examsOpen) { examsOpen = !examsOpen }
                 "checkThese" -> if (dashboard.highlightedChanges.isNotEmpty()) {
@@ -135,7 +135,7 @@ private fun LazyListScope.overdue(loaded: Loaded, model: StudentViewModel, words
     deadlines("overdue", overdue, model, words, details)
 }
 
-private fun LazyListScope.today(loaded: Loaded, model: StudentViewModel, words: DateWords, details: Details, onAttendance: () -> Unit) {
+private fun LazyListScope.today(loaded: Loaded, model: StudentViewModel, words: DateWords, details: Details, frame: Frame) {
     item("today") { Heading(stringResource(R.string.today_date, words.day(model.today))) }
     val today = loaded.today(model.now)
     if (today == null) {
@@ -146,14 +146,33 @@ private fun LazyListScope.today(loaded: Loaded, model: StudentViewModel, words: 
     if (today.classes.isEmpty() && today.offDay == null) {
         item("no classes") { Text(stringResource(R.string.no_classes_today), color = Colour.MutedForeground.value) }
     }
+    tomorrow(loaded, model, words, details, frame)
     val attendance = loaded.dashboard.attendance
     if (attendance.red.isEmpty() && attendance.unmarked == 0) return
     item("attendance") { Heading(stringResource(R.string.attendance)) }
     items(attendance.red, { "attendance ${it.courseId}" }) { AttendanceRow(it) }
     item("attendance link") {
         val unmarked = attendance.unmarked
-        TextButton(onAttendance, Modifier.heightIn(min = 48.dp)) {
+        TextButton({ frame.onOpen(AttendanceRoute) }, Modifier.heightIn(min = 48.dp)) {
             Text(if (unmarked > 0) pluralStringResource(R.plurals.classes_to_mark, unmarked, unmarked) else stringResource(R.string.open_attendance))
+        }
+    }
+}
+
+/** What the Student looks for in the evening (#247). Its Deadlines are under Due soon, so here they are only named. */
+private fun LazyListScope.tomorrow(loaded: Loaded, model: StudentViewModel, words: DateWords, details: Details, frame: Frame) {
+    val date = model.today.plusDays(1)
+    val tomorrow = loaded.days[date] ?: return
+    item("tomorrow") { Heading(stringResource(R.string.tomorrow_date, words.day(date))) }
+    classes(tomorrow, loaded, model, words, details, "tomorrow")
+    if (tomorrow.classes.isEmpty() && tomorrow.offDay == null) {
+        item("no classes tomorrow") { Text(stringResource(R.string.no_classes_tomorrow), color = Colour.MutedForeground.value) }
+    }
+    val due = loaded.upcoming(model.now).filter { it.item.localDate == date && !model.isSubmitted(it.item) }
+    if (due.isEmpty()) return
+    item("due tomorrow") {
+        TextButton({ model.goTo(date); frame.onTab(Tab.Timetable) }, Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.due_tomorrow_names, due.joinToString { it.item.title }))
         }
     }
 }

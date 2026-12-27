@@ -101,5 +101,8 @@ describe("off-day endpoints", () => {
     expect((await a(dashboard.GET, "GET", "/dashboard")).json.todayOffDay).toBeNull();
     await a(offDays.POST, "POST", `/semesters/${now}/off-days`, { params: { id: now }, body: { kind: "holiday", date: today, name: "Medin Poya" } });
     expect((await a(dashboard.GET, "GET", "/dashboard")).json.todayOffDay).toEqual({ kind: "holiday", name: "Medin Poya" });
+    // and tomorrow's, in its own block (#247)
+    await a(offDays.POST, "POST", `/semesters/${now}/off-days`, { params: { id: now }, body: { kind: "holiday", date: addDays(today, 1) } });
+    expect((await a(dashboard.GET, "GET", "/dashboard")).json).toMatchObject({ todayOffDay: { name: "Medin Poya" }, tomorrowOffDay: { kind: "holiday", name: null } });
   });
 });

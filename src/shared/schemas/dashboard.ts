@@ -20,6 +20,8 @@ export const Dashboard = z.object({
   overdue: z.array(Deadline),
   todaySessions: z.array(Occurrence),
   todayOffDay: OffDayLabel.nullable(), // #45: today's Holiday or Break Week, named in the Today block
+  tomorrowSessions: z.array(Occurrence), // #247
+  tomorrowOffDay: OffDayLabel.nullable(),
   attendance: z.object({ unmarked: z.number().int(), red: z.array(AttendanceSummary) }), // #53
   upcoming: z.array(Deadline),
   tbaExams: z.array(Exam),

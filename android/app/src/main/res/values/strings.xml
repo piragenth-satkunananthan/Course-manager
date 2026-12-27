@@ -42,6 +42,7 @@
     <string name="today">Today</string>
     <string name="tomorrow">Tomorrow</string>
     <string name="today_date">Today · %s</string>
+    <string name="tomorrow_date">Tomorrow · %s</string>
     <string name="due_soon">Due soon (next %s)</string>
     <string name="nothing_due">Nothing due in the next %s.</string>
     <plurals name="days">
@@ -78,6 +79,7 @@
     </plurals>
     <string name="due_today">Due today</string>
     <string name="due_tomorrow">Due tomorrow</string>
+    <string name="due_tomorrow_names">Due tomorrow: %s</string>
     <string name="submitted">Submitted</string>
     <string name="mark_submitted">Mark %s submitted</string>
     <string name="ticked">Marked %s submitted</string>
@@ -160,6 +162,7 @@
 
     <!-- Today's classes and Attendance -->
     <string name="no_classes_today">No classes today.</string>
+    <string name="no_classes_tomorrow">No classes tomorrow.</string>
     <string name="no_classes_because">%s. No classes.</string>
     <string name="no_other_classes_because">%s. No other classes.</string>
     <string name="holiday">Holiday</string>

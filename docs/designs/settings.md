@@ -44,7 +44,7 @@ Each section saves on its own with a Save button (U7 conflict rule) and shows "S
 | Defaults | Week starts on | Monday / Sunday | Monday |
 | Defaults | Time format | 24-hour (14:00) / 12-hour (2:00 pm) | 24-hour |
 | Dashboard | Due soon covers | the next 3–30 days | 14 days |
-| Dashboard | Sections | show/hide and order: Overdue, Today, Due soon, TBA Exams, Check these, Recent changes | all shown, today's order |
+| Dashboard | Sections | show/hide and order: Overdue, Today and tomorrow (#247), Due soon, TBA Exams, Check these, Recent changes | all shown, today's order |
 
 ## Rules
 

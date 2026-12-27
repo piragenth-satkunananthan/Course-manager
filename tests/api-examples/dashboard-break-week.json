@@ -5,6 +5,11 @@
     "kind": "break_week",
     "name": null
   },
+  "tomorrowSessions": [],
+  "tomorrowOffDay": {
+    "kind": "break_week",
+    "name": null
+  },
   "attendance": {
     "unmarked": 0,
     "red": []
