@@ -43,7 +43,7 @@ export async function search(studentId: string, q: string): Promise<SearchResult
     .innerJoin(course, eq(course.id, assignment.courseId))
     .innerJoin(semester, eq(semester.id, course.semesterId))
     .where(and(eq(assignment.studentId, studentId), isNull(assignment.deletedAt), titleMatch(assignment.title)))
-    .orderBy(desc(assignment.createdAt))
+    .orderBy(desc(assignment.createdAt), desc(assignment.id))
     .limit(LIMIT);
 
   const exams = await db
@@ -52,7 +52,7 @@ export async function search(studentId: string, q: string): Promise<SearchResult
     .innerJoin(course, eq(course.id, exam.courseId))
     .innerJoin(semester, eq(semester.id, course.semesterId))
     .where(and(eq(exam.studentId, studentId), isNull(exam.deletedAt), titleMatch(exam.title)))
-    .orderBy(desc(exam.createdAt))
+    .orderBy(desc(exam.createdAt), desc(exam.id))
     .limit(LIMIT);
 
   const notes = await db
@@ -61,7 +61,7 @@ export async function search(studentId: string, q: string): Promise<SearchResult
     .innerJoin(course, eq(course.id, note.courseId))
     .innerJoin(semester, eq(semester.id, course.semesterId))
     .where(and(eq(note.studentId, studentId), ...pats.map((p) => or(ilike(note.title, p), ilike(note.bodyText, p)))))
-    .orderBy(desc(sql`(${titleMatch(note.title)})`), desc(note.updatedAt))
+    .orderBy(desc(sql`(${titleMatch(note.title)})`), desc(note.updatedAt), desc(note.id))
     .limit(LIMIT);
 
   return {
