@@ -10,7 +10,9 @@ import dev.piragenth.coursemanager.session.Sessions
 import dev.piragenth.coursemanager.waitUntil
 import java.io.File
 import java.io.RandomAccessFile
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -163,7 +165,7 @@ class StoredFilesTest {
     @Test
     fun `a download that ends after sign-out leaves nothing for the next Student`() {
         start()
-        server.sendFile(bytes) { bodyDelay(500, TimeUnit.MILLISECONDS) }
+        server.sendFile(bytes) { bodyDelay(5, TimeUnit.SECONDS) } // longer than a slow machine takes to sign out
         runBlocking {
             val result = async(Dispatchers.Default) { server.parts.files.fetch(pdf) {} }
             waitUntil("it is on its way") { server.other.requestCount == 1 }
@@ -171,6 +173,30 @@ class StoredFilesTest {
             server.signedIn()
             assertNull(result.await())
         }
+        assertEquals(emptyList<File>(), server.openedFiles)
+    }
+
+    @Test
+    fun `signing out while the file arrives isn't taken for a full phone`() {
+        start()
+        server.sendFile(bytes)
+        val sessions = server.parts.sessions
+        val session = checkNotNull(sessions.session)
+        var leaving: Thread? = null
+        // Signing out erases the folder first, so there is no space to measure, and ends the session a moment later.
+        val files = StoredFiles(server.parts.api, sessions, OpenedFiles(server.openedFolder), server.http, free = {
+            val erasing = CountDownLatch(1)
+            leaving = leaving ?: thread {
+                synchronized(sessions) {
+                    erasing.countDown()
+                    Thread.sleep(300)
+                    sessions.signedOut(session)
+                }
+            }.also { erasing.await() }
+            0
+        })
+        assertNull(runBlocking { files.fetch(pdf) {} })
+        leaving?.join()
         assertEquals(emptyList<File>(), server.openedFiles)
     }
 
