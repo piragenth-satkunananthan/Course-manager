@@ -4,6 +4,7 @@ import { Header, Pager } from "@/components/app/timetable-header";
 import { calendarHref } from "@/lib/deadline-date";
 import { formatMonth } from "@/lib/format";
 import { getMonth } from "@/server/data/calendar";
+import { offDaysAround } from "@/server/data/off-days";
 import { getPrefs } from "@/server/data/settings";
 import { weekStartOf } from "@/server/domain/defaults";
 import { listCourseOptions } from "@/server/data/courses";
@@ -24,10 +25,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const [data, courses, { weekStart }] = await Promise.all([getMonth(studentId, month), listCourseOptions(studentId), getPrefs(studentId)]);
   const selected = day && data.days.some((d) => d.date === day) ? day : null;
   const focus = selected ?? (today.startsWith(month) ? today : `${month}-01`);
+  const holidays = await offDaysAround(studentId, focus);
   const thisMonth = today.slice(0, 7);
   return (
     <>
-      <Header courses={courses} date={focus} view="month" hrefs={{ day: `/timetable?view=day&date=${focus}`, week: `/timetable?view=week&week=${weekStartOf(focus, weekStart)}`, month: calendarHref(month) }} />
+      <Header courses={courses} date={focus} holidays={holidays} view="month" hrefs={{ day: `/timetable?view=day&date=${focus}`, week: `/timetable?view=week&week=${weekStartOf(focus, weekStart)}`, month: calendarHref(month) }} />
       <Pager
         label={formatMonth(month)}
         prev={calendarHref(addMonths(month, -1))} prevLabel="Previous month" next={calendarHref(addMonths(month, 1))} nextLabel="Next month"

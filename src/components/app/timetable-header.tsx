@@ -2,8 +2,10 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import type { OffDay, Semester } from "@/shared/schemas/semester";
 import type { CourseOption } from "./form";
 import { AddExtraClass } from "./occurrence";
+import { AddHoliday } from "./off-days-dialog";
 import { type View, ViewSwitch } from "./view-switch";
 
 const nav = "inline-flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-muted md:size-10";
@@ -25,13 +27,16 @@ export function Pager({ label, prev, next, prevLabel, nextLabel, home, homeLabel
   );
 }
 
-export function Header({ courses, date, view, hrefs }: { courses: CourseOption[]; date: string; view: View; hrefs: Record<View, string> }) {
+type HeaderProps = { courses: CourseOption[]; date: string; holidays: { semester: Semester; offDays: OffDay[] } | null; view: View; hrefs: Record<View, string> };
+
+export function Header({ courses, date, holidays, view, hrefs }: HeaderProps) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-4">
       <h1 className="text-2xl font-bold md:text-display">Timetable</h1>
       <div className="flex flex-wrap items-center gap-2">
         <ViewSwitch view={view} hrefs={hrefs} />
         {courses.length > 0 && <AddExtraClass courses={courses} date={date} />}
+        {holidays && <AddHoliday {...holidays} date={date} />}
       </div>
     </div>
   );
