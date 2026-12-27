@@ -1,0 +1,10 @@
+{
+  "error": {
+    "code": "VALIDATION",
+    "message": "Check the highlighted fields",
+    "requestId": "00000000-0000-4000-8000-000000000000",
+    "fieldErrors": {
+      "recording": "Choose another name. Zoom shows these words on its own screens, and the recorder would mix them up"
+    }
+  }
+}

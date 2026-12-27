@@ -1,5 +1,7 @@
 package dev.piragenth.coursemanager.ui.settings
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,11 +17,15 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Recording settings: each choice is saved at once, as on the website. In memory only (A9). */
+/** Recording settings: each choice is saved at once, as on the website, and the typed name with its button. In memory only (A9). */
 class RecordingSettingsViewModel(private val api: ApiClient) : ViewModel() {
     /** What the server has. Null until it is read. */
     var picture by mutableStateOf<RecordingSettings.Picture?>(null)
         private set
+    /** The name being typed: the server's until it is changed. */
+    val name = TextFieldState()
+    val nameChanged get() = picture.let { it != null && name.text.trim().toString() != it.name }
+
     var saving by mutableStateOf(false)
         private set
 
@@ -44,7 +50,7 @@ class RecordingSettingsViewModel(private val api: ApiClient) : ViewModel() {
         reading = viewModelScope.launch {
             when (val reply = api.get<RecordingSettings>("/settings")) {
                 is ApiResult.Ok -> {
-                    picture = reply.value.recording
+                    show(reply.value.recording, keepTyped = nameChanged)
                     problem = null
                 }
                 is ApiResult.Refused -> problem = reply
@@ -53,6 +59,13 @@ class RecordingSettingsViewModel(private val api: ApiClient) : ViewModel() {
             }
         }
     }
+
+    private fun show(now: RecordingSettings.Picture, keepTyped: Boolean) {
+        picture = now
+        if (!keepTyped) name.setTextAndPlaceCursorAtEnd(now.name)
+    }
+
+    fun saveName() = save(RecordingChange.Part(name = name.text.toString()))
 
     fun save(change: RecordingChange.Part) {
         if (!canChange) return
@@ -65,7 +78,7 @@ class RecordingSettingsViewModel(private val api: ApiClient) : ViewModel() {
             saving = false
             when (reply) {
                 is ApiResult.Ok -> {
-                    picture = reply.value.recording
+                    show(reply.value.recording, keepTyped = nameChanged && change.name == null)
                     saved = true
                 }
                 is ApiResult.Refused -> notice = FormNotice.Refused(reply.error?.fieldErrors?.values?.firstOrNull() ?: reply.error?.message)

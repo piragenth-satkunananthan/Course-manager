@@ -93,6 +93,7 @@ class RecordedRequestsTest {
             path == "/api/auth/sign-out" -> 200 to """{"success":true}"""
             path.startsWith("/api/v1/calendar?month=") -> 200 to example("calendar-${path.substringAfter("=")}")
             path == PretendServer.SETTINGS && body.orEmpty().contains("\"digestOn\":true") -> 200 to example("settings-reminders")
+            path == PretendServer.SETTINGS && body.orEmpty().contains("\"name\"") -> 200 to example("settings-recorder-name")
             path == PretendServer.SETTINGS && body.orEmpty().contains("\"recording\"") -> 200 to example("settings-recording")
             path == PretendServer.SETTINGS -> 200 to example("settings-resumed")
             path == PretendServer.OLDER -> 200 to example("activity-older")
@@ -274,6 +275,7 @@ class RecordedRequestsTest {
         wait("the recording settings") { model.picture != null }
         for (fps in listOf(25, 15)) save(RecordingChange.Part(fps = fps))
         for (quality in listOf("small", "high", "standard")) save(RecordingChange.Part(quality = quality))
+        save(RecordingChange.Part(name = "Kavin (recorder)"))
     }
 
     /** Every change to one class, each on a class that no other one of them changes. */

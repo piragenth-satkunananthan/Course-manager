@@ -35,7 +35,8 @@
   },
   "recording": {
     "fps": 15,
-    "quality": "standard"
+    "quality": "standard",
+    "name": "Example Student"
   },
   "setupStep": null
 }

@@ -56,6 +56,7 @@ Each section saves on its own with a Save button (U7 conflict rule) and shows "S
 - **Default due time:** applies to new Assignments only (from the AI and the Add form); existing ones keep their times. It is filled in when such an Assignment is created with no time; the AI prompt is unchanged, so no eval runs (product owner, 2026-11-26). "None" keeps the original meaning: no time stored, counted as 23:59.
 - **Week starts on and time format:** display only: the week grid, the month view, the Deadlines lists' "This week", and times in the app and in emails. Date pickers are the browser's own and follow it. Data is unchanged.
 - **Recording settings (#232):** one choice for every Course, saved at once, used from the next class given to the recorder. The recorder takes only these values and records anything else as Standard. The chat can't change them.
+- **Name in Zoom (#236; spec #124, D7):** the name the recorder joins with, until one is typed the account's own. `(recorder)` is always added, so the class can see what it is, and a typed one is taken off first. 1–40 characters in any script. Refused: invisible characters (they could turn the text after them around), and the phrases the recorder tells Zoom's screens apart by, because its own name is on those screens (a test compares the list with `recorder/lib.sh`). It goes with the class, so a class the recorder already has keeps the old name.
 - **Dashboard sections:** Overdue can be moved but not hidden (it's how missed deadlines show).
 
 ### The AI key and model (security; needs ADR-0007)

@@ -1,28 +1,40 @@
 package dev.piragenth.coursemanager.ui.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.piragenth.coursemanager.R
@@ -33,6 +45,7 @@ import dev.piragenth.coursemanager.ui.Notice
 import dev.piragenth.coursemanager.ui.NoticeAction
 import dev.piragenth.coursemanager.ui.Pick
 import dev.piragenth.coursemanager.ui.Small
+import dev.piragenth.coursemanager.ui.TextArea
 import dev.piragenth.coursemanager.ui.problemText
 import dev.piragenth.coursemanager.ui.theme.Colour
 
@@ -44,6 +57,10 @@ private val QUALITY = listOf("small" to R.string.quality_small, "standard" to R.
 fun RecordingSettingsScreen(model: RecordingSettingsViewModel, onBack: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
     val scroll = rememberScrollState()
+    val keyboard = LocalSoftwareKeyboardController.current
+    var leaving by remember { mutableStateOf(false) }
+    val leave = { if (model.saving) Unit else if (model.nameChanged) leaving = true else onBack() }
+    BackHandler(model.saving || model.nameChanged, leave)
     LifecycleStartEffect(Unit) {
         model.load()
         onStopOrDispose {}
@@ -60,7 +77,7 @@ fun RecordingSettingsScreen(model: RecordingSettingsViewModel, onBack: () -> Uni
         topBar = {
             // Not a TopAppBar: that has one line, too short for large text.
             Row(Modifier.statusBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onBack) { Icon(painterResource(R.drawable.ic_arrow_left), stringResource(R.string.back)) }
+                IconButton(leave) { Icon(painterResource(R.drawable.ic_arrow_left), stringResource(R.string.back)) }
                 Text(stringResource(R.string.recording_settings), Modifier.weight(1f).padding(vertical = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             }
         },
@@ -86,7 +103,28 @@ fun RecordingSettingsScreen(model: RecordingSettingsViewModel, onBack: () -> Uni
                 Pick(R.string.smoothness, smoothness.find { it.first == picture.fps }?.second, smoothness, null, model.canChange) { model.save(RecordingChange.Part(fps = it)) }
                 Pick(R.string.picture_quality, quality.find { it.first == picture.quality }?.second, quality, null, model.canChange) { model.save(RecordingChange.Part(quality = it)) }
                 Small(stringResource(R.string.recording_settings_text))
+                TextArea(
+                    model.name, R.string.zoom_name, error = null, help = stringResource(R.string.zoom_name_text, picture.name), enabled = model.canChange,
+                    keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                )
+                OutlinedButton(
+                    onClick = {
+                        keyboard?.hide() // or it covers the message
+                        model.saveName()
+                    },
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    enabled = model.canChange && model.nameChanged,
+                    shape = MaterialTheme.shapes.medium,
+                ) { Text(stringResource(R.string.save_name)) }
             }
         }
+    }
+    if (leaving) {
+        AlertDialog(
+            onDismissRequest = { leaving = false },
+            title = { Text(stringResource(R.string.leave_unsaved)) },
+            dismissButton = { TextButton({ leaving = false }) { Text(stringResource(R.string.keep_editing)) } },
+            confirmButton = { TextButton(onBack) { Text(stringResource(R.string.discard_confirm)) } },
+        )
     }
 }

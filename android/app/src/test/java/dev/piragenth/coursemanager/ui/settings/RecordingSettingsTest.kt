@@ -6,7 +6,9 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.Lifecycle
 import dev.piragenth.coursemanager.PretendServer.Companion.SETTINGS
 import dev.piragenth.coursemanager.example
@@ -21,7 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** App settings → Recording settings: the website's two choices, each saved at once (#232). */
+/** App settings → Recording settings: the website's two choices, each saved at once (#232), and the name in Zoom (#236). */
 @RunWith(RobolectricTestRunner::class)
 class RecordingSettingsTest : OpenedApp() {
     private fun open(settings: String = example("settings-resumed")) {
@@ -84,6 +86,57 @@ class RecordingSettingsTest : OpenedApp() {
     fun `a value it doesn't know isn't shown as another one`() {
         open(example("settings-resumed").replace("\"fps\": 15", "\"fps\": 60"))
         assertShows("Smoothness", "Choose")
+    }
+
+    private fun typeName(name: String) = screen.onNode(hasSetTextAction()).performScrollTo().performTextReplacement(name)
+
+    private fun assertName(name: String) = screen.waitUntil("the name is $name", WAIT) {
+        screen.onAllNodes(hasSetTextAction() and hasText(name)).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    @Test
+    fun `the name in Zoom is sent when it is saved, and then shown as the server has it`() {
+        open()
+        assertName("Example Student")
+        assertTrue(there("The class sees “Example Student (recorder)”."))
+        screen.onNode(hasText("Save name")).performScrollTo().assertIsNotEnabled()
+        typeName("Kavin (recorder)")
+        server.answer(200, example("settings-recorder-name"))
+        screen.onNode(hasText("Save name")).performScrollTo().performClick()
+        waitFor("Saved")
+        assertSent(example("settings-recorder-name-request"))
+        assertName("Kavin")
+        assertTrue(there("The class sees “Kavin (recorder)”."))
+    }
+
+    @Test
+    fun `a name the server refuses stays in the field, with its reason`() {
+        open()
+        assertName("Example Student")
+        typeName("Waiting Room")
+        server.answer(400, example("settings-recorder-name-refused"))
+        screen.onNode(hasText("Save name")).performScrollTo().performClick()
+        waitFor("Choose another name. Zoom shows these words on its own screens, and the recorder would mix them up")
+        assertName("Waiting Room")
+    }
+
+    @Test
+    fun `a choice saved meanwhile keeps what was typed, and Back asks first`() {
+        open()
+        assertName("Example Student")
+        typeName("Kavin")
+        server.answer(200, example("settings-recording"))
+        choose("Smoothness", "Smooth (25 frames a second)")
+        waitFor("Saved")
+        assertName("Kavin")
+        screen.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitFor("Discard your changes?")
+        tap("Keep editing")
+        assertName("Kavin")
+        screen.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitFor("Discard your changes?")
+        tap("Discard")
+        waitFor("App settings")
     }
 
     @Test

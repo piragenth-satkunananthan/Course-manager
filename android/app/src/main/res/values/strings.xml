@@ -518,7 +518,10 @@
     <string name="quality_small">Small file</string>
     <string name="quality_standard">Standard</string>
     <string name="quality_high">High</string>
-    <string name="recording_no_answer">No answer from the server, so your change may not be saved. Check your connection and choose again.</string>
+    <string name="recording_no_answer">No answer from the server, so your change may not be saved. Check your connection and try again.</string>
+    <string name="zoom_name">Name in Zoom</string>
+    <string name="zoom_name_text">The class sees “%1$s (recorder)”. “(recorder)” is always added, so everyone knows what it is. A new name is used from the next class on.</string>
+    <string name="save_name">Save name</string>
 
     <string name="back">Back</string>
     <string name="open_website">Open the website</string>

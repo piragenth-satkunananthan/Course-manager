@@ -13,6 +13,7 @@ import { AppError, invalid, notFound } from "@/server/http/errors";
 import { formatDate, WEEKDAYS } from "@/lib/format";
 import type { Operation } from "@/shared/schemas/ai-ops";
 import { type OnlineLinkSet, type RecorderStatus, type RecorderUpload, zoomLinksIn } from "@/shared/schemas/online-class";
+import { recorderJoinsAs } from "@/shared/schemas/settings";
 import { log } from "@/server/log";
 import { raiseAlert } from "./alerts";
 import type * as z from "zod";
@@ -119,8 +120,8 @@ export async function takeNextClass(now: Date) {
           .onConflictDoNothing()
           .returning({ id: onlineClass.id });
     if (!taken) continue;
-    const [u] = await db.select({ name: user.name, fps: user.recordFps, quality: user.recordQuality }).from(user).where(eq(user.id, c.studentId));
-    return { id: taken.id, link: c.link, joinAs: `${u!.name} (recorder)`, courseCode: c.courseCode, kind: c.kind, date: c.date, startTime: c.startTime, endTime: c.endTime, fps: u!.fps, quality: u!.quality };
+    const [u] = await db.select({ name: user.name, recorderName: user.recorderName, fps: user.recordFps, quality: user.recordQuality }).from(user).where(eq(user.id, c.studentId));
+    return { id: taken.id, link: c.link, joinAs: recorderJoinsAs(u!.recorderName ?? u!.name), courseCode: c.courseCode, kind: c.kind, date: c.date, startTime: c.startTime, endTime: c.endTime, fps: u!.fps, quality: u!.quality };
   }
   return null;
 }

@@ -185,12 +185,21 @@ describe("the recorder API", () => {
 
   it("gives the recorder the Student's smoothness and picture quality (#232)", async () => {
     const save = (recording: object) => a(settings.PATCH, "PATCH", "/settings", { body: { recording } });
-    expect((await save({ fps: 25 })).json.recording).toEqual({ fps: 25, quality: "standard" }); // one at a time
-    expect((await save({ quality: "high" })).json.recording).toEqual({ fps: 25, quality: "high" });
+    expect((await save({ fps: 25 })).json.recording).toEqual({ fps: 25, quality: "standard", name: "Student" }); // one at a time
+    expect((await save({ quality: "high" })).json.recording).toEqual({ fps: 25, quality: "high", name: "Student" });
     for (const wrong of [{ fps: 60 }, { quality: "best" }, { crf: 1 }]) expect((await save(wrong)).status).toBe(400);
     await setLink("2026-11-12", LINK, true);
     clock("2026-11-12", "09:45");
     expect((await recorder(next.GET)).json).toMatchObject({ link: LINK, fps: 25, quality: "high" });
+  });
+
+  it("gives the recorder the name the Student chose, always with (recorder) (#236)", async () => {
+    const save = (name: unknown) => a(settings.PATCH, "PATCH", "/settings", { body: { recording: { name } } });
+    for (const wrong of ["", null, "waiting room"]) expect((await save(wrong)).json.error.fieldErrors.recording).toEqual(expect.any(String));
+    expect((await save(" Kavin  Perera (Recorder) ")).json.recording).toEqual({ fps: 15, quality: "standard", name: "Kavin Perera" });
+    await setLink("2026-11-12", LINK, true);
+    clock("2026-11-12", "09:45");
+    expect((await recorder(next.GET)).json).toMatchObject({ link: LINK, joinAs: "Kavin Perera (recorder)" });
   });
 
   it("gives out a one-class link up to 15 minutes after the start, and not later", async () => {

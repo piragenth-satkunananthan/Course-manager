@@ -43,12 +43,39 @@ export const DashboardSettings = z.object({
 });
 export type DashboardSettings = z.infer<typeof DashboardSettings>;
 
+// The name the recorder joins Zoom with (spec #124, D7). "(recorder)" is added to it, so the class can always see what it is.
+export const recorderJoinsAs = (name: string) => `${name} (recorder)`;
+/** What the recorder looks for on Zoom's screens (recorder/lib.sh, classify; agent.sh, press_audio). Its own name is on them too. */
+export const ZOOM_SAYS = [
+  "(meeting has been ended|meeting has ended|ended by (the )?host)",
+  "(removed you|been removed|removed from (the|this) meeting)",
+  "(waiting room|let you in|let them know you)",
+  "(waiting for the host|host to start|not started|hasn.t started)",
+  "join with computer",
+  "(turn off my video|video preview)",
+  "(join a meeting|sign in)",
+  "join with",
+];
+const zoomSays = new RegExp(ZOOM_SAYS.join("|"), "i");
+export const RecorderName = z
+  .string({ error: "Enter a name" })
+  .transform((s) => s.replace(/\s+/g, " ").replace(/( ?\( ?recorder ?\))+ ?$/i, "").trim())
+  .pipe(
+    z
+      .string()
+      .regex(/[\p{L}\p{N}]/u, "Enter a name")
+      .max(40, "Use 40 characters or fewer")
+      .refine((s) => !/(?![\u200c\u200d])\p{C}/u.test(s), "Remove the invisible characters") // the two joiners belong to Sinhala, Tamil and Arabic
+      .refine((s) => !zoomSays.test(s), "Choose another name. Zoom shows these words on its own screens, and the recorder would mix them up"),
+  );
+
 // How online classes are recorded. The recorder knows the same values (recorder/lib.sh, picture_args).
 export const RECORDING_FPS = [15, 25] as const;
 export const RECORDING_QUALITIES = ["small", "standard", "high"] as const;
 export const RecordingSettings = z.object({
   fps: oneOf(RECORDING_FPS, "Choose one of the listed choices"),
   quality: z.enum(RECORDING_QUALITIES, { error: "Choose one of the listed choices" }),
+  name: z.string(), // without "(recorder)"; the account's name until one is chosen
 });
 export type RecordingSettings = z.infer<typeof RecordingSettings>;
 
@@ -62,7 +89,7 @@ export const SettingsUpdate = z
     alertsOff: z.array(z.enum(ALERT_GROUP_IDS, { error: "Choose from the listed alerts" })),
     dashboard: DashboardSettings.strict().partial(),
     defaults: DefaultsSettings.strict().partial(),
-    recording: RecordingSettings.strict().partial(),
+    recording: RecordingSettings.extend({ name: RecorderName }).strict().partial(),
     // The setup wizard (#63): 2-5 is Next, null is Finish or Skip setup, 1 is "Set up a new Semester".
     setupStep: z.number().int().min(1).max(5).nullable(),
   })
