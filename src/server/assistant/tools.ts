@@ -36,11 +36,13 @@ const MAX_ROWS = 60;
 const NOTE_CHARS = 6_000;
 const tidy = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 const day = (d: string) => formatDate(d, { year: true }); // with its weekday: the AI must not work one out
-/** What a group message last changed on it. Not its text (that is `whatsapp`, after which every change waits for Apply), and a short name. */
+/** A name someone else chose, on one line and short, so it has no room for orders to the AI. */
+const theirName = (s: string, max: number) => s.replace(/[\p{C}\p{Z}]+/gu, " ").trim().slice(0, max);
+/** What a group message last changed on it. Not its text (that is `whatsapp`, after which every change waits for Apply), and short names. */
 const fromWhatsApp = (c?: { what: string; saidBy: string | null; group: string; sentAt: Date }) => {
   if (!c) return {};
   const at = instantToLocal(c.sentAt);
-  return { fromWhatsApp: { change: c.what, saidBy: c.saidBy?.slice(0, 40) ?? "not known", group: c.group, sent: `${day(at.date)} ${at.time}` } };
+  return { fromWhatsApp: { change: c.what, saidBy: theirName(c.saidBy ?? "", 40) || "not known", group: theirName(c.group, 60), sent: `${day(at.date)} ${at.time}` } };
 };
 const rows = <T>(all: T[]) => ({ rows: all.slice(0, MAX_ROWS), ...(all.length > MAX_ROWS ? { notShown: all.length - MAX_ROWS } : {}) });
 
