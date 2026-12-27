@@ -13,8 +13,10 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import dev.piragenth.coursemanager.EMAIL
@@ -24,6 +26,7 @@ import dev.piragenth.coursemanager.PretendServer.Companion.SETTINGS
 import dev.piragenth.coursemanager.SET_COOKIE
 import dev.piragenth.coursemanager.example
 import dev.piragenth.coursemanager.ui.App
+import dev.piragenth.coursemanager.ui.home.HOME_LIST
 import dev.piragenth.coursemanager.ui.theme.AppTheme
 import java.util.TimeZone
 import kotlinx.serialization.json.Json
@@ -341,6 +344,7 @@ class AssignmentFormTest {
         screen.onNodeWithContentDescription("Refresh").performClick()
         waitFor("Offline.")
         screen.onNodeWithContentDescription("Add").assertDoesNotExist()
+        screen.onNodeWithTag(HOME_LIST).performScrollToNode(hasText("Group report")) // under tomorrow's classes and the notice
         screen.onAllNodesWithText("Group report")[0].performClick()
         waitFor("Changes are off until you're connected.")
         for (button in listOf("Edit", "Delete")) screen.onNodeWithText(button).assert(isNotEnabled())
