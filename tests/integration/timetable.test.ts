@@ -141,6 +141,19 @@ describe("the dashboard", () => {
     // only this Course's: another test seeds a class on a fixed date, which may be today
     expect(d.todaySessions.filter((s: { courseCode: string }) => s.courseCode === "NOW1")).toMatchObject([{ courseCode: "NOW1", date: today, kind: "lab", status: "normal" }]);
   });
+
+  it("lists tomorrow's classes, also a cancelled one, and none past the Semester's end (#247)", async () => {
+    const [today, tomorrow] = [todayIn(), addDays(todayIn(), 1)];
+    const sem = (await a(semesters.POST, "POST", "/semesters", { body: { name: "Now", startDate: addDays(today, -7), endDate: tomorrow } })).json;
+    const cid = (await a(courses.POST, "POST", "/courses", { body: { semesterId: sem.id, code: "NOW2", name: "Now", colour: "pink" } })).json.id;
+    const lab = (await a(classSessions.POST, "POST", `/courses/${cid}/class-sessions`, { params: { id: cid }, body: { kind: "lab", weekday: weekdayOf(tomorrow), startTime: "08:00", endTime: "10:00" } })).json;
+    const mine = async () => (await a(dashboard.GET, "GET", "/dashboard")).json.tomorrowSessions.filter((s: { courseCode: string }) => s.courseCode === "NOW2");
+    expect(await mine()).toMatchObject([{ date: tomorrow, startTime: "08:00", status: "normal" }]);
+    await a(changes.POST, "POST", "/session-changes", { body: { kind: "cancel", classSessionId: lab.id, date: tomorrow } });
+    expect(await mine()).toMatchObject([{ status: "cancelled" }]);
+    await pool.query("update semester set end_date = $1 where id = $2", [today, sem.id]);
+    expect(await mine()).toEqual([]);
+  });
 });
 
 describe("every 2 weeks and from week N (#46)", () => {
