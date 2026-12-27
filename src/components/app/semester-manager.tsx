@@ -67,7 +67,8 @@ export function SemesterManager({ semesters, offDays, inSettings }: { semesters:
   async function setUpNew() {
     const res = await apiFetch("/settings", { method: "PATCH", body: { setupStep: 1 } });
     if (!res.ok) return toastApiError(res.error);
-    router.push("/setup?step=1");
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load, so the browser asks when a setting above isn't saved (#242)
+    window.location.assign("/setup?step=1");
   }
 
   return (

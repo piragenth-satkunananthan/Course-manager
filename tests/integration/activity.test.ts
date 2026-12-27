@@ -5,6 +5,8 @@ import * as assignment from "@/app/api/v1/assignments/[id]/route";
 import * as assignments from "@/app/api/v1/assignments/route";
 import * as batchUndo from "@/app/api/v1/ai-batches/[id]/undo/route";
 import * as undo from "@/app/api/v1/auto-changes/[id]/undo/route";
+import * as autoChanges from "@/app/api/v1/auto-changes/route";
+import * as classSessions from "@/app/api/v1/courses/[id]/class-sessions/route";
 import * as courses from "@/app/api/v1/courses/route";
 import * as dashboard from "@/app/api/v1/dashboard/route";
 import * as exams from "@/app/api/v1/exams/route";
@@ -12,8 +14,10 @@ import * as dismiss from "@/app/api/v1/possibly-missed/[id]/dismiss/route";
 import * as resolve from "@/app/api/v1/unknown-courses/[id]/resolve/route";
 import * as semesters from "@/app/api/v1/semesters/route";
 import type { AiContext } from "@/server/ai/context";
+import { runTool, startAsk } from "@/server/assistant/tools";
 import { loadKey } from "@/server/crypto";
 import { pool } from "@/server/db/client";
+import { addDays, weekdayOf, todayIn } from "@/server/domain/time";
 import { aiTick } from "../../src/worker/ai/batcher";
 import type { AiClient } from "../../src/worker/ai/nim-client";
 import { Ingest } from "../../src/worker/whatsapp/ingest";
@@ -123,6 +127,47 @@ describe("Undo", () => {
     const [change] = await feed();
     expect((await b(undo.POST, "POST", `/auto-changes/${change.id}/undo`, { params: { id: change.id } })).status).toBe(404);
     expect((await b(activity.GET, "GET", "/activity")).json.items).toEqual([]);
+  });
+});
+
+describe("what WhatsApp changed on one item (#241, #244)", () => {
+  const changes = async (who: typeof a, entityId: string) => (await who(autoChanges.GET, "GET", `/auto-changes?entityId=${entityId}`)).json;
+  const looked = async (tool: string, q: object) => {
+    const [{ id: studentId }] = (await pool.query("select id from \"user\" where email = 'a@example.com'")).rows;
+    const r = await runTool(await startAsk(studentId, new Date("2026-11-20T04:30:00Z")), tool, JSON.stringify(q));
+    if ("problem" in r) throw new Error(r.problem);
+    return r.data as { assignments: { rows: object[] }; exams: { rows: object[] }; classes: { rows: object[] } };
+  };
+
+  it("an Assignment the Student added keeps the message that moved it, until that is undone", async () => {
+    const { id } = (await a(assignments.POST, "POST", "/assignments", { body: { courseId, title: "Lab 4", dueDate: "2026-11-24" } })).json;
+    expect(await changes(a, id)).toEqual([]);
+    expect((await looked("deadlines", {})).assignments.rows[0]).not.toHaveProperty("fromWhatsApp");
+    await announce("Lab 4 is now due 27th", () => ({ op: "update_assignment", assignmentId: id, fields: { dueDate: "2026-11-27" } }));
+    const [change] = await changes(a, id);
+    expect(change).toMatchObject({ entityId: id, canUndo: true, sources: [{ senderName: "Kasun", groupSubject: "CS2010 group", text: "Lab 4 is now due 27th" }] });
+    expect((await looked("deadlines", {})).assignments.rows[0]).toMatchObject({ title: "Lab 4", fromWhatsApp: { change: change.summary, saidBy: "Kasun", group: "CS2010 group", sent: expect.any(String) } });
+    expect(JSON.stringify(await looked("deadlines", {}))).not.toContain("is now due 27th"); // the message itself is for `whatsapp`
+    expect(await changes(b, id)).toEqual([]); // another Student's
+    await a(undo.POST, "POST", `/auto-changes/${change.id}/undo`, { params: { id: change.id } });
+    expect(await changes(a, id)).toEqual([]);
+    expect((await looked("deadlines", {})).assignments.rows[0]).not.toHaveProperty("fromWhatsApp");
+  });
+
+  it("a cancelled class says who cancelled it", async () => {
+    // The AI only cancels a class that is still ahead, so this Semester is around today.
+    const [week1, week2] = [addDays(todayIn(), 3), addDays(todayIn(), 10)];
+    await pool.query("update semester set start_date = $1, end_date = $2 where id = $3", [addDays(todayIn(), -30), addDays(todayIn(), 60), semesterId]);
+    const lecture = (await a(classSessions.POST, "POST", `/courses/${courseId}/class-sessions`, { params: { id: courseId }, body: { kind: "lecture", weekday: weekdayOf(week1), startTime: "08:00", endTime: "10:00" } })).json;
+    await announce("No DS that day", () => ({ op: "cancel_occurrence", classSessionId: lecture.id, date: week2 }));
+    const { classes } = await looked("timetable", { from: week1, to: week2 });
+    expect(classes.rows).toMatchObject([{ status: "normal" }, { status: "cancelled", fromWhatsApp: { saidBy: "Kasun", group: "CS2010 group" } }]);
+    expect(classes.rows[0]).not.toHaveProperty("fromWhatsApp");
+    // The weekly class came from the group too, but a week the Student cancelled is their own doing.
+    await pool.query("update auto_change set entity_type = 'class_session', entity_id = $1", [lecture.id]);
+    const own = await looked("timetable", { from: week1, to: week2 });
+    expect(own.classes.rows).toMatchObject([{ status: "normal", fromWhatsApp: { saidBy: "Kasun" } }, { status: "cancelled" }]);
+    expect(own.classes.rows[1]).not.toHaveProperty("fromWhatsApp");
   });
 });
 

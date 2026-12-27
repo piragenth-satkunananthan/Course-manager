@@ -76,6 +76,23 @@ async function toItems(changes: Change[]): Promise<AutoChangeItem[]> {
 export const listAutoChanges = async (studentId: string, where?: SQL) =>
   toItems(await db.select().from(autoChange).where(and(eq(autoChange.studentId, studentId), where)).orderBy(desc(autoChange.createdAt), autoChange.id)); // those of one batch can have the same moment
 
+/** What WhatsApp changed on one item and wasn't undone, newest first (#241). */
+export const changesTo = (studentId: string, entityId: string) => listAutoChanges(studentId, and(eq(autoChange.entityId, entityId), isNull(autoChange.undoneAt)));
+
+/** The last such change of each item, with who said it, for the Assistant (#244). Not the message: `whatsapp` looks that up. */
+export async function lastChangesTo(studentId: string, entityIds: string[]) {
+  if (!entityIds.length) return new Map<string, never>();
+  const rows = await db
+    .selectDistinctOn([autoChange.entityId], { entityId: autoChange.entityId, what: autoChange.summary, saidBy: inboxMessage.senderName, group: waGroup.subject, sentAt: inboxMessage.sentAt })
+    .from(autoChange)
+    .innerJoin(autoChangeSource, eq(autoChangeSource.autoChangeId, autoChange.id))
+    .innerJoin(inboxMessage, eq(inboxMessage.id, autoChangeSource.inboxMessageId))
+    .innerJoin(waGroup, eq(waGroup.id, inboxMessage.waGroupId))
+    .where(and(eq(autoChange.studentId, studentId), isNull(autoChange.undoneAt), inArray(autoChange.entityId, entityIds)))
+    .orderBy(autoChange.entityId, desc(autoChange.createdAt), desc(inboxMessage.sentAt));
+  return new Map(rows.map((r) => [r.entityId, r]));
+}
+
 /** The dashboard's Check these (risky, not undone, 7 days; U3) and Recent changes (48 hours). */
 export async function dashboardChanges(studentId: string, now: Date) {
   const [highlighted, recent] = await Promise.all([

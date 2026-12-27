@@ -253,7 +253,7 @@ class EveryLookTest(private val dark: Boolean, private val textSize: Float) {
         waitFor("WhatsApp disconnected since 09:45. New announcements aren't being read.")
         openTimetable()
         for (tab in listOf("Home", "Deadlines")) check("timetable-tabs", tab)
-        checkList(TIMETABLE_LIST, "timetable", "EX2060 Lab", "EX2070 Tutorial", "EX2050 Lecture", "Example Holiday (Holiday). No classes.", "Due", "Group report")
+        checkList(TIMETABLE_LIST, "timetable", "EX2060 Lab", "EX2070 Tutorial", "EX2050 Lecture", "Example Holiday (Holiday). No other classes.", "Due", "Group report")
         repeat(2) { screen.onNodeWithContentDescription("Next day").performClick() }
         check("timetable-empty", "Sat 21 Nov", "Today", "No classes on Sat 21 Nov.")
         server.pages[PretendServer.calendar("2026-12")] = server.page(500)

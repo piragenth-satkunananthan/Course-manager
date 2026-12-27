@@ -5,6 +5,7 @@ import * as z from "zod";
 import { SESSION_KIND_LABEL, WEEKDAYS } from "@/lib/format";
 import { attendanceKey } from "@/lib/occurrence-key";
 import { listAssignments, listExams } from "@/server/data/assessments";
+import { offDaysIn } from "@/server/data/off-days";
 import { getOccurrences, lastMarkOf, listClassSessions } from "@/server/data/timetable";
 import { titleKey } from "@/server/domain/auto-change";
 import { canMark } from "@/server/domain/occurrences";
@@ -30,6 +31,11 @@ function looksLike(a: string, b: string) {
   if (numbers(a) && numbers(b) && numbers(a) !== numbers(b)) return false;
   const telling = (t: string) => words(t).filter((w) => w.length >= 3 && !/^(exam|examination|test|semester|the|for|\d+)$/.test(w)).map((w) => w.slice(0, 3));
   return telling(a).some((w) => telling(b).includes(w));
+}
+/** ", a Holiday (Poya day)" when no weekly class meets that day, to be said and applied by the Student (#245); or nothing. */
+async function dayOff(ask: Ask, date: string) {
+  const off = (await offDaysIn(ask.studentId, date, date))[date];
+  return off ? `, ${off.kind === "holiday" ? "a Holiday" : "in a Break Week"}${off.name ? ` (${off.name})` : ""}` : "";
 }
 const mine = (ask: Ask) => new Set(ask.courses.map((c) => c.id));
 
@@ -147,14 +153,15 @@ export const CHANGE_TOOLS: Record<string, ChangeTool> = {
         if (q.newStart) throw new ToolProblem("Not done: give the new end time too. Keep the class's length unless the Student said otherwise.");
         move.newEnd = o.endTime;
       }
-      const says = move ? `${className(o)} moved to ${short(move.newDate)} ${move.newStart}–${move.newEnd}${move.newLocation ? `, ${move.newLocation}` : ""}` : `${className(o)} cancelled`;
+      const off = move && move.newDate !== o.date ? await dayOff(ask, move.newDate) : "";
+      const says = move ? `${className(o)} moved to ${short(move.newDate)} ${move.newStart}–${move.newEnd}${move.newLocation ? `, ${move.newLocation}` : ""}${off}` : `${className(o)} cancelled`;
       if (o.status === "extra" && !move) return only([{ step: { do: "delete", type: "session_change", id: o.sessionChangeId!, version: o.sessionChangeVersion! }, says }]);
       if (o.sessionChangeId)
-        return only([{ step: { do: "update_change", id: o.sessionChangeId, version: o.sessionChangeVersion!, set: move ? { ...(o.status !== "extra" && { kind: "reschedule" as const }), ...(move as { newEnd: string } & typeof move) } : { kind: "cancel" } }, says }]);
+        return only([{ step: { do: "update_change", id: o.sessionChangeId, version: o.sessionChangeVersion!, set: move ? { ...(o.status !== "extra" && { kind: "reschedule" as const }), ...(move as { newEnd: string } & typeof move) } : { kind: "cancel" } }, says }], !!off);
       const base = { classSessionId: o.classSessionId, date: o.originalDate ?? o.date };
       const input = SessionChangeCreate.safeParse(move ? { kind: "reschedule", ...base, ...move } : { kind: "cancel", ...base });
       if (!input.success) throw new ToolProblem(`Not done: ${z.prettifyError(input.error)}`);
-      return only([{ step: { do: "change_class", input: input.data }, says }]);
+      return only([{ step: { do: "change_class", input: input.data }, says }], !!off);
     },
   }),
   add_class: tool({
@@ -164,7 +171,8 @@ export const CHANGE_TOOLS: Record<string, ChangeTool> = {
       const c = findCourse(ask.courses, q.course);
       const input = SessionChangeCreate.safeParse({ kind: "extra", courseId: c.id, sessionKind: q.kind, date: q.date, start: q.start, end: q.end, location: q.place });
       if (!input.success) throw new ToolProblem(`Not done: ${z.prettifyError(input.error)}`);
-      return only([{ step: { do: "change_class", input: input.data }, says: `Extra ${c.code} ${SESSION_KIND_LABEL[q.kind]} on ${short(q.date)} ${q.start}–${q.end}${q.place ? `, ${q.place}` : ""}` }]);
+      const off = await dayOff(ask, q.date);
+      return only([{ step: { do: "change_class", input: input.data }, says: `Extra ${c.code} ${SESSION_KIND_LABEL[q.kind]} on ${short(q.date)} ${q.start}–${q.end}${q.place ? `, ${q.place}` : ""}${off}` }], !!off);
     },
   }),
   add_weekly_class: tool({

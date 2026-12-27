@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { CircleAlert, Eye, EyeOff } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 
@@ -21,7 +20,6 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 }
 
 export function LoginForm() {
-  const router = useRouter();
   const [error, setError] = useState<string>();
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<Field, string>>>({});
   const [pending, setPending] = useState(false);
@@ -43,8 +41,10 @@ export function LoginForm() {
 
     setPending(true);
     const { error } = await authClient.signIn.email(values);
+    // The wizard sends a finished account straight on to the dashboard (#63). A full load: after a sign-out in this tab, the
+    // router's own copies of the pages are still those of someone signed out, and the page stayed empty (#238).
+    if (!error) return window.location.replace("/setup");
     setPending(false);
-    if (!error) return router.replace("/setup"); // the wizard sends a finished account straight on to the dashboard (#63)
     setError(error.status === 429 ? "Too many attempts, try again in a minute" : "Email or password is incorrect");
   }
 

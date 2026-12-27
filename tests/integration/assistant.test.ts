@@ -86,10 +86,10 @@ describe("answering", () => {
   });
 
   it("remembers earlier messages, and stores them encrypted", async () => {
-    script = [{ content: "You have CS2010." }, { content: "Mondays." }];
+    script = [{ calls: [["courses", {}]] }, { content: "You have CS2010." }, { calls: [["timetable", { from: "2026-09-07", to: "2026-09-13" }]] }, { content: "Mondays." }];
     await say("which Courses do I have?");
     await say("and when?");
-    expect(asked[1]!.messages.slice(1).map((m) => [m.role, m.content])).toEqual([["user", "which Courses do I have?"], ["assistant", "You have CS2010."], ["user", "and when?"]]);
+    expect(asked[2]!.messages.slice(1).map((m) => [m.role, m.content])).toEqual([["user", "which Courses do I have?"], ["assistant", "You have CS2010."], ["user", "and when?"]]);
     const { rows } = await pool.query("select text_enc from assistant_message");
     expect(rows).toHaveLength(4);
     for (const r of rows) expect(r.text_enc.toString("utf8")).not.toMatch(/Courses|CS2010|Mondays|when/);
@@ -109,15 +109,15 @@ describe("answering", () => {
     expect(asked.at(-1)!.tool_choice).toBe("none");
   });
 
-  it("has a follow-up answered without a look-up looked up, once", async () => {
+  it("has an answer given without a look-up looked up, once", async () => {
     await addAssignment("Essay", "2026-10-02");
-    script = [{ content: "Hello." }];
-    await say("hi"); // nothing earlier to answer from: taken as it is
+    script = [{ content: "Hello." }, { content: "Hello." }];
+    expect((await say("hi")).at(-1)).toMatchObject({ messages: [{}, { text: "Hello." }] });
     script = [{ content: "The app has nothing." }, { calls: [["deadlines", {}]] }, { content: "Essay is due Fri 2 Oct." }];
     expect((await say("what's due?")).at(-1)).toMatchObject({ messages: [{}, { text: "Essay is due Fri 2 Oct." }] });
     script = [{ content: "I can't do that." }, { content: "I can't do that." }];
     expect((await say("write my essay")).at(-1)).toMatchObject({ messages: [{}, { text: "I can't do that." }] });
-    expect(asked).toHaveLength(6);
+    expect(asked).toHaveLength(7);
   });
 
   it("tells the AI what was wrong with a call, so it can correct itself", async () => {
@@ -152,14 +152,14 @@ describe("answering", () => {
   it("says while an answer is on its way, so an app that lost it can wait for it instead of asking again (#210)", async () => {
     const chat = async (who = a) => (await client(who.cookie)(chatRoute.GET, "GET", "/assistant/chat")).json;
     let letGo: (done: null) => void = () => {};
-    script = [{ content: "You have CS2010.", hold: new Promise((ok) => (letGo = ok)) }];
+    script = [{ calls: [["courses", {}]] }, { content: "You have CS2010.", hold: new Promise((ok) => (letGo = ok)) }];
     const reply = await post("my courses?");
     await reply.body!.cancel(); // the connection drops
     expect(await chat()).toEqual({ answering: true, messages: [] });
     expect(await chat(b)).toEqual({ answering: false, messages: [] });
     letGo(null);
     await vi.waitFor(async () => expect(await chat()).toMatchObject({ answering: false, messages: [{ text: "my courses?" }, { text: "You have CS2010." }] }));
-    expect(asked).toHaveLength(1);
+    expect(asked).toHaveLength(2);
     script = [{ status: 401 }];
     await say("and next week?");
     expect(await chat()).toMatchObject({ answering: false, messages: [{}, {}] });
@@ -190,7 +190,7 @@ describe("limits", () => {
 
   it("finishes and keeps the answer when the page is closed", async () => {
     let release!: () => void;
-    script = [{ content: "Still here.", hold: new Promise<void>((ok) => (release = ok)) }];
+    script = [{ calls: [["courses", {}]] }, { content: "Still here.", hold: new Promise<void>((ok) => (release = ok)) }];
     await (await post("one")).body!.cancel();
     release();
     await vi.waitFor(async () => expect((await history()).map((m) => m.text)).toEqual(["one", "Still here."]));

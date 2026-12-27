@@ -18,7 +18,7 @@ test("the To mark list empties as classes are marked", async ({ page }, info) =>
   await page.getByRole("link", { name: "Attendance" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Attendance" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Attendance by Course" })).toContainText(`${code}`);
-  await expect(page.getByText("N assumes you attend every class left.")).toBeVisible();
+  await expect(page.getByText("This assumes you attend every class left.")).toBeVisible();
   const toMark = page.getByRole("region", { name: "Classes to mark" }).getByRole("group", { name: /^Attendance for / });
   await expect(toMark).toHaveCount(2);
   expect(await auditLayout(page, phone ? 44 : 40)).toMatchObject({ sidewaysScroll: 0, small: [] });

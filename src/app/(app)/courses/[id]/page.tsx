@@ -62,7 +62,7 @@ export default async function CoursePage({ params }: { params: Promise<{ id: str
           <span className="text-sm text-muted-foreground">{notes}</span>
           <ChevronRight size={20} strokeWidth={1.75} aria-hidden="true" className="text-muted-foreground" />
         </Link>
-        <WeeklyClasses courseId={course.id} code={course.code} sessions={await listClassSessions(studentId, course.id)} groups={course.sessionGroups} myGroupId={course.mySessionGroupId} />
+        <WeeklyClasses courseId={course.id} code={course.code} name={course.name} sessions={await listClassSessions(studentId, course.id)} groups={course.sessionGroups} myGroupId={course.mySessionGroupId} />
         <SessionGroupsEditor course={course} />
         <NicknameEditor courseId={course.id} code={course.code} nicknames={course.nicknames} />
       </div>

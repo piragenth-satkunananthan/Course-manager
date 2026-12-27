@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { apiFetch } from "@/lib/api-fetch";
 import { formatTime } from "@/lib/format";
 import type { DefaultsSettings } from "@/shared/schemas/settings";
+import { Unsaved } from "./unsaved";
 
 const NO_TIME = "23:59";
 const DEFAULTS: DefaultsSettings = { dueTime: NO_TIME, weekStart: "monday", timeFormat: "24h" }; // the original behaviour
@@ -37,6 +38,7 @@ export function Choice({ label, value, onChange, options, disabled }: { label: s
 export function DefaultsSection({ initial }: { initial: DefaultsSettings }) {
   const router = useRouter();
   const [d, setD] = useState(initial);
+  const [saved, setSaved] = useState(initial);
   const [busy, setBusy] = useState(false);
   async function save(next = d) {
     setD(next);
@@ -44,6 +46,7 @@ export function DefaultsSection({ initial }: { initial: DefaultsSettings }) {
     const res = await apiFetch("/settings", { method: "PATCH", body: { defaults: next } });
     setBusy(false);
     if (!res.ok) return toast.error(res.error.message);
+    setSaved(next);
     toast.success("Defaults saved");
     router.refresh();
   }
@@ -62,6 +65,7 @@ export function DefaultsSection({ initial }: { initial: DefaultsSettings }) {
       </div>
       <p className="mt-2 text-sm text-muted-foreground">The due time applies to new Assignments only, from the AI or added by hand; ones you already have keep theirs. Date pickers follow your browser.</p>
       <div className="mt-4 flex flex-wrap justify-end gap-2">
+        <Unsaved when={(Object.keys(saved) as (keyof DefaultsSettings)[]).some((k) => d[k] !== saved[k])} what="Defaults" />
         <Button type="button" variant="outline" onClick={() => save(DEFAULTS)} disabled={busy} className="max-md:w-full">
           <RotateCcw size={20} strokeWidth={1.75} aria-hidden="true" />
           Reset to default

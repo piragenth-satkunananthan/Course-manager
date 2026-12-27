@@ -344,7 +344,7 @@ A change that moves a Deadline later, or cancels something, shows a `--warning` 
 
 A vertical list of `session-item`s for one day, with "‹ Wed 18 Nov ›" date navigation (44 px arrow buttons with `aria-label`s) and a "Today" button. Deadlines due that day show under a "Due" subheading below the classes.
 
-On a Holiday or in a Break Week (M2, #45), the empty state is the off-day by name, with the `CalendarOff` icon: "Medin Poya (Holiday). No classes.", or "Holiday. No classes." / "Break Week. No classes." with no name. An extra or moved class that still meets that day lists above it. The dashboard's Today block uses the same words.
+On a Holiday or in a Break Week (M2, #45), the empty state is the off-day by name, with the `CalendarOff` icon: "Medin Poya (Holiday). No classes.", or "Holiday. No classes." / "Break Week. No classes." with no name. An extra or moved class that still meets that day lists above it, and then it says "No other classes." (#245). The dashboard's Today block uses the same words.
 
 ### 6.8 `week-grid` (desktop, 1024 px and up; M1b)
 
@@ -445,7 +445,7 @@ The wireframes are at phone width (375 px), with notes on how each screen change
 
 - **Order** (fixed, deadlines first): Overdue → Today → Attendance (M2, #53) → Due soon → TBA Exams → Check these → Recent changes.
 - **Attendance** (M2, #53; decision A3), right after Today and moving with it, only when there's something to show: one warning row per red Course (`TriangleAlert` in `--destructive`, "CS2010 attendance: 74% (min 80%). You can't reach 80% even if you attend every class left.", linking to `/attendance?course=<id>`), and "6 classes to mark ›" linking to `/attendance` (hidden at 0). On desktop it stays in the left column under Today.
-- **Today on an off-day** (M2, #45): "Medin Poya (Holiday). No classes." with the `CalendarOff` icon instead of "No classes today.", under any extra or moved class (§6.7).
+- **Today on an off-day** (M2, #45): "Medin Poya (Holiday). No classes." with the `CalendarOff` icon instead of "No classes today."; "No other classes." under any extra or moved class (§6.7).
 - **Desktop:** two columns. The left column (8 of 12) holds Overdue, Today (with Attendance under it, #53) and Due soon. The right column (4 of 12) holds Check these, Recent changes and TBA Exams.
 - **Empty state** (a new account): "Add your Courses and the Deadlines you already know about." with the actions **Add Course** and **Link WhatsApp**.
 
@@ -508,7 +508,7 @@ Deadlines (M1b)                      Assignment sheet (add / edit)
                                      └───────────────────────────────┘
 ```
 
-- **The Assignment detail sheet** shows every field, a status selector (To do / In progress / Submitted), and where the Assignment came from ("Added by you" or "From CS2010 group, 9 Nov 20:15", which links to the Activity Log entry). Its actions are Edit and Delete.
+- **The Assignment detail sheet** shows every field, a status selector (To do / In progress / Submitted), and where the Assignment came from ("Added by you" or "From WhatsApp"). Under it, **Changes from WhatsApp** lists what a group message changed on it and wasn't undone, as in the Activity Log: the change, the group, the sender, the message and Undo (#241). The Exam sheet does the same. Its actions are Edit and Delete.
 - **The Exam form** has the same layout, with Kind, Date ("Leave empty if TBA"), Start time, Location and Topics.
 - **Filters** (status, Course) are kept in the URL.
 - **Groups** (U19): Overdue, This week (today until Sunday), Later, Date TBA and Earlier; the headings stay at the top while their items scroll. Unticking Submitted restores the status it had before.
@@ -642,7 +642,7 @@ Day (M1a, all widths)                Month (M1b)
 ### 7.9 Attendance (`/attendance`, M2, #52)
 
 Reached from More, and from each Course page's attendance line (`/attendance?course=<id>`). The filters are in the URL, so Back works: a Course `Select` ("All Courses") and a segmented control, **To mark** (the default, started classes with no mark) or **All** (every started class, so any mark can be changed).
-- **One summary row per active Course** of the current Semester: its colour bar, its code (a link to the Course), and the attendance line ("86% · min 80% · You can miss 4 more", amber "Close" and red "Below the minimum" with icon and word). A Course with Session Groups but none picked adds "Pick your Session Group on the Course page so only your classes count." Under the rows: "N assumes you attend every class left."
+- **One summary row per active Course** of the current Semester: its colour bar, its code (a link to the Course), and the attendance line ("86% · min 80% · You can miss 4 more", amber "Close" and red "Below the minimum" with icon and word). A Course with Session Groups but none picked adds "Pick your Session Group on the Course page so only your classes count." Under the rows: "This assumes you attend every class left."
 - **The classes**, newest first, under sticky day headers ("Today", "Mon 30 Nov"), each a `session-item` with its attendance buttons. Marking one in To mark removes it and updates its Course's row.
 - **Mark all shown as Present** (M2, #54, decision A2), above the To mark list: a confirm names the count and the filter ("Mark 23 classes in CS2010 as Present?"); it marks only unmarked started classes, never overwriting a mark; a toast gives the count.
 - **Empty:** "All caught up: every class so far is marked." (To mark), or "No classes have started yet." (All). No Courses: "No Courses in your current Semester yet." with a link to Courses. A loading skeleton and the app's error state as elsewhere.

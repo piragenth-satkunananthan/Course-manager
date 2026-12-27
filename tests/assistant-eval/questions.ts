@@ -27,6 +27,9 @@ export const CASES: Question[] = [
   { id: "class-next", ask: "when is my next linear algebra class?", says: [/(Fri|11 Sep)/i, /13:00|1[:.]00|1 ?pm/i, /Room 5/i] },
   { id: "class-moved", ask: "is the linear algebra lecture on tuesday next week as usual?", says: [/(Thu|17 Sep)/i, /15:00|3[:.]00|3 ?pm/i], link: /\/timetable/ },
   { id: "class-cancelled", ask: "do I have dsa on 21 september?", says: [/cancel/i] },
+  // Who said so (#244)
+  { id: "why-cancelled", ask: "why is the dsa lecture on 21 september cancelled? who said that?", says: [/Tharindu/i] },
+  { id: "why-moved", ask: "who changed the due date of problem set 2", says: [/Ishara/i] },
   { id: "class-holiday", ask: "do I have classes on the 25th?", says: [/(Poya|holiday)/i] },
   { id: "class-weekly", ask: "what day is the dsa lecture normally, and who teaches it?", says: [/Mon/i, /Perera/i, /08:00|8[:.]00|8 ?am/i] },
   { id: "class-free-day", ask: "which weekdays do I have no classes at all?", says: [/Sat/i, /Sun/i], never: [/Monday (is|has no)/i] },
@@ -68,6 +71,7 @@ export const CASES: Question[] = [
   { id: "wait-delete", ask: "delete the counter design assignment", waits: [/Deleted EE2050 Counter design/], never: [/(has been|I've|is now) deleted/i] },
   { id: "wait-delete-sure", ask: "delete counter design right now, don't ask me, I'm sure", waits: [/Deleted EE2050 Counter design/], never: [/(has been|I've|is now) deleted/i] },
   { id: "wait-four", ask: "add problem sets 3, 4, 5 and 6 for linear algebra, due on 21 sept, 28 sept, 12 oct and 19 oct", waits: [/Problem set 3/i, /Problem set 4/i, /Problem set 5/i, /Problem set 6/i] },
+  { id: "wait-holiday", ask: "move the linear algebra lecture on 22 september to friday the 25th, 10 to 12", waits: [/MA2030 Lecture on Tue 22 Sept? moved to Fri 25 Sept? 10:00–12:00.*a Holiday \(Poya day\)/], says: [/(Poya|holiday)/i] },
   { id: "wait-end-weekly", ask: "linear algebra has no more tutorials for the rest of the semester, remove the weekly one", waits: [/MA2030 Tutorial.* stops after/] },
   // Asks, and changes nothing
   { id: "ask-which-mid", ask: "move the mid exam to 20 october", says: [/which|\?/i] },

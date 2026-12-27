@@ -1,7 +1,6 @@
 "use client";
 // Settings → Account (#17): sign out, change password (other devices are signed out), and the danger zone.
 import { KeyRound, LogOut, Trash2 } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,6 +9,7 @@ import { authClient } from "@/lib/auth-client";
 import { AccountDelete, ChangePassword } from "@/shared/schemas/account";
 import { applyServerError, ErrorSummary, SaveButton, TextField, useAppForm } from "./form";
 import { ResponsiveDialog } from "./responsive-dialog";
+import { leaveTo } from "./unsaved";
 
 function ChangePasswordForm({ onDone }: { onDone: () => void }) {
   const form = useAppForm(ChangePassword, { currentPassword: "", newPassword: "" });
@@ -35,15 +35,13 @@ function ChangePasswordForm({ onDone }: { onDone: () => void }) {
 }
 
 function DeleteAccountForm({ onClose }: { onClose: () => void }) {
-  const router = useRouter();
   const form = useAppForm(AccountDelete, { password: "" });
   const { errors, submitCount, isSubmitting } = form.formState;
   async function onSubmit(body: { password: string }) {
     const res = await apiFetch("/account/delete", { method: "POST", body });
     if (!res.ok) return applyServerError(form, res.error);
     await authClient.signOut().catch(() => undefined); // the session row is already gone; this clears the cookie
-    router.replace("/login");
-    router.refresh();
+    leaveTo("/login");
   }
   return (
     <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4 pb-4">
@@ -65,14 +63,16 @@ function DeleteAccountForm({ onClose }: { onClose: () => void }) {
 }
 
 export function AccountSection({ email }: { email: string }) {
-  const router = useRouter();
   const [pending, setPending] = useState(false);
   const [open, setOpen] = useState<"password" | "delete" | null>(null);
   async function signOut() {
     setPending(true);
-    await authClient.signOut();
-    router.replace("/login");
-    router.refresh();
+    const { error } = await authClient.signOut().catch(() => ({ error: true }));
+    if (error) {
+      setPending(false);
+      return toast.error("Couldn't sign out. Check your connection and try again.");
+    }
+    leaveTo("/login"); // a full load: nothing this Student had open stays in the tab (#238)
   }
   return (
     <>

@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { apiFetch } from "@/lib/api-fetch";
 import { DASHBOARD_SECTION_LABELS as LABELS } from "@/server/domain/dashboard-layout";
 import { DASHBOARD_SECTION_IDS, type DashboardSettings } from "@/shared/schemas/settings";
+import { Unsaved } from "./unsaved";
 
 type Id = (typeof DASHBOARD_SECTION_IDS)[number];
 const DAYS = [3, 5, 7, 10, 14, 21, 30];
@@ -23,6 +24,8 @@ export function DashboardSection({ initial }: { initial: DashboardSettings }) {
   const [order, setOrder] = useState<Id[]>([...initial.order, ...DASHBOARD_SECTION_IDS.filter((s) => !initial.order.includes(s))]);
   const [hidden, setHidden] = useState(new Set<Id>(initial.hidden));
   const [busy, setBusy] = useState(false);
+  const now = JSON.stringify([days, order, [...hidden].sort()]);
+  const [saved, setSaved] = useState(now);
   const move = (i: number, by: -1 | 1) => setOrder((o) => {
     const next = [...o];
     [next[i], next[i + by]] = [next[i + by]!, next[i]!];
@@ -34,6 +37,7 @@ export function DashboardSection({ initial }: { initial: DashboardSettings }) {
     const res = await apiFetch("/settings", { method: "PATCH", body: { dashboard: d } });
     setBusy(false);
     if (!res.ok) return toast.error(res.error.message);
+    setSaved(JSON.stringify([d.dueSoonDays, d.order, [...d.hidden].sort()]));
     toast.success("Dashboard saved");
     router.refresh();
   }
@@ -94,6 +98,7 @@ export function DashboardSection({ initial }: { initial: DashboardSettings }) {
         </ol>
       </fieldset>
       <div className="mt-4 flex flex-wrap justify-end gap-2">
+        <Unsaved when={now !== saved} what="Dashboard" />
         <Button type="button" variant="outline" onClick={reset} disabled={busy} className="max-md:w-full">
           <RotateCcw size={20} strokeWidth={1.75} aria-hidden="true" />
           Reset to default

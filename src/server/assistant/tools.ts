@@ -2,6 +2,7 @@
 // which limit every query to the signed-in Student. The AI passes a Course's name, never an id of another row it made up.
 import * as z from "zod";
 import { formatDate, plural, SESSION_KIND_LABEL, WEEKDAYS } from "@/lib/format";
+import { lastChangesTo } from "@/server/data/activity";
 import { listAssignments, listExams } from "@/server/data/assessments";
 import { attendanceOverview } from "@/server/data/attendance";
 import { listCourses } from "@/server/data/courses";
@@ -12,7 +13,7 @@ import { listSemesters } from "@/server/data/semesters";
 import { getSettings } from "@/server/data/settings";
 import { type Stored, storedMessages } from "@/server/data/reread";
 import { getOccurrences, listClassSessions } from "@/server/data/timetable";
-import { addDays, todayIn } from "@/server/domain/time";
+import { addDays, instantToLocal, todayIn } from "@/server/domain/time";
 import { resultHref } from "@/server/domain/search";
 import { AppError } from "@/server/http/errors";
 import type { AssistantLink } from "@/shared/schemas/assistant";
@@ -35,6 +36,12 @@ const MAX_ROWS = 60;
 const NOTE_CHARS = 6_000;
 const tidy = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 const day = (d: string) => formatDate(d, { year: true }); // with its weekday: the AI must not work one out
+/** What a group message last changed on it. Not its text (that is `whatsapp`, after which every change waits for Apply), and a short name. */
+const fromWhatsApp = (c?: { what: string; saidBy: string | null; group: string; sentAt: Date }) => {
+  if (!c) return {};
+  const at = instantToLocal(c.sentAt);
+  return { fromWhatsApp: { change: c.what, saidBy: c.saidBy?.slice(0, 40) ?? "not known", group: c.group, sent: `${day(at.date)} ${at.time}` } };
+};
 const rows = <T>(all: T[]) => ({ rows: all.slice(0, MAX_ROWS), ...(all.length > MAX_ROWS ? { notShown: all.length - MAX_ROWS } : {}) });
 
 /** The current Semester's Course that a code, name or nickname means. */
@@ -53,7 +60,7 @@ const tool = <S extends z.ZodType>(t: { description: string; doing: string; inpu
 
 export const TOOLS: Record<string, Tool> = {
   timetable: tool({
-    description: "The Student's classes on each date from `from` to `to` (at most 62 days), with moved, cancelled and extra ones, Holidays and Break Weeks. Use it for what is on a day or week, and for the next class of a Course.",
+    description: "The Student's classes on each date from `from` to `to` (at most 62 days), with moved, cancelled and extra ones, Holidays and Break Weeks. `fromWhatsApp` on a class: what a group message changed, who said it, in which group and when. Use it for what is on a day or week, and for the next class of a Course.",
     doing: "Looking at your timetable…",
     input: z.strictObject({ from: IsoDate, to: IsoDate, course }),
     run: async (ask, q) => {
@@ -62,10 +69,12 @@ export const TOOLS: Record<string, Tool> = {
       const c = q.course ? findCourse(ask.courses, q.course) : null;
       const found = (await getOccurrences(ask.studentId, q.from, q.to)).filter((o) => !c || o.courseId === c.id);
       const off = await offDaysIn(ask.studentId, q.from, q.to);
+      const why = await lastChangesTo(ask.studentId, found.flatMap((o) => [o.sessionChangeId, o.classSessionId]).filter((id) => id !== null));
       const classes = found.map((o) => ({
         day: day(o.date), start: o.startTime, end: o.endTime, course: o.courseCode, kind: SESSION_KIND_LABEL[o.kind], place: o.location, status: o.status,
         ...(o.status === "rescheduled" && o.originalDate ? { movedFrom: `${day(o.originalDate)} ${o.originalStartTime}` } : {}),
         ...(o.sessionGroupName ? { sessionGroup: o.sessionGroupName } : {}), ...(o.attendance ? { attendance: o.attendance } : {}),
+        ...fromWhatsApp(why.get(o.sessionChangeId ?? o.classSessionId ?? "")), // a change of the Student's own isn't whoever announced the class
       }));
       return {
         data: { classes: rows(classes), daysOff: Object.entries(off).map(([d, o]) => ({ day: day(d), kind: o.kind === "holiday" ? "Holiday" : "Break Week", name: o.name })) },
@@ -75,7 +84,7 @@ export const TOOLS: Record<string, Tool> = {
   }),
 
   deadlines: tool({
-    description: "Assignments and Exams of this Semester, soonest first, with everything the app has on them: dates, times, what an Assignment is about and where to submit it, an Exam's place and topics. `status` is for Assignments: open (not submitted, the default), submitted or all. Exams with no date yet are included when no dates are given.",
+    description: "Assignments and Exams of this Semester, soonest first, with everything the app has on them: dates, times, what an Assignment is about and where to submit it, an Exam's place and topics, and `fromWhatsApp`: what a group message changed or added, who said it, in which group and when. `status` is for Assignments: open (not submitted, the default), submitted or all. Exams with no date yet are included when no dates are given.",
     doing: "Looking at your Deadlines…",
     input: z.strictObject({ course, kind: z.enum(["assignments", "exams", "both"]).default("both"), status: z.enum(["open", "submitted", "all"]).default("open"), from: IsoDate.optional(), to: IsoDate.optional() }),
     run: async (ask, q) => {
@@ -83,15 +92,16 @@ export const TOOLS: Record<string, Tool> = {
       const mine = new Set((c ? [c] : ask.courses).map((x) => x.id));
       const assignments = q.kind === "exams" ? [] : (await listAssignments(ask.studentId, { from: q.from, to: q.to })).filter((a) => mine.has(a.courseId) && (q.status === "all" || (a.status === "submitted") === (q.status === "submitted")));
       const exams = q.kind === "assignments" ? [] : (await listExams(ask.studentId, {})).filter((e) => mine.has(e.courseId) && (e.date ? (!q.from || e.date >= q.from) && (!q.to || e.date <= q.to) : !q.from && !q.to));
+      const why = await lastChangesTo(ask.studentId, [...assignments, ...exams].map((x) => x.id));
       return {
         data: {
           assignments: rows(assignments.map((a) => ({
             title: a.title, course: a.courseCode, due: day(a.dueDate), time: a.dueTime ?? "not announced", status: a.status,
-            overdue: a.status !== "submitted" && Date.parse(a.dueAt) < +ask.now, submitWhere: a.submitWhere, details: a.description, groupWork: a.isGroupWork,
+            overdue: a.status !== "submitted" && Date.parse(a.dueAt) < +ask.now, submitWhere: a.submitWhere, details: a.description, groupWork: a.isGroupWork, ...fromWhatsApp(why.get(a.id)),
           }))),
           exams: rows(exams.map((e) => ({
             title: e.title, course: e.courseCode, kind: e.kindLabel, date: e.date ? day(e.date) : "not announced", start: e.startTime ?? "not announced", place: e.location, topics: e.topics,
-            past: !!e.dueAt && Date.parse(e.dueAt) < +ask.now,
+            past: !!e.dueAt && Date.parse(e.dueAt) < +ask.now, ...fromWhatsApp(why.get(e.id)),
           }))),
         },
         items: [

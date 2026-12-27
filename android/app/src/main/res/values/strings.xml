@@ -161,6 +161,7 @@
     <!-- Today's classes and Attendance -->
     <string name="no_classes_today">No classes today.</string>
     <string name="no_classes_because">%s. No classes.</string>
+    <string name="no_other_classes_because">%s. No other classes.</string>
     <string name="holiday">Holiday</string>
     <string name="break_week">Break Week</string>
     <string name="lecture">Lecture</string>

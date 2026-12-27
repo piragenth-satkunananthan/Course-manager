@@ -144,7 +144,7 @@ class TimetableTest {
         assertEquals(listOf("13:00 to 15:00", "EX2040 Lab", "Lab 2", "Cancelled"), sentence("EX2040 Lab"))
         assertEquals(listOf("15:00 to 17:00", "EX2050 Lecture", "Hall 3", "Moved from Wed 18 Nov, 09:00"), sentence("EX2050 Lecture"))
         assertEquals(listOf("09:00 to 10:00", "EX2070 Tutorial", "Extra session", "Online", "Excused"), sentence("EX2070 Tutorial"))
-        val holiday = screen.onNodeWithText("Example Holiday (Holiday). No classes.").fetchSemanticsNode().boundsInRoot.top
+        val holiday = screen.onNodeWithText("Example Holiday (Holiday). No other classes.").fetchSemanticsNode().boundsInRoot.top
         assertTrue(holiday > screen.onNodeWithText("EX2050 Lecture").fetchSemanticsNode().boundsInRoot.bottom)
         assertEquals(listOf("EX2020 · Assignment", "Group report", "Due Thu 19 Nov, 16:30 · today", "Due today"), sentence("Group report"))
         screen.onNode(hasText("Today") and hasClickAction()).assertDoesNotExist() // it is today already
@@ -338,7 +338,7 @@ class TimetableTest {
         assertEquals(listOf("07:00 to 08:00", "EX2060 Guest talk", "Lab 1", "Online", "Absent"), sentence("EX2060 Guest talk"))
         assertEquals(listOf("13:00 to 15:00", "EX2040 Lab", "Lab 2"), sentence("EX2040 Lab"))
         assertEquals(listOf("09:00 to 10:00", "EX2070 Tutorial", "Extra session", "Online"), sentence("EX2070 Tutorial"))
-        screen.onNodeWithText("Example Holiday (Strike day). No classes.").assertExists()
+        screen.onNodeWithText("Example Holiday (Strike day). No other classes.").assertExists()
     }
 
     @Test
@@ -413,7 +413,7 @@ class TimetableTest {
         // Neither the marks nor the Zoom links are kept, so there is nothing to mark on top of.
         assertEquals(listOf("07:00 to 08:00", "EX2060 Lab", "Lab 1"), sentence("EX2060 Lab"))
         assertEquals(listOf("15:00 to 17:00", "EX2050 Lecture", "Hall 3", "Moved from Wed 18 Nov, 09:00"), sentence("EX2050 Lecture"))
-        screen.onNodeWithText("Holiday. No classes.").assertExists()
+        screen.onNodeWithText("Holiday. No other classes.").assertExists()
         screen.onNode(hasContentDescription("Mark EX2060 Lab Present")).assertDoesNotExist()
         screen.onNodeWithContentDescription("Mark Group report submitted").assertIsNotEnabled()
         screen.onNodeWithText("EX2060 Lab").performClick()

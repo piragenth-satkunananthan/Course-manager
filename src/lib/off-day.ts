@@ -5,5 +5,5 @@ export const OFF_DAY_KIND = { holiday: "Holiday", break_week: "Break Week" } as 
 /** The one word a month cell has room for. */
 export const OFF_DAY_SHORT = { holiday: "Holiday", break_week: "Break" } as const;
 
-/** "Medin Poya (Holiday). No classes.", or "Holiday. No classes." / "Break Week. No classes." with no name. */
-export const offDayText = (o: OffDayLabel) => `${o.name ? `${o.name} (${OFF_DAY_KIND[o.kind]})` : OFF_DAY_KIND[o.kind]}. No classes.`;
+/** With classes on it, extra or moved ones, "No other classes." (#245). "Medin Poya (Holiday). No classes.", or "Holiday. No classes." / "Break Week. No classes." with no name. */
+export const offDayText = (o: OffDayLabel, hasClasses = false) => `${o.name ? `${o.name} (${OFF_DAY_KIND[o.kind]})` : OFF_DAY_KIND[o.kind]}. ${hasClasses ? "No other classes." : "No classes."}`;

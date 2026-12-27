@@ -139,9 +139,9 @@ export async function answer(ask: Ask, history: { role: "student" | "assistant";
       };
       const reply = await call().catch(retry);
       if (!reply.calls.length || calls === limit) {
-        // Told once: an empty answer, or a follow-up answered from earlier answers, which leave things out.
-        const fromMemory = !used.length && history.length > 0;
-        if (!toldOnce && (!reply.content || fromMemory)) {
+        // Told once: an empty answer, or one given without a look-up. A follow-up answered from earlier answers leaves things
+        // out, and Qwen made up classes and rates for a first question (#244).
+        if (!toldOnce && (!reply.content || !used.length)) {
           toldOnce = true;
           limit = Math.max(limit, calls + (reply.content ? 2 : 1));
           if (reply.content) messages.push({ role: "assistant", content: reply.content });

@@ -192,6 +192,20 @@ describe("Courses, the Semester, Notes and Settings (#146)", () => {
     expect(await now()).toMatchObject({ name: "S1", endDate: "2026-12-25" });
   });
 
+  it("a class put on a Holiday or into a Break Week says so and waits for Apply (#245)", async () => {
+    await say(["day_off", { action: "add", kind: "holiday", date: "2026-09-16", name: "Poya" }], ["day_off", { action: "add", kind: "break_week", date: "2026-10-07" }]);
+    const moved = await say(["change_class", { course: "CS2010", date: "2026-09-14", action: "move", newDate: "2026-09-16" }]);
+    expect(moved.actions).toEqual([]);
+    expect(moved.proposal!.changes).toEqual(["CS2010 Lecture on Mon 14 Sept moved to Wed 16 Sept 08:00–10:00, Hall 1, a Holiday (Poya)"]);
+    expect(await getOccurrences(me.id, "2026-09-16", "2026-09-16")).toEqual([]);
+    expect((await decide(apply, moved.proposal!.id)).status).toBe(200);
+    expect(await getOccurrences(me.id, "2026-09-16", "2026-09-16")).toHaveLength(1);
+    // It is there already: another time that day isn't news.
+    expect((await say(["change_class", { course: "CS2010", date: "2026-09-16", action: "move", newStart: "13:00", newEnd: "15:00" }])).actions).toHaveLength(1);
+    const extra = await say(["add_class", { course: "CS2010", kind: "tutorial", date: "2026-10-08", start: "10:00", end: "11:00" }]);
+    expect(extra.proposal!.changes).toEqual(["Extra CS2010 Tutorial on Thu 8 Oct 10:00–11:00, in a Break Week"]);
+  });
+
   it("adds a Holiday and a Break Week; removing one asks", async () => {
     const m = await say(["day_off", { action: "add", kind: "holiday", date: "2026-09-14", name: "Poya" }], ["day_off", { action: "add", kind: "break_week", date: "2026-10-07" }]);
     expect(m.actions.map((a) => a.summary)).toEqual(["Added Holiday Mon 14 Sept, Poya", "Added Break Week Mon 5 Oct to Sun 11 Oct"]);

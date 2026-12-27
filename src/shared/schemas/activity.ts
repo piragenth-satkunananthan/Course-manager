@@ -21,6 +21,7 @@ export const AutoChangeItem = z.object({
   sources: z.array(Message),
 });
 export type AutoChangeItem = z.infer<typeof AutoChangeItem>;
+export const AutoChangesQuery = z.strictObject({ entityId: Id });
 
 /** `reason` is the AI's, when it called the message possibly missed; `courseId` is the group's Course, for the Add form. */
 export const PossiblyMissedItem = Message.extend({ type: z.literal("possibly_missed"), inboxMessageId: Id, reason: z.string().nullable(), courseId: Id.nullable(), fileId: Id.optional(), fileName: z.string().optional(), // the photo it was read from (#140)

@@ -52,7 +52,8 @@ test("add a Holiday and a Break Week from Settings, then delete one", async ({ p
 
   // The Holiday is named on the timetable screens (#45): the day list, the week grid (desktop) and the month view.
   await page.goto(`/timetable?date=${holiday}`);
-  await expect(page.getByText("Medin Poya (Holiday). No classes.")).toBeVisible();
+  // "other": the phone run's own class can be on that day (#245).
+  await expect(page.getByText(/^Medin Poya \(Holiday\)\. No (other )?classes\.$/)).toBeVisible();
   if (!phone) {
     await page.goto(`/timetable?view=week&week=${holiday}`);
     await expect(page.getByRole("region", { name: /^Week of / }).getByText("Holiday · Medin Poya")).toBeVisible();
@@ -61,7 +62,7 @@ test("add a Holiday and a Break Week from Settings, then delete one", async ({ p
   const cell = page.getByRole("gridcell").getByRole("button", { name: /, Medin Poya, Holiday/ });
   await expect(cell).toContainText("Holiday");
   await cell.click();
-  await expect(page.getByRole("dialog").getByText("Medin Poya (Holiday). No classes.")).toBeVisible();
+  await expect(page.getByRole("dialog").getByText(/^Medin Poya \(Holiday\)\. No (other )?classes\.$/)).toBeVisible();
   await page.screenshot({ path: `test-results/screenshots/${info.project.name}-off-day-labels.png` });
 
   // The weekly class doesn't meet on the Holiday, and comes back once it's deleted.

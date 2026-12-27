@@ -67,7 +67,8 @@ function ClassSessionForm({ courseId, existing, groups, onDone }: { courseId: st
   );
 }
 
-export function WeeklyClasses({ courseId, code, sessions, groups, myGroupId }: { courseId: string; code: string; sessions: ClassSession[]; groups: SessionGroup[]; myGroupId: string | null }) {
+/** `inSetup`: one box per Course on the page, so the Course is the heading (#240). */
+export function WeeklyClasses({ courseId, code, name, sessions, groups, myGroupId, inSetup = false }: { courseId: string; code: string; name: string; inSetup?: boolean; sessions: ClassSession[]; groups: SessionGroup[]; myGroupId: string | null }) {
   const groupName = (id: string | null) => groups.find((g) => g.id === id)?.name ?? null;
   const { t } = usePrefs();
   const router = useRouter();
@@ -86,10 +87,10 @@ export function WeeklyClasses({ courseId, code, sessions, groups, myGroupId }: {
   }
 
   return (
-    <section aria-labelledby="classes-heading" className="rounded-md border border-border bg-card p-4 md:p-6">
+    <section aria-labelledby={`classes-${courseId}`} className="rounded-md border border-border bg-card p-4 md:p-6">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="classes-heading" className="text-title font-semibold">Weekly classes</h2>
-        <Button variant="outline" onClick={() => setEditing("new")}>
+        <h2 id={`classes-${courseId}`} className="min-w-0 text-title font-semibold wrap-anywhere">{inSetup ? `${code} ${name}` : "Weekly classes"}</h2>
+        <Button variant="outline" onClick={() => setEditing("new")} aria-label={inSetup ? `Add class to ${code}` : undefined}>
           <Plus size={20} strokeWidth={1.75} aria-hidden="true" />
           Add class
         </Button>
@@ -124,7 +125,7 @@ export function WeeklyClasses({ courseId, code, sessions, groups, myGroupId }: {
           })}
         </ul>
       )}
-      <ResponsiveDialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)} title={editing === "new" ? "Add weekly class" : "Edit weekly class"}>
+      <ResponsiveDialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)} title={editing === "new" ? "Add weekly class" : "Edit weekly class"} description={`${code} ${name}`}>
         {editing && <ClassSessionForm courseId={courseId} existing={editing === "new" ? undefined : editing} groups={groups} onDone={done} />}
       </ResponsiveDialog>
       <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
