@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 /** `GET /settings` for Recording settings. Read apart from [Settings], so nothing in it can keep Home from loading. */
 @Serializable
 data class RecordingSettings(val recording: Picture) {
-    /** For every Course: frames a second, and how much the picture is compressed, and the [name] it joins Zoom with, without "(recorder)". */
+    /** For every Course: frames a second, how much the picture is compressed, and the [name] the recorder joins Zoom with. */
     @Serializable
     data class Picture(val fps: Int, val quality: String, val name: String)
 }

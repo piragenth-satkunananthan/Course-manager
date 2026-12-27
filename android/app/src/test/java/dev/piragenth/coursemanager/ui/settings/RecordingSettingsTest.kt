@@ -1,5 +1,6 @@
 package dev.piragenth.coursemanager.ui.settings
 
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -98,15 +99,15 @@ class RecordingSettingsTest : OpenedApp() {
     fun `the name in Zoom is sent when it is saved, and then shown as the server has it`() {
         open()
         assertName("Example Student")
-        assertTrue(there("The class sees “Example Student (recorder)”."))
+        assertTrue(there("joins each class as “Example Student”"))
         screen.onNode(hasText("Save name")).performScrollTo().assertIsNotEnabled()
-        typeName("Kavin (recorder)")
+        typeName("Kavin")
         server.answer(200, example("settings-recorder-name"))
         screen.onNode(hasText("Save name")).performScrollTo().performClick()
         waitFor("Saved")
         assertSent(example("settings-recorder-name-request"))
         assertName("Kavin")
-        assertTrue(there("The class sees “Kavin (recorder)”."))
+        assertTrue(there("joins each class as “Kavin”"))
     }
 
     @Test
@@ -137,6 +138,27 @@ class RecordingSettingsTest : OpenedApp() {
         waitFor("Discard your changes?")
         tap("Discard")
         waitFor("App settings")
+    }
+
+    @Test
+    fun `after a name without an answer the old one can be saved again, and a read settles it`() {
+        open()
+        assertName("Example Student")
+        typeName("Kavin")
+        server.answer(server.lostConnection())
+        screen.onNode(hasText("Save name")).performScrollTo().performClick()
+        waitFor("No answer from the server, so your change may not be saved.")
+        assertEquals("PATCH", server.request().method)
+        typeName("Example Student")
+        screen.onNode(hasText("Save name")).performScrollTo().assertIsEnabled()
+        // Coming back to the screen reads what the server has.
+        server.pages[SETTINGS] = server.page(200, example("settings-recorder-name"))
+        screen.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        screen.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        waitFor("joins each class as “Kavin”")
+        assertFalse(there("No answer from the server"))
+        assertName("Example Student") // typed, and not the server's: still there to be saved
+        screen.onNode(hasText("Save name")).performScrollTo().assertIsEnabled()
     }
 
     @Test

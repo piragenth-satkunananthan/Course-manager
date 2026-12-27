@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { apiFetch, toastApiError } from "@/lib/api-fetch";
 import { DRIVE_RESULTS, type DriveView } from "@/shared/schemas/google-drive";
-import { recorderJoinsAs, type RecordingSettings, Settings } from "@/shared/schemas/settings";
+import { type RecordingSettings, Settings } from "@/shared/schemas/settings";
 import { Choice } from "./defaults-section";
 
 type CourseSwitch = { id: string; label: string; recordOnline: boolean };
@@ -170,7 +170,10 @@ export function OnlineClassesSection({ drive, courses, recording }: { drive: Dri
             id="recorder-name"
             autoComplete="off"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              setNameError(null);
+            }}
             aria-invalid={!!nameError}
             aria-describedby={nameError ? "recorder-name-error recorder-name-help" : "recorder-name-help"}
             className="md:max-w-xs"
@@ -179,7 +182,7 @@ export function OnlineClassesSection({ drive, courses, recording }: { drive: Dri
         </div>
         {nameError && <p id="recorder-name-error" role="alert" className="text-sm text-destructive">{nameError}</p>}
         <p id="recorder-name-help" className="text-sm text-muted-foreground">
-          The class sees <span className="break-words">&ldquo;{recorderJoinsAs(picture.name)}&rdquo;</span>. &ldquo;(recorder)&rdquo; is always added, so everyone knows what it is. A new name is used from the next class on.
+          The recorder joins each class as <span className="break-words">&ldquo;{picture.name}&rdquo;</span>, from the next class on. Zoom doesn&apos;t show the class that it&apos;s recording, so tell them yourself.
         </p>
       </form>
 
@@ -200,7 +203,7 @@ export function OnlineClassesSection({ drive, courses, recording }: { drive: Dri
           <AlertDialogHeader>
             <AlertDialogTitle>Record {dialog?.kind === "consent" ? dialog.course.label : ""} online classes?</AlertDialogTitle>
             <AlertDialogDescription>
-              A recorder joins each online class as &ldquo;{recorderJoinsAs(picture.name)}&rdquo; and records what&apos;s shown and said. Only turn this on if the lecturer and the class agreed to it being recorded.
+              A recorder joins each online class as &ldquo;{picture.name}&rdquo; and records what&apos;s shown and said. Zoom doesn&apos;t show the class that it&apos;s recording, so tell them yourself. Only turn this on if the lecturer and the class agreed to it being recorded.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

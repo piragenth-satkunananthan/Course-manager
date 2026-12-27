@@ -43,8 +43,7 @@ export const DashboardSettings = z.object({
 });
 export type DashboardSettings = z.infer<typeof DashboardSettings>;
 
-// The name the recorder joins Zoom with (spec #124, D7). "(recorder)" is added to it, so the class can always see what it is.
-export const recorderJoinsAs = (name: string) => `${name} (recorder)`;
+// The name the recorder joins Zoom with, exactly as typed (#236).
 /** What the recorder looks for on Zoom's screens (recorder/lib.sh, classify; agent.sh, press_audio). Its own name is on them too. */
 export const ZOOM_SAYS = [
   "(meeting has been ended|meeting has ended|ended by (the )?host)",
@@ -57,16 +56,18 @@ export const ZOOM_SAYS = [
   "join with",
 ];
 const zoomSays = new RegExp(ZOOM_SAYS.join("|"), "i");
+const JOINERS = /[\u200c\u200d]/g; // zero-width, and part of how Sinhala, Tamil and Arabic are written
+const INVISIBLE = /(?!\ufe0f)[\p{C}\p{Default_Ignorable_Code_Point}\u2800]/u; // but not an emoji's own selector
 export const RecorderName = z
   .string({ error: "Enter a name" })
-  .transform((s) => s.replace(/\s+/g, " ").replace(/( ?\( ?recorder ?\))+ ?$/i, "").trim())
+  .transform((s) => s.replace(/\s+/g, " ").trim())
   .pipe(
     z
       .string()
       .regex(/[\p{L}\p{N}]/u, "Enter a name")
       .max(40, "Use 40 characters or fewer")
-      .refine((s) => !/(?![\u200c\u200d])\p{C}/u.test(s), "Remove the invisible characters") // the two joiners belong to Sinhala, Tamil and Arabic
-      .refine((s) => !zoomSays.test(s), "Choose another name. Zoom shows these words on its own screens, and the recorder would mix them up"),
+      .refine((s) => !INVISIBLE.test(s.replace(JOINERS, "")), "Remove the invisible characters")
+      .refine((s) => !zoomSays.test(s.replace(JOINERS, "")), "Choose another name. Zoom shows these words on its own screens, and the recorder would mix them up"),
   );
 
 // How online classes are recorded. The recorder knows the same values (recorder/lib.sh, picture_args).
@@ -75,7 +76,7 @@ export const RECORDING_QUALITIES = ["small", "standard", "high"] as const;
 export const RecordingSettings = z.object({
   fps: oneOf(RECORDING_FPS, "Choose one of the listed choices"),
   quality: z.enum(RECORDING_QUALITIES, { error: "Choose one of the listed choices" }),
-  name: z.string(), // without "(recorder)"; the account's name until one is chosen
+  name: z.string(), // the account's name until one is chosen
 });
 export type RecordingSettings = z.infer<typeof RecordingSettings>;
 

@@ -275,7 +275,7 @@ class RecordedRequestsTest {
         wait("the recording settings") { model.picture != null }
         for (fps in listOf(25, 15)) save(RecordingChange.Part(fps = fps))
         for (quality in listOf("small", "high", "standard")) save(RecordingChange.Part(quality = quality))
-        save(RecordingChange.Part(name = "Kavin (recorder)"))
+        save(RecordingChange.Part(name = "Kavin"))
     }
 
     /** Every change to one class, each on a class that no other one of them changes. */

@@ -24,7 +24,10 @@ class RecordingSettingsViewModel(private val api: ApiClient) : ViewModel() {
         private set
     /** The name being typed: the server's until it is changed. */
     val name = TextFieldState()
-    val nameChanged get() = picture.let { it != null && name.text.trim().toString() != it.name }
+    val nameChanged get() = picture.let { it != null && (nameUnsure || name.text.trim().toString() != it.name) }
+
+    /** A name was sent and no answer came: the server may have it, so the one shown can be saved again. */
+    private var nameUnsure by mutableStateOf(false)
 
     var saving by mutableStateOf(false)
         private set
@@ -50,7 +53,10 @@ class RecordingSettingsViewModel(private val api: ApiClient) : ViewModel() {
         reading = viewModelScope.launch {
             when (val reply = api.get<RecordingSettings>("/settings")) {
                 is ApiResult.Ok -> {
-                    show(reply.value.recording, keepTyped = nameChanged)
+                    val typed = nameChanged
+                    nameUnsure = false
+                    if (notice == FormNotice.NoConnection) notice = null // now it is known what was saved
+                    show(reply.value.recording, keepTyped = typed)
                     problem = null
                 }
                 is ApiResult.Refused -> problem = reply
@@ -62,7 +68,7 @@ class RecordingSettingsViewModel(private val api: ApiClient) : ViewModel() {
 
     private fun show(now: RecordingSettings.Picture, keepTyped: Boolean) {
         picture = now
-        if (!keepTyped) name.setTextAndPlaceCursorAtEnd(now.name)
+        if (!keepTyped && name.text.toString() != now.name) name.setTextAndPlaceCursorAtEnd(now.name)
     }
 
     fun saveName() = save(RecordingChange.Part(name = name.text.toString()))
@@ -78,11 +84,16 @@ class RecordingSettingsViewModel(private val api: ApiClient) : ViewModel() {
             saving = false
             when (reply) {
                 is ApiResult.Ok -> {
-                    show(reply.value.recording, keepTyped = nameChanged && change.name == null)
+                    val typed = nameChanged && change.name == null
+                    nameUnsure = false
+                    show(reply.value.recording, keepTyped = typed)
                     saved = true
                 }
                 is ApiResult.Refused -> notice = FormNotice.Refused(reply.error?.fieldErrors?.values?.firstOrNull() ?: reply.error?.message)
-                ApiResult.NoConnection -> notice = FormNotice.NoConnection
+                ApiResult.NoConnection -> {
+                    notice = FormNotice.NoConnection
+                    if (change.name != null) nameUnsure = true
+                }
                 ApiResult.SignedOut -> Unit
             }
         }

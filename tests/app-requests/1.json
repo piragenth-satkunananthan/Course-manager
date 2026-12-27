@@ -5545,7 +5545,7 @@
         "method": "PATCH",
         "path": "/api/v1/settings",
         "contentType": "application/json; charset=utf-8",
-        "body": "{\"recording\":{\"name\":\"Kavin (recorder)\"}}",
+        "body": "{\"recording\":{\"name\":\"Kavin\"}}",
         "status": 200,
         "reply": {
             "autoChangesPaused": false,

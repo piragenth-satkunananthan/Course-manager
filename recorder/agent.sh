@@ -1,7 +1,7 @@
 #!/bin/bash
 # The recorder agent (#127, spec #124 D4, D7, D8, D11; ADR-0008). Runs as root in the recorder container (it alone reads
 # the root-only token file) and runs everything on the desktop as the desktop user, abc. Asks the app for its next class
-# every 30 s; for each: joins Zoom as "<name> (recorder)", waits to be let in, records Zoom's shared screen in parts (a
+# every 30 s; for each: joins Zoom under the name chosen in Settings, waits to be let in, records Zoom's shared screen in parts (a
 # new part when the share's area changes), leaves per D8, joins the parts, uploads to Drive and reports each status, again
 # every 25 s until the next (#129). When it starts it first finishes a class an agent before it left (lib.sh's recover).
 #   agent.sh                 the service (svc-recorder runs it)
