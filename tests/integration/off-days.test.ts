@@ -1,5 +1,6 @@
 // Seam: Break Weeks and Holidays (#44) against a real Postgres: the off-day endpoints, the timetable that every screen
 // reads, the manual Session Change check, and the AI's context (pgAdapter), which share one loader.
+import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as classSessions from "@/app/api/v1/courses/[id]/class-sessions/route";
 import * as courses from "@/app/api/v1/courses/route";
@@ -11,6 +12,8 @@ import * as change from "@/app/api/v1/session-changes/[id]/route";
 import * as changes from "@/app/api/v1/session-changes/route";
 import * as timetable from "@/app/api/v1/timetable/route";
 import { db } from "@/server/db/client";
+import { offDaysAround } from "@/server/data/off-days";
+import { semester } from "@/server/db/schema";
 import { pgAdapter } from "@/server/data/ai-context";
 import { addDays, todayIn } from "@/server/domain/time";
 import { client, resetData, seedStudent } from "./api";
@@ -104,5 +107,18 @@ describe("off-day endpoints", () => {
     // and tomorrow's, in its own block (#247)
     await a(offDays.POST, "POST", `/semesters/${now}/off-days`, { params: { id: now }, body: { kind: "holiday", date: addDays(today, 1) } });
     expect((await a(dashboard.GET, "GET", "/dashboard")).json).toMatchObject({ todayOffDay: { name: "Medin Poya" }, tomorrowOffDay: { kind: "holiday", name: null } });
+  });
+
+  it("the Timetable's Add holiday goes into the day's own Semester, the current one first (#249)", async () => {
+    const s = await seedStudent("around@example.com");
+    const empty = client(s.cookie);
+    const around = async (date: string) => (await offDaysAround(s.id, date))?.semester.name ?? null;
+    expect(await around("2030-03-01")).toBeNull();
+    const add = async (name: string, startDate: string, endDate: string) => (await empty(semesters.POST, "POST", "/semesters", { body: { name, startDate, endDate } })).json.id as string;
+    await add("Current", "2030-01-01", "2030-04-30");
+    const next = await add("Next", "2030-04-01", "2030-08-31");
+    expect([await around("2030-03-01"), await around("2030-04-15"), await around("2030-06-01"), await around("2031-01-01")]).toEqual(["Current", "Current", "Next", "Current"]);
+    await db.update(semester).set({ archivedAt: new Date() }).where(eq(semester.id, next));
+    expect(await around("2030-06-01")).toBe("Current");
   });
 });

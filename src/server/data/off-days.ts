@@ -6,7 +6,8 @@ import { semester, semesterOffDay } from "@/server/db/schema";
 import { mondayOf, NO_OFF_DAYS, type OffDays, teachingWeekOf } from "@/server/domain/occurrences";
 import { addDays } from "@/server/domain/time";
 import { invalid, notFound } from "@/server/http/errors";
-import type { OffDay, OffDayCreate, OffDayLabel } from "@/shared/schemas/semester";
+import type { OffDay, OffDayCreate, OffDayLabel, Semester } from "@/shared/schemas/semester";
+import { listSemesters } from "./semesters";
 import { isUniqueViolation } from "./util";
 
 const toOffDay = (r: typeof semesterOffDay.$inferSelect): OffDay => ({
@@ -73,6 +74,13 @@ async function ownSemester(studentId: string, id: string) {
 export async function listAllOffDays(studentId: string) {
   const rows = await db.select().from(semesterOffDay).where(eq(semesterOffDay.studentId, studentId)).orderBy(asc(semesterOffDay.date));
   return rows.map(toOffDay);
+}
+
+/** The Semester a Holiday on this day goes into (#249), with what it has: the one the day is in, the current one first; else the current one. */
+export async function offDaysAround(studentId: string, date: string): Promise<{ semester: Semester; offDays: OffDay[] } | null> {
+  const open = (await listSemesters(studentId)).filter((s) => !s.archivedAt).sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent));
+  const found = open.find((s) => s.startDate <= date && date <= s.endDate) ?? open.find((s) => s.isCurrent);
+  return found ? { semester: found, offDays: await listOffDays(studentId, found.id) } : null;
 }
 
 export async function listOffDays(studentId: string, semesterId: string) {

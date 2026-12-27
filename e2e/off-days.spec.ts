@@ -1,7 +1,50 @@
 // Break Weeks and Holidays (#44) at phone and desktop sizes: added from Settings → Semesters, summarised on the row,
 // and the weekly class is gone from the timetable that day.
 import { expect, test } from "@playwright/test";
-import { auditLayout, openSettings, seedCourse, signIn } from "./helpers";
+import { auditLayout, openSettings, ownStudent, seedCourse, signIn } from "./helpers";
+
+test("add a Holiday from the Timetable, and delete it there (#249)", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  const me = ownStudent(`holiday-${info.project.name}`, "holiday long password");
+  await signIn(page, me.password, me.email);
+  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+  const button = page.getByRole("button", { name: "Add holiday" });
+  await page.goto("/timetable");
+  await expect(page.getByRole("heading", { level: 1, name: "Timetable" })).toBeVisible();
+  await expect(button).toHaveCount(0); // no Semester yet
+
+  const { shift } = await seedCourse(page, "HOL1");
+  const day = shift(3);
+  await page.goto(`/timetable?date=${day}`);
+  await button.click();
+  const dialog = page.getByRole("dialog", { name: "Break Weeks and Holidays" });
+  await expect(dialog.getByLabel("Date (required)")).toHaveValue(day);
+  await expect(dialog.getByText("No Break Weeks or Holidays yet.")).toBeVisible();
+  await dialog.getByLabel("Name").fill("Medin Poya");
+  expect(await auditLayout(page, phone ? 44 : 40)).toMatchObject({ sidewaysScroll: 0, small: [] });
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Medin Poya (Holiday). No classes.")).toBeVisible();
+  expect(await auditLayout(page, phone ? 44 : 40)).toMatchObject({ sidewaysScroll: 0, small: [] });
+  await page.screenshot({ path: `test-results/screenshots/${info.project.name}-timetable-holiday.png` });
+
+  // The same day again is refused in the window, where the wrong one can be deleted.
+  await button.click();
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog.getByText("That day is already a Holiday").first()).toBeVisible();
+  await page.screenshot({ path: `test-results/screenshots/${info.project.name}-add-holiday.png` });
+  await dialog.getByRole("button", { name: "Delete Medin Poya" }).click();
+  await expect(dialog.getByText("No Break Weeks or Holidays yet.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText(/^No classes on /)).toBeVisible();
+
+  // The month view fills in the day that is open, the week view its own.
+  await page.goto(`/calendar?month=${shift(40).slice(0, 7)}`);
+  await button.click();
+  await expect(dialog.getByLabel("Date (required)")).toHaveValue(`${shift(40).slice(0, 7)}-01`);
+  await page.goto(`/timetable?view=week&week=${shift(14)}`);
+  await expect(button).toBeVisible();
+});
 
 test("add a Holiday and a Break Week from Settings, then delete one", async ({ page }, info) => {
   const phone = info.project.name === "phone";
