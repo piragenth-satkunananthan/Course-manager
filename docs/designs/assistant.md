@@ -79,7 +79,7 @@ Four typical commands with five tools, one run each. This shows it is feasible; 
 
 | Model | Right | Time per call |
 |---|---|---|
-| `nvidia/nemotron-3-ultra-550b-a55b` (in use) | 4 of 4 | 4.1–8.9 s |
+| `nvidia/nemotron-3-ultra-550b-a55b` (in use then; 404 since late December 2026) | 4 of 4 | 4.1–8.9 s |
 | `nvidia/nemotron-3.5-super-vl-120b-a12b` | 4 of 4 | 2.2–5.8 s |
 | `nvidia/nemotron-3.5-lightning-30b-a3b` | 3 of 4 | 2.3–6.4 s |
 

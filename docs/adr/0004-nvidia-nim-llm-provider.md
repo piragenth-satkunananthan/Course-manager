@@ -1,6 +1,6 @@
 # NVIDIA NIM is the AI provider
 
-The AI reads group messages and returns operations (`ops.v1` at first, `ops.v2` since #137). It runs on NVIDIA NIM's hosted API, which has a free tier for development, through its OpenAI-compatible chat-completions endpoint with `temperature: 0` and JSON mode. The pinned model is `nvidia/nemotron-3-ultra-550b-a55b`, chosen in M0 (`docs/m0-report.md`): the smaller and other hosted models tried produced invalid JSON or timed out.
+The AI reads group messages and returns operations (`ops.v1` at first, `ops.v2` since #137). It runs on NVIDIA NIM's hosted API, which has a free tier for development, through its OpenAI-compatible chat-completions endpoint with `temperature: 0` and JSON mode. The server's default model is `nvidia/nemotron-3.5-super-vl-120b-a12b` since 2026-12-27: all 82 synthetic message cases right. It replaced `nvidia/nemotron-3-ultra-550b-a55b`, chosen in M0 (`docs/m0-report.md`), which NVIDIA answers with 404 although it still lists it. The Student can pick another in Settings.
 
 ## Considered Options
 

@@ -34,7 +34,7 @@ Each section saves on its own with a Save button (U7 conflict rule) and shows "S
 | Notifications | Quiet hours | off, or a start and end time | off |
 | AI | Status | read-only: working / delayed / stopped, last success, messages waiting, the last error; a "Test AI now" button | – |
 | AI | API key | paste a new NVIDIA NIM key; shown only as `••••last4` | the server's key |
-| AI | Model | a list of the models the key can use | `nvidia/nemotron-3-ultra-550b-a55b` |
+| AI | Model | a list of the models the key can use | `nvidia/nemotron-3.5-super-vl-120b-a12b` (the server's `NIM_MODEL`) |
 | Email and alerts | Send emails to | an email address, confirmed by a link sent to it | the login email |
 | Email and alerts | Alerts | on/off per kind: WhatsApp disconnected, AI failing, too many changes in one batch, an online class not recorded or Google Drive almost full (#129) | all on |
 | Online classes | Smoothness (#232) | Standard (15 frames a second) / Smooth (25) | Standard |
