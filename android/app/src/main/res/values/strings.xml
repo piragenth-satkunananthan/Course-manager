@@ -520,7 +520,7 @@
     <string name="quality_high">High</string>
     <string name="recording_no_answer">No answer from the server, so your change may not be saved. Check your connection and try again.</string>
     <string name="zoom_name">Name in Zoom</string>
-    <string name="zoom_name_text">The recorder joins each class as “%1$s”, from the next class on. Zoom doesn\'t show the class that it\'s recording, so tell them yourself.</string>
+    <string name="zoom_name_text">The recorder joins each class as “%1$s”. A new name is for classes that start more than 15 minutes from now. Zoom doesn\'t show the class that it\'s recording, so tell them yourself.</string>
     <string name="save_name">Save name</string>
 
     <string name="back">Back</string>

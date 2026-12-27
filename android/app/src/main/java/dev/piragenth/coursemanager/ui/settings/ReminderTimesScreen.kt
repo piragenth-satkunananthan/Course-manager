@@ -21,6 +21,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,12 +58,17 @@ private val FINAL = listOf(1, 2, 4, 8, 24)
 private val SECOND = listOf(null, 24, 48, 168)
 
 @Composable
-fun ReminderTimesScreen(model: ReminderTimesViewModel, onBack: () -> Unit) {
+fun ReminderTimesScreen(model: ReminderTimesViewModel, onUnsaved: (Boolean) -> Unit, onBack: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
     val scroll = rememberScrollState()
     var leaving by remember { mutableStateOf(false) }
     val leave = { if (model.saving) Unit else if (model.chosen.isNotEmpty()) leaving = true else onBack() }
-    BackHandler(model.saving || model.chosen.isNotEmpty(), leave)
+    val unsaved = model.saving || model.chosen.isNotEmpty()
+    BackHandler(unsaved, leave)
+    DisposableEffect(unsaved) {
+        onUnsaved(unsaved)
+        onDispose { onUnsaved(false) }
+    }
     LifecycleStartEffect(Unit) {
         model.load()
         onStopOrDispose {}

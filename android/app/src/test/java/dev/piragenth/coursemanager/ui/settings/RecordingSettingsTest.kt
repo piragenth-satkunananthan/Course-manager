@@ -162,6 +162,38 @@ class RecordingSettingsTest : OpenedApp() {
     }
 
     @Test
+    fun `a read that shows the name was saved after all leaves nothing to save`() {
+        open()
+        assertName("Example Student")
+        typeName("Kavin")
+        server.answer(server.lostConnection())
+        screen.onNode(hasText("Save name")).performScrollTo().performClick()
+        waitFor("No answer from the server, so your change may not be saved.")
+        server.pages[SETTINGS] = server.page(200, example("settings-recorder-name"))
+        screen.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        screen.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        waitFor("joins each class as “Kavin”")
+        screen.onNode(hasText("Save name")).performScrollTo().assertIsNotEnabled()
+        screen.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitFor("App settings")
+        assertFalse(there("Discard your changes?"))
+    }
+
+    @Test
+    fun `a name saved after a lost answer leaves nothing to save`() {
+        open()
+        assertName("Example Student")
+        typeName("Kavin")
+        server.answer(server.lostConnection())
+        screen.onNode(hasText("Save name")).performScrollTo().performClick()
+        waitFor("No answer from the server, so your change may not be saved.")
+        server.answer(200, example("settings-recorder-name"))
+        screen.onNode(hasText("Save name")).performScrollTo().performClick()
+        waitFor("joins each class as “Kavin”")
+        screen.onNode(hasText("Save name")).performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
     fun `offline the choices are off, and nothing is sent`() {
         open()
         assertShows("Smoothness", "Standard (15 frames a second)")

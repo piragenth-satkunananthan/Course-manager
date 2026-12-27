@@ -24,6 +24,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,13 +57,18 @@ private val SMOOTHNESS = listOf(15 to R.string.fps_standard, 25 to R.string.fps_
 private val QUALITY = listOf("small" to R.string.quality_small, "standard" to R.string.quality_standard, "high" to R.string.quality_high)
 
 @Composable
-fun RecordingSettingsScreen(model: RecordingSettingsViewModel, onBack: () -> Unit) {
+fun RecordingSettingsScreen(model: RecordingSettingsViewModel, onUnsaved: (Boolean) -> Unit, onBack: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
     val scroll = rememberScrollState()
     val keyboard = LocalSoftwareKeyboardController.current
     var leaving by remember { mutableStateOf(false) }
     val leave = { if (model.saving) Unit else if (model.nameChanged) leaving = true else onBack() }
-    BackHandler(model.saving || model.nameChanged, leave)
+    val unsaved = model.saving || model.nameChanged
+    BackHandler(unsaved, leave)
+    DisposableEffect(unsaved) {
+        onUnsaved(unsaved)
+        onDispose { onUnsaved(false) }
+    }
     LifecycleStartEffect(Unit) {
         model.load()
         onStopOrDispose {}

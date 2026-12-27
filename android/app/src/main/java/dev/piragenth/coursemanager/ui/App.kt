@@ -132,6 +132,7 @@ private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
     val opened = viewModel { StudentViewModel(parts, drafts) }
     val model = rememberSaveable(saver = opened.daySaver) { opened } // before the first load, so it asks for that day's month
     val details = rememberDetails()
+    var unsaved by remember { mutableStateOf(false) } // on a settings screen
     LifecycleStartEffect(Unit) {
         parts.reminders.opened()
         parts.updates?.opened()
@@ -195,10 +196,10 @@ private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
             )
         }
         composable<ReminderSettingsRoute> {
-            ReminderTimesScreen(viewModel { ReminderTimesViewModel(parts.api) }, onBack = { nav.popBackStack<ReminderSettingsRoute>(inclusive = true) })
+            ReminderTimesScreen(viewModel { ReminderTimesViewModel(parts.api) }, onUnsaved = { unsaved = it }, onBack = { nav.popBackStack<ReminderSettingsRoute>(inclusive = true) })
         }
         composable<RecordingSettingsRoute> {
-            RecordingSettingsScreen(viewModel { RecordingSettingsViewModel(parts.api) }, onBack = { nav.popBackStack<RecordingSettingsRoute>(inclusive = true) })
+            RecordingSettingsScreen(viewModel { RecordingSettingsViewModel(parts.api) }, onUnsaved = { unsaved = it }, onBack = { nav.popBackStack<RecordingSettingsRoute>(inclusive = true) })
         }
     }
     val draft = model.draft
@@ -217,7 +218,7 @@ private fun SignedInApp(parts: AppParts, drafts: Drafts, taps: Taps) {
 
     val tap = taps.open
     val writing = model.writing
-    val formOpen = draft != null || classDraft != null || writing != null || newNote != null
+    val formOpen = draft != null || classDraft != null || writing != null || newNote != null || unsaved
     // After signing in again, or after the phone closed the app
     LaunchedEffect(writing) { if (writing != null) nav.navigate(NoteRoute(writing.id)) { launchSingleTop = true } }
     LaunchedEffect(tap, formOpen) {

@@ -182,7 +182,7 @@ export function OnlineClassesSection({ drive, courses, recording }: { drive: Dri
         </div>
         {nameError && <p id="recorder-name-error" role="alert" className="text-sm text-destructive">{nameError}</p>}
         <p id="recorder-name-help" className="text-sm text-muted-foreground">
-          The recorder joins each class as <span className="break-words">&ldquo;{picture.name}&rdquo;</span>, from the next class on. Zoom doesn&apos;t show the class that it&apos;s recording, so tell them yourself.
+          The recorder joins each class as <span className="break-words">&ldquo;{picture.name}&rdquo;</span>. A new name is for classes that start more than 15 minutes from now. Zoom doesn&apos;t show the class that it&apos;s recording, so tell them yourself.
         </p>
       </form>
 

@@ -56,18 +56,19 @@ export const ZOOM_SAYS = [
   "join with",
 ];
 const zoomSays = new RegExp(ZOOM_SAYS.join("|"), "i");
-const JOINERS = /[\u200c\u200d]/g; // zero-width, and part of how Sinhala, Tamil and Arabic are written
-const INVISIBLE = /(?!\ufe0f)[\p{C}\p{Default_Ignorable_Code_Point}\u2800]/u; // but not an emoji's own selector
+/** Without what only shapes the characters next to it: joiners (Sinhala, Tamil, Arabic), variation selectors (kanji, Mongolian, emoji) and the letters inside a flag such as Scotland's. */
+const bare = (s: string) => s.replace(/\u{1f3f4}[\u{e0020}-\u{e007e}]+\u{e007f}|[\u200c\u200d\ufe00-\ufe0f\u180b-\u180d\u{e0100}-\u{e01ef}]/gu, "");
+const INVISIBLE = /[\p{C}\p{Default_Ignorable_Code_Point}\u2800]/u;
 export const RecorderName = z
   .string({ error: "Enter a name" })
-  .transform((s) => s.replace(/\s+/g, " ").trim())
+  .transform((s) => s.replace(/[\s\u200b]+/g, " ").trim()) // U+200B: what the space bar types in Khmer
   .pipe(
     z
       .string()
       .regex(/[\p{L}\p{N}]/u, "Enter a name")
       .max(40, "Use 40 characters or fewer")
-      .refine((s) => !INVISIBLE.test(s.replace(JOINERS, "")), "Remove the invisible characters")
-      .refine((s) => !zoomSays.test(s.replace(JOINERS, "")), "Choose another name. Zoom shows these words on its own screens, and the recorder would mix them up"),
+      .refine((s) => !INVISIBLE.test(bare(s)), "Remove the invisible characters")
+      .refine((s) => !zoomSays.test(bare(s)), "Choose another name. Zoom shows these words on its own screens, and the recorder would mix them up"),
   );
 
 // How online classes are recorded. The recorder knows the same values (recorder/lib.sh, picture_args).
