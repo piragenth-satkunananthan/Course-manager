@@ -93,7 +93,7 @@ class HomeTest {
             "Reminders may be delayed. We've been alerted.",
             "Auto Changes are delayed. Messages are queued and will be processed.",
             "Auto Changes are paused.",
-            "Example Holiday (Holiday). No classes.",
+            "Example Holiday (Holiday). No other classes.",
             "EX2030 attendance: 44% (min 80%). You can't reach 80% even if you attend every class left.",
             "3 classes to mark",
         ).forEach { screen.onNodeWithText(it).assertExists() }

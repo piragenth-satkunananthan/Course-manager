@@ -10,12 +10,28 @@ test("an Auto Change shows its source; Undo removes it; Undo is blocked after an
   const { courseId, shift } = await seedCourse(page, code);
   seedAutoChange(courseId, `${code} Lab A`, shift(4));
   seedAutoChange(courseId, `${code} Lab B`, shift(5));
+  seedAutoChange(courseId, `${code} Lab C`, shift(6));
 
   await page.goto("/activity");
   const itemA = page.getByRole("listitem").filter({ hasText: `${code} Lab A: due` });
   await expect(itemA.getByRole("blockquote")).toContainText(`${code} Lab A due ${shift(4)}`);
   await expect(itemA).toContainText("From Course group · Kasun");
   expect((await auditLayout(page, phone ? 44 : 40)).small).toEqual([]);
+
+  // The Deadline's own window shows the message too (#241)
+  await page.goto("/assignments");
+  await page.getByRole("button", { name: new RegExp(`${code} Lab A`) }).click();
+  const why = page.getByRole("dialog").getByRole("list", { name: "Changes from WhatsApp" });
+  await expect(why).toContainText("From Course group · Kasun");
+  await expect(why.getByRole("blockquote")).toContainText(`${code} Lab A due ${shift(4)}`);
+  await page.screenshot({ path: `test-results/screenshots/${info.project.name}-deadline-from-whatsapp.png` });
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: new RegExp(`${code} Lab C`) }).click();
+  await why.getByRole("button", { name: "Undo" }).click(); // the Assignment came from it, so both go
+  await expect(page.getByText(`Undone: ${code} Lab C: due`)).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: new RegExp(`${code} Lab C`) })).toHaveCount(0);
+  await page.goto("/activity");
 
   // Undo
   await itemA.getByRole("button", { name: "Undo" }).click();

@@ -108,7 +108,7 @@ class StoredFiles(
             val file = if (problem == null) sessions.keepFile(used, new, name) else null
             return when {
                 file != null -> Fetched.Ready(file)
-                sessions.session?.id !== used.id -> null // signing out erased the folder under it
+                sessions.hasEnded(used) -> null // signing out erased the folder under it
                 else -> problem ?: Fetched.Failed
             }
         } finally {

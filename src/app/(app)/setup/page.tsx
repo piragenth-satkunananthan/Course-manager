@@ -45,7 +45,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
     content = (
       <>
         <p className="text-sm text-muted-foreground">
-          {semesters.length ? "Set the new Semester as current, or your Courses will go into the old one." : "Add the Semester you're in. Your first Semester becomes current on its own."}
+          {current ? `Your Courses go into ${current.name}, the current Semester. If you're starting a new one, add it and set it as current first.` : semesters.length ? "Set the Semester you're in as current." : "Add the Semester you're in. Your first Semester becomes current on its own."}
         </p>
         <SemesterManager semesters={semesters} offDays={await listAllOffDays(studentId)} />
       </>
@@ -70,7 +70,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
     for (const c of courses) sessions.push(await listClassSessions(studentId, c.id)); // one at a time: the pool has 5
     empty = sessions.every((s) => !s.length);
     content = courses.length ? (
-      courses.map((c, i) => <WeeklyClasses key={c.id} courseId={c.id} code={c.code} sessions={sessions[i]!} groups={c.sessionGroups} myGroupId={c.mySessionGroupId} />)
+      courses.map((c, i) => <WeeklyClasses key={c.id} inSetup courseId={c.id} code={c.code} name={c.name} sessions={sessions[i]!} groups={c.sessionGroups} myGroupId={c.mySessionGroupId} />)
     ) : (
       <p className="text-sm text-muted-foreground">Add your Courses in step 2 first, then their classes here.</p>
     );

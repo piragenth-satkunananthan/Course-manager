@@ -52,7 +52,7 @@ import dev.piragenth.coursemanager.ui.unknownWord
 /** A day's classes, then its Holiday or Break Week: an extra or moved class still meets on one. */
 internal fun LazyListScope.classes(day: Day, loaded: Loaded, model: StudentViewModel, words: DateWords, details: Details) {
     items(day.classes, { "class ${it.key}" }) { ClassRow(it, model, words, loaded.saved) { details.open(it) } }
-    if (day.offDay != null) item("off day") { IconLine(R.drawable.ic_calendar_off, stringResource(R.string.no_classes_because, name(day.offDay))) }
+    if (day.offDay != null) item("off day") { IconLine(R.drawable.ic_calendar_off, stringResource(if (day.classes.isEmpty()) R.string.no_classes_because else R.string.no_other_classes_because, name(day.offDay))) }
 }
 
 @Composable

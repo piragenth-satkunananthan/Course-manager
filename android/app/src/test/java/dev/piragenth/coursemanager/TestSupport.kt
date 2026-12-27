@@ -152,7 +152,7 @@ class PretendServer(private val opened: File? = null) : ExternalResource() {
     /** Never, so that a slow test doesn't get the warning. A test that wants it sets this, then takes [newParts]. */
     var patience = Duration.INFINITE
 
-    private val openedFolder get() = opened ?: File(folder.root, "opened")
+    val openedFolder get() = opened ?: File(folder.root, "opened")
     val openedFiles get() = openedFolder.listFiles().orEmpty().toList()
 
     /** How much the phone still has room for. */

@@ -481,6 +481,7 @@ The main ones:
 | `DELETE /api/v1/assignments/:id?expectedVersion=N` | none | 204 (soft delete) |
 | `GET /api/v1/exams?…` · `POST /api/v1/exams` · `PATCH /api/v1/exams/:id` · `DELETE /api/v1/exams/:id?expectedVersion=N` | same pattern as Assignments, `possiblyMissedId?` at POST included | |
 | `GET /api/v1/activity?cursor=&filter=` | `filter`: `all` (default), `changes` (Auto Changes, Class Files that were read, and changes made in chat) or `attention` (Possibly Missed messages, open Unknown Courses, events other than "change kept"; U20); `cursor`: the previous page's `nextCursor` (`<time>\|<id>`) | Auto Changes, Unknown Courses, Possibly Missed messages, events; newest first, 50 per page |
+| `GET /api/v1/auto-changes?entityId=` | the Assignment, Exam or class change | its Auto Changes that weren't undone, newest first, each with its messages (#241) |
 | `POST /api/v1/auto-changes/:id/undo` | none | the restored entity, or 409 `UNDO_BLOCKED` |
 | `POST /api/v1/ai-batches/:id/undo` | none | `{undone[{autoChangeId, summary}], skipped[{autoChangeId, summary, reason}]}` |
 | `POST /api/v1/unknown-courses/:id/resolve` | `{action:"add", code, name, colour, lecturerName?, practicalOfCourseId?}` or `{action:"nickname", courseId}` or `{action:"ignore"}` | `{applied, possiblyMissed, course}`; 409 once resolved |

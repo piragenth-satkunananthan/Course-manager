@@ -20,7 +20,7 @@ Changing something takes several taps and knowing where it lives, and some thing
 | # | Question | Recommendation |
 |---|---|---|
 | A5 | What stays out of the chat, even with "everything" | **Password, sign-in email, the AI key and model, linking or unlinking WhatsApp and Google Drive, Export, and deleting the account.** The chat says where to find them. One misunderstood sentence must not lock the Student out or erase everything. |
-| A6 | What counts as risky | **Deleting or archiving anything, replacing a weekly timetable, changing Semester dates, and more than 3 items at once.** The card lists exactly what will change, with Apply and Cancel. |
+| A6 | What counts as risky | **Deleting or archiving anything, replacing a weekly timetable, changing Semester dates, and more than 3 items at once**, and putting a class on a Holiday or into a Break Week, which the card names (#245)**.** The card lists exactly what will change, with Apply and Cancel. |
 | A7 | Changes after reading group messages or files | **Always ask first.** Otherwise a classmate could post "delete all assignments" and have the chat obey it. "Re-read this file" isn't affected: it uses the normal reading path, with its own checks. |
 | A8 | Undo | Every change the chat makes has Undo while nothing has changed the item since. **Deleting a Course or a Note can't be undone**, so its card says that. |
 | A9 | Re-reading | **The earlier changes from that message or file are undone, then it is read again**, as for an edited message. Items the Student edited or dismissed since are left alone. Only stored messages and Class Files can be re-read; anything from before the group was linked can't. |
@@ -45,7 +45,7 @@ Phone ──► GET  /api/v1/assistant/chat                   the chat, and whet
 - **Changes count as the Student's own**, sent now, so a later group message can still override them, as with a manual edit.
 - **When it's unsure it asks**, with the choices as buttons ("Which lab: Monday or Thursday?"). It never guesses between two items. One reply that asks to read several messages or files again reads none: the app shows them as buttons, because the Student asked for one.
 - **A weekly class that moves ends and a new one starts**, so earlier weeks and their Attendance stay (#145). Its two changes are undone separately.
-- **One more try** (#148): an empty answer, or a follow-up answered without looking anything up, is sent back to the AI once. Earlier answers leave things out, so answering from them gave wrong answers.
+- **One more try** (#148): an empty answer, or one given without looking anything up, is sent back to the AI once. Earlier answers leave things out, so answering from them gave wrong answers, and Qwen made up classes and rates for a first question (#244).
 - **It says only what happened.** "Done" cards are made by the server from the actual result, never from the AI's words.
 - Chat works while Auto Changes are paused.
 
@@ -67,6 +67,8 @@ Phone ──► GET  /api/v1/assistant/chat                   the chat, and whet
 
 **Reading again** (#147, A9): `read_again` finds one stored message or Class File by group, day, time, sender, file name or words, and puts it back in the queue (`inbox_message.reread_requested_at`). The worker then does, in one transaction, what it does for an edited message: undo what that message changed, newest first, and apply the new reading. If the AI is down or answers nonsense, the earlier changes stay. Left alone: what another message also says, what the Student changed, undid or submitted since, and a class change whose day has passed, because the AI only sees classes from today on. The chat's card and an Activity Log entry (`message_reread`) say what came of it; neither holds the message's text. It has no Undo of its own: its changes are undone in the Activity Log.
 
+**Who said so** (#244): a class, Assignment or Exam that a group message changed comes with `fromWhatsApp`: the change, the sender, the group and the time. The message's own words aren't in it, so it doesn't count as group text; `whatsapp` finds those. Others choose the sender's and the group's name, so each is put on one line and cut (40 and 60 characters). Counting them as group text would make nearly every change wait, against A1; risky changes ask as always.
+
 **After group text** (A7): once `whatsapp` or `read_again` has returned something in a message, every other change waits for Apply. It lasts while that answer is among the 10 earlier messages the AI gets (`assistant_message.heard_group`), because the answer may quote the group. While "Read files from the Class Group" is off, the chat sees a file's name but not its text. The buttons of "Which one?" name a message by its time and group, never by its words, because pressing one sends it as the Student's own message.
 
 **Undoing "add Course" or "add Note"** works only while nothing has been put in it since, so Undo never deletes the Student's work. It erases the row rather than hiding it, as deleting on the screens does.
@@ -77,7 +79,7 @@ Four typical commands with five tools, one run each. This shows it is feasible; 
 
 | Model | Right | Time per call |
 |---|---|---|
-| `nvidia/nemotron-3-ultra-550b-a55b` (in use) | 4 of 4 | 4.1–8.9 s |
+| `nvidia/nemotron-3-ultra-550b-a55b` (in use then; 404 since late December 2026) | 4 of 4 | 4.1–8.9 s |
 | `nvidia/nemotron-3.5-super-vl-120b-a12b` | 4 of 4 | 2.2–5.8 s |
 | `nvidia/nemotron-3.5-lightning-30b-a3b` | 3 of 4 | 2.3–6.4 s |
 

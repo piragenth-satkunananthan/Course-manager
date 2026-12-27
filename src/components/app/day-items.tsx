@@ -31,7 +31,7 @@ export function DayItems({ date, today, now, occurrences, deadlines, courses, of
         {/* An off-day is named (#45), under any extra or moved class that still meets on it. */}
         {offDay ? (
           <div className={occurrences.length ? "mt-2" : undefined}>
-            <EmptyState icon={CalendarOff}>{offDayText(offDay)}</EmptyState>
+            <EmptyState icon={CalendarOff}>{offDayText(offDay, occurrences.length > 0)}</EmptyState>
           </div>
         ) : (
           occurrences.length === 0 && <EmptyState icon={CalendarX}>No classes on {formatDate(date)}.</EmptyState>

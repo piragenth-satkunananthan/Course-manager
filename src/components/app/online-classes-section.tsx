@@ -15,6 +15,7 @@ import { apiFetch, toastApiError } from "@/lib/api-fetch";
 import { DRIVE_RESULTS, type DriveView } from "@/shared/schemas/google-drive";
 import { type RecordingSettings, Settings } from "@/shared/schemas/settings";
 import { Choice } from "./defaults-section";
+import { Unsaved } from "./unsaved";
 
 type CourseSwitch = { id: string; label: string; recordOnline: boolean };
 
@@ -179,6 +180,7 @@ export function OnlineClassesSection({ drive, courses, recording }: { drive: Dri
             className="md:max-w-xs"
           />
           <Button type="submit" variant="outline" disabled={pending === "picture" || name.trim() === picture.name} className="max-md:w-full">Save name</Button>
+          <Unsaved when={name.trim() !== picture.name} what="Recording settings" />
         </div>
         {nameError && <p id="recorder-name-error" role="alert" className="text-sm text-destructive">{nameError}</p>}
         <p id="recorder-name-help" className="text-sm text-muted-foreground">

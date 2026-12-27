@@ -89,7 +89,7 @@ export default async function DashboardPage() {
           {dashboard.todayOffDay ? (
             <p className="mt-2 flex items-center gap-2 text-muted-foreground">
               <CalendarOff size={20} strokeWidth={1.75} aria-hidden="true" />
-              {offDayText(dashboard.todayOffDay)}
+              {offDayText(dashboard.todayOffDay, dashboard.todaySessions.length > 0)}
             </p>
           ) : (
             dashboard.todaySessions.length === 0 && <p className="mt-2 text-muted-foreground">No classes today.</p>

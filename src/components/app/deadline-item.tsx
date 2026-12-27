@@ -2,9 +2,10 @@
 // One Deadline in a list (design-system §6.1), its detail sheet (§7.3), and the one-tap Submit checkbox.
 import { FileText, GraduationCap, LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { RadioGroup as RadioPrimitive } from "radix-ui";
 import { toast } from "sonner";
+import * as z from "zod";
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
@@ -14,6 +15,7 @@ import { apiFetch, toastApiError } from "@/lib/api-fetch";
 import { COLOUR_BG } from "@/lib/course-colours";
 import { deadlineBadge } from "@/lib/deadline-date";
 import { dueLine, formatDate } from "@/lib/format";
+import { AutoChangeItem as Change } from "@/shared/schemas/activity";
 import { Assignment, ASSIGNMENT_STATUSES } from "@/shared/schemas/assignment";
 
 /** The one place a status is changed from the UI: the Submit checkbox and the status selector. */
@@ -26,6 +28,7 @@ async function putStatus(id: string, title: string, status: Assignment["status"]
 import type { Deadline } from "@/shared/schemas/dashboard";
 import type { Exam } from "@/shared/schemas/exam";
 import { AssignmentForm, ExamForm } from "./assessment-forms";
+import { AutoChangeItem } from "./auto-change-item";
 import type { CourseOption } from "./form";
 import { usePrefs } from "./prefs";
 import { ResponsiveDialog } from "./responsive-dialog";
@@ -89,6 +92,26 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
   ) : null;
 }
 
+/** What WhatsApp changed on it, with the messages, read when the window opens (#241). */
+function WhatsAppChanges({ entityId }: { entityId: string }) {
+  const [changes, setChanges] = useState<Change[] | "failed">([]);
+  useEffect(() => {
+    let here = true;
+    void apiFetch(`/auto-changes?entityId=${entityId}`, { schema: z.array(Change) }).then((res) => here && setChanges(res.ok ? res.data : "failed"));
+    return () => void (here = false);
+  }, [entityId]);
+  if (changes === "failed") return <p className="text-sm text-muted-foreground">Couldn&apos;t load what WhatsApp changed. Open this again to retry.</p>;
+  if (!changes.length) return null;
+  return (
+    <div>
+      <p id={`changes-${entityId}`} className="text-sm text-muted-foreground">Changes from WhatsApp</p>
+      <ul aria-labelledby={`changes-${entityId}`} className="mt-1 space-y-2">
+        {changes.map((c) => <AutoChangeItem key={c.id} item={c} />)}
+      </ul>
+    </div>
+  );
+}
+
 export function DeadlineDetail({ deadline: d, open, onOpenChange, today, courses }: { deadline: Deadline; open: boolean; onOpenChange: (o: boolean) => void; today: string; courses: CourseOption[] }) {
   const { timeFormat } = usePrefs();
   const router = useRouter();
@@ -148,6 +171,7 @@ export function DeadlineDetail({ deadline: d, open, onOpenChange, today, courses
               )}
               <Row label="Source" value={d.item.source === "manual" ? "Added by you" : "From WhatsApp"} />
             </dl>
+            <WhatsAppChanges key={d.item.version} entityId={d.item.id} />
             {d.type === "assignment" && (
               <div>
                 <p id={`status-${d.item.id}`} className="text-sm font-medium">Status</p>

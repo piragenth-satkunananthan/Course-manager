@@ -206,7 +206,7 @@ export async function listDeadlinesIn(studentId: string, from: string, to: strin
 
 /**
  * Open Deadlines in Courses and Semesters that aren't archived: Assignments not submitted, and Exams (dated, or TBA
- * when `includeTba`). Each carries its due instant and local date, for the dashboard, reminders and the digest.
+ * when `includeTba`; without `examsFrom`, of any date). Each carries its due instant and local date, for the dashboard, reminders and the digest.
  */
 export async function loadOpenDeadlines(studentId: string, { examsFrom, includeTba }: { examsFrom?: string; includeTba: boolean }) {
   const activeCourseIds = db
@@ -217,7 +217,7 @@ export async function loadOpenDeadlines(studentId: string, { examsFrom, includeT
   const examDate = examsFrom ? gte(exam.date, examsFrom) : undefined;
   const [assignments, exams] = await Promise.all([
     loadAssignments(db, studentId, and(inArray(assignment.courseId, activeCourseIds), ne(assignment.status, "submitted"))),
-    loadExams(db, studentId, and(inArray(exam.courseId, activeCourseIds), includeTba ? or(isNull(exam.date), examDate) : and(examDate, sql`${exam.date} is not null`))),
+    loadExams(db, studentId, and(inArray(exam.courseId, activeCourseIds), includeTba ? examDate && or(isNull(exam.date), examDate) : and(examDate, sql`${exam.date} is not null`))),
   ]);
   return [
     ...assignments.map((a) => ({ id: a.id, localDate: a.dueDate as string | null, dueAt: new Date(a.dueAt) as Date | null, deadline: { type: "assignment" as const, item: a } as Deadline })),

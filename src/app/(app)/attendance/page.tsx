@@ -58,7 +58,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-sm text-muted-foreground">N assumes you attend every class left.</p>
+          <p className="mt-2 text-sm text-muted-foreground">This assumes you attend every class left.</p>
 
           {occurrences.length === 0 ? (
             <EmptyState icon={UserCheck}>{query.show === "unmarked" ? "All caught up: every class so far is marked." : "No classes have started yet."}</EmptyState>

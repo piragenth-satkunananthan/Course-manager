@@ -85,6 +85,10 @@ class Sessions(
     @Synchronized
     fun keepFile(used: Session, new: File, name: String): File? = if (session?.id === used.id) files.keep(new, name) else null
 
+    /** Whether [used] has ended. Waits for a sign-out that is still erasing: the files go before the session does. */
+    @Synchronized
+    fun hasEnded(used: Session): Boolean = session?.id !== used.id
+
     /** Everything saved for the Student is erased here. */
     @Synchronized
     private fun erase(used: Session, next: SessionState) {

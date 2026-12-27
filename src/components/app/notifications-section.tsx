@@ -10,6 +10,7 @@ import { apiFetch } from "@/lib/api-fetch";
 import { DEFAULT_NOTIFY as DEFAULTS } from "@/server/domain/reminders";
 import { type NotifySettings, REMINDER_HOURS, SECOND_REMINDER_HOURS } from "@/shared/schemas/settings";
 import { applyServerError, ErrorSummary, SaveButton, SelectField, useAppForm } from "./form";
+import { Unsaved } from "./unsaved";
 
 const OFF = "off";
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -42,7 +43,7 @@ const LABELS = { digestTime: "Daily Digest", digestDays: "Digest covers", remind
 export function NotificationsSection({ initial }: { initial: NotifySettings }) {
   const router = useRouter();
   const form = useAppForm(Form, toForm(initial));
-  const { errors, submitCount, isSubmitting } = form.formState;
+  const { errors, submitCount, isSubmitting, isDirty } = form.formState;
   async function save(f: Form) {
     const res = await apiFetch<{ notify: NotifySettings }>("/settings", { method: "PATCH", body: { notify: fromForm(f, initial) } });
     if (!res.ok) {
@@ -73,6 +74,7 @@ export function NotificationsSection({ initial }: { initial: NotifySettings }) {
         </div>
         <p className="text-sm text-muted-foreground">A reminder that would fall in quiet hours comes just before they start.</p>
         <div className="flex flex-wrap justify-end gap-2">
+          <Unsaved when={isDirty} what="Notifications" />
           <Button type="button" variant="outline" onClick={reset} disabled={isSubmitting} className="max-md:w-full">
             <RotateCcw size={20} strokeWidth={1.75} aria-hidden="true" />
             Reset to default
