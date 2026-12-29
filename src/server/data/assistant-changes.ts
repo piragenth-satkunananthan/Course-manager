@@ -16,7 +16,7 @@ import { clearAttendance, putAttendance } from "./attendance";
 import { addNickname, archiveCourse, createCourse, deleteCourse, removeNickname, unarchiveCourse, updateCourse } from "./courses";
 import { createNote, deleteNote, updateNote } from "./notes";
 import { createOffDay, deleteOffDay } from "./off-days";
-import { updateSemester } from "./semesters";
+import { createSemester, deleteUnusedSemester, semesterInUse, setCurrentSemester, updateSemester } from "./semesters";
 import { requestReread, rereadResult } from "./reread";
 import { createSessionGroup, deleteSessionGroup } from "./session-groups";
 import { getSettings, updateSettings } from "./settings";
@@ -73,6 +73,17 @@ async function run(studentId: string, s: Step): Promise<AssistantUndo> {
       const r = await updateSemester(studentId, s.id, { ...s.set, expectedVersion: s.version });
       return opposite({ ...s, version: r.version, set: s.was, was: s.set });
     }
+    case "create_semester": {
+      const back = (await currentSemester(studentId))?.id ?? null;
+      const made = await createSemester(studentId, s.input);
+      if (s.current && !made.isCurrent) await setCurrentSemester(studentId, made.id);
+      return opposite({ do: "remove_semester", id: made.id, current: s.current || made.isCurrent, back });
+    }
+    case "remove_semester":
+      if (s.current && s.back) await setCurrentSemester(studentId, s.back); // the Class Group goes back first
+      await deleteUnusedSemester(studentId, s.id);
+      return NEVER;
+    case "set_current": await setCurrentSemester(studentId, s.id); return s.from ? opposite({ ...s, id: s.from, from: s.id }) : NEVER;
     case "off_day":
       if (s.add) await createOffDay(studentId, s.semesterId, { kind: s.kind, date: s.date, name: s.name });
       else await deleteOffDay(studentId, (await offDayOf(studentId, s))!.id);
@@ -98,6 +109,9 @@ const nicknameOf = async (studentId: string, s: StepOf<"nickname">) => (await db
 const groupOf = async (studentId: string, s: StepOf<"group">) => (await db.select().from(sessionGroup).where(and(eq(sessionGroup.studentId, studentId), eq(sessionGroup.courseId, s.courseId), eq(sessionGroup.name, s.name))))[0];
 const offDayOf = async (studentId: string, s: StepOf<"off_day">) =>
   (await db.select().from(semesterOffDay).where(and(eq(semesterOffDay.studentId, studentId), eq(semesterOffDay.semesterId, s.semesterId), eq(semesterOffDay.kind, s.kind), eq(semesterOffDay.date, s.date))))[0];
+
+const currentSemester = async (studentId: string) => (await db.select().from(semester).where(and(eq(semester.studentId, studentId), eq(semester.isCurrent, true))))[0];
+const semesterOf = async (studentId: string, id: string) => (await db.select().from(semester).where(and(eq(semester.studentId, studentId), eq(semester.id, id))))[0];
 
 /** Is there anything in a Course? Undoing "add" must never delete work the Student did in it since. */
 async function courseInUse(studentId: string, id: string) {
@@ -214,7 +228,7 @@ async function changedSince(studentId: string, s: Step) {
     return (m?.status ?? null) !== s.from;
   }
   switch (s.do) {
-    case "create_assignment": case "create_exam": case "change_class": case "add_weekly": case "create_course": case "create_note": case "read_again": return false;
+    case "create_assignment": case "create_exam": case "change_class": case "add_weekly": case "create_course": case "create_semester": case "create_note": case "read_again": return false;
     case "update_course": {
       const c = await courseOf(studentId, s.id);
       return !c || !still(s.was, { ...c, mySessionGroupId: c.sessionGroupId });
@@ -236,6 +250,15 @@ async function changedSince(studentId: string, s: Step) {
     case "update_semester": {
       const [r] = await db.select({ version: semester.version, archivedAt: semester.archivedAt }).from(semester).where(and(eq(semester.studentId, studentId), eq(semester.id, s.id)));
       return r?.version !== s.version || !!r.archivedAt;
+    }
+    case "remove_semester": {
+      const r = await semesterOf(studentId, s.id);
+      if (!r || r.version !== 1 || r.archivedAt || r.isCurrent !== s.current || (await semesterInUse(db, studentId, s.id, s.current))) return true;
+      return !!s.back && !!(await semesterOf(studentId, s.back))?.archivedAt;
+    }
+    case "set_current": {
+      const to = await semesterOf(studentId, s.id);
+      return !to || !!to.archivedAt || ((await currentSemester(studentId))?.id ?? null) !== s.from;
     }
     case "update_note": case "delete_note": {
       const [n] = await db.select({ version: note.version }).from(note).where(and(eq(note.studentId, studentId), eq(note.id, s.id)));

@@ -1,5 +1,6 @@
 // Seam: changing things through the Assistant's chat API (M5, #145), with a fake AI: what runs at once, what waits for
 // Apply, what it asks about, Undo, and the Activity Log. Courses, the Semester, Notes and Settings too (#146).
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as undo from "@/app/api/v1/assistant/actions/[id]/undo/route";
 import * as messages from "@/app/api/v1/assistant/messages/route";
@@ -15,7 +16,8 @@ import { getNote, listNotes } from "@/server/data/notes";
 import { createSemester, listSemesters } from "@/server/data/semesters";
 import { getSettings, updateSettings } from "@/server/data/settings";
 import { createClassSession, getOccurrences, listClassSessions } from "@/server/data/timetable";
-import { pool } from "@/server/db/client";
+import { db, pool } from "@/server/db/client";
+import { course, semester, waGroup } from "@/server/db/schema";
 import { AssignmentCreate } from "@/shared/schemas/assignment";
 import type { AssistantEvent, AssistantMessage } from "@/shared/schemas/assistant";
 import { CourseCreate } from "@/shared/schemas/course";
@@ -190,6 +192,74 @@ describe("Courses, the Semester, Notes and Settings (#146)", () => {
     await say(["day_off", { action: "add", kind: "holiday", date: "2026-12-24" }]);
     expect((await doUndo(done.actions[0]!.id)).json.error.message).toMatch(/fall outside/); // the screens' rule holds for Undo too
     expect(await now()).toMatchObject({ name: "S1", endDate: "2026-12-25" });
+  });
+
+  describe("a new Semester (#251)", () => {
+    const next = { name: "S2", startDate: "2027-01-10", endDate: "2027-05-28" };
+    const all = async () => Object.fromEntries((await listSemesters(me.id)).map((s) => [s.name, s.isCurrent]));
+    const applied = async (m: AssistantMessage) => (await decide(apply, m.proposal!.id)).json.message as AssistantMessage;
+    const linkGroup = async () => {
+      const s1 = (await listSemesters(me.id)).find((s) => s.name === "S1")!;
+      await db.insert(waGroup).values({ studentId: me.id, waJid: "1@g.us", subject: "Batch", linkedSemesterId: s1.id, linkedAt: NOW });
+    };
+    const groupIn = async () => {
+      const [g] = await db.select().from(waGroup);
+      return (await listSemesters(me.id)).find((s) => s.id === g!.linkedSemesterId)?.name;
+    };
+
+    it("is added after Apply; Undo removes it only while nothing is in it", async () => {
+      const m = await say(["add_semester", next]);
+      expect(m.actions).toEqual([]);
+      expect(m.proposal!.changes).toEqual(["Add the Semester S2, Sun 10 Jan 2027 to Fri 28 May 2027"]);
+      expect(await all()).toEqual({ S1: true });
+      const done = await applied(m);
+      expect(await all()).toEqual({ S1: true, S2: false });
+      const s2 = (await listSemesters(me.id)).find((s) => s.name === "S2")!;
+      const c = await createCourse(me.id, CourseCreate.parse({ semesterId: s2.id, code: "CS3010", name: "Networks", colour: "blue" }));
+      expect((await doUndo(done.actions[0]!.id)).status).toBe(409);
+      await db.delete(course).where(eq(course.id, c.id));
+      expect((await doUndo(done.actions[0]!.id)).status).toBe(200);
+      expect(await all()).toEqual({ S1: true });
+    });
+
+    it("added and made current at once: the Class Group goes with it, and back with Undo", async () => {
+      await linkGroup();
+      const m = await say(["add_semester", { ...next, makeCurrent: true }]);
+      expect(m.proposal!.changes).toEqual(["Add the Semester S2, Sun 10 Jan 2027 to Fri 28 May 2027, and make it the current one instead of S1"]);
+      const done = await applied(m);
+      expect([await all(), await groupIn()]).toEqual([{ S1: false, S2: true }, "S2"]);
+      expect((await doUndo(done.actions[0]!.id)).status).toBe(200);
+      expect([await all(), await groupIn()]).toEqual([{ S1: true }, "S1"]);
+    });
+
+    it("another one is set as current after Apply, with Undo", async () => {
+      await linkGroup();
+      await createSemester(me.id, next);
+      const m = await say(["set_current_semester", { semester: "s2" }]);
+      expect(m.proposal!.changes).toEqual(["Make S2 the current Semester instead of S1, though it only starts on Sun 10 Jan 2027"]);
+      const done = await applied(m);
+      expect([await all(), await groupIn()]).toEqual([{ S1: false, S2: true }, "S2"]);
+      expect((await doUndo(done.actions[0]!.id)).status).toBe(200);
+      expect([await all(), await groupIn()]).toEqual([{ S1: true, S2: false }, "S1"]);
+    });
+
+    it("works with no current Semester", async () => {
+      await db.delete(semester);
+      const m = await say(["add_semester", next]);
+      expect(m.proposal!.changes).toEqual(["Add the Semester S2, Sun 10 Jan 2027 to Fri 28 May 2027, and make it the current one"]);
+      const done = await applied(m);
+      expect(await all()).toEqual({ S2: true });
+      expect((await doUndo(done.actions[0]!.id)).status).toBe(200);
+      expect(await all()).toEqual({});
+    });
+
+    it("refuses a name that is taken, dates the wrong way round, and one that isn't there", async () => {
+      for (const [call, args, why] of [["add_semester", { ...next, name: "s1" }, /already a Semester/], ["add_semester", { ...next, endDate: "2026-12-31" }, /end date/], ["set_current_semester", { semester: "S9" }, /There is: S1/], ["set_current_semester", { semester: "S1" }, /already the current/]] as const) {
+        expect((await say([call, args])).proposal).toBeNull();
+        expect(JSON.stringify(toldAi())).toMatch(why);
+      }
+      expect(await all()).toEqual({ S1: true });
+    });
   });
 
   it("a class put on a Holiday or into a Break Week says so and waits for Apply (#245)", async () => {

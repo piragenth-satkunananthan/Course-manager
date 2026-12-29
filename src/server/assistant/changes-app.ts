@@ -5,17 +5,18 @@ import { COLOUR_LABEL } from "@/lib/course-colours";
 import { formatDate, plural } from "@/lib/format";
 import { getNote, listNotes } from "@/server/data/notes";
 import { listOffDays } from "@/server/data/off-days";
+import { listSemesters } from "@/server/data/semesters";
 import { getSettings } from "@/server/data/settings";
 import { DASHBOARD_SECTION_LABELS, fullOrder } from "@/server/domain/dashboard-layout";
 import { mondayOf } from "@/server/domain/occurrences";
-import { addDays } from "@/server/domain/time";
+import { addDays, todayIn } from "@/server/domain/time";
 import { findGroup } from "@/server/domain/weekly-timetable";
 import { IsoDate } from "@/shared/schemas/common";
 import { CourseColour, CourseCreate, CourseUpdate, COURSE_COLOURS, NicknameCreate, SessionGroupCreate } from "@/shared/schemas/course";
 import { noteBodyProblem } from "@/shared/schemas/note";
-import { OFF_DAY_KINDS } from "@/shared/schemas/semester";
+import { OFF_DAY_KINDS, SemesterCreate } from "@/shared/schemas/semester";
 import { ALERT_GROUP_IDS, DashboardSettings, DefaultsSettings, NotifySettings, type SettingsUpdate } from "@/shared/schemas/settings";
-import { type ChangeTool, Choose, course, courseOf, list, only, orNone, pick, short, title, tool } from "./plan";
+import { type ChangeTool, Choose, course, courseOf, list, only, orNone, pick, short, tidy, title, tool } from "./plan";
 import { type Ask, findCourse, findStored, NOT_STORED, storedQuery, ToolProblem } from "./tools";
 
 const full = (d: string) => formatDate(d, { year: true });
@@ -147,6 +148,34 @@ export const APP_CHANGE_TOOLS: Record<string, ChangeTool> = {
         step: { do: "update_semester", id: s.id, version: s.version, ...x },
         says: `${s.name}: ${list(x.set, { name: (v: string) => `renamed "${v}"`, startDate: (v: string) => `starts ${full(v)} instead of ${full(s.startDate)}`, endDate: (v: string) => `ends ${full(v)} instead of ${full(s.endDate)}` })}`,
       }], !!(x.set.startDate || x.set.endDate)); // A6
+    },
+  }),
+  add_semester: tool({
+    description: "Adds a new Semester. Its name, first day and last day must come from the Student: ask for any that is missing. `makeCurrent` only if they ask to switch to it now. Courses can be added to it once it is the current one.",
+    input: z.strictObject({ name: z.string(), startDate: IsoDate, endDate: IsoDate, makeCurrent: z.boolean().optional() }),
+    plan: async (ask, q) => {
+      const input = SemesterCreate.safeParse({ name: q.name, startDate: q.startDate, endDate: q.endDate });
+      if (!input.success) throw new ToolProblem(`Not done: ${z.prettifyError(input.error)}`);
+      const s = input.data;
+      if ((await listSemesters(ask.studentId)).some((x) => tidy(x.name) === tidy(s.name))) throw new ToolProblem(`Not done: there is already a Semester "${s.name}". edit_semester changes the current one, set_current_semester switches.`);
+      const current = !!q.makeCurrent || !ask.semester; // the first one is always current
+      const instead = current && ask.semester ? ` instead of ${ask.semester.name}` : "";
+      return only([{ step: { do: "create_semester", input: s, current }, says: `Added the Semester ${s.name}, ${full(s.startDate)} to ${full(s.endDate)}${current ? `, and made it the current one${instead}` : ""}` }], true);
+    },
+  }),
+  set_current_semester: tool({
+    description: "Makes another Semester that is already in the app the current one. The dashboard, new Courses and the Class Group's new messages then go with it.",
+    input: z.strictObject({ semester: z.string().min(1).max(100).describe("The Semester's name") }),
+    plan: async (ask, q) => {
+      const open = (await listSemesters(ask.studentId)).filter((s) => !s.archivedAt);
+      const exact = open.filter((s) => tidy(s.name) === tidy(q.semester));
+      const found = exact.length ? exact : open.filter((s) => tidy(s.name).includes(tidy(q.semester)));
+      if (found.length > 1) throw new Choose(`"${q.semester}"`, found.slice(0, 6).map((s) => `Set ${s.name} as current`));
+      const s = found[0];
+      if (!s) throw new ToolProblem(`Not done: no Semester called "${q.semester}" that isn't archived. There is: ${open.map((x) => x.name).join(", ") || "none"}. add_semester adds one.`);
+      if (s.isCurrent) throw new ToolProblem(`Nothing to change: ${s.name} is already the current Semester.`);
+      const early = s.startDate > todayIn(ask.now) ? `, though it only starts on ${full(s.startDate)}` : "";
+      return only([{ step: { do: "set_current", id: s.id, from: ask.semester?.id ?? null }, says: `Made ${s.name} the current Semester${ask.semester ? ` instead of ${ask.semester.name}` : ""}${early}` }], true);
     },
   }),
   day_off: tool({

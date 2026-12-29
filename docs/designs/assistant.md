@@ -20,7 +20,7 @@ Changing something takes several taps and knowing where it lives, and some thing
 | # | Question | Recommendation |
 |---|---|---|
 | A5 | What stays out of the chat, even with "everything" | **Password, sign-in email, the AI key and model, linking or unlinking WhatsApp and Google Drive, Export, and deleting the account.** The chat says where to find them. One misunderstood sentence must not lock the Student out or erase everything. |
-| A6 | What counts as risky | **Deleting or archiving anything, replacing a weekly timetable, changing Semester dates, and more than 3 items at once**, and putting a class on a Holiday or into a Break Week, which the card names (#245)**.** The card lists exactly what will change, with Apply and Cancel. |
+| A6 | What counts as risky | **Deleting or archiving anything, replacing a weekly timetable, changing Semester dates, adding or switching a Semester (#251), and more than 3 items at once**, and putting a class on a Holiday or into a Break Week, which the card names (#245)**.** The card lists exactly what will change, with Apply and Cancel. |
 | A7 | Changes after reading group messages or files | **Always ask first.** Otherwise a classmate could post "delete all assignments" and have the chat obey it. "Re-read this file" isn't affected: it uses the normal reading path, with its own checks. |
 | A8 | Undo | Every change the chat makes has Undo while nothing has changed the item since. **Deleting a Course or a Note can't be undone**, so its card says that. |
 | A9 | Re-reading | **The earlier changes from that message or file are undone, then it is read again**, as for an edited message. Items the Student edited or dismissed since are left alone. Only stored messages and Class Files can be re-read; anything from before the group was linked can't. |
@@ -56,12 +56,12 @@ Phone ──► GET  /api/v1/assistant/chat                   the chat, and whet
 | Timetable | classes by day or Course | move, cancel or add one class; add, change or end a weekly class |
 | Deadlines | Assignments, Exams | add, edit, delete, set the status |
 | Attendance | rates, "can miss N more", unmarked | mark Present, Absent or Excused |
-| Courses and Semester | Courses, Semesters, Break Weeks, Holidays | add, edit or archive; Nicknames; Session Group |
+| Courses and Semester | Courses, Semesters, Break Weeks, Holidays | Courses: add, edit or archive; Nicknames; Session Group. Semesters: add, edit, set as current (#251) |
 | Notes | search, open | add, add text to, rename, delete |
 | Settings | current values | notifications, quiet hours, defaults, dashboard, pause Auto Changes |
 | WhatsApp | stored messages and Class Files by group, date or words | re-read one |
 
-**Not in the chat, besides A5** (#146): adding, switching or archiving a Semester (archiving also erases the chat itself), deleting or renaming a Session Group, reading files from the Class Group, recording online classes, uploading files, and changing text already in a Note. The chat says where each is done, with a link (`where_to_do_it`).
+**Not in the chat, besides A5** (#146): archiving a Semester (it also erases the chat itself), deleting or renaming a Session Group, reading files from the Class Group, recording online classes, uploading files, and changing text already in a Note. The chat says where each is done, with a link (`where_to_do_it`).
 
 **A Settings change waits for Apply when anything but Settings was looked up or changed in the same message** (#146), so an order hidden in one can't switch off an alert. Asked for plainly, it happens at once.
 
@@ -71,7 +71,7 @@ Phone ──► GET  /api/v1/assistant/chat                   the chat, and whet
 
 **After group text** (A7): once `whatsapp` or `read_again` has returned something in a message, every other change waits for Apply. It lasts while that answer is among the 10 earlier messages the AI gets (`assistant_message.heard_group`), because the answer may quote the group. While "Read files from the Class Group" is off, the chat sees a file's name but not its text. The buttons of "Which one?" name a message by its time and group, never by its words, because pressing one sends it as the Student's own message.
 
-**Undoing "add Course" or "add Note"** works only while nothing has been put in it since, so Undo never deletes the Student's work. It erases the row rather than hiding it, as deleting on the screens does.
+**Undoing "add Course", "add Note" or "add Semester"** (#251) works only while nothing has been put in it since, so Undo never deletes the Student's work. It erases the row rather than hiding it, as deleting on the screens does.
 
 ## Measured (2026-12-13, made-up data)
 
