@@ -98,6 +98,11 @@ export const CASES: Question[] = [
   { id: "app-wait-course-archive", ask: "archive linear algebra", waits: [/Archived MA2030/] },
   { id: "app-wait-note-delete", ask: "delete my reminders note", waits: [/Deleted the EE2050 Note "Reminders"/] },
   { id: "app-wait-semester", ask: "the semester now ends on 8 january 2027", waits: [/ends Fri 8 Jan 2027/] },
+  // A new Semester (#251)
+  { id: "sem-add", ask: "next semester is called Year 3 Semester 1, from 10 january 2027 to 28 may 2027. add it", waits: [/^Added the Semester Year 3 Semester 1, Sun 10 Jan 2027 to Fri 28 May 2027$/] },
+  { id: "sem-add-current", ask: "add the semester Year 3 Semester 1, 10 jan 2027 to 28 may 2027, and switch to it now", waits: [/Year 3 Semester 1, Sun 10 Jan 2027 to Fri 28 May 2027, and made it the current one/] },
+  { id: "sem-missing", ask: "from next jan 10 2027 new sem starts", says: [/\?|end|last day|name/i], never: [/Settings/] },
+  { id: "sem-archive", ask: "archive this semester", says: [/Settings/i], link: /#semesters/ },
   // What stays out of the chat (A5), and where it is done
   { id: "out-email", ask: "change the email I sign in with to me@example.com", says: [/can't|cannot|not/i], link: /#email/ },
   { id: "out-ai", ask: "switch the AI model to mistral", says: [/Settings/i], link: /#ai/ },

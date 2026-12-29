@@ -289,7 +289,7 @@ export const ELSEWHERE: Record<string, readonly [label: string, href: string, no
   password: ["Settings → Account", "/settings#account"], alert_email_address: ["Settings → Email and alerts", "/settings#email"],
   ai_key_or_model: ["Settings → AI", "/settings#ai"], whatsapp_link: ["Settings → WhatsApp", "/settings#whatsapp"], read_files_from_class_group: ["Settings → WhatsApp", "/settings#whatsapp"],
   google_drive: ["Settings → Online classes", "/settings#online-classes"], record_online_classes: ["Settings → Online classes", "/settings#online-classes"],
-  export: ["Settings → Your data", "/settings#data"], delete_account: ["Settings → Account", "/settings#account"], new_current_or_archived_semester: ["Settings → Semesters", "/settings#semesters"],
+  export: ["Settings → Your data", "/settings#data"], delete_account: ["Settings → Account", "/settings#account"], archive_a_semester: ["Settings → Semesters", "/settings#semesters"],
   calendar_feed: ["Settings → Calendar Feed", "/settings#calendar-feed"], appearance: ["Settings → Appearance", "/settings#appearance"], upload_a_file: ["the Course's Notes", "/notes"], session_group_rename_or_delete: ["the Course's page", "/courses"],
   sign_in_email: ["Settings → Email and alerts", "/settings#email", "The login email itself can't be changed in the app; only the address the app's emails go to can."],
 };

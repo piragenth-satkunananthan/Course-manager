@@ -6,7 +6,7 @@ import type { AssignmentCreate, ASSIGNMENT_STATUSES, AssignmentUpdate } from "@/
 import type { AttendanceKey, AttendanceStatus } from "@/shared/schemas/attendance";
 import type { Course, CourseCreate, CourseUpdate } from "@/shared/schemas/course";
 import type { ExamCreate, ExamUpdate } from "@/shared/schemas/exam";
-import type { OffDay, SemesterUpdate } from "@/shared/schemas/semester";
+import type { OffDay, SemesterCreate, SemesterUpdate } from "@/shared/schemas/semester";
 import type { SettingsUpdate } from "@/shared/schemas/settings";
 import type { ClassSessionCreate, SessionChangeCreate, SessionChangeUpdate } from "@/shared/schemas/timetable";
 import { type Ask, findCourse, ToolProblem } from "./tools";
@@ -33,6 +33,9 @@ export type Step =
   | { do: "nickname"; courseId: string; nickname: string; add: boolean }
   | { do: "group"; courseId: string; name: string; add: boolean }
   | { do: "update_semester"; id: string; version: number; set: Unversioned<SemesterUpdate>; was: Unversioned<SemesterUpdate> }
+  | { do: "create_semester"; input: SemesterCreate; current: boolean }
+  | { do: "remove_semester"; id: string; current: boolean; back: string | null } // the Undo of adding one, only while nothing is in it
+  | { do: "set_current"; id: string; from: string | null }
   | { do: "off_day"; semesterId: string; kind: OffDay["kind"]; date: string; name: string | null; add: boolean }
   | { do: "create_note"; courseId: string; title: string; body: unknown }
   | { do: "update_note"; id: string; version: number; set: NoteSet; was: NoteSet }
@@ -42,7 +45,7 @@ export type Step =
 type NoteSet = { title?: string; body?: unknown };
 export type Planned = { step: Step; says: string };
 /** The same words for a change that hasn't happened yet. */
-export const beforeApply = (c: Planned) => c.says.replace(/^(Delete|Remove|Archive)d /, "$1 ").replace(/^Added /, "Add ");
+export const beforeApply = (c: Planned) => c.says.replace(/^(Delete|Remove|Archive)d /, "$1 ").replace(/^Added /, "Add ").replace(/^Made /, "Make ").replace(/, and made it /, ", and make it ");
 export type Plan = { changes: Planned[]; risky: boolean };
 
 /** The Student must choose: shown as buttons, each sent as their next message. */

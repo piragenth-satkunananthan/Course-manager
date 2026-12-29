@@ -250,7 +250,7 @@ export async function planChange(ask: Ask, name: string, args: string): Promise<
   const t = CHANGE_TOOLS[name]!;
   const input = t.input.safeParse(raw);
   if (!input.success) return { problem: `Not done: ${z.prettifyError(input.error)}` };
-  if (!ask.semester && name !== "change_settings") return { problem: "Not done: there is no current Semester. It is set in Settings." };
+  if (!ask.semester && !["change_settings", "add_semester", "set_current_semester"].includes(name)) return { problem: "Not done: there is no current Semester. add_semester adds one, set_current_semester chooses one." };
   try {
     return await t.plan(ask, input.data as never);
   } catch (e) {

@@ -5,17 +5,18 @@ import { COLOUR_LABEL } from "@/lib/course-colours";
 import { formatDate, plural } from "@/lib/format";
 import { getNote, listNotes } from "@/server/data/notes";
 import { listOffDays } from "@/server/data/off-days";
+import { listSemesters } from "@/server/data/semesters";
 import { getSettings } from "@/server/data/settings";
 import { DASHBOARD_SECTION_LABELS, fullOrder } from "@/server/domain/dashboard-layout";
 import { mondayOf } from "@/server/domain/occurrences";
-import { addDays } from "@/server/domain/time";
+import { addDays, todayIn } from "@/server/domain/time";
 import { findGroup } from "@/server/domain/weekly-timetable";
 import { IsoDate } from "@/shared/schemas/common";
 import { CourseColour, CourseCreate, CourseUpdate, COURSE_COLOURS, NicknameCreate, SessionGroupCreate } from "@/shared/schemas/course";
 import { noteBodyProblem } from "@/shared/schemas/note";
-import { OFF_DAY_KINDS } from "@/shared/schemas/semester";
+import { OFF_DAY_KINDS, SemesterCreate } from "@/shared/schemas/semester";
 import { ALERT_GROUP_IDS, DashboardSettings, DefaultsSettings, NotifySettings, type SettingsUpdate } from "@/shared/schemas/settings";
-import { type ChangeTool, Choose, course, courseOf, list, only, orNone, pick, short, title, tool } from "./plan";
+import { type ChangeTool, Choose, course, courseOf, list, only, orNone, pick, short, tidy, title, tool } from "./plan";
 import { type Ask, findCourse, findStored, NOT_STORED, storedQuery, ToolProblem } from "./tools";
 
 const full = (d: string) => formatDate(d, { year: true });
@@ -127,8 +128,8 @@ export const APP_CHANGE_TOOLS: Record<string, ChangeTool> = {
     },
   }),
   remove_course: tool({
-    description: "Archives a Course (it leaves the dashboard, everything in it is kept), or deletes it for good with everything in it. Choose archive unless the Student says delete.",
-    input: z.strictObject({ course, how: z.enum(["archive", "delete"]) }),
+    description: "Archives a Course (it leaves the dashboard, everything in it is kept), or deletes it for good with everything in it. If the Student says delete, choose delete: the app asks them first. Otherwise choose archive.",
+    input: z.strictObject({ course, how: z.enum(["delete", "archive"]).describe("The Student's own word: \"delete\" means delete, \"archive\" or \"hide\" means archive") }),
     plan: async (ask, q) => {
       const c = findCourse(ask.courses, q.course);
       return only([q.how === "archive"
@@ -149,8 +150,36 @@ export const APP_CHANGE_TOOLS: Record<string, ChangeTool> = {
       }], !!(x.set.startDate || x.set.endDate)); // A6
     },
   }),
+  add_semester: tool({
+    description: "Adds a new Semester. Its name, first day and last day must come from the Student: ask for any that is missing. `makeCurrent` only if they ask to switch to it now. Courses can be added to it once it is the current one.",
+    input: z.strictObject({ name: z.string(), startDate: IsoDate, endDate: IsoDate, makeCurrent: z.boolean().optional() }),
+    plan: async (ask, q) => {
+      const input = SemesterCreate.safeParse({ name: q.name, startDate: q.startDate, endDate: q.endDate });
+      if (!input.success) throw new ToolProblem(`Not done: ${z.prettifyError(input.error)}`);
+      const s = input.data;
+      if ((await listSemesters(ask.studentId)).some((x) => tidy(x.name) === tidy(s.name))) throw new ToolProblem(`Not done: there is already a Semester "${s.name}". edit_semester changes the current one, set_current_semester switches.`);
+      const current = !!q.makeCurrent || !ask.semester; // the first one is always current
+      const instead = current && ask.semester ? ` instead of ${ask.semester.name}` : "";
+      return only([{ step: { do: "create_semester", input: s, current }, says: `Added the Semester ${s.name}, ${full(s.startDate)} to ${full(s.endDate)}${current ? `, and made it the current one${instead}` : ""}` }], true);
+    },
+  }),
+  set_current_semester: tool({
+    description: "Makes another Semester that is already in the app the current one. The dashboard, new Courses and the Class Group's new messages then go with it.",
+    input: z.strictObject({ semester: z.string().min(1).max(100).describe("The Semester's name") }),
+    plan: async (ask, q) => {
+      const open = (await listSemesters(ask.studentId)).filter((s) => !s.archivedAt);
+      const exact = open.filter((s) => tidy(s.name) === tidy(q.semester));
+      const found = exact.length ? exact : open.filter((s) => tidy(s.name).includes(tidy(q.semester)));
+      if (found.length > 1) throw new Choose(`"${q.semester}"`, found.slice(0, 6).map((s) => `Set ${s.name} as current`));
+      const s = found[0];
+      if (!s) throw new ToolProblem(`Not done: no Semester called "${q.semester}" that isn't archived. There is: ${open.map((x) => x.name).join(", ") || "none"}. add_semester adds one.`);
+      if (s.isCurrent) throw new ToolProblem(`Nothing to change: ${s.name} is already the current Semester.`);
+      const early = s.startDate > todayIn(ask.now) ? `, though it only starts on ${full(s.startDate)}` : "";
+      return only([{ step: { do: "set_current", id: s.id, from: ask.semester?.id ?? null }, says: `Made ${s.name} the current Semester${ask.semester ? ` instead of ${ask.semester.name}` : ""}${early}` }], true);
+    },
+  }),
   day_off: tool({
-    description: "Adds or removes a Holiday (one day) or a Break Week (any day in it) in the current Semester. No weekly class meets then. For one cancelled class, use change_class.",
+    description: "Adds or removes a Holiday (one day) or a Break Week (any day in it) in the current Semester. No weekly class meets then. The name is optional: never ask for it. For one cancelled class, use change_class.",
     input: z.strictObject({ action: z.enum(["add", "remove"]), kind: z.enum(OFF_DAY_KINDS), date: IsoDate, name: z.string().max(60).optional() }),
     plan: async (ask, q) => {
       const date = q.kind === "break_week" ? mondayOf(q.date) : q.date;
@@ -165,7 +194,7 @@ export const APP_CHANGE_TOOLS: Record<string, ChangeTool> = {
   }),
 
   add_note: tool({
-    description: "Adds a Note to a Course, with the text the Student gave. `title` is only its name; what to write in it is `text`.",
+    description: "Adds a Note to a Course, with the text the Student gave. `title` is only its name; what to write in it is `text`. In \"a note called X: Y\", X is the title and Y the text.",
     input: z.strictObject({ course, title, text: z.string().max(4000).optional() }),
     plan: async (ask, q) => {
       const c = findCourse(ask.courses, q.course);
@@ -193,7 +222,7 @@ export const APP_CHANGE_TOOLS: Record<string, ChangeTool> = {
   }),
 
   read_again: tool({
-    description: "Has the AI read one stored WhatsApp message or Class File again, when it was read wrongly: what it changed before is undone, then it is read as if new. Call it as soon as they ask, also when several may fit: the app then shows them as buttons. It takes a minute or two, so say it is being read, not what came of it.",
+    description: "Has the AI read one stored WhatsApp message or Class File again, when it was read wrongly: what it changed before is undone, then it is read as if new. Call it as soon as they ask, also when several may fit: the app then shows them as buttons. Give only what the Student said about it; never pick one of several yourself by adding a day, time or sender they didn't say. It takes a minute or two, so say it is being read, not what came of it.",
     input: z.strictObject({ what: z.enum(["message", "file"]), ...storedQuery }),
     plan: async (ask, { what, ...q }) => {
       const { found, near } = await findStored(ask, q, (m) => m.isFile === (what === "file"));

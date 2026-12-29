@@ -1,7 +1,7 @@
 // Semesters, scoped to the Student (design file 38). Every query filters on studentId.
 import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { eraseClassFiles, withFilesLock } from "@/server/data/attachments";
-import { db } from "@/server/db/client";
+import { db, type Tx } from "@/server/db/client";
 import { assistantAction, assistantMessage, assistantProposal, course, inboxMessage, semester, semesterOffDay, waAuthKey, waGroup, waSession } from "@/server/db/schema";
 import { AppError, invalid, notFound } from "@/server/http/errors";
 import { END_BEFORE_START, type Semester, type SemesterCreate, type SemesterUpdate } from "@/shared/schemas/semester";
@@ -115,5 +115,23 @@ export async function archiveSemester(studentId: string, id: string) {
     for (const t of [assistantMessage, assistantProposal, assistantAction]) await tx.delete(t).where(and(eq(t.studentId, studentId), or(eq(t.semesterId, id), isNull(t.semesterId))));
     await eraseClassFiles(tx, studentId, { semesterId: id }, "Couldn't archive the Semester: some files from the Class Group couldn't be erased. Try again.");
     return toDto(row);
+  });
+}
+
+/** Is there anything in a Semester? `asCurrent`: the Class Group followed it when it became current and goes back, so it doesn't count. */
+export async function semesterInUse(x: typeof db | Tx, studentId: string, id: string, asCurrent = false) {
+  for (const t of [course, semesterOffDay, inboxMessage, assistantMessage, assistantProposal, assistantAction] as const)
+    if ((await x.select({ id: t.id }).from(t).where(and(eq(t.studentId, studentId), eq(t.semesterId, id))).limit(1)).length) return true;
+  return !asCurrent && (await x.select({ id: waGroup.id }).from(waGroup).where(and(eq(waGroup.studentId, studentId), eq(waGroup.linkedSemesterId, id))).limit(1)).length > 0;
+}
+
+/** Only for the Undo of adding one in the chat: a Semester with anything in it is archived, never deleted. */
+export async function deleteUnusedSemester(studentId: string, id: string) {
+  await db.transaction(async (tx) => {
+    await lockCurrent(tx, studentId);
+    const [row] = await tx.select({ id: semester.id }).from(semester).where(mine(studentId, id)).for("update"); // nothing can be put in it meanwhile
+    if (!row) throw notFound("Semester");
+    if (await semesterInUse(tx, studentId, id)) throw new AppError("UNDO_BLOCKED", "Something is in this Semester now");
+    await tx.delete(semester).where(mine(studentId, id));
   });
 }
