@@ -11,7 +11,7 @@ For the product owner and for agents (#194, A6 and A7 in [`docs/designs/android-
 The signing key is one file, `release.p12`, and a password. Android installs an update only if it is signed with the same key as the app on the phone.
 
 - **Made with:** *(the product owner writes the `keytool` command here, `-validity` included, without the password)*
-- **SHA-256 of its certificate:** *(from Google's console; public, because every signed APK carries it)*
+- **SHA-256 of its certificate:** `9E:83:2B:CB:27:D0:BE:91:DD:05:14:E0:A0:6D:4A:3F:20:3A:ED:AD:05:08:D3:E5:00:9E:DF:26:C3:FC:D5:9A` (read from the key by the product owner on 2026-12-30; public, because every signed APK carries it)
 - **Valid until:** *(the date)*. It should be 2051 or later: Android recommends 25 years.
 - **Two offline copies**, each with the password beside it.
 
