@@ -102,7 +102,7 @@ jobs:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           # Public: the certificate registered in Google's Android Developer Console. With another key nothing is published.
-          CERT_SHA256: "REPLACE BEFORE THE MERGE: the SHA-256 shown in Google's console"
+          CERT_SHA256: 9e832bcb27d0be91dd0514e0a06d4a3f203aedad0508d3e5009edf26c3fcd59a
         run: ./android/release/sign-apk.sh built/unsigned.apk "course-manager-$VERSION.apk"
       - name: Publish
         env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
