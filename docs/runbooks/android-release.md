@@ -12,7 +12,7 @@ The signing key is one file, `release.p12`, and a password. Android installs an 
 
 - **Made with:** *(the product owner writes the `keytool` command here, `-validity` included, without the password)*
 - **SHA-256 of its certificate:** `9E:83:2B:CB:27:D0:BE:91:DD:05:14:E0:A0:6D:4A:3F:20:3A:ED:AD:05:08:D3:E5:00:9E:DF:26:C3:FC:D5:9A` (read from the key by the product owner on 2026-12-30; public, because every signed APK carries it)
-- **Valid until:** *(the date)*. It should be 2051 or later: Android recommends 25 years.
+- **Valid until:** 10 May 2054 (read from version 1's APK). It is a 4096-bit RSA key. Android recommends at least 25 years.
 - **Two offline copies**, each with the password beside it.
 
 Check both copies before the first install, while a new key still costs almost nothing. In your own terminal, once for each copy, without a pipe (with one, `keytool` may show the password as you type it):
@@ -144,7 +144,11 @@ Nothing on the server is lost. **Not tried yet:**
 
 ## 8. What Google asked for on the way
 
-*(Filled in on the day of the first install.)*
+**Version 1, installed on 31 December 2026** on a Galaxy A06 with Android 16:
+
+- The phone showed one warning and offered to scan the app. The product owner continued without scanning, and the app installed. The warning's exact words weren't written down.
+- The new app signed in, and the server had its address for reminders at once.
+- The test build was removed without signing out first, so the server still had its address. The next reminder sent there finds out, and one email may say that a phone no longer gets reminders (part 4, step 4).
 
 ## 9. Only Android releases in this repository
 
