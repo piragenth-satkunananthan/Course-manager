@@ -70,7 +70,7 @@ Choose before the first install under the app's final name: the free account acc
 - **Updates:** GitHub Releases, and a line on Home: "Version 5 is available". Tapping it opens the download. The APK is public, like this repository; without your password it shows nothing.
 - **An older app must keep working:** `/api/v1` may gain things, but never lose, rename or newly require them. A breaking change goes to `/api/v2`. The app skips what it doesn't know. This is tested, because it has gone wrong once (#136).
 - **Look:** our own colours, font and icons on Android's standard parts, light and dark. Touch targets are 48 dp, as Android asks.
-- **Libraries:** Compose with Material 3, its activity, navigation and view-model add-ons, OkHttp, Kotlin serialization, Firebase Messaging. Nothing else.
+- **Libraries:** Compose with Material 3, its activity, navigation and view-model add-ons, OkHttp, Kotlin serialization, Firebase Messaging and Google's small Tasks library that goes with it. Nothing else.
 - **Code:** in this repository, in `android/`, with its own CI job, outside the server's Docker images.
 - **Later website features** come to the app only if they help a Deadline or are used weekly on a phone.
 
@@ -81,7 +81,7 @@ Choose before the first install under the app's final name: the free account acc
 | **1** | Never forget a Deadline | **4 screens:** Sign in, Home, Deadlines, App settings. **2 sheets:** Deadline details, Assignment form. **Phone reminders.** |
 | **2** | See the day, catch mistakes | **2 screens:** Timetable (day list), Activity. **2 sheets:** class details, Exam form. |
 | **3** | Look things up and ask | **8 screens:** Month, Attendance, Courses, Course (read only), a Course's Notes, Note (read only, opens Attachments), Search, Ask (the Assistant, which can also change classes and Courses). |
-| **4** | Write | **2 screens:** Note editor, reminder settings. **4 sheets:** reschedule a class, extra class, Zoom link, new Note. Adding Attachments. |
+| **4** | Write | **3 screens:** Note editor, reminder settings, recording settings (added with #232 and #236). **4 sheets:** reschedule a class, extra class, Zoom link, new Note. Adding Attachments. |
 
 **Stays on the website for good:** the setup wizard; adding and editing Semesters, Courses, weekly classes, Session Groups, Nicknames, Break Weeks and Holidays; linking WhatsApp and Google Drive; the AI key and model; every other setting; export, passwords and deleting the account; the week grid, which the website already hides on phones.
 
@@ -135,7 +135,7 @@ The bottom bar has Home and Deadlines; Timetable and Activity join it in version
 - A message is dropped if it can't be delivered before the due time. A newer reminder for the same Deadline replaces the older one on the phone.
 - **Mark submitted** opens the app (Android asks to unlock the phone), which saves and shows the result. Tapping the reminder opens the item. Alerts open the website's page that fixes them.
 - **Lock screen:** the app marks the details as private and gives a version without them ("An Assignment is due Fri 20 Nov, 16:30"). Whether the lock screen hides them follows the phone's own "Show sensitive content" setting.
-- A swiped reminder doesn't come back. The email, and Due soon and Overdue on Home, are what remain. A "Remind me later" button is added only if the week's test shows it is needed.
+- A swiped reminder doesn't come back. The email, and Due soon and Overdue on Home, are what remain. A "Remind me later" button is added only if the Student asks for it.
 
 **It must not go quiet unnoticed:**
 
@@ -198,7 +198,7 @@ Both tables are new, so the change is safe to deploy and to undo. They aren't in
 - **The same cases for both apps.** Overdue, the Deadline groups and "Due today" exist in TypeScript and are written again in Kotlin. Both read their test cases from the same files.
 - **The same example replies.** One per route the app uses: the server's tests check that it still sends them, the app's tests that it can read them, unknown fields and kinds included.
 - **Screens** are tested in CI without an emulator (Robolectric): loaded, empty, error, offline, dark, 200% text.
-- **On your phone, before version 1 counts as done:** a week with at least 10 reminders (test Assignments make up the number). **All must arrive within 10 minutes of their time**, the rule the emails already have (G2). At least one comes after a night untouched, one after a restart and one after a day without opening the app. If this fails, Home says phone reminders aren't reliable on this phone, and you decide what comes next.
+- **On your phone, before version 1 counts as done:** a week with at least 10 reminders (test Assignments make up the number). **All must arrive within 10 minutes of their time**, the rule the emails already have (G2). At least one comes after a night untouched, one after a restart and one after a day without opening the app. If this fails, Home says phone reminders aren't reliable on this phone, and you decide what comes next. **Skipped by the product owner on 2026-12-31:** reminders arrived with the test app on 2026-12-23, and are taken as working. Arrival on time was not measured with the released app.
 
 ## What you have to do yourself
 
@@ -234,7 +234,7 @@ Made on 2026-12-23, with the approval.
 
 | Risk | What limits it | What remains |
 |---|---|---|
-| You trust a phone reminder that never comes | Email always sent; the warnings and the email above; the week's test | The phone's maker may still hold one back |
+| You trust a phone reminder that never comes | Email always sent; the warnings and the email above | The phone's maker may still hold one back |
 | Google's install rules change again (they did during 2026) | Registered from the start; a USB cable always works | Some extra steps one day |
 | The same rules written twice drift apart, or a server change breaks the installed app | Shared test cases, example replies and recorded requests, all in CI | A case nobody wrote |
 | A lost, unlocked phone | A password change cuts it off at its next request; no WhatsApp text is saved | What was on the screen or saved until then |
@@ -244,7 +244,7 @@ Made on 2026-12-23, with the approval.
 
 ## What could not be confirmed
 
-- **How strictly your phone stops background apps.** Only the week's test can show it.
+- **How strictly your phone stops background apps.** Only the week's test could show it, and it was skipped (see *Testing*).
 - **When Google's rules reach Sri Lanka**, and whether the free account can be opened from there. Google says "available for everyone", with no list of countries and no age rule that we found.
 - **Whether a reset phone must be added again**, and whether a registered app installs from GitHub with no extra step.
 - **How long Firebase keeps today's message format.** Android's documentation already calls it deprecated; we found no end date. The new one is still a preview, and the server can switch to it before the app does. **Checked again on 2026-12-23, when the ticket started:** Google's page for the new format (`android_v2`) still says "This feature is a preview release", so we use today's: `message.android`, data only.
