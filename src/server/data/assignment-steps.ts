@@ -107,3 +107,30 @@ export async function loadDueSteps(studentId: string, assignmentIds: string[], t
     .where(and(eq(assignmentStep.studentId, studentId), inArray(assignmentStep.assignmentId, assignmentIds), isNull(assignmentStep.doneAt), isNotNull(assignmentStep.date), lte(assignmentStep.date, today)))
     .orderBy(asc(assignmentStep.date), asc(assignmentStep.position));
 }
+
+/** The steps of these Assignments, by Assignment, in order (the chat). */
+export async function stepsOf(studentId: string, assignmentIds: string[]) {
+  if (!assignmentIds.length) return new Map<string, Step[]>();
+  const rows = await db.select().from(assignmentStep).where(and(eq(assignmentStep.studentId, studentId), inArray(assignmentStep.assignmentId, assignmentIds))).orderBy(asc(assignmentStep.position), asc(assignmentStep.createdAt));
+  return Map.groupBy(rows.map(dto), (s) => s.assignmentId);
+}
+
+/** These steps of Assignments that aren't deleted. */
+export async function findSteps(studentId: string, ids: string[]) {
+  const rows = await db
+    .select({ s: assignmentStep })
+    .from(assignmentStep)
+    .innerJoin(assignment, eq(assignment.id, assignmentStep.assignmentId))
+    .where(and(eq(assignmentStep.studentId, studentId), inArray(assignmentStep.id, ids), isNull(assignment.deletedAt)));
+  return rows.map((r) => dto(r.s));
+}
+
+export async function tickStep(studentId: string, id: string, done: boolean) {
+  const [s] = await findSteps(studentId, [id]);
+  if (!s) throw notFound("Step");
+  return updateStep(studentId, id, { expectedVersion: s.version, done });
+}
+
+export async function removeSteps(studentId: string, ids: string[]) {
+  await db.delete(assignmentStep).where(and(eq(assignmentStep.studentId, studentId), inArray(assignmentStep.id, ids)));
+}

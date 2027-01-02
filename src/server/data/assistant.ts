@@ -8,9 +8,11 @@ import { startAsk } from "@/server/assistant/tools";
 import { decrypt, encrypt, loadKey } from "@/server/crypto";
 import { db } from "@/server/db/client";
 import { assistantAction, assistantMessage, assistantProposal, semester } from "@/server/db/schema";
-import { AppError } from "@/server/http/errors";
+import { AppError, notFound } from "@/server/http/errors";
 import { log } from "@/server/log";
 import type { AssistantChat, AssistantEvent, AssistantLink, AssistantMessage } from "@/shared/schemas/assistant";
+import type { StepSuggestion } from "@/shared/schemas/assignment-step";
+import { listAssignments } from "./assessments";
 import { applyProposal, cancelProposal, cardsFor, runChanges, saveProposal } from "./assistant-changes";
 import { getNimConfig } from "./nim";
 
@@ -88,17 +90,51 @@ const withCards = (m: AssistantMessage) => ({
   ].join("\n"),
 });
 
+/** One question at a time, and not too many: throws, or returns what to call when it is answered. */
+function takeTurn(studentId: string) {
+  if (busy.has(studentId)) throw new AppError("RATE_LIMITED", "Wait for the answer to your last message first.");
+  const recent = (sent.get(studentId) ?? []).filter((t) => Date.now() - t < 60_000);
+  if (recent.length >= PER_MINUTE) throw new AppError("RATE_LIMITED", "Too many messages. Wait a minute and try again.");
+  sent.set(studentId, [...recent, Date.now()]);
+  busy.add(studentId);
+  return () => void busy.delete(studentId);
+}
+
+const SUGGEST_MS = 80_000; // the browser waits for one reply, and what is in front of the server gives up at 100 s
+/**
+ * Steps the AI suggests for an Assignment (#266): the chat's own way of doing it, with nothing saved and nothing in the
+ * chat. The Student changes the list and adds it.
+ */
+export async function suggestSteps(studentId: string, assignmentId: string, { ai, now = new Date() }: { ai?: AskAi; now?: Date } = {}): Promise<StepSuggestion[]> {
+  const ask = await startAsk(studentId, now);
+  const a = (await listAssignments(studentId, {})).find((x) => x.id === assignmentId);
+  if (!a) throw notFound("Assignment");
+  if (!ask.courses.some((c) => c.id === a.courseId)) throw new AppError("CONFLICT", "Steps can only be suggested in the current Semester.");
+  if (a.status === "submitted") throw new AppError("CONFLICT", "This is already submitted.");
+  const done = takeTurn(studentId);
+  try {
+    const planned: Planned[] = [];
+    const keep = async (c: Planned[]) => void planned.push(...c);
+    const text = `Break the ${a.courseCode} Assignment "${a.title}", due ${a.dueDate}, into steps.`;
+    await answer(ask, [], text, { ai: ai ?? nimChat(await getNimConfig(studentId)), doing: () => {}, changes: { run: async (c) => (await keep(c), { done: c.map((x) => x.says), problem: null }), propose: keep }, timeLimitMs: SUGGEST_MS });
+    const steps = planned.map((p) => p.step).find((s) => s.do === "add_steps" && s.assignmentId === a.id) as Extract<Planned["step"], { do: "add_steps" }> | undefined;
+    if (!steps) throw new NoAnswer("The AI had no steps to suggest. Try again, or add your own.");
+    return steps.steps;
+  } catch (e) {
+    if (e instanceof NoAnswer) throw new AppError("RATE_LIMITED", e.message);
+    throw e;
+  } finally {
+    done();
+  }
+}
+
 /**
  * Takes one message and streams what happens (AssistantEvent, as server-sent events). The limits throw before anything
  * is sent. It carries on if the Student closes the page, so the answer is there when they come back. A question without
  * an answer isn't stored: the panel keeps it, to send again.
  */
 export async function sendMessage(studentId: string, text: string, { ai, now = new Date() }: { ai?: AskAi; now?: Date } = {}): Promise<ReadableStream<Uint8Array>> {
-  if (busy.has(studentId)) throw new AppError("RATE_LIMITED", "Wait for the answer to your last message first.");
-  const recent = (sent.get(studentId) ?? []).filter((t) => Date.now() - t < 60_000);
-  if (recent.length >= PER_MINUTE) throw new AppError("RATE_LIMITED", "Too many messages. Wait a minute and try again.");
-  sent.set(studentId, [...recent, Date.now()]);
-  busy.add(studentId);
+  const done = takeTurn(studentId);
 
   const encoder = new TextEncoder();
   let open = true;
@@ -120,7 +156,7 @@ export async function sendMessage(studentId: string, text: string, { ai, now = n
           send({ type: "failed", message: e instanceof NoAnswer ? e.message : "Something went wrong. Try again." });
         })
         .finally(() => {
-          busy.delete(studentId);
+          done();
           if (open) controller.close();
         });
     },

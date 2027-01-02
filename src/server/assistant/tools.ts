@@ -3,6 +3,7 @@
 import * as z from "zod";
 import { formatDate, plural, SESSION_KIND_LABEL, WEEKDAYS } from "@/lib/format";
 import { lastChangesTo } from "@/server/data/activity";
+import { stepsOf } from "@/server/data/assignment-steps";
 import { listAssignments, listExams } from "@/server/data/assessments";
 import { attendanceOverview } from "@/server/data/attendance";
 import { listCourses } from "@/server/data/courses";
@@ -88,7 +89,7 @@ export const TOOLS: Record<string, Tool> = {
   }),
 
   deadlines: tool({
-    description: "Assignments and Exams of this Semester, soonest first, with everything the app has on them: dates, times, what an Assignment is about and where to submit it, an Exam's place and topics, and `fromWhatsApp`: what a group message changed or added, who said it, in which group and when. `status` is for Assignments: open (not submitted, the default), submitted or all. Exams with no date yet are included when no dates are given.",
+    description: "Assignments and Exams of this Semester, soonest first, with everything the app has on them: dates, times, what an Assignment is about, where to submit it and its steps, an Exam's place and topics, and `fromWhatsApp`: what a group message changed or added, who said it, in which group and when. `status` is for Assignments: open (not submitted, the default), submitted or all. Exams with no date yet are included when no dates are given.",
     doing: "Looking at your Deadlines…",
     input: z.strictObject({ course, kind: z.enum(["assignments", "exams", "both"]).default("both"), status: z.enum(["open", "submitted", "all"]).default("open"), from: IsoDate.optional(), to: IsoDate.optional() }),
     run: async (ask, q) => {
@@ -97,11 +98,13 @@ export const TOOLS: Record<string, Tool> = {
       const assignments = q.kind === "exams" ? [] : (await listAssignments(ask.studentId, { from: q.from, to: q.to })).filter((a) => mine.has(a.courseId) && (q.status === "all" || (a.status === "submitted") === (q.status === "submitted")));
       const exams = q.kind === "assignments" ? [] : (await listExams(ask.studentId, {})).filter((e) => mine.has(e.courseId) && (e.date ? (!q.from || e.date >= q.from) && (!q.to || e.date <= q.to) : !q.from && !q.to));
       const why = await lastChangesTo(ask.studentId, [...assignments, ...exams].map((x) => x.id));
+      const steps = await stepsOf(ask.studentId, assignments.map((a) => a.id));
       return {
         data: {
           assignments: rows(assignments.map((a) => ({
             title: a.title, course: a.courseCode, due: day(a.dueDate), time: a.dueTime ?? "not announced", status: a.status,
-            overdue: a.status !== "submitted" && Date.parse(a.dueAt) < +ask.now, submitWhere: a.submitWhere, details: a.description, groupWork: a.isGroupWork, ...fromWhatsApp(why.get(a.id)),
+            overdue: a.status !== "submitted" && Date.parse(a.dueAt) < +ask.now, submitWhere: a.submitWhere, details: a.description, groupWork: a.isGroupWork,
+            ...(steps.has(a.id) ? { steps: steps.get(a.id)!.map((s) => ({ step: s.text, by: s.date ? day(s.date) : null, done: !!s.doneAt })) } : {}), ...fromWhatsApp(why.get(a.id)),
           }))),
           exams: rows(exams.map((e) => ({
             title: e.title, course: e.courseCode, kind: e.kindLabel, date: e.date ? day(e.date) : "not announced", start: e.startTime ?? "not announced", place: e.location, topics: e.topics,

@@ -51,3 +51,29 @@ test("add, tick, change, move and delete steps", async ({ page }, info) => {
   await expect(box.getByRole("checkbox", { name: /Write the plan/ })).toBeVisible();
   await expect(box.getByText("Read two papers")).toHaveCount(0);
 });
+
+test("the AI suggests steps; the Student changes them and applies", async ({ page }, info) => {
+  const code = `${info.project.name === "phone" ? "P" : "D"}2660`;
+  await signIn(page);
+  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+  const { courseId, shift } = await seedCourse(page, code);
+  const H = { origin: new URL(page.url()).origin };
+  await page.request.post("/api/v1/assignments", { headers: H, data: { courseId, title: `Report ${code}`, dueDate: shift(5) } });
+  await page.reload();
+  await page.getByRole("button", { name: new RegExp(`Report ${code}`) }).click();
+  const box = page.getByRole("dialog", { name: `Report ${code}` });
+  await box.getByRole("button", { name: "Suggest steps" }).click();
+  await expect(box.getByRole("button", { name: "Thinking of steps…" })).toBeDisabled();
+  await expect(box.getByLabel("Step 1", { exact: true })).toHaveValue("Read the task");
+  await expect(box.getByLabel("Do step 1 by")).toHaveValue(shift(5));
+  await box.getByLabel("Step 2", { exact: true }).fill("Make an outline");
+  await box.screenshot({ path: info.outputPath("suggested.png") });
+  await box.getByRole("button", { name: "Leave out step 3" }).click();
+  await box.getByLabel("Do step 2 by").fill(shift(6));
+  await box.getByRole("button", { name: "Apply" }).click();
+  await expect(box.getByRole("alert")).toBeVisible();
+  await box.getByLabel("Do step 2 by").fill(shift(2));
+  await box.getByRole("button", { name: "Apply" }).click();
+  await expect(box.getByRole("checkbox", { name: /Make an outline/ })).toBeVisible();
+  await expect(box.getByRole("region", { name: /^Steps/ })).toContainText("0 of 2 done");
+});

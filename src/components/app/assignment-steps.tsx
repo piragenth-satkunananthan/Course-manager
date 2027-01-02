@@ -1,6 +1,6 @@
 "use client";
 // The steps of an Assignment (#264), in its detail window: add, tick, change, move and delete. Read when the window opens.
-import { ArrowDown, ArrowUp, Pencil } from "lucide-react";
+import { ArrowDown, ArrowUp, LoaderCircle, Pencil, Sparkles, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import * as z from "zod";
 import { Button } from "@/components/ui/button";
@@ -9,9 +9,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { type ApiError, apiFetch, toastApiError } from "@/lib/api-fetch";
 import { formatDate } from "@/lib/format";
-import { MAX_STEPS, Step } from "@/shared/schemas/assignment-step";
+import { MAX_STEPS, Step, StepSuggestion } from "@/shared/schemas/assignment-step";
 
 const Steps = z.array(Step);
+const Suggestions = z.array(StepSuggestion);
 
 /** The text and date of a new or an existing step. Shows what the server says is wrong next to its field. */
 function StepForm({ id, step, dueDate, save, onCancel, children }: { id: string; step?: Step; dueDate: string; save: (v: { text: string; date: string }) => Promise<ApiError | null>; onCancel: () => void; children?: React.ReactNode }) {
@@ -52,10 +53,51 @@ function StepForm({ id, step, dueDate, save, onCancel, children }: { id: string;
   );
 }
 
-export function AssignmentSteps({ assignmentId, dueDate, today }: { assignmentId: string; dueDate: string; today: string }) {
+/** What the AI suggests, to change before it is added (#266). Nothing is saved until Apply. */
+function SuggestedSteps({ id, suggested, dueDate, apply, onCancel }: { id: string; suggested: StepSuggestion[]; dueDate: string; apply: (steps: { text: string; date: string }[]) => Promise<ApiError | null>; onCancel: () => void }) {
+  const [rows, setRows] = useState(() => suggested.map((s, i) => ({ key: i, text: s.text, date: s.date ?? "" })));
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const set = (key: number, v: { text?: string; date?: string }) => setRows((all) => all.map((r) => (r.key === key ? { ...r, ...v } : r)));
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const steps = rows.filter((r) => r.text.trim()).map(({ text, date }) => ({ text, date }));
+    if (!steps.length) return setError("Keep at least one step, or cancel");
+    setPending(true);
+    const refused = await apply(steps);
+    setPending(false);
+    if (refused) setError(Object.values(refused.fieldErrors ?? {})[0] ?? refused.message);
+  }
+  return (
+    <form onSubmit={submit} noValidate aria-labelledby={`${id}-title`} className="space-y-3 rounded-md border border-border p-3">
+      <p id={`${id}-title`} className="text-sm font-medium">Suggested by AI. Change what you like, then press Apply.</p>
+      <ul className="space-y-3">
+        {rows.map((r, i) => (
+          <li key={r.key} className="flex items-start gap-2">
+            <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[1fr_10rem]">
+              <Input aria-label={`Step ${i + 1}`} value={r.text} maxLength={200} onChange={(e) => set(r.key, { text: e.target.value })} />
+              <Input aria-label={`Do step ${i + 1} by`} type="date" value={r.date} max={dueDate} onChange={(e) => set(r.key, { date: e.target.value })} />
+            </div>
+            <Button type="button" variant="ghost" size="icon" aria-label={`Leave out step ${i + 1}`} onClick={() => setRows((all) => all.filter((x) => x.key !== r.key))}><X aria-hidden="true" /></Button>
+          </li>
+        ))}
+      </ul>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
+        <Button type="submit" disabled={pending}>Apply</Button>
+      </div>
+    </form>
+  );
+}
+
+export function AssignmentSteps({ assignmentId, dueDate, today, submitted }: { assignmentId: string; dueDate: string; today: string; submitted: boolean }) {
   const [steps, setSteps] = useState<Step[] | "failed" | null>(null);
   const [editing, setEditing] = useState<string | null>(null); // a step's id, or "new"
   const [pending, setPending] = useState(false);
+  const [suggested, setSuggested] = useState<StepSuggestion[] | null>(null);
+  const [thinking, setThinking] = useState(false);
   const path = `/assignments/${assignmentId}/steps`;
 
   const load = useCallback(async () => {
@@ -97,6 +139,20 @@ export function AssignmentSteps({ assignmentId, dueDate, today }: { assignmentId
     if (!res.ok) return res.error;
     setSteps(res.data);
     setEditing(null);
+    return null;
+  }
+  async function suggest() {
+    setThinking(true);
+    const res = await apiFetch(`${path}/suggest`, { method: "POST", schema: Suggestions });
+    setThinking(false);
+    if (res.ok) setSuggested(res.data);
+    else toastApiError(res.error);
+  }
+  async function apply(steps: { text: string; date: string }[]) {
+    const res = await apiFetch(`${path}/bulk`, { method: "POST", body: { steps }, schema: Steps });
+    if (!res.ok) return res.error;
+    setSteps(res.data);
+    setSuggested(null);
     return null;
   }
   async function remove(s: Step) {
@@ -152,10 +208,22 @@ export function AssignmentSteps({ assignmentId, dueDate, today }: { assignmentId
         </ul>
       )}
       <div className="mt-2">
-        {editing === "new" ? (
+        {suggested ? (
+          <SuggestedSteps id={`suggested-${assignmentId}`} suggested={suggested} dueDate={dueDate} apply={apply} onCancel={() => setSuggested(null)} />
+        ) : editing === "new" ? (
           <StepForm id={`step-new-${assignmentId}`} dueDate={dueDate} save={add} onCancel={() => setEditing(null)} />
         ) : (
-          steps.length < MAX_STEPS && <Button type="button" variant="outline" onClick={() => setEditing("new")}>Add step</Button>
+          steps.length < MAX_STEPS && (
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={() => setEditing("new")}>Add step</Button>
+              {!submitted && (
+                <Button type="button" variant="outline" disabled={thinking} onClick={suggest}>
+                  {thinking ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
+                  {thinking ? "Thinking of steps…" : "Suggest steps"}
+                </Button>
+              )}
+            </div>
+          )
         )}
       </div>
     </section>

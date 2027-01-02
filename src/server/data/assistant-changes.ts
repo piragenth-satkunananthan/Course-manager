@@ -11,6 +11,7 @@ import { log } from "@/server/log";
 import type { AssistantAction, AssistantProposal } from "@/shared/schemas/assistant";
 import type { AttendanceKey } from "@/shared/schemas/attendance";
 import { createAssignment, createExam, deleteAssignment, deleteExam, setAssignmentStatus, updateAssignment, updateExam } from "./assessments";
+import { addSteps, findSteps, removeSteps, tickStep } from "./assignment-steps";
 import { listAttachments } from "./attachments";
 import { clearAttendance, putAttendance } from "./attendance";
 import { addNickname, archiveCourse, createCourse, deleteCourse, removeNickname, unarchiveCourse, updateCourse } from "./courses";
@@ -40,6 +41,9 @@ async function run(studentId: string, s: Step): Promise<AssistantUndo> {
     case "create_assignment": return version("assignment", await createAssignment(studentId, s.input));
     case "update_assignment": return version("assignment", await updateAssignment(studentId, s.id, { ...s.set, expectedVersion: s.version }));
     case "set_status": await setAssignmentStatus(studentId, s.id, s.to); return opposite({ ...s, from: s.to, to: s.from });
+    case "add_steps": return opposite({ do: "remove_steps", ids: (await addSteps(studentId, s.assignmentId, s.steps)).slice(-s.steps.length).map((x) => x.id) });
+    case "remove_steps": await removeSteps(studentId, s.ids); return NEVER;
+    case "tick_step": await tickStep(studentId, s.id, s.to); return opposite({ ...s, from: s.to, to: s.from });
     case "create_exam": return version("exam", await createExam(studentId, s.input));
     case "update_exam": return version("exam", await updateExam(studentId, s.id, { ...s.set, expectedVersion: s.version }));
     case "delete":
@@ -228,7 +232,15 @@ async function changedSince(studentId: string, s: Step) {
     return (m?.status ?? null) !== s.from;
   }
   switch (s.do) {
-    case "create_assignment": case "create_exam": case "change_class": case "add_weekly": case "create_course": case "create_semester": case "create_note": case "read_again": return false;
+    case "remove_steps": {
+      const there = await findSteps(studentId, s.ids);
+      return there.length !== s.ids.length || there.some((x) => x.version !== 1);
+    }
+    case "tick_step": {
+      const [x] = await findSteps(studentId, [s.id]);
+      return !x || !!x.doneAt !== s.from;
+    }
+    case "create_assignment": case "add_steps": case "create_exam": case "change_class": case "add_weekly": case "create_course": case "create_semester": case "create_note": case "read_again": return false;
     case "update_course": {
       const c = await courseOf(studentId, s.id);
       return !c || !still(s.was, { ...c, mySessionGroupId: c.sessionGroupId });
