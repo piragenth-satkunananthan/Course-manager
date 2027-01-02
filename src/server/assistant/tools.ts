@@ -203,7 +203,7 @@ export const TOOLS: Record<string, Tool> = {
   }),
 
   lecture_files: tool({
-    description: "Searches inside the Student's lecture files (slides, PDFs, Word files on their Notes) and Notes, and returns the best matching pages with their text. Use it for every question about what a subject, term or topic means or what a lecture says. `words`: the topic's own words, and others a lecturer may have written for it. `file`: words of the file's name, such as week 3, only when the Student names a file. Found too little? Search again with other words.",
+    description: "Searches inside the Student's lecture files (slides, PDFs, Word files on their Notes) and Notes, and returns the best matching pages with their text. Use it for every question about what a subject, term or topic means or what a lecture says. `words`: the topic's own words, and others a lecturer may have written for it. `file`: words of the file's name, such as week 3, only when the Student names a file. Found too little? Search again with other words. Timetables, exam lists and other files posted in the Class Group are not here: use whatsapp for those.",
     doing: "Looking in your lecture files…",
     input: z.strictObject({ words: z.string().trim().min(2).max(200), course, file: z.string().trim().min(1).max(100).optional() }),
     run: async (ask, q) => {
@@ -216,7 +216,7 @@ export const TOOLS: Record<string, Tool> = {
         ...notes.map((n) => ({ source: n.title, href: `/courses/${n.courseId}/notes/${n.noteId}`, course: n.courseCode, text: n.text })),
       ];
       return {
-        data: { found: found.map(({ href: _, ...f }) => f), files: await lectureFileCounts(ask.studentId, c?.id) },
+        data: { found: found.map(({ source, course: of, text, ...more }) => ({ source, course: of, text, ...("onlyItsFirstPartWasRead" in more && { onlyItsFirstPartWasRead: true }) })), ...(found.length ? {} : { note: "Files posted in the Class Group aren't searched here: if the question is about one, look with whatsapp before you answer." }), files: await lectureFileCounts(ask.studentId, c?.id) },
         items: found.map((f) => ({ label: f.source, href: f.href })),
         page: c ? { label: `${c.code} Notes`, href: `/courses/${c.id}/notes` } : { label: "Notes", href: "/notes" },
       };

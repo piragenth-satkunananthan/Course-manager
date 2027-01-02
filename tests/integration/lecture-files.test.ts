@@ -199,6 +199,6 @@ describe("with Attachments", () => {
     expect((await look({ words: "deadlock" })).data.found).toEqual([{ source: "a.pdf, page 1", course: "CS2040", text: "deadlock  here", onlyItsFirstPartWasRead: true }]);
     const b = await seedStudent("b@example.com");
     await pool.query("update \"user\" set ask_lecture_files = true where id = $1", [b.id]);
-    expect((await look({ words: "deadlock" }, b.id)).data).toEqual({ found: [], files: { ready: 0, waiting: 0, cantBeRead: 0 } });
+    expect((await look({ words: "deadlock" }, b.id)).data).toEqual({ found: [], note: expect.stringContaining("whatsapp"), files: { ready: 0, waiting: 0, cantBeRead: 0 } });
   });
 });
