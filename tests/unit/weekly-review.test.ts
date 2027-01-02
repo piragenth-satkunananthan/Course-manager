@@ -72,11 +72,13 @@ describe("the AI's sentences", () => {
     "You have two Assignments and one Exam next week. Counter design was due on Friday 15 January and is late. The CS2010 Lab on Fri 22 Jan is cancelled. Well done for submitting Lab report 3!",
     "EE2050 attendance is 75%, below the minimum of 80%. There are 2 messages from WhatsApp to check. You have 3 classes without an Attendance mark.",
     "The MA2030 Lecture moved from Tue 19 Jan to Wed 20 Jan at 3:00 pm. Friday is a Holiday for Poya day.",
+    "You missed a Lecture for CS2010 on Tue 12 Jan and did not submit Counter design for EE2050 on Fri 15 Jan. Poya day is on Fri 22 Jan.",
   ])("may say what the data says: %s", (text) => expect(checkSentences(text, week)).toBeNull());
 
   it.each([
     ["a date that isn't there", "The Essay is due on Mon 25 Jan. Good luck."],
     ["another item's date", "The Essay is due on Sat 23 Jan. Good luck."],
+    ["its own Course's other date", "The Essay for CS2010 is due on Tue 12 Jan. Good luck."],
     ["another Course's date", "MA2030 has a class on Fri 22 Jan. Good luck."],
     ["the wrong weekday", "The Essay is due on Wed 21 Jan. Good luck."],
     ["a weekday alone that is wrong", "The Essay is due on Monday. Good luck."],

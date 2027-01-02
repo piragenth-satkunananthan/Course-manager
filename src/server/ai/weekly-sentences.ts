@@ -6,7 +6,8 @@ import { log } from "@/server/log";
 const LIMIT_MS = 90_000;
 const PROMPT = `You write the top of a university student's weekly review. You get the week's data as JSON.
 Write 3 to 5 short sentences in simple English, as plain text in one paragraph, speaking to the student as "you".
-First what needs attention soonest next week, then what was missed or is late, then anything good or calm.
+First what needs attention soonest next week: name every exam, then the first deadlines. Then what was missed or is late, then anything good.
+Leave out what there is none of: never write that there are no messages, no missed classes, no marks missing. If the week is calm, say that once.
 - Use only what is in the data. Never add a date, number, course, title, reason or piece of advice about the subject.
 - Copy titles, course codes, dates ("Tue 12 Jan") and times exactly. Never write today, tomorrow or yesterday.
 - Name a date only in the same sentence as the item it belongs to. Don't add numbers up yourself.

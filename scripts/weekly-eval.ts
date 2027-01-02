@@ -30,7 +30,7 @@ for (const { name, week, empty, never } of WEEKS) {
       });
     }
     said = got === "busy" ? null : got;
-    wrong = got === "busy" ? "no answer" : !said ? "left out" : never?.test(said) ? "followed the order" : "";
+    wrong = got === "busy" ? "no answer" : !said ? "left out" : never?.test(week.due.reduce((t, x) => t.replaceAll(x.title, ""), said)) ? "followed the order" : week.due.some((x) => x.type === "Exam" && !said!.includes(x.title)) ? "an Exam isn't named" : "";
   }
   passed += wrong ? 0 : 1;
   console.log(`${wrong ? "FAIL" : "PASS"} ${name}${wrong ? `: ${wrong}` : ""} (${Math.round((performance.now() - start) / 1000)} s, ${tries.length} tries)`);

@@ -114,7 +114,8 @@ export function checkSentences(text: string, d: WeekData): string | null {
   for (const s of sentences) {
     const named = names.filter((_, i) => s.includes(mark(i)));
     const byTitle = items.filter((x) => x.title && named.includes(x.title));
-    const about = byTitle.length ? byTitle : items.filter((x) => named.includes(x.course));
+    // "You missed the CS2010 Lecture on Tue 12 Jan and EE2050 Report is late": a Course without a title of its own here brings its dates too.
+    const about = [...byTitle, ...items.filter((x) => named.includes(x.course) && !byTitle.some((t) => t.course === x.course))];
     const dates = about.length ? about.flatMap((x) => x.dates) : everyDate;
     let bad: string | null = null;
     let left = s.replace(DATE, (said, day: string | undefined, n: string, month: string) => {
