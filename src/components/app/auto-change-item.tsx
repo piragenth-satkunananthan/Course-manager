@@ -14,6 +14,7 @@ import { apiFetch, toastApiError } from "@/lib/api-fetch";
 import { formatDate, plural } from "@/lib/format";
 import { instantToLocal } from "@/server/domain/time";
 import { BatchUndoResult, type ClassFileItem as ClassFile, AutoChangeItem as Item } from "@/shared/schemas/activity";
+import { CoursesFromFile, type SemesterChoice } from "./courses-from-file";
 
 const when = (iso: string) => {
   const l = instantToLocal(new Date(iso));
@@ -155,7 +156,7 @@ export function ClassFileActions({ fileId, fileName }: { fileId: string; fileNam
 }
 
 /** A Class File the AI read (#134): what came of it, with Open file, Delete file and Undo all. */
-export function ClassFileItem({ item }: { item: ClassFile }) {
+export function ClassFileItem({ item, semesters }: { item: ClassFile; semesters: SemesterChoice | null }) {
   const open = item.changes.filter((c) => !c.undoneAt).length;
   const found = item.changes.length ? plural(item.changes.length, "change") : "nothing to change";
   return (
@@ -168,8 +169,10 @@ export function ClassFileItem({ item }: { item: ClassFile }) {
       </p>
       {item.changes[0]?.sources.map((s, i) => <SourceMessage key={i} message={s} />)}
       {item.truncated && <p className="mt-1 text-sm text-muted-foreground">The file is long, so only its first part was read. Check the rest yourself.</p>}
+      {!!item.newCourses && <p className="mt-1 text-sm text-muted-foreground">It names {plural(item.newCourses, "Course")} you didn&apos;t have when it was read.</p>}
       <div className="mt-2 flex flex-wrap justify-end gap-2">
         {open > 1 && <UndoBatch batchId={item.changes[0]!.batchId} open={open} label="Undo all" from="file" />}
+        {item.fileId && !!item.newCourses && semesters && <CoursesFromFile fileId={item.fileId} fileName={item.fileName} choice={semesters} />}
         {item.fileId && <ClassFileActions fileId={item.fileId} fileName={item.fileName} />}
       </div>
       {item.changes.length > 0 && (

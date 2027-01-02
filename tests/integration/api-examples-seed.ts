@@ -281,7 +281,7 @@ export async function seedActivity() {
   const recording = { onlineClassId: id(232), courseId: id(101), courseCode: "EX2010", kind: "lecture", date: TODAY, startTime: "08:00", driveLink: "https://drive.example/recording", durationSeconds: 3300 };
   const saved = (n: number) => ({ fileName: `Example slides ${n}.pdf`, courseId: id(101), courseCode: "EX2010", noteId: id(900) });
   const events: [typeof t.activityEvent.$inferInsert.kind, Record<string, unknown>][] = [
-    ["file_read", { fileId: id(801), fileName: "Example dates.pdf", batchId: id(403), otherRows: 2, truncated: true }],
+    ["file_read", { fileId: id(801), fileName: "Example dates.pdf", batchId: id(403), otherRows: 2, newCourses: 2, truncated: true }],
     ["file_read", { fileId: id(802), fileName: "Example rules.pdf", batchId: id(404), otherRows: 0, truncated: false }],
     ["message_reread", { messageId: id(47), what: "the message of Thu 19 Nov 09:45 in Example class group", failed: false, undone: 0, kept: 0, made: 0 }],
     ["ai_output_rejected", { batchId: id(402), messageIds: [] }],

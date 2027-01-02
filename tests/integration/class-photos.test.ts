@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as activity from "@/app/api/v1/activity/route";
+import * as fileCourses from "@/app/api/v1/class-files/[id]/courses/route";
 import * as courses from "@/app/api/v1/courses/route";
 import * as exams from "@/app/api/v1/exams/route";
 import * as semesters from "@/app/api/v1/semesters/route";
@@ -62,7 +63,7 @@ const ai = (answer: (c: AiContext, id: string) => { decision?: string; reason?: 
   }) as unknown as AiClient;
 const later = (n: number) => new Date(Date.now() + n * 60_000);
 const exam = ai((_, id) => ({ operations: [{ op: "create_exam", courseId, title: "Final exam", date: "2026-12-14", startTime: "09:00", sourceMessageIds: [id] }] }));
-const items = async () => (await a(activity.GET, "GET", "/activity")).json.items as { type: string; kind?: string; reason?: string; fileId?: string; text?: string }[];
+const items = async () => (await a(activity.GET, "GET", "/activity")).json.items as { type: string; kind?: string; reason?: string; fileId?: string; text?: string; newCourses?: number }[];
 
 beforeEach(async () => {
   await resetData();
@@ -144,6 +145,33 @@ describe("what is found (P3, P4)", () => {
     const [f] = await files();
     expect(f).toMatchObject({ status: "skipped", text: false, photo: false });
     expect(await stored(f.id)).toBe(false);
+    expect(await items()).toEqual([]);
+  });
+
+  it("a list of 3 or more Courses the Student doesn't have is kept, to add them from, also after some were added (#256)", async () => {
+    read.mockResolvedValueOnce({ text: "ABC30101 | Networks\nABC30102 | Databases\nABC30103 | Security", pages: 1, truncated: false, unsure: [] });
+    await post("P1");
+    await save();
+    await aiTick(ai(() => ({ decision: "ignored", reason: "chatter" })), key);
+    await storePhotos(studentId, { key, storage });
+    const [f] = await files();
+    expect(f).toMatchObject({ status: "saved", text: true });
+    expect(await stored(f.id)).toBe(true);
+    expect(await items()).toEqual([expect.objectContaining({ type: "class_file", fileId: f.id, newCourses: 3, changes: [] })]);
+
+    const added = await a(fileCourses.POST, "POST", `/class-files/${f.id}/courses`, { params: { id: f.id }, body: { semesterId, courses: [{ code: "ABC30101", name: "Networks" }] } });
+    expect(added).toMatchObject({ status: 201, json: { added: 1, reading: true } });
+    await aiTick(ai(() => ({ decision: "ignored", reason: "chatter" })), key);
+    expect(await files()).toMatchObject([{ status: "saved", text: true }]);
+    expect((await items()).filter((i) => i.type === "class_file").map((i) => i.newCourses)).toEqual([2, 3]);
+  });
+
+  it("fewer than 3 such Courses: erased like any photo with nothing in it", async () => {
+    read.mockResolvedValue({ text: "ABC30101 | Networks\nABC30102 | Databases", pages: 1, truncated: false, unsure: [] });
+    await post("P1");
+    await save();
+    await aiTick(ai(() => ({ decision: "ignored", reason: "chatter" })), key);
+    expect(await files()).toMatchObject([{ status: "skipped", text: false, photo: false }]);
     expect(await items()).toEqual([]);
   });
 

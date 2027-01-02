@@ -22,7 +22,7 @@ Approved with the spec.
 
 | # | Question | Recommendation |
 |---|---|---|
-| F6 | Rows about Courses the Student doesn't have (a faculty timetable lists dozens) | **Skipped, not logged one by one** as Unknown Courses. The file's Activity Log entry says how many rows were skipped, so a Course under an unfamiliar name can still be noticed. |
+| F6 | Rows about Courses the Student doesn't have (a faculty timetable lists dozens) | **Skipped, not logged one by one** as Unknown Courses. The file's Activity Log entry says how many rows were skipped, so a Course under an unfamiliar name can still be noticed. **Since #256** the entry also says how many such Courses the file names, and **Add Courses** lists them for the Student to tick, name and add. |
 | F7 | From when a new weekly timetable counts | **The date the file gives; if none, the day after it was posted.** Never before the Semester starts. Earlier weeks, and their Attendance, stay as they were. |
 | F8 | What a new weekly timetable replaces | **Only the kinds of class it lists, for the Courses it lists.** A lecture timetable replaces CS2010's lectures and leaves its labs alone. A Course missing from the file is untouched. |
 | F9 | How long Class Files are kept | **Until the Semester is archived**, like message text (ADR-0006), because they can hold classmates' details. The Student can delete one sooner. |

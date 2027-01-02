@@ -78,6 +78,35 @@ test("a file's entry lists its changes, opens the file, and undoes them all", as
   expect(await (await page.request.get("/api/v1/assignments")).json()).toEqual([]);
 });
 
+test("Courses named in a file are ticked, named and added in one go (#256)", async ({ page }, info) => {
+  const min = info.project.name === "phone" ? 44 : 40;
+  const me = await start(page, "cf-courses");
+  const { courseId, shift } = await seedCourse(page, "CF2050");
+  seedAutoChange(courseId, "Module list", shift(5), me.email, "file"); // names ZZ9999, without its name
+  await page.goto("/activity");
+  await expect(page.getByText("It names 1 Course you didn't have when it was read.")).toBeVisible();
+  await page.getByRole("button", { name: "Add Courses" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add Courses from this file" });
+  const box = dialog.getByRole("checkbox", { name: "ZZ9999" });
+  await expect(box).not.toBeChecked();
+  expect((await auditLayout(page, min)).small).toEqual([]);
+  await dialog.getByRole("button", { name: "Add Courses" }).click();
+  await expect(dialog.getByText("Tick at least one Course")).toBeVisible();
+  await box.focus();
+  await page.keyboard.press("Space");
+  await dialog.getByRole("button", { name: "Add 1 Course" }).click();
+  await expect(dialog.getByText("Enter the Course name")).toBeVisible();
+  const name = dialog.getByRole("textbox", { name: "Name of ZZ9999" });
+  await expect(name).toBeFocused();
+  await page.screenshot({ path: `test-results/screenshots/${info.project.name}-courses-from-file.png` });
+  await name.fill("Software Engineering");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/^Added 1 Course to .+\. The file is being read again for their classes\.$/)).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await page.goto("/courses");
+  await expect(page.getByText("Software Engineering")).toBeVisible();
+});
+
 test("an exam timetable from post to Undo all: the Exams change in the app, the posted file opens, and all is as it was (#141)", async ({ page }) => {
   const me = await start(page, "cf-exams");
   const { courseId, shift } = await seedCourse(page, "CF2040");
