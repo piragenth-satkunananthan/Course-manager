@@ -6,6 +6,7 @@ import { lastChangesTo } from "@/server/data/activity";
 import { listAssignments, listExams } from "@/server/data/assessments";
 import { attendanceOverview } from "@/server/data/attendance";
 import { listCourses } from "@/server/data/courses";
+import { asksLectureFiles, lectureFileCounts, pageLabel, searchLectureFiles } from "@/server/data/lecture-files";
 import { getNote, listNotes, notesHome } from "@/server/data/notes";
 import { listAllOffDays, offDaysIn } from "@/server/data/off-days";
 import { search } from "@/server/data/search";
@@ -201,6 +202,27 @@ export const TOOLS: Record<string, Tool> = {
     },
   }),
 
+  lecture_files: tool({
+    description: "Searches inside the Student's lecture files (slides, PDFs, Word files on their Notes) and Notes, and returns the best matching pages with their text. Use it for every question about what a subject, term or topic means or what a lecture says. `words`: the topic's own words, and others a lecturer may have written for it. `file`: words of the file's name, such as week 3, only when the Student names a file. Found too little? Search again with other words.",
+    doing: "Looking in your lecture files…",
+    input: z.strictObject({ words: z.string().trim().min(2).max(200), course, file: z.string().trim().min(1).max(100).optional() }),
+    run: async (ask, q) => {
+      if (!(await asksLectureFiles(ask.studentId)))
+        return { data: { switchedOff: true, note: "The chat can't look inside files yet. The Student can turn on \"Answer questions from my lecture files\" in Settings → AI." }, page: { label: "Settings → AI", href: "/settings#ai" } };
+      const c = q.course ? findCourse(ask.courses, q.course) : null;
+      const { pages, notes } = await searchLectureFiles(ask.studentId, q.words, { courseId: c?.id, file: q.file });
+      const found = [
+        ...pages.map((p) => ({ source: pageLabel(p.fileName, p.page), href: `/courses/${p.courseId}/notes/${p.noteId}?file=${p.attachmentId}#page=${p.page}`, course: p.courseCode, text: p.text, ...(p.status === "partly" ? { onlyItsFirstPartWasRead: true } : {}) })),
+        ...notes.map((n) => ({ source: n.title, href: `/courses/${n.courseId}/notes/${n.noteId}`, course: n.courseCode, text: n.text })),
+      ];
+      return {
+        data: { found: found.map(({ href: _, ...f }) => f), files: await lectureFileCounts(ask.studentId, c?.id) },
+        items: found.map((f) => ({ label: f.source, href: f.href })),
+        page: c ? { label: `${c.code} Notes`, href: `/courses/${c.id}/notes` } : { label: "Notes", href: "/notes" },
+      };
+    },
+  }),
+
   search: tool({
     description: "Finds Courses, Assignments, Exams and Notes by words in their title (Notes: also their text), in every Semester, archived ones too. For a Note's whole text, use notes next.",
     doing: "Searching…",
@@ -288,6 +310,7 @@ export const NOT_STORED = "The app keeps only messages from linked groups, from 
 export const ELSEWHERE: Record<string, readonly [label: string, href: string, note?: string]> = {
   password: ["Settings → Account", "/settings#account"], alert_email_address: ["Settings → Email and alerts", "/settings#email"],
   ai_key_or_model: ["Settings → AI", "/settings#ai"], whatsapp_link: ["Settings → WhatsApp", "/settings#whatsapp"], read_files_from_class_group: ["Settings → WhatsApp", "/settings#whatsapp"],
+  answer_from_lecture_files: ["Settings → AI", "/settings#ai"],
   google_drive: ["Settings → Online classes", "/settings#online-classes"], record_online_classes: ["Settings → Online classes", "/settings#online-classes"],
   export: ["Settings → Your data", "/settings#data"], delete_account: ["Settings → Account", "/settings#account"], archive_a_semester: ["Settings → Semesters", "/settings#semesters"],
   calendar_feed: ["Settings → Calendar Feed", "/settings#calendar-feed"], appearance: ["Settings → Appearance", "/settings#appearance"], upload_a_file: ["the Course's Notes", "/notes"], session_group_rename_or_delete: ["the Course's page", "/courses"],

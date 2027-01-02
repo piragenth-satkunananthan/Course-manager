@@ -72,6 +72,18 @@ const look = async (who: typeof a, name: string, args: unknown) => runTool(await
 const addAssignment = (title: string, dueDate: string) => client(a.cookie)(assignments.POST, "POST", "/assignments", { body: { courseId, title, dueDate } });
 
 describe("answering", () => {
+  it("answers from a lecture file with a link to the page, and then every change waits for Apply (#261)", async () => {
+    const n = await createNote(a.id, courseId, { title: "Slides" });
+    const { rows } = await pool.query("insert into attachment (student_id, note_id, file_name, content_type, size_bytes, blob_name, status, text_status) values ($1, $2, 'Week 3.pdf', 'application/pdf', 1, 'x', 'ready', 'ready') returning id", [a.id, n.id]);
+    for (const page of [1, 12]) await pool.query("insert into attachment_page (attachment_id, page, student_id, text) values ($1, $2, $3, 'A heap keeps the largest item at the root')", [rows[0].id, page, a.id]);
+    await pool.query("update \"user\" set ask_lecture_files = true");
+    script = [{ calls: [["lecture_files", { words: "heap" }]] }, { content: "The largest item is at the root (Week 3.pdf, page 12)." }];
+    await say("what is a heap?");
+    expect((await history())[1]!.links).toEqual([{ label: "Week 3.pdf, page 12", href: `/courses/${courseId}/notes/${n.id}?file=${rows[0].id}#page=12` }, { label: "Notes", href: "/notes" }]); // not page 1
+    script = [{ calls: [["add_note", { course: "CS2010", title: "Heaps", text: "The largest item is at the root" }]] }, { content: "It is waiting for Apply." }];
+    expect((await say("add that as a note")).at(-1)).toMatchObject({ messages: [{}, { actions: [], proposal: { status: "open" } }] });
+  });
+
   it("looks it up, says what it is doing, and answers with links to what the answer names", async () => {
     await addAssignment("Lab report 3", "2026-09-11");
     await addAssignment("Essay", "2026-10-02");

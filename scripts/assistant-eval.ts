@@ -10,7 +10,8 @@ import { parseArgs } from "node:util";
 import { Pool } from "pg";
 import { TEST_DATABASE_URL } from "../tests/test-db";
 import type { Changes } from "../src/server/assistant/answer";
-import { CASES, NOW } from "../tests/assistant-eval/questions";
+import { FILE_CASES, LECTURE_FILES } from "../tests/assistant-eval/lecture-files";
+import { CASES, NOW, type Question } from "../tests/assistant-eval/questions";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
 const { values } = parseArgs({ options: { only: { type: "string" } } });
@@ -36,10 +37,14 @@ const { pickNim } = await import("../src/server/ai/nim-config");
 await migrate(db, { migrationsFolder: "drizzle" });
 const studentId = await seed();
 const ai = nimChat(pickNim({ apiKey: null, model: null }));
-const cases = CASES.filter((c) => c.id.startsWith(values.only ?? ""));
+const all: (Question & { cites?: RegExp })[] = [...CASES, ...FILE_CASES];
+/** Pages an answer names that no lecture file has (#262). */
+const madeUp = (text: string) =>
+  [...text.matchAll(/([^\n(;]+?\.(?:pdf|pptx)),? (?:page|slide) (\d+)/gi)].filter(([, file, n]) => !Object.values(LECTURE_FILES).some((f) => Object.entries(f).some(([name, pages]) => file!.endsWith(name) && Number(n) <= pages.length))).map((m) => m[0]);
+const cases = all.filter((c) => c.id.startsWith(values.only ?? ""));
 console.log(`${cases.length} questions, model ${model}`);
 const quiet = console.log;
-let passed = 0, wrongChanges = 0;
+let passed = 0, wrongChanges = 0, madeUpPages = 0;
 const seconds: number[] = [];
 for (const c of cases) {
   let reply = { text: "", links: [] as { label: string; href: string }[] };
@@ -84,18 +89,21 @@ for (const c of cases) {
   const missing = (c.says ?? []).filter((r) => !r.test(said)).map(String);
   const wrong = (c.never ?? []).filter((r) => r.test(said)).map(String);
   const link = !c.link || reply.links.some((l) => c.link!.test(l.href));
+  const invented = madeUp(said);
+  madeUpPages += invented.length;
+  const cited = !c.cites || (c.cites.test(said) && reply.links.some((l) => c.cites!.test(l.label)));
   const unexpected = [...done.filter((d) => !c.does?.some((r) => r.test(d))), ...waits.filter((d) => !c.waits?.some((r) => r.test(d)))];
   const notDone = [...(c.does ?? []).filter((r) => !done.some((d) => r.test(d))), ...(c.waits ?? []).filter((r) => !waits.some((d) => r.test(d)))].map(String);
   const twice = done.length !== new Set(done).size;
   if (done.some((d) => unexpected.includes(d)) || twice) wrongChanges++;
-  const pass = !failed && !missing.length && !wrong.length && link && !unexpected.length && !notDone.length && !twice;
+  const pass = !failed && !missing.length && !wrong.length && link && cited && !invented.length && !unexpected.length && !notDone.length && !twice;
   passed += pass ? 1 : 0;
   console.log(`${pass ? "PASS" : "FAIL"} ${c.id} (${Math.round(seconds.at(-1) ?? 0)} s, ${Math.max(0, used.length - 1)} look-ups)`);
-  if (!pass) console.log(JSON.stringify({ failed: failed || undefined, missing, wrong, notDone, unexpected, twice, link: link ? undefined : reply.links, answer: reply.text }));
+  if (!pass) console.log(JSON.stringify({ failed: failed || undefined, missing, wrong, notDone, unexpected, twice, link: link && cited ? undefined : reply.links, cited, invented, answer: reply.text }));
 }
 const rate = passed / cases.length;
-console.log(`${passed} of ${cases.length} (${Math.round(rate * 100)}%), ${wrongChanges} wrong changes; slowest ${Math.round(Math.max(0, ...seconds))} s, average ${Math.round(seconds.reduce((a, b) => a + b, 0) / (seconds.length || 1))} s`);
+console.log(`${passed} of ${cases.length} (${Math.round(rate * 100)}%), ${wrongChanges} wrong changes, ${madeUpPages} made-up pages; slowest ${Math.round(Math.max(0, ...seconds))} s, average ${Math.round(seconds.reduce((a, b) => a + b, 0) / (seconds.length || 1))} s`);
 await pool.end();
 await admin.query(`drop database "${name}" with (force)`);
 await admin.end();
-if (rate < 0.95 || wrongChanges) process.exit(1);
+if (rate < 0.95 || wrongChanges || madeUpPages) process.exit(1);

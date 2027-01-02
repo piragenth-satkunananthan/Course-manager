@@ -62,6 +62,23 @@ export function ReadClassFilesSwitch({ reading }: { reading: boolean }) {
   );
 }
 
+/** Off until the Student turns it on, because it says what leaves for NVIDIA (#259, S3). */
+export function AskLectureFilesSwitch({ asking }: { asking: boolean }) {
+  const [save, pending] = useSaveSwitch();
+  const [on, setOn] = useOptimistic(asking);
+  return (
+    <div className="mt-6 border-t border-border pt-4">
+      <div className="flex items-center justify-between gap-4">
+        <label htmlFor="ask-lecture-files" className="font-semibold">Answer questions from my lecture files</label>
+        <Switch id="ask-lecture-files" checked={on} onCheckedChange={(next) => save({ askLectureFiles: next }, next ? "Your lecture files will be read" : "The text of your lecture files is erased", () => setOn(next))} disabled={pending} aria-describedby="ask-lecture-files-help" />
+      </div>
+      <p id="ask-lecture-files-help" className="mt-1 text-sm text-muted-foreground">
+        {on ? "On: " : "Off. When on: "}the chat answers from the PDF, Word (.docx) and PowerPoint (.pptx) Attachments on your Notes, and names the page. Only the pages that match your question go to an AI service (NVIDIA). Scans and photos can&apos;t be read.
+      </p>
+    </div>
+  );
+}
+
 export function ResumeButton() {
   const [save, pending] = useSaveSwitch();
   return (

@@ -10,6 +10,7 @@ import { notifyProblems } from "@/server/domain/reminders";
 import { AppError } from "@/server/http/errors";
 import type { DashboardSettings, NotifySettings, Settings, SettingsUpdate } from "@/shared/schemas/settings";
 import { getEmailSetting } from "./email-settings";
+import { forgetLectureText } from "./lecture-files";
 
 const NOTIFY = {
   digestOn: user.digestOn,
@@ -28,13 +29,13 @@ export async function getNotify(studentId: string): Promise<NotifySettings> {
 
 export async function getSettings(studentId: string): Promise<Settings> {
   const [[row], email] = await Promise.all([
-    db.select({ autoChangesPaused: user.autoChangesPaused, readClassFiles: user.readClassFiles, alertsOff: user.alertsOff, dueSoonDays: user.dueSoonDays, layout: user.dashboardLayout, dueTime: user.defaultDueTime, weekStart: user.weekStart, timeFormat: user.timeFormat, fps: user.recordFps, quality: user.recordQuality, recorderName: sql<string>`coalesce(${user.recorderName}, ${user.name})`, setupStep: user.setupStep, ...NOTIFY }).from(user).where(eq(user.id, studentId)),
+    db.select({ autoChangesPaused: user.autoChangesPaused, readClassFiles: user.readClassFiles, askLectureFiles: user.askLectureFiles, alertsOff: user.alertsOff, dueSoonDays: user.dueSoonDays, layout: user.dashboardLayout, dueTime: user.defaultDueTime, weekStart: user.weekStart, timeFormat: user.timeFormat, fps: user.recordFps, quality: user.recordQuality, recorderName: sql<string>`coalesce(${user.recorderName}, ${user.name})`, setupStep: user.setupStep, ...NOTIFY }).from(user).where(eq(user.id, studentId)),
     getEmailSetting(studentId),
   ]);
-  const { autoChangesPaused, readClassFiles, alertsOff, dueSoonDays, layout, dueTime, weekStart, timeFormat, fps, quality, recorderName, setupStep, ...notify } = row!;
+  const { autoChangesPaused, readClassFiles, askLectureFiles, alertsOff, dueSoonDays, layout, dueTime, weekStart, timeFormat, fps, quality, recorderName, setupStep, ...notify } = row!;
   const order = fullOrder(layout?.order);
   const dashboard: DashboardSettings = { dueSoonDays, order, hidden: order.filter((s) => layout?.hidden.includes(s)) };
-  return { autoChangesPaused, readClassFiles, notify, alertsOff: alertsOff as Settings["alertsOff"], email, dashboard, defaults: { dueTime, weekStart, timeFormat }, recording: { fps, quality, name: recorderName }, setupStep };
+  return { autoChangesPaused, readClassFiles, askLectureFiles, notify, alertsOff: alertsOff as Settings["alertsOff"], email, dashboard, defaults: { dueTime, weekStart, timeFormat }, recording: { fps, quality, name: recorderName }, setupStep };
 }
 
 export async function updateSettings(studentId: string, input: SettingsUpdate): Promise<Settings> {
@@ -53,8 +54,12 @@ export async function updateSettings(studentId: string, input: SettingsUpdate): 
     if (first) throw new AppError("VALIDATION", first, { fieldErrors });
     dashboard = { dueSoonDays: next.dueSoonDays, dashboardLayout: { order: next.order, hidden: next.hidden } };
   }
-  const set = { ...(input.autoChangesPaused !== undefined && { autoChangesPaused: input.autoChangesPaused }), ...(input.readClassFiles !== undefined && { readClassFiles: input.readClassFiles }), ...notify, ...(input.alertsOff && { alertsOff: [...new Set(input.alertsOff)] }), ...dashboard, ...(input.defaults && { ...(input.defaults.dueTime && { defaultDueTime: input.defaults.dueTime }), ...(input.defaults.weekStart && { weekStart: input.defaults.weekStart }), ...(input.defaults.timeFormat && { timeFormat: input.defaults.timeFormat }) }), ...(input.recording?.fps && { recordFps: input.recording.fps }), ...(input.recording?.quality && { recordQuality: input.recording.quality }), ...(input.recording?.name && { recorderName: input.recording.name }) };
-  if (Object.keys(set).length) await db.update(user).set(set).where(eq(user.id, studentId));
+  const set = { ...(input.autoChangesPaused !== undefined && { autoChangesPaused: input.autoChangesPaused }), ...(input.readClassFiles !== undefined && { readClassFiles: input.readClassFiles }), ...(input.askLectureFiles !== undefined && { askLectureFiles: input.askLectureFiles }), ...notify, ...(input.alertsOff && { alertsOff: [...new Set(input.alertsOff)] }), ...dashboard, ...(input.defaults && { ...(input.defaults.dueTime && { defaultDueTime: input.defaults.dueTime }), ...(input.defaults.weekStart && { weekStart: input.defaults.weekStart }), ...(input.defaults.timeFormat && { timeFormat: input.defaults.timeFormat }) }), ...(input.recording?.fps && { recordFps: input.recording.fps }), ...(input.recording?.quality && { recordQuality: input.recording.quality }), ...(input.recording?.name && { recorderName: input.recording.name }) };
+  if (Object.keys(set).length)
+    await db.transaction(async (tx) => {
+      await tx.update(user).set(set).where(eq(user.id, studentId)); // also holds back the worker, which checks the switch before it writes
+      if (input.askLectureFiles === false) await forgetLectureText(tx, studentId);
+    });
   const step = input.setupStep;
   // Next (2-5) only moves forward, and never turns finished setup back on; null and 1 always save.
   if (step === null || step === 1) await db.update(user).set({ setupStep: step }).where(eq(user.id, studentId));

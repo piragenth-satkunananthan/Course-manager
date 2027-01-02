@@ -5,7 +5,10 @@ import { buffer } from "node:stream/consumers";
 import { createInflateRaw } from "node:zlib";
 import sax from "sax";
 
-const MAX_CHARS = 60_000; // F10
+const PAGE_BY_PAGE = process.argv[2] === "pages"; // a lecture file (#259, #260), not a Class File (F10)
+const MAX_CHARS = PAGE_BY_PAGE ? 300_000 : 60_000;
+const MAX_SLIDES = 200;
+const PIECE = 2_500; // characters: a Word file doesn't say where its pages end
 const MAX_UNPACKED = 50 * 1024 * 1024;
 
 const zip = await buffer(process.stdin);
@@ -45,7 +48,7 @@ async function parse(part: string, on: Handlers) {
   };
   parser.onopentag = (t) => {
     path.push((t as sax.QualifiedTag).local);
-    on.open?.(path.at(-1)!, Object.fromEntries(Object.values((t as sax.QualifiedTag).attributes).map((a) => [a.local, a.value])), path);
+    on.open?.(path.at(-1)!, Object.fromEntries(Object.values((t as sax.QualifiedTag).attributes).sort((a, b) => Number(!!a.prefix) - Number(!!b.prefix)).map((a) => [a.local, a.value])), path);
   };
   parser.ontext = parser.oncdata = (s) => on.text?.(s, path);
   parser.onclosetag = () => {
@@ -57,7 +60,7 @@ async function parse(part: string, on: Handlers) {
   parser.close();
 }
 
-const READ = ["officeDocument", "worksheet", "sharedStrings", "styles", "header", "footnotes"];
+const READ = ["officeDocument", "worksheet", "sharedStrings", "styles", "header", "footnotes", "slide", "notesSlide", "diagramData"];
 /** The parts to read that `part` ("" for the file itself) points to. What is outside the file is left out. */
 async function related(part: string) {
   const [, dir, name] = /^(.*\/)?([^/]*)$/.exec(part)!;
@@ -255,14 +258,86 @@ async function excelText(workbook: string) {
   return out.join("\n\n");
 }
 
+/** What a slide, its notes or its diagram says: a line per paragraph, and per table row. Null for a hidden slide. */
+async function slideText(part: string) {
+  const lines: string[] = [];
+  let cells: string[] | null = null;
+  let line = "", skipping = 0, hidden = false;
+  await parse(part, {
+    open: (tag, a) => {
+      if (tag === "sld") hidden = a.show === "0" || a.show === "false";
+      else if (tag === "Fallback" || tag === "fld") skipping++; // fld: the slide's number or the date
+      else if (tag === "tr") cells = [];
+      else if (tag === "tc") cells?.push("");
+      else if (tag === "br") line += "\n";
+      else if (tag === "p") line = "";
+    },
+    text: (s, path) => {
+      if (path.at(-1) === "t" && !skipping && !hidden) line += keep(s);
+    },
+    close: (tag) => {
+      if (tag === "Fallback" || tag === "fld") skipping--;
+      else if (tag === "p" && line.trim()) {
+        if (cells?.length) cells[cells.length - 1] += (cells.at(-1) && " / ") + oneLine(line);
+        else lines.push(line.trim());
+      } else if (tag === "tr" && cells) {
+        if (cells.some(Boolean)) lines.push(cells.join(" | "));
+        cells = null;
+      }
+    },
+  });
+  return hidden ? null : lines.join("\n");
+}
+
+/** Every slide that is shown, numbered as PowerPoint numbers them, with its speaker notes. */
+async function slides(presentation: string) {
+  const all = await related(presentation);
+  const order: string[] = [];
+  await parse(presentation, {
+    open: (tag, a, path) => {
+      const slide = tag === "sldId" && path.at(-2) === "sldIdLst" && all.find((l) => l.id === a.id && l.type === "slide");
+      if (slide) order.push(slide.part);
+    },
+  });
+  const pages: { page: number; text: string }[] = [];
+  for (const [i, part] of order.slice(0, MAX_SLIDES).entries()) {
+    const own = await slideText(part);
+    if (own === null) continue;
+    const more = await related(part);
+    const diagrams: string[] = [];
+    for (const d of more.filter((l) => l.type === "diagramData")) diagrams.push((await slideText(d.part)) ?? "");
+    const notes = more.find((l) => l.type === "notesSlide");
+    const said = notes ? await slideText(notes.part) : "";
+    const text = [own, ...diagrams, said && `Speaker notes: ${said}`].filter(Boolean).join("\n");
+    if (text) pages.push({ page: i + 1, text });
+  }
+  cut ||= order.length > MAX_SLIDES;
+  return pages;
+}
+
+/** Whole lines together, in pieces of about a page. */
+function pieces(text: string) {
+  const out: string[] = [];
+  for (const line of text.split("\n").flatMap((l) => l.match(new RegExp(`[^]{1,${PIECE}}`, "g")) ?? [""]))
+    if (out.length && out.at(-1)!.length + line.length < PIECE) out[out.length - 1] += `\n${line}`;
+    else out.push(line);
+  return out.flatMap((t, i) => (t.trim() ? [{ page: i + 1, text: t.trim() }] : []));
+}
+
 const main = (await related("")).find((l) => l.type === "officeDocument")!.part;
 const links = await related(main);
-let text: string;
-if (links.some((l) => l.type === "worksheet")) text = await excelText(main);
+const finish = (o: object) => process.stdout.write(JSON.stringify(o), () => process.exit(0));
+let text = "";
+let pages: { page: number; text: string }[] = [];
+if (PAGE_BY_PAGE && links.some((l) => l.type === "slide")) pages = await slides(main);
+else if (links.some((l) => l.type === "worksheet")) text = await excelText(main);
 else {
   // A title is often in the header and a "*moved" in a footnote. The same header is written again for other pages.
   const read = [];
   for (const part of [...links.filter((l) => l.type === "header").map((l) => l.part), main, ...links.filter((l) => l.type === "footnotes").map((l) => l.part)]) read.push(await wordText(part));
   text = [...new Set(read)].filter(Boolean).join("\n\n");
 }
-process.stdout.write(JSON.stringify(text.trim() ? { text: text.slice(0, MAX_CHARS), truncated: cut || text.length > MAX_CHARS } : { problem: "no_text" }), () => process.exit(0));
+if (PAGE_BY_PAGE) {
+  if (!pages.length) pages = pieces(text.slice(0, MAX_CHARS));
+  finish(pages.length ? { pages: pages, truncated: cut || text.length > MAX_CHARS } : { problem: "no_text" });
+} else finish(text.trim() ? { text: text.slice(0, MAX_CHARS), truncated: cut || text.length > MAX_CHARS } : { problem: "no_text" });

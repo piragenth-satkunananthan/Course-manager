@@ -3,8 +3,9 @@
 import { buffer } from "node:stream/consumers";
 import { getDocumentProxy, inspectPages } from "unpdf";
 
-const MAX_PAGES = 40;
-const MAX_CHARS = 60_000; // F10
+const PAGE_BY_PAGE = process.argv[2] === "pages"; // a lecture file (#259), not a Class File (F10)
+const MAX_PAGES = PAGE_BY_PAGE ? 200 : 40;
+const MAX_CHARS = PAGE_BY_PAGE ? 300_000 : 60_000;
 const LITTLE_TEXT = 300; // characters without spaces: a title above a scanned table, not a page of text
 const LARGE_PICTURE = 0.25; // of the page: a table, not a logo
 const LOOK_MS = 20_000;
@@ -55,6 +56,7 @@ function pageText(words: Word[]) {
 
 const pdf = await getDocumentProxy(new Uint8Array(await buffer(process.stdin)), { verbosity: 0 });
 let text = "";
+const pages: { page: number; text: string }[] = [];
 let page = 0;
 const little: number[] = [];
 while (page < Math.min(pdf.numPages, MAX_PAGES) && text.length <= MAX_CHARS) {
@@ -63,11 +65,14 @@ while (page < Math.min(pdf.numPages, MAX_PAGES) && text.length <= MAX_CHARS) {
   const { items } = await p.getTextContent();
   const words = items.flatMap((i) => ("str" in i && i.str.trim() ? [{ str: i.str, x: i.transform[4], y: i.transform[5], width: i.width, fontSize: Math.hypot(i.transform[2], i.transform[3]), turn: (Math.round(Math.atan2(i.transform[1], i.transform[0]) / (Math.PI / 2)) + 4) % 4 }] : []));
   if (words.reduce((n, w) => n + w.str.replace(/\s/g, "").length, 0) < LITTLE_TEXT) little.push(page);
-  text += (text && "\n\n") + pageText(upright(words));
+  const own = pageText(upright(words));
+  if (own.trim() && text.length < MAX_CHARS) pages.push({ page, text: own.slice(0, MAX_CHARS - text.length) });
+  text += (text && "\n\n") + own;
   p.cleanup();
 }
 const say = (o: object) => new Promise<void>((done) => process.stdout.write(`${JSON.stringify(o)}\n`, () => done()));
 if (!text.trim()) await say({ problem: "no_text", pages: pdf.numPages });
+else if (PAGE_BY_PAGE) await say({ pages, truncated: text.length > MAX_CHARS || page < pdf.numPages });
 else {
   // Said before looking at pictures: one too big for this process then costs neither the text nor the page.
   await say({ text: text.slice(0, MAX_CHARS), truncated: text.length > MAX_CHARS || page < pdf.numPages, pictures: little });

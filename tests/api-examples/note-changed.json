@@ -90,7 +90,8 @@
           "contentType": "application/pdf",
           "sizeBytes": 2202010,
           "from": "Example Sender",
-          "createdAt": "2026-11-19T04:55:00.000Z"
+          "createdAt": "2026-11-19T04:55:00.000Z",
+          "questions": "ready"
         },
         {
           "id": "00000000-0000-4000-8000-000000000622",
@@ -99,7 +100,8 @@
           "contentType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
           "sizeBytes": 18000,
           "from": null,
-          "createdAt": "2026-11-19T04:56:00.000Z"
+          "createdAt": "2026-11-19T04:56:00.000Z",
+          "questions": "partly"
         },
         {
           "id": "00000000-0000-4000-8000-000000000623",
@@ -108,7 +110,8 @@
           "contentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
           "sizeBytes": 1024,
           "from": null,
-          "createdAt": "2026-11-19T04:57:00.000Z"
+          "createdAt": "2026-11-19T04:57:00.000Z",
+          "questions": "no"
         },
         {
           "id": "00000000-0000-4000-8000-000000000624",
@@ -117,7 +120,8 @@
           "contentType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
           "sizeBytes": 20971520,
           "from": null,
-          "createdAt": "2026-11-19T04:58:00.000Z"
+          "createdAt": "2026-11-19T04:58:00.000Z",
+          "questions": "waiting"
         },
         {
           "id": "00000000-0000-4000-8000-000000000625",
@@ -126,7 +130,8 @@
           "contentType": "image/png",
           "sizeBytes": 1,
           "from": null,
-          "createdAt": "2026-11-19T04:59:00.000Z"
+          "createdAt": "2026-11-19T04:59:00.000Z",
+          "questions": "waiting"
         }
       ]
     }

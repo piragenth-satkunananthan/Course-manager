@@ -1,6 +1,7 @@
 {
   "autoChangesPaused": false,
   "readClassFiles": false,
+  "askLectureFiles": false,
   "notify": {
     "digestOn": true,
     "digestTime": "06:30",
