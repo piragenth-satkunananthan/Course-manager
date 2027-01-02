@@ -28,7 +28,7 @@ A page counts as a scan when a picture covers a quarter of it or more and it has
 | P1 | Who turns the picture into text? | **Azure Document Intelligence, free plan (F0), Central India**, in the Azure account the app already uses. NVIDIA still gets only text. |
 | P2 | Which photos are sent? | **Every photo in the Class Groups the Student switches on, one switch per group, off at first.** Meant for a notices group: a chatty group has personal photos, and the app can't tell before reading. |
 | P3 | Are dated items applied by themselves? | **Not at first.** All go to Possibly Missed until the Student has checked 10 real photos and says yes. Then as for other Class Files: applied, marked, with Undo. |
-| P4 | How long is a photo kept? | **As any Class File, until the Semester is archived**, if something was found in it. Otherwise it is erased at once. At Azure the result is deleted as soon as it is read (Azure's own limit is 24 hours). |
+| P4 | How long is a photo kept? | **As any Class File, until the Semester is archived**, if something was found in it. A picture naming at least 3 Courses the Student doesn't have counts as something found (#256), so they can be added from it. Otherwise it is erased at once. At Azure the result is deleted as soon as it is read (Azure's own limit is 24 hours). |
 | P5 | What if the free amount is used up, or Azure doesn't answer? | **"Couldn't read photo. Check it yourself"** in Activity. The app counts pages and stops at 450 of the 500 a month. It never moves to a paid plan by itself. |
 | P6 | Does the pinned notice change? | **Yes, before any group is switched on.** Text below. |
 

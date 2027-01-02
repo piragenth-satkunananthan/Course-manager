@@ -166,8 +166,8 @@ export async function listActivity(studentId: string, cursor?: string, filter: A
   const kept = new Set(fileIds.length ? (await db.select({ id: waFile.id }).from(waFile).where(and(eq(waFile.studentId, studentId), eq(waFile.status, "saved"), inArray(waFile.id, fileIds)))).map((r) => r.id) : []);
   const items: ActivityItem[] = [
     ...chat.map((c) => ({ type: "chat_change" as const, ...c })),
-    ...filesRead.map(({ e, p: { fileId, fileName, batchId, otherRows, truncated } }) => ({
-      type: "class_file" as const, id: e.id, fileId: kept.has(fileId) ? fileId : null, fileName, otherRows, truncated, changes: fileChanges.filter((c) => c.batchId === batchId), createdAt: e.createdAt.toISOString(),
+    ...filesRead.map(({ e, p: { fileId, fileName, batchId, otherRows, newCourses, truncated } }) => ({
+      type: "class_file" as const, id: e.id, fileId: kept.has(fileId) ? fileId : null, fileName, otherRows, newCourses, truncated, changes: fileChanges.filter((c) => c.batchId === batchId), createdAt: e.createdAt.toISOString(),
     })),
     ...(await toItems(changes)).map((c) => ({ type: "auto_change" as const, ...c })),
     ...events.filter((e) => e.kind !== "file_read").map((e) => ({ type: "event" as const, id: e.id, kind: e.kind, text: eventText(e.kind, e.payload), payload: e.kind === "file_unread" ? { ...e.payload, fileId: kept.has(String(e.payload.fileId)) ? e.payload.fileId : null } : e.payload, createdAt: e.createdAt.toISOString() })),

@@ -7,6 +7,7 @@ import * as accountDelete from "@/app/api/v1/account/delete/route";
 import * as activity from "@/app/api/v1/activity/route";
 import * as batchUndo from "@/app/api/v1/ai-batches/[id]/undo/route";
 import * as classFile from "@/app/api/v1/class-files/[id]/file/route";
+import * as classFileCourses from "@/app/api/v1/class-files/[id]/courses/route";
 import * as classFileDelete from "@/app/api/v1/class-files/[id]/route";
 import { exportArchive, exportData } from "@/server/data/export";
 import * as exam1 from "@/app/api/v1/exams/[id]/route";
@@ -386,6 +387,74 @@ describe("the AI's turn", () => {
 
     expect((await a(batchUndo.POST, "POST", `/ai-batches/${entry.changes[0].batchId}/undo`, { params: { id: entry.changes[0].batchId } })).json.undone).toHaveLength(2);
     expect(await examTitles()).toEqual([]);
+  });
+
+  describe("Courses the Student doesn't have (#256)", () => {
+    const list = makePdf([[
+      { x: 50, y: 800, text: "ABC30101" }, { x: 150, y: 800, text: "Software Engineering" },
+      { x: 50, y: 780, text: "ABC30102" }, { x: 150, y: 780, text: "Computer Networks" },
+      { x: 50, y: 760, text: "CS2010" }, { x: 150, y: 760, text: "Data Structures" },
+    ]]) as Uint8Array<ArrayBuffer>;
+    const found = (id: string, semester = semesterId, who = a) => who(classFileCourses.GET, "GET", `/class-files/${id}/courses`, { params: { id }, query: { semesterId: semester } });
+    const add = (id: string, body: object, who = a) => who(classFileCourses.POST, "POST", `/class-files/${id}/courses`, { params: { id }, body });
+    const codes = async () => ((await a(courses.GET, "GET", "/courses")).json as { code: string; name: string; colour: string }[]).map((c) => `${c.code} ${c.name} ${c.colour}`);
+    const SE = { code: "ABC30101", name: "Software Engineering" };
+    let fileId: string;
+    beforeEach(async () => {
+      await post("F1", { bytes: list, name: "modules.pdf" });
+      await save(list);
+      await aiTick(ai(() => ({ decision: "ignored" })), key, minutes(1));
+      fileId = (await fileEntry()).fileId;
+    });
+
+    it("are counted and listed, without the ones this Semester has; nothing is added by itself", async () => {
+      expect(await fileEntry()).toMatchObject({ otherRows: 2, newCourses: 2, changes: [] });
+      expect((await found(fileId)).json).toEqual([SE, { code: "ABC30102", name: "Computer Networks" }]);
+      expect(await codes()).toEqual(["CS2010 Data Structures blue"]);
+    });
+
+    it("the ticked ones are added, each in its own colour, and the file is read again for their classes", async () => {
+      const res = await add(fileId, { semesterId, courses: [SE, { code: "ABC30102", name: "Networks" }] });
+      expect(res).toMatchObject({ status: 201, json: { added: 2, reading: true } });
+      expect(await codes()).toEqual(["ABC30101 Software Engineering violet", "ABC30102 Networks pink", "CS2010 Data Structures blue"]);
+      expect((await found(fileId)).json).toEqual([]);
+      await aiTick(ai(() => ({ decision: "ignored" })), key, minutes(2));
+      expect(seen.at(-1)!.courses.map((c) => c.code).sort()).toEqual(["ABC30101", "ABC30102", "CS2010"]);
+      expect(seen.at(-1)!.messages[0]!.file!.text).toContain("ABC30101");
+    });
+
+    it("all or none", async () => {
+      expect((await add(fileId, { semesterId, courses: [SE, { code: "CS2010", name: "Again" }] })).status).toBe(400);
+      expect((await add(fileId, { semesterId, courses: [{ code: "ABC30101", name: " " }] })).status).toBe(400);
+      expect((await add(fileId, { semesterId, courses: [] })).status).toBe(400);
+      expect(await codes()).toHaveLength(1);
+    });
+
+    it("into another Semester: added there, and the file isn't read again", async () => {
+      const next = (await a(semesters.POST, "POST", "/semesters", { body: { name: "Next", startDate: "2027-01-11", endDate: "2027-07-12" } })).json.id;
+      await pool.query("update semester set is_current = (id = $1) where student_id = $2", [semesterId, studentId]);
+      expect((await found(fileId, next)).json).toHaveLength(3);
+      expect((await add(fileId, { semesterId: next, courses: [SE] })).json).toEqual({ added: 1, reading: false });
+      await pool.query("update semester set archived_at = now() where id = $1", [next]);
+      expect((await add(fileId, { semesterId: next, courses: [{ code: "ABC30102", name: "Networks" }] })).status).toBe(409);
+    });
+
+    it("adds them also when the file can't be read again", async () => {
+      await reading(false);
+      expect((await add(fileId, { semesterId, courses: [SE] })).json).toEqual({ added: 1, reading: false });
+    });
+
+    it("only from the Student's own file, while it is kept, into their own Semester", async () => {
+      const other = client((await seedStudent("b@example.com")).cookie);
+      const theirs = (await other(semesters.POST, "POST", "/semesters", { body: { name: "S", startDate: "2026-08-03", endDate: "2026-12-18" } })).json.id;
+      expect((await found(fileId, theirs, other)).status).toBe(404);
+      expect((await add(fileId, { semesterId: theirs, courses: [SE] }, other)).status).toBe(404);
+      expect((await found(fileId, theirs)).status).toBe(404);
+      expect((await add(fileId, { semesterId: theirs, courses: [SE] })).status).toBe(404);
+      await a(classFileDelete.DELETE, "DELETE", `/class-files/${fileId}`, { params: { id: fileId } });
+      expect((await found(fileId)).status).toBe(404);
+      expect((await add(fileId, { semesterId, courses: [SE] })).status).toBe(404);
+    });
   });
 
   it("deleting the message for everyone undoes its changes, except one the Student edited, and keeps the file", async () => {

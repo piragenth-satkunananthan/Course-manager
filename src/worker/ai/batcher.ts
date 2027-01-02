@@ -10,7 +10,7 @@ import { isHandled, SUPERSEDED, type Validated, validateOutput } from "@/server/
 import { decrypt } from "@/server/crypto";
 import { db, type Tx } from "@/server/db/client";
 import { activityEvent, aiBatch, inboxMessage, unknownCourseMention, user, waFile, waGroup } from "@/server/db/schema";
-import { otherCourseRows } from "@/server/domain/class-files";
+import { coursesInText, otherCourseRows } from "@/server/domain/class-files";
 import { FROM_PHOTO, photoFound } from "@/server/domain/photo-found";
 import { looksLikeDeadline } from "@/server/domain/possibly-missed";
 import { todayIn } from "@/server/domain/time";
@@ -28,6 +28,8 @@ const BACKOFF_MIN = [1, 5, 15, 60]; // then hourly
 const OUTAGE_ALERT_MS = 60 * 60_000;
 const PREVIEW = new Error("preview only: rolled back");
 // Deletes (revoke rows) never go to the AI: processDeletes handles them.
+/** A picture with this many Courses the Student doesn't have is a list of them (#256): kept, where a photo with nothing in it is erased. */
+const COURSE_LIST = 3;
 const BATCHABLE = inArray(inboxMessage.kind, ["text", "edit"]);
 
 /** Rows stuck in processing (a crash before commit) go back to pending; the rerun creates nothing twice. */
@@ -267,6 +269,8 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
     const { decisions, valid, dropped, overflow } = result;
     // A faculty timetable lists dozens of Courses the Student doesn't have: one named only there doesn't count (F6).
     const onlyInFile = (name: string) => letters(messages[0]!.file!.text).includes(letters(name)) && !letters(messages[0]!.text).includes(letters(name));
+    const myCodes = ctx.courses.map((c) => c.code);
+    const newCourses = file ? coursesInText(messages[0]!.file!.text, myCodes).length : 0;
     const unknownCourses = file ? result.unknownCourses.filter((u) => !onlyInFile(u.name)) : result.unknownCourses;
     // Possibly Missed: operations that couldn't be applied. A repeat or a dismissed item was handled, not missed.
     const superseded = new Set(dropped.filter((d) => d.reason === SUPERSEDED).flatMap((d) => d.messageIds));
@@ -282,11 +286,14 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
         const [kept] = await tx.select({ id: waFile.id }).from(waFile).where(and(eq(waFile.id, file.id), eq(waFile.status, "saved"))).for("update");
         if (reason && kept) await tx.update(inboxMessage).set({ status: "done", decision: "possibly_missed", decisionReason: reason.slice(0, 1_000), possiblyMissed: true, possiblyMissedAt: new Date(), processingStartedAt: null }).where(eq(inboxMessage.id, r.id));
         else {
+          // A list of Courses is something found too (#256): kept, so the Student can add theirs from it.
+          // Read again, the ones just added count too: one that was forgotten can still be added.
+          const list = (r.rereadRequestedAt ? coursesInText(messages[0]!.file!.text, []).length : newCourses) >= COURSE_LIST;
           await tx.update(inboxMessage).set({ status: "done", processingStartedAt: null }).where(eq(inboxMessage.id, r.id));
-          if (kept && file.photoEnc) await tx.update(waFile).set({ status: "skipped", textEnc: null, photoEnc: null, unsureEnc: null }).where(eq(waFile.id, file.id));
+          if (kept && file.photoEnc && !list) await tx.update(waFile).set({ status: "skipped", textEnc: null, photoEnc: null, unsureEnc: null }).where(eq(waFile.id, file.id));
           // A scanned PDF with nothing in it is listed like any file that changed nothing.
-          if (kept && extensionOf(file.fileName) === "pdf")
-            await tx.insert(activityEvent).values({ studentId: batch!.studentId, kind: "file_read", payload: { fileId: file.id, fileName: file.fileName, batchId, otherRows: 0, truncated: file.truncated } satisfies FileRead });
+          if (kept && (list || extensionOf(file.fileName) === "pdf"))
+            await tx.insert(activityEvent).values({ studentId: batch!.studentId, kind: "file_read", payload: { fileId: file.id, fileName: file.fileName, batchId, otherRows: otherCourseRows(messages[0]!.file!.text, myCodes), newCourses, truncated: file.truncated } satisfies FileRead });
         }
         await reportRereads(tx, rows, null);
         await tx.update(aiBatch).set({ ...finished, status: "applied" }).where(eq(aiBatch.id, batchId));
@@ -316,7 +323,7 @@ export async function runBatch(batchId: string, ai: AiClient, key: Buffer, now: 
       if (file)
         await tx.insert(activityEvent).values({
           studentId: batch!.studentId, kind: "file_read",
-          payload: { fileId: file.id, fileName: file.fileName, batchId, otherRows: otherCourseRows(messages[0]!.file!.text, ctx.courses.map((c) => c.code)), truncated: file.truncated } satisfies FileRead,
+          payload: { fileId: file.id, fileName: file.fileName, batchId, otherRows: otherCourseRows(messages[0]!.file!.text, myCodes), newCourses, truncated: file.truncated } satisfies FileRead,
         });
       if (overflow.length) await tx.insert(activityEvent).values({ studentId: batch!.studentId, kind: "ai_overflow", payload: { batchId, applied: valid.length, notApplied: overflow.length } });
       await tx.update(aiBatch).set({ ...finished, status: "applied" }).where(eq(aiBatch.id, batchId));

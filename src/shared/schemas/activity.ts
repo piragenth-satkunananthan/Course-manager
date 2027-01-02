@@ -35,10 +35,10 @@ export type UnknownCourseItem = z.infer<typeof UnknownCourseItem>;
 /** What a `message_reread` event stores (#147): never the message's text. */
 export type RereadResult = { messageId: string; what: string; failed: boolean; undone: number; kept: number; made: number };
 /** What a `file_read` event stores (#134). */
-export type FileRead = { fileId: string; fileName: string; batchId: string; otherRows: number; truncated: boolean };
-/** A Class File the AI read (M4, #134), with the changes it made. `fileId` is null once the file is erased; `otherRows`: rows about Courses the Student doesn't have. */
+export type FileRead = { fileId: string; fileName: string; batchId: string; otherRows: number; newCourses?: number; truncated: boolean };
+/** A Class File the AI read (M4, #134), with the changes it made. `fileId` is null once the file is erased; `otherRows`: rows about Courses the Student doesn't have; `newCourses`: how many such Courses (#256; absent: not counted). */
 export const ClassFileItem = z.object({
-  type: z.literal("class_file"), id: Id, fileId: Id.nullable(), fileName: z.string(), otherRows: z.number(), truncated: z.boolean(), changes: z.array(AutoChangeItem), createdAt: z.string(),
+  type: z.literal("class_file"), id: Id, fileId: Id.nullable(), fileName: z.string(), otherRows: z.number(), newCourses: z.number().optional(), truncated: z.boolean(), changes: z.array(AutoChangeItem), createdAt: z.string(),
 });
 export type ClassFileItem = z.infer<typeof ClassFileItem>;
 

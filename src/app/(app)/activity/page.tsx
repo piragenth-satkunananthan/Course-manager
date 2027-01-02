@@ -8,6 +8,7 @@ import { Segmented } from "@/components/app/segmented";
 import { listActivity } from "@/server/data/activity";
 import { listCourseOptions, listCourses } from "@/server/data/courses";
 import { listSemesters } from "@/server/data/semesters";
+import { todayIn } from "@/server/domain/time";
 import { requireStudentId } from "@/server/session";
 import { type ActivityFilter, ActivityQuery } from "@/shared/schemas/activity";
 
@@ -57,6 +58,12 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
   const [{ items, nextCursor }, options, semesters] = await Promise.all([listActivity(studentId, q.success ? q.data.cursor : undefined, filter), listCourseOptions(studentId), listSemesters(studentId)]);
   const current = semesters.find((s) => s.isCurrent && !s.archivedAt) ?? null;
   const data = { options, current, currentCourses: current ? await listCourses(studentId, { semesterId: current.id }) : [] };
+  // For Courses from a file (#256): the current Semester, or the next one once it has ended.
+  const open = semesters.filter((s) => !s.archivedAt);
+  const today = todayIn();
+  const next = open.filter((s) => s.endDate >= today).sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
+  const suggested = current && current.endDate >= today ? current : (next ?? current ?? open[0]);
+  const choice = suggested ? { semesters: open, semesterId: suggested.id } : null;
   return (
     <>
       <h1 className="text-2xl font-bold md:text-display">Activity</h1>
@@ -73,7 +80,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
             ) : i.type === "chat_change" ? (
               <ChatChange key={i.id} item={i} inLog />
             ) : i.type === "class_file" ? (
-              <ClassFileItem key={i.id} item={i} />
+              <ClassFileItem key={i.id} item={i} semesters={choice} />
             ) : i.type === "possibly_missed" ? (
               <PossiblyMissedItem key={i.inboxMessageId} item={i} data={data} />
             ) : i.type === "unknown_course" ? (

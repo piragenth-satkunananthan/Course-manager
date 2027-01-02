@@ -4,7 +4,7 @@ import { db } from "@/server/db/client";
 import { eraseAttachmentBlobs, withFilesLock } from "@/server/data/attachments";
 import { course, courseNickname, semester, sessionGroup, waSession } from "@/server/db/schema";
 import { invalid, notFound } from "@/server/http/errors";
-import type { Course, CourseCreate, CourseUpdate, Nickname } from "@/shared/schemas/course";
+import { COURSE_COLOURS, type Course, type CourseCreate, type CourseUpdate, type Nickname } from "@/shared/schemas/course";
 import type { CourseClassSession } from "@/shared/schemas/timetable";
 import { assertGroupOf } from "./session-groups";
 import { listClassSessions } from "./timetable";
@@ -99,6 +99,19 @@ export async function createCourse(studentId: string, input: CourseCreate) {
   await assertPractical(studentId, { semesterId: input.semesterId }, input.practicalOfCourseId);
   const [row] = await uniqueCode(() => db.insert(course).values({ studentId, ...input }).returning());
   return toCourse(studentId, row!);
+}
+
+/** Several at once (#256), all or none. Each gets the colour the Semester uses least. */
+export async function createCourses(studentId: string, semesterId: string, courses: { code: string; name: string }[]) {
+  await assertSemester(studentId, semesterId);
+  const have = await db.select({ colour: course.colour }).from(course).where(and(eq(course.studentId, studentId), eq(course.semesterId, semesterId)));
+  const used = new Map(COURSE_COLOURS.map((c) => [c, have.filter((h) => h.colour === c).length]));
+  const rows = courses.map((c) => {
+    const colour = COURSE_COLOURS.reduce((a, b) => (used.get(b)! < used.get(a)! ? b : a));
+    used.set(colour, used.get(colour)! + 1);
+    return { studentId, semesterId, ...c, colour };
+  });
+  await uniqueCode(() => db.insert(course).values(rows));
 }
 
 export async function updateCourse(studentId: string, id: string, { mySessionGroupId, ...fields }: CourseUpdate) {

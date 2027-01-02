@@ -26,6 +26,15 @@ export const CourseCreate = z.strictObject({ semesterId: z.uuid({ error: "Choose
 export type CourseCreate = z.output<typeof CourseCreate>;
 // #47: the Student's own Session Group in this Course; null clears the pick.
 const mySessionGroupId = z.union([Id, z.literal("")]).nullish().transform((v) => v || null);
+/** The Courses a Class File names (#256): found by plain rules, so a name may be missing. */
+export const FoundCourse = z.object({ code: z.string(), name: z.string() });
+export type FoundCourse = z.infer<typeof FoundCourse>;
+export const FoundCoursesQuery = z.strictObject({ semesterId: Id });
+export const FoundCoursesAdd = z.strictObject({ semesterId: Id, courses: z.array(z.strictObject({ code, name })).min(1, "Tick at least one Course").max(40, "Add at most 40 at once") });
+export type FoundCoursesAdd = z.output<typeof FoundCoursesAdd>;
+/** `reading`: the file is being read again, for the new Courses' classes. */
+export const FoundCoursesAdded = z.object({ added: z.number(), reading: z.boolean() });
+
 export const CourseUpdate = z.strictObject({ code, name, lecturerName, colour: CourseColour, practicalOfCourseId, mySessionGroupId, attendanceMinPercent, recordOnline: z.boolean() }).partial(); // recordOnline: #126, the client asks for consent first (D6)
 export type CourseUpdate = z.output<typeof CourseUpdate>;
 export const CourseListQuery = z.strictObject({ semesterId: Id.optional() });
