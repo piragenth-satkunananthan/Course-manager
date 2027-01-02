@@ -5,6 +5,7 @@ import * as z from "zod";
 import { SESSION_KIND_LABEL, WEEKDAYS } from "@/lib/format";
 import { attendanceKey } from "@/lib/occurrence-key";
 import { listAssignments, listExams } from "@/server/data/assessments";
+import { stepsOf } from "@/server/data/assignment-steps";
 import { offDaysIn } from "@/server/data/off-days";
 import { getOccurrences, lastMarkOf, listClassSessions } from "@/server/data/timetable";
 import { titleKey } from "@/server/domain/auto-change";
@@ -12,6 +13,7 @@ import { canMark } from "@/server/domain/occurrences";
 import { addDays, instantToLocal } from "@/server/domain/time";
 import { findGroup, startsOn } from "@/server/domain/weekly-timetable";
 import { AssignmentCreate, ASSIGNMENT_STATUSES } from "@/shared/schemas/assignment";
+import { MAX_STEPS } from "@/shared/schemas/assignment-step";
 import { ATTENDANCE_STATUSES } from "@/shared/schemas/attendance";
 import { IsoDate, LocalTime } from "@/shared/schemas/common";
 import type { Course } from "@/shared/schemas/course";
@@ -19,7 +21,7 @@ import { ExamCreate } from "@/shared/schemas/exam";
 import { type ClassSession, ClassSessionCreate, SESSION_KINDS, type Occurrence, SessionChangeCreate } from "@/shared/schemas/timetable";
 import { APP_CHANGE_TOOLS } from "./changes-app";
 import { type ChangeTool, Choose, course, courseOf, list, only, orNone, pick, type Plan, type Planned, short, title, tool } from "./plan";
-import { type Ask, findCourse, ToolProblem } from "./tools";
+import { type Ask, findCourse, today, ToolProblem } from "./tools";
 
 const kind = z.enum(SESSION_KINDS);
 const at = { start: LocalTime, end: LocalTime, place: z.string().max(100).optional() };
@@ -96,6 +98,48 @@ export const CHANGE_TOOLS: Record<string, ChangeTool> = {
       if (q.status && q.status !== a.status) changes.push({ step: { do: "set_status", id: a.id, from: a.status, to: q.status }, says: `${name}: ${{ todo: "to do", in_progress: "in progress", submitted: "submitted" }[q.status]}` });
       if (!changes.length) throw new ToolProblem(`Nothing to change: ${name} is already like that.`);
       return only(changes);
+    },
+  }),
+  add_steps: tool({
+    description: "Adds steps to one Assignment: a short list of what to do until it is due. Use it to break an Assignment into steps, or to add a step the Student names. To break one up, first look at it with deadlines, and at what else is due or on until then. Then give 3 to 7 steps in the order to do them, each one short line that says what to do, never the answer itself, spread over the days, with the last one before the due date when there is time. Use only requirements the Assignment itself states; never make one up. With no details, give general steps for that kind of work.",
+    input: z.strictObject({ title, course: course.optional(), steps: z.array(z.strictObject({ text: z.string().min(1).max(200), date: IsoDate.optional().describe("the day to do it by, from today to the due date") })).min(1).max(7) }),
+    plan: async (ask, q) => {
+      const a = pick(ask, (await listAssignments(ask.studentId, {})).filter((x) => mine(ask).has(x.courseId)), q.title, courseOf(ask, q.course), "Assignment");
+      const name = `${a.courseCode} ${a.title}`;
+      if (a.status === "submitted") throw new ToolProblem(`Not done: ${name} is already submitted.`);
+      const date = today(ask);
+      if (a.dueDate < date && q.steps.some((s) => s.date)) throw new ToolProblem(`Not done: ${name} was due ${short(a.dueDate)}, so its steps can't have dates. Give them without dates, or ask the Student for a new due date.`);
+      const wrong = q.steps.find((s) => s.date && (s.date < date || s.date > a.dueDate));
+      if (wrong) throw new ToolProblem(`Not done: "${wrong.text}" is on ${wrong.date}. Every date must be from ${date} to ${a.dueDate}.`);
+      const there = (await stepsOf(ask.studentId, [a.id])).get(a.id) ?? [];
+      const keys = [...there.map((s) => s.text), ...q.steps.map((s) => s.text)].map(titleKey);
+      const twice = keys.findIndex((k, i) => keys.indexOf(k) !== i);
+      if (twice >= 0) throw new ToolProblem(`Not done: ${name} would have the step "${q.steps[twice - there.length]!.text}" twice.`);
+      if (keys.length > MAX_STEPS) throw new ToolProblem(`Not done: an Assignment can have at most ${MAX_STEPS} steps, and ${name} has ${there.length}.`);
+      const steps = q.steps.map((s) => ({ text: s.text.replace(/\s+/g, " ").trim(), date: s.date ?? null }));
+      const line = (s: (typeof steps)[number]) => `${s.text}${s.date ? ` (${short(s.date)})` : ""}`;
+      return only([{ step: { do: "add_steps", assignmentId: a.id, steps }, says: steps.length === 1 ? `Added a step to ${name}: ${line(steps[0]!)}` : `Added ${steps.length} steps to ${name}:\n${steps.map((s) => `• ${line(s)}`).join("\n")}` }], steps.length > 1);
+    },
+  }),
+  tick_step: tool({
+    description: "Ticks one step of an Assignment as done, or takes the tick back. It doesn't submit the Assignment: that is edit_assignment.",
+    input: z.strictObject({ step: z.string().min(1).max(200).describe("The step's text, or its main words"), title: title.optional(), course: course.optional(), done: z.boolean().default(true) }),
+    plan: async (ask, q) => {
+      const c = courseOf(ask, q.course);
+      const all = (await listAssignments(ask.studentId, {})).filter((a) => mine(ask).has(a.courseId) && (!c || a.courseId === c.id));
+      const a = q.title ? pick(ask, all, q.title, c, "Assignment") : null;
+      const steps = await stepsOf(ask.studentId, a ? [a.id] : all.map((x) => x.id));
+      const of = new Map(all.map((x) => [x.id, x]));
+      const key = titleKey(q.step);
+      const pool = [...steps.values()].flat().filter((s) => a || !!s.doneAt !== q.done);
+      const exact = pool.filter((s) => titleKey(s.text) === key);
+      const found = exact.length ? exact : pool.filter((s) => key.split(" ").every((w) => titleKey(s.text).split(" ").some((t) => t.startsWith(w))));
+      if (found.length > 1) throw new Choose(`"${q.step}"`, found.slice(0, 6).map((s) => `${of.get(s.assignmentId)!.courseCode} ${of.get(s.assignmentId)!.title}: ${s.text}`));
+      const s = found[0];
+      if (!s) throw new ToolProblem(`Not done: no step "${q.step}"${a ? ` on ${a.courseCode} ${a.title}` : ""}. deadlines lists the steps of each Assignment.`);
+      if (!!s.doneAt === q.done) throw new ToolProblem(`Nothing to change: "${s.text}" is already ${q.done ? "done" : "not done"}.`);
+      const x = of.get(s.assignmentId)!;
+      return only([{ step: { do: "tick_step", id: s.id, from: !q.done, to: q.done }, says: `${x.courseCode} ${x.title}, step "${s.text}": ${q.done ? "done" : "not done"}` }]);
     },
   }),
   add_exam: tool({

@@ -54,13 +54,15 @@ Phone ──► GET  /api/v1/assistant/chat                   the chat, and whet
 | Area | Look up | Change |
 |---|---|---|
 | Timetable | classes by day or Course | move, cancel or add one class; add, change or end a weekly class |
-| Deadlines | Assignments, Exams | add, edit, delete, set the status |
+| Deadlines | Assignments with their steps, Exams | add, edit, delete, set the status; add steps (several wait for Apply) and tick one (#266) |
 | Attendance | rates, "can miss N more", unmarked | mark Present, Absent or Excused |
 | Courses and Semester | Courses, Semesters, Break Weeks, Holidays | Courses: add, edit or archive; Nicknames; Session Group. Semesters: add, edit, set as current (#251) |
 | Notes | search, open | add, add text to, rename, delete |
 | Lecture files | the matching pages of Attachments, and Notes (#258) | |
 | Settings | current values | notifications, quiet hours, defaults, dashboard, pause Auto Changes |
 | WhatsApp | stored messages and Class Files by group, date or words | re-read one |
+
+**The "Suggest steps" button** on an Assignment (#266) asks this same chat, with its tools and rules, to break that Assignment into steps, and takes only the steps it plans for it. Nothing is saved and nothing appears in the chat; the Student changes the list and presses Apply. `npm run steps-eval` checks it on 20 made-up Assignments.
 
 **Not in the chat, besides A5** (#146): archiving a Semester (it also erases the chat itself), deleting or renaming a Session Group, reading files from the Class Group, recording online classes, uploading files, and changing text already in a Note. The chat says where each is done, with a link (`where_to_do_it`).
 

@@ -28,6 +28,7 @@ async function putStatus(id: string, title: string, status: Assignment["status"]
 import type { Deadline } from "@/shared/schemas/dashboard";
 import type { Exam } from "@/shared/schemas/exam";
 import { AssignmentForm, ExamForm } from "./assessment-forms";
+import { AssignmentSteps } from "./assignment-steps";
 import { AutoChangeItem } from "./auto-change-item";
 import type { CourseOption } from "./form";
 import { usePrefs } from "./prefs";
@@ -119,6 +120,7 @@ export function DeadlineDetail({ deadline: d, open, onOpenChange, today, courses
   const [deleting, setDeleting] = useState(false);
   const [pending, setPending] = useState(false);
   const kind = d.type === "assignment" ? "Assignment" : "Exam";
+  const submitted = d.type === "assignment" && d.item.status === "submitted";
   const path = d.type === "assignment" ? "assignments" : "exams";
   const close = () => (onOpenChange(false), setEditing(false));
 
@@ -172,6 +174,7 @@ export function DeadlineDetail({ deadline: d, open, onOpenChange, today, courses
               <Row label="Source" value={d.item.source === "manual" ? "Added by you" : "From WhatsApp"} />
             </dl>
             <WhatsAppChanges key={d.item.version} entityId={d.item.id} />
+            {d.type === "assignment" && <AssignmentSteps assignmentId={d.item.id} dueDate={d.item.dueDate} today={today} submitted={submitted} />}
             {d.type === "assignment" && (
               <div>
                 <p id={`status-${d.item.id}`} className="text-sm font-medium">Status</p>

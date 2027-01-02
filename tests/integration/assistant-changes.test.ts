@@ -8,12 +8,12 @@ import * as apply from "@/app/api/v1/assistant/proposals/[id]/apply/route";
 import * as cancel from "@/app/api/v1/assistant/proposals/[id]/cancel/route";
 import type { AskAi, ChatMessage } from "@/server/assistant/nim-chat";
 import { listActivity } from "@/server/data/activity";
-import { createAssignment, createExam, listAssignments, listExams, updateAssignment } from "@/server/data/assessments";
-import { sendMessage } from "@/server/data/assistant";
+import { createAssignment, createExam, listAssignments, listExams, updateAssignment, setAssignmentStatus } from "@/server/data/assessments";
+import { sendMessage, suggestSteps } from "@/server/data/assistant";
 import { putAttendance } from "@/server/data/attendance";
 import { createCourse, listCourses } from "@/server/data/courses";
 import { getNote, listNotes } from "@/server/data/notes";
-import { createSemester, listSemesters } from "@/server/data/semesters";
+import { archiveSemester, createSemester, listSemesters } from "@/server/data/semesters";
 import { getSettings, updateSettings } from "@/server/data/settings";
 import { createClassSession, getOccurrences, listClassSessions } from "@/server/data/timetable";
 import { db, pool } from "@/server/db/client";
@@ -23,6 +23,7 @@ import type { AssistantEvent, AssistantMessage } from "@/shared/schemas/assistan
 import { CourseCreate } from "@/shared/schemas/course";
 import { ExamCreate } from "@/shared/schemas/exam";
 import { noteText } from "@/shared/schemas/note";
+import { addSteps, listSteps } from "@/server/data/assignment-steps";
 import { client, resetData, seedStudent } from "./api";
 import { RETRY_AFTER_MS } from "@/server/assistant/answer";
 
@@ -393,6 +394,92 @@ describe("the server decides what must wait for Apply (A6)", () => {
     expect(toldAi()).toEqual([{ problem: 'There is no tool "apply".' }, { problem: 'There is no tool "apply_proposal".' }]);
     expect(await titles()).toEqual(["Essay"]);
     expect(heard.find((m) => m.role === "assistant" && m.content.includes("waiting for Apply"))).toBeTruthy(); // it knows
+  });
+});
+
+describe("steps of an Assignment (#266)", () => {
+  const steps = (id: string) => listSteps(me.id, id).then((all) => all.map((s) => [s.text, s.date, !!s.doneAt]));
+  const THREE = [{ text: "Read the sheet", date: "2026-09-09" }, { text: "Write the method", date: "2026-09-10" }, { text: "Hand it in" }];
+
+  it("several wait for Apply, are undone together, and not after one was ticked", async () => {
+    const { id } = await add("Lab report 3");
+    const m = await say(["add_steps", { title: "lab report", steps: THREE }]);
+    expect(m.proposal!.changes).toEqual(["Add 3 steps to CS2010 Lab report 3:\n• Read the sheet (Wed 9 Sept)\n• Write the method (Thu 10 Sept)\n• Hand it in"]);
+    expect(await steps(id)).toEqual([]);
+    const applied = (await decide(apply, m.proposal!.id)).json.message;
+    expect(await steps(id)).toEqual([["Read the sheet", "2026-09-09", false], ["Write the method", "2026-09-10", false], ["Hand it in", null, false]]);
+    expect((await doUndo(applied.actions[0].id)).status).toBe(200);
+    expect(await steps(id)).toEqual([]);
+
+    const again = (await decide(apply, (await say(["add_steps", { title: "lab report", steps: THREE }])).proposal!.id)).json.message;
+    await say(["tick_step", { step: "read" }]);
+    expect((await doUndo(again.actions[0].id)).status).toBe(409);
+    expect(await steps(id)).toHaveLength(3);
+  });
+
+  it("one the Student named is added at once; ticking has Undo; the chat sees them", async () => {
+    const { id } = await add("Lab report 3");
+    await say(["add_steps", { title: "lab report 3", steps: [{ text: "Email the lecturer" }] }]);
+    const m = await say(["tick_step", { step: "email" }]);
+    expect(m.actions).toMatchObject([{ summary: 'CS2010 Lab report 3, step "Email the lecturer": done', canUndo: true }]);
+    expect(await steps(id)).toEqual([["Email the lecturer", null, true]]);
+    await say(["deadlines", {}]);
+    expect(toldAi()[0].assignments.rows[0].steps).toEqual([{ step: "Email the lecturer", by: null, done: true }]);
+    await doUndo(m.actions[0]!.id);
+    expect(await steps(id)).toEqual([["Email the lecturer", null, false]]);
+  });
+
+  it("asks which step, when several Assignments have one like it", async () => {
+    for (const title of ["Essay", "Poster"]) await addSteps(me.id, (await add(title)).id, [{ text: "Make a plan", date: null }]);
+    expect((await say(["tick_step", { step: "plan" }])).choices).toEqual(["CS2010 Essay: Make a plan", "CS2010 Poster: Make a plan"]);
+    expect((await say(["tick_step", { step: "plan", title: "poster" }])).actions).toHaveLength(1);
+  });
+
+  it.each([
+    [{ steps: [{ text: "Late", date: "2026-09-12" }] }, /from 2026-09-09 to 2026-09-11/],
+    [{ steps: [{ text: "Yesterday", date: "2026-09-08" }] }, /from 2026-09-09/],
+    [{ steps: [{ text: "Plan" }, { text: "plan" }] }, /the step "plan" twice/],
+    [{ title: "poster", steps: [{ text: "Plan" }] }, /no Assignment called/],
+    [{ title: "old essay", steps: [{ text: "Plan", date: "2026-09-09" }] }, /was due .* can't have dates/],
+    [{ title: "handed in", steps: [{ text: "Plan" }] }, /already submitted/],
+  ])("%j is refused, in words for the AI", async (args, why) => {
+    await add("Lab report 3");
+    await add("Old essay", "2026-09-01");
+    await setAssignmentStatus(me.id, (await add("Handed in")).id, "submitted");
+    const m = await say(["add_steps", { title: "lab report 3", ...args }]);
+    expect([m.actions, m.proposal]).toEqual([[], null]);
+    expect(toldAi()[0].notDone).toMatch(why);
+  });
+
+  describe("the Suggest button", () => {
+    const suggest = async (id: string, ...calls: [string, object][]) => {
+      let turn = 0;
+      const ai: AskAi = async (m) => ((heard = m), turn++ ? { content: "Right.", calls: [] } : { content: "", calls: calls.map(([name, args], i) => ({ id: `c${i}`, type: "function" as const, function: { name, arguments: JSON.stringify(args) } })) });
+      return suggestSteps(me.id, id, { ai, now: NOW });
+    };
+    it("gives the steps and saves nothing: no steps, no chat, no other change", async () => {
+      const { id } = await add("Lab report 3");
+      const got = await suggest(id, ["add_steps", { title: "Lab report 3", course: "CS2010", steps: THREE }], ["add_assignment", { course: "CS2010", title: "Sneaky", dueDate: "2026-09-18" }]);
+      expect(got).toEqual([{ text: "Read the sheet", date: "2026-09-09" }, { text: "Write the method", date: "2026-09-10" }, { text: "Hand it in", date: null }]);
+      expect([await steps(id), await titles()]).toEqual([[], ["Lab report 3"]]);
+      expect((await api()(messages.GET, "GET", "/assistant/messages")).json).toEqual([]);
+    });
+    it("also works in a Semester that isn't the current one, not in an archived one", async () => {
+      const next = await createSemester(me.id, { name: "S2", startDate: "2027-01-11", endDate: "2027-05-14" });
+      const c = await createCourse(me.id, CourseCreate.parse({ semesterId: next.id, code: "CS3010", name: "Networks", colour: "blue" }));
+      const { id } = await add("Lab report 3", "2027-02-01", c.id);
+      expect(await suggest(id, ["add_steps", { title: "Lab report 3", course: "CS3010", steps: [{ text: "Plan" }, { text: "Write" }] }])).toHaveLength(2);
+      await archiveSemester(me.id, next.id);
+      await expect(suggest(id)).rejects.toThrow(/archived/);
+    });
+    it("says so when the AI has none, or gives them for another Assignment; and refuses a submitted one", async () => {
+      const [{ id }, other] = [await add("Lab report 3"), await add("Essay")];
+      await expect(suggest(id)).rejects.toThrow(/no steps to suggest/);
+      await expect(suggest(id, ["add_steps", { title: "Essay", steps: THREE }])).rejects.toThrow(/no steps to suggest/);
+      await setAssignmentStatus(me.id, other.id, "submitted");
+      await expect(suggest(other.id)).rejects.toThrow(/already submitted/);
+      await expect(suggestSteps((await seedStudent("c@example.com")).id, id, { now: NOW })).rejects.toThrow(/not found/i);
+    });
   });
 });
 

@@ -36,7 +36,7 @@ export function ChatChange({ item, inLog = false, onUndone, onLeave }: { item: A
     <li className="rounded-md border border-border bg-card p-3 wrap-anywhere">
       <p className="flex items-start gap-2 font-semibold">
         <Icon size={20} strokeWidth={1.75} aria-hidden="true" className="mt-0.5 shrink-0 text-primary" />
-        <span className={item.undoneAt ? "text-muted-foreground line-through" : ""}>{item.summary}</span>
+        <span className={`whitespace-pre-line ${item.undoneAt ? "text-muted-foreground line-through" : ""}`}>{item.summary}</span>
       </p>
       {inLog && <p className="mt-1 text-sm text-muted-foreground">You, in chat · {formatDate(at.date)}, {at.time}</p>}
       {item.result !== null ? (

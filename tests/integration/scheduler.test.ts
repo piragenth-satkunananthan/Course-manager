@@ -9,6 +9,7 @@ import * as courses from "@/app/api/v1/courses/route";
 import * as exams from "@/app/api/v1/exams/route";
 import * as semesters from "@/app/api/v1/semesters/route";
 import * as settings from "@/app/api/v1/settings/route";
+import { addSteps } from "@/server/data/assignment-steps";
 import { encrypt, loadKey } from "@/server/crypto";
 import { pool } from "@/server/db/client";
 import { runDigest, runFinalReminders } from "../../src/worker/scheduler/jobs";
@@ -155,6 +156,18 @@ describe("the Daily Digest", () => {
     expect(sent).toHaveLength(2);
     expect(sent[1]!.text).toContain("Fresh");
     expect(sent[1]!.text).not.toContain("Old news");
+  });
+
+  it("lists steps for today and late ones, until their Assignment is due (#265)", async () => {
+    const [soon, past] = [await newAssignment({ title: "Essay", dueDate: "2027-01-25" }), await newAssignment({ title: "Old lab", dueDate: "2027-01-14" })];
+    await addSteps(studentId, soon.id, [{ text: "Read two papers", date: "2027-01-13" }, { text: "Write the plan", date: "2027-01-15" }, { text: "Write it", date: "2027-01-20" }]);
+    await addSteps(studentId, past.id, [{ text: "Measure", date: "2027-01-12" }]);
+    await runDigest(at("07:00"));
+    expect(sent[0]!.text).toContain("Steps to do\n- CS2010 · Essay: Read two papers (since Wed 13 Jan)\n- CS2010 · Essay: Write the plan\n\n");
+    expect(sent[0]!.text).not.toMatch(/Write it|Measure/);
+    // A step alone is enough to send one: the next day nothing else is new or due.
+    await runDigest(at("07:00", "2027-01-16"));
+    expect(sent[1]!.text).toContain("Essay: Write the plan (since Fri 15 Jan)");
   });
 
   it("adds Check these (#14): risky changes and Possibly Missed messages since the last digest, open Unknown Courses, and paused", async () => {

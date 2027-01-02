@@ -27,10 +27,10 @@ function checkThese(c: CheckTheseInput) {
 }
 
 /** Due soon is today and the chosen days after it (2 by default); Added or moved is what changed since the last digest. Null when there's nothing to say. */
-export function selectDigest<T extends { id: string; localDate: string | null }>(open: T[], changedIds: ReadonlySet<string>, today: string, check: CheckTheseInput, days = DEFAULT_NOTIFY.digestDays) {
+export function selectDigest<T extends { id: string; localDate: string | null }>(open: T[], changedIds: ReadonlySet<string>, today: string, check: CheckTheseInput, days = DEFAULT_NOTIFY.digestDays, steps: string[] = []) {
   const last = addDays(today, days);
   const dueSoon = open.filter((d) => d.localDate !== null && d.localDate >= today && d.localDate <= last);
   const addedOrMoved = open.filter((d) => changedIds.has(d.id));
   const lines = checkThese(check);
-  return dueSoon.length || addedOrMoved.length || lines.length ? { dueSoon, addedOrMoved, checkThese: lines } : null;
+  return dueSoon.length || addedOrMoved.length || steps.length || lines.length ? { dueSoon, addedOrMoved, steps, checkThese: lines } : null;
 }
