@@ -16,7 +16,7 @@ import { finalReminderEmail } from "@/server/email/templates/final-reminder";
 import { formatDate } from "@/lib/format";
 import { log } from "@/server/log";
 import { raiseAlert } from "@/server/data/alerts";
-import { claimAndSend, lastDigestAt, recordSkippedDigest } from "./claim";
+import { claimAndSend, lastDigestAt, recordSkipped } from "./claim";
 
 const origin = () => process.env.APP_ORIGIN ?? "";
 // `email`: where this Student's emails go (a confirmed address, else the login email; #82).
@@ -102,7 +102,7 @@ export async function runDigest(now: Date) {
     const steps = (await loadDueSteps(s.id, [...stillDue.keys()], today)).map((x) => `${stillDue.get(x.assignmentId)!.courseCode} · ${stillDue.get(x.assignmentId)!.title}: ${x.text}${x.date < today ? ` (since ${formatDate(x.date)})` : ""}`);
     const sections = selectDigest(open, new Set(changed.map((c) => c.id)), today, await loadCheckThese(s.id, since, s.paused), prefs.digestDays, steps);
     if (!sections) {
-      await recordSkippedDigest(s.id, today);
+      await recordSkipped(s.id, "digest", today);
       continue;
     }
     const email = digestEmail({ dueSoon: sections.dueSoon.map((d) => d.deadline), addedOrMoved: sections.addedOrMoved.map((d) => d.deadline), steps: sections.steps, checkThese: sections.checkThese }, formatDate(today), origin(), s.timeFormat);

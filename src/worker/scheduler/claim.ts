@@ -5,7 +5,7 @@ import { db } from "@/server/db/client";
 import { emailLog } from "@/server/db/schema";
 import { deliver, type Message, reclaim } from "@/server/email/resend";
 
-type Key = { studentId: string; kind: "digest" | "final_reminder" | "second_reminder"; digestDate?: string; entityType?: "assignment" | "exam"; entityId?: string; dueAt?: Date };
+type Key = { studentId: string; kind: "digest" | "final_reminder" | "second_reminder" | "weekly_review"; digestDate?: string; entityType?: "assignment" | "exam"; entityId?: string; dueAt?: Date };
 
 export async function claimAndSend(key: Key, msg: Message) {
   const [claimed] = await db
@@ -16,17 +16,17 @@ export async function claimAndSend(key: Key, msg: Message) {
   if (claimed) return deliver(claimed.id, msg);
 
   const where =
-    key.kind === "digest"
-      ? and(eq(emailLog.studentId, key.studentId), eq(emailLog.kind, "digest"), eq(emailLog.digestDate, key.digestDate!))
+    key.kind === "digest" || key.kind === "weekly_review"
+      ? and(eq(emailLog.studentId, key.studentId), eq(emailLog.kind, key.kind), eq(emailLog.digestDate, key.digestDate!))
       : and(eq(emailLog.studentId, key.studentId), eq(emailLog.kind, key.kind), eq(emailLog.entityType, key.entityType!), eq(emailLog.entityId, key.entityId!), eq(emailLog.dueAt, key.dueAt!));
   const [existing] = await db.select({ id: emailLog.id }).from(emailLog).where(where);
   if (existing && (await reclaim(existing.id))) return deliver(existing.id, msg);
   return null; // already sent, being sent, or skipped
 }
 
-/** A digest day with nothing to report is recorded, so it isn't reconsidered all morning. */
-export const recordSkippedDigest = (studentId: string, digestDate: string) =>
-  db.insert(emailLog).values({ studentId, kind: "digest", digestDate, subject: "(nothing to report)", status: "skipped" }).onConflictDoNothing();
+/** A digest or weekly review with nothing to report is recorded, so it isn't reconsidered every minute. */
+export const recordSkipped = (studentId: string, kind: "digest" | "weekly_review", digestDate: string) =>
+  db.insert(emailLog).values({ studentId, kind, digestDate, subject: "(nothing to report)", status: "skipped" }).onConflictDoNothing();
 
 /** When the previous day's digest went out (or was skipped). Today's own attempts don't count, so a retry keeps its content. */
 export async function lastDigestAt(studentId: string, today: string) {

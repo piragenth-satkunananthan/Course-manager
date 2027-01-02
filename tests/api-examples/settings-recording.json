@@ -11,6 +11,11 @@
     "quietStart": null,
     "quietEnd": null
   },
+  "weeklyReview": {
+    "on": false,
+    "day": 7,
+    "time": "18:00"
+  },
   "alertsOff": [],
   "email": {
     "address": "student@example.com",

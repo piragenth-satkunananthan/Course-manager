@@ -17,6 +17,14 @@ export const NotifySettings = z.object({
 });
 export type NotifySettings = z.infer<typeof NotifySettings>;
 
+// The weekly review (#269): an email and a Dashboard card, once a week. Day 1 is Monday.
+export const WeeklyReviewSettings = z.object({
+  on: z.boolean({ error: "Choose on or off" }),
+  day: z.int({ error: "Choose a day" }).min(1, "Choose a day").max(7, "Choose a day"),
+  time: hhmm.refine((t) => t.endsWith(":00") || t.endsWith(":30"), "Choose a full or half hour"),
+});
+export type WeeklyReviewSettings = z.infer<typeof WeeklyReviewSettings>;
+
 // Email and alerts (U46, #82)
 export const ALERT_GROUP_IDS = ["whatsapp", "ai", "overflow", "recording"] as const;
 export const EmailSetting = z.object({ address: z.string(), pending: z.string().nullable(), loginEmail: z.string() });
@@ -81,7 +89,7 @@ export const RecordingSettings = z.object({
 });
 export type RecordingSettings = z.infer<typeof RecordingSettings>;
 
-export const Settings = z.object({ autoChangesPaused: z.boolean(), readClassFiles: z.boolean(), askLectureFiles: z.boolean(), notify: NotifySettings, alertsOff: z.array(z.enum(ALERT_GROUP_IDS)), email: EmailSetting, dashboard: DashboardSettings, defaults: DefaultsSettings, recording: RecordingSettings, setupStep: z.number().int().min(1).max(5).nullable() });
+export const Settings = z.object({ autoChangesPaused: z.boolean(), readClassFiles: z.boolean(), askLectureFiles: z.boolean(), notify: NotifySettings, weeklyReview: WeeklyReviewSettings, alertsOff: z.array(z.enum(ALERT_GROUP_IDS)), email: EmailSetting, dashboard: DashboardSettings, defaults: DefaultsSettings, recording: RecordingSettings, setupStep: z.number().int().min(1).max(5).nullable() });
 export type Settings = z.infer<typeof Settings>;
 export const SettingsUpdate = z
   .strictObject({
@@ -89,6 +97,7 @@ export const SettingsUpdate = z
     readClassFiles: z.boolean({ error: "Choose on or off" }), // M4 (#134)
     askLectureFiles: z.boolean({ error: "Choose on or off" }), // #259
     notify: NotifySettings.strict().partial(),
+    weeklyReview: WeeklyReviewSettings.strict().partial(),
     alertsOff: z.array(z.enum(ALERT_GROUP_IDS, { error: "Choose from the listed alerts" })),
     dashboard: DashboardSettings.strict().partial(),
     defaults: DefaultsSettings.strict().partial(),

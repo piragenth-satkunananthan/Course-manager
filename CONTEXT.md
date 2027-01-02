@@ -61,7 +61,15 @@ The pain to remove is **missed Assignment deadlines**. The product owner saw the
 - A Final Reminder email is sent 4 hours before each Deadline. If the Deadline moves, the reminder moves with it.
 - With the Android app signed in, the Final Reminder, the second reminder and alerts that need action also reach the phone. The email is always sent.
 - Reminders stop once an Assignment is marked Submitted.
-- It also lists steps of Assignments that are for today or late, until the Assignment is due.
+- The digest also lists steps of Assignments that are for today or late, until the Assignment is due.
+
+### Weekly review (#268, approved 2027-01-02)
+- Off until the Student turns it on in Settings → Weekly review. Then one email a week, on Sunday at 18:00 unless the Student chooses another day and time, and the same text on the Dashboard until the next one.
+- It lists last week (submitted and late Assignments, missed classes, changes from WhatsApp), the next 7 days (Deadlines, cancelled, moved and extra classes, Holidays and Break Weeks) and what needs attention (Courses near or below the minimum Attendance, Possibly Missed messages, days with several Deadlines).
+- The app makes the lists. AI only writes a few sentences on top, and they are left out when they say anything the week's data doesn't, or when the AI doesn't answer.
+- For those sentences NVIDIA gets Course codes, titles, dates and counts; never a message, a sender, or the text of a Note or file.
+- It is skipped when there is nothing to say and outside the current Semester. If the app was down, it still goes out up to 12 hours late, and never twice. The Daily Digest is sent as on any other day.
+- It is stored encrypted until its Semester is archived.
 
 ### Calendar Feed
 - A private calendar link that contains the Student's Class Sessions (Session Changes applied) and Deadlines. The Student can reset the link if it leaks.
