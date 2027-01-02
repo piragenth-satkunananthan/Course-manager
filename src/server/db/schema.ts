@@ -334,6 +334,24 @@ export const assignment = pgTable(
   (t) => [index("assignment_student_due_idx").on(t.studentId, t.dueDate)],
 );
 
+// Steps of an Assignment (#264). `date` moves with the due date while the step isn't done (write-entity.ts).
+export const assignmentStep = pgTable(
+  "assignment_step",
+  {
+    id: id(),
+    studentId: studentId(),
+    assignmentId: uuid("assignment_id").notNull().references(() => assignment.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    text: text("text").notNull(),
+    date: date("date", { mode: "string" }),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    version: integer("version").default(1).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("assignment_step_assignment_idx").on(t.assignmentId, t.position), index("assignment_step_student_idx").on(t.studentId)],
+);
+
 export const exam = pgTable(
   "exam",
   {
