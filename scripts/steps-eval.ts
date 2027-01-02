@@ -18,6 +18,8 @@ await admin.query(`create database "${name}"`);
 url.pathname = `/${name}`;
 process.env.DATA_ENCRYPTION_KEY ??= randomBytes(32).toString("base64");
 process.env.DATABASE_URL = url.href; // before anything that opens the database is loaded
+process.env.APP_ORIGIN ??= "http://localhost"; // the sign-in code wants both when it is loaded; nobody signs in here
+process.env.BETTER_AUTH_SECRET ??= randomBytes(32).toString("hex");
 
 const { migrate } = await import("drizzle-orm/node-postgres/migrator");
 const { db, pool } = await import("../src/server/db/client");
