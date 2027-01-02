@@ -63,13 +63,43 @@ export const short = (d: string) => formatDate(d);
 export const course = z.string().min(1).max(100).describe("The Course's code, name or nickname");
 export const title = z.string().min(1).max(200).describe("The title as the app has it, or its main words");
 
+const SMALL = new Set(["and", "of", "the", "to", "in", "for", "with"]);
+/** Whether a text names this Course: its code, name, nickname, initials ("DSA") or a long word of its name. */
+function names(text: string, c: Course): boolean {
+  const words = titleKey(text).split(" ");
+  const has = (name: string) => ` ${words.join(" ")} `.includes(` ${titleKey(name)} `);
+  const inName = titleKey(c.name).split(" ").filter((w) => !SMALL.has(w));
+  return tidy(text).includes(tidy(c.code)) || has(c.name) || c.nicknames.some((n) => has(n.nickname))
+    || (inName.length > 1 && words.includes(inName.map((w) => w[0]).join(""))) || inName.some((w) => w.length > 3 && words.includes(w));
+}
+/** Whether the conversation says which of these Courses is meant: the newest message that names any of them decides. */
+function saidWhich(ask: Ask, id: string, rivals: string[]): boolean {
+  const said = ask.said ?? [];
+  const among = ask.courses.filter((c) => c.id === id || rivals.includes(c.id));
+  for (let i = said.length - 1; i >= 0; i--) {
+    const named = among.filter((c) => names(said[i]!.text, c));
+    if (!named.length) continue;
+    if (!named.some((c) => c.id === id)) return false;
+    // Several named: fine from the Student, or when this message answers "which one?" ("the first one").
+    return named.length === 1 || said[i]!.role === "student" || (i === said.length - 2 && said[i]!.text.includes("?"));
+  }
+  return false;
+}
+
 /** The one item these words mean; asks when there are several, says so when there is none. */
-export function pick<T extends { title: string; courseCode: string; courseId: string }>(all: T[], said: string, c: Course | null, what: string): T {
+export function pick<T extends { title: string; courseCode: string; courseId: string }>(ask: Ask, all: T[], said: string, c: Course | null, what: string): T {
   const pool = all.filter((x) => !c || x.courseId === c.id);
   const words = titleKey(said).split(" ");
   const exact = pool.filter((x) => tidy(x.title) === tidy(said));
   const found = exact.length ? exact : pool.filter((x) => words.every((w) => titleKey(`${x.title} ${x.courseCode}`).split(" ").some((t) => t.startsWith(w))));
-  if (found.length === 1) return found[0]!;
+  if (found.length === 1) {
+    // "Move the mid" with a mid in two Courses: the AI may fill in a Course the Student never named. Then it must ask.
+    const x = found[0]!;
+    const bare = words.filter((w) => !titleKey(x.courseCode).split(" ").includes(w));
+    const alike = all.filter((y) => y.courseId !== x.courseId && (tidy(y.title) === tidy(x.title) || (!exact.length && bare.length > 0 && bare.every((w) => titleKey(y.title).split(" ").some((t) => t.startsWith(w))))));
+    if (ask.said && alike.length && !saidWhich(ask, x.courseId, alike.map((y) => y.courseId))) throw new Choose(`"${said}"`, [x, ...alike].slice(0, 6).map((y) => `${y.courseCode} ${y.title}`));
+    return x;
+  }
   if (found.length) throw new Choose(`"${said}"`, found.slice(0, 6).map((x) => `${x.courseCode} ${x.title}`));
   throw new ToolProblem(`Not done: no ${what} called "${said}"${c ? ` in ${c.code}` : ""}. Look it up with deadlines.`);
 }

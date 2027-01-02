@@ -82,7 +82,7 @@ export const CHANGE_TOOLS: Record<string, ChangeTool> = {
     input: z.strictObject({ title, course: course.optional(), set: assignmentSet.optional(), status: z.enum(ASSIGNMENT_STATUSES).optional() }),
     plan: async (ask, q) => {
       const all = (await listAssignments(ask.studentId, {})).filter((a) => mine(ask).has(a.courseId));
-      const a = pick(all, q.title, courseOf(ask, q.course), "Assignment");
+      const a = pick(ask, all, q.title, courseOf(ask, q.course), "Assignment");
       const changes: Planned[] = [];
       const name = `${a.courseCode} ${a.title}`;
       if (q.set && Object.keys(q.set).length) {
@@ -118,7 +118,7 @@ export const CHANGE_TOOLS: Record<string, ChangeTool> = {
     description: "Changes one Exam's title, date, start, place or topics.",
     input: z.strictObject({ title, course: course.optional(), set: examSet }),
     plan: async (ask, q) => {
-      const e = pick((await listExams(ask.studentId, {})).filter((x) => mine(ask).has(x.courseId)), q.title, courseOf(ask, q.course), "Exam");
+      const e = pick(ask, (await listExams(ask.studentId, {})).filter((x) => mine(ask).has(x.courseId)), q.title, courseOf(ask, q.course), "Exam");
       if (!Object.keys(q.set).length) throw new ToolProblem("Not done: say what to change.");
       const { start, place, ...rest } = q.set;
       const set = { ...rest, ...(q.set.date === null && { startTime: null }), ...(start !== undefined && { startTime: start }), ...(place !== undefined && { location: place }) };
@@ -134,7 +134,7 @@ export const CHANGE_TOOLS: Record<string, ChangeTool> = {
     plan: async (ask, q) => {
       const c = courseOf(ask, q.course);
       const all: { id: string; version: number; title: string; courseCode: string; courseId: string }[] = q.kind === "exam" ? await listExams(ask.studentId, {}) : await listAssignments(ask.studentId, {});
-      const x = pick(all.filter((i) => mine(ask).has(i.courseId)), q.title, c, q.kind === "exam" ? "Exam" : "Assignment");
+      const x = pick(ask, all.filter((i) => mine(ask).has(i.courseId)), q.title, c, q.kind === "exam" ? "Exam" : "Assignment");
       return only([{ step: { do: "delete", type: q.kind, id: x.id, version: x.version }, says: `Deleted ${x.courseCode} ${x.title}` }], true);
     },
   }),

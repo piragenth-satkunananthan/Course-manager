@@ -68,6 +68,7 @@ export type Changes = { run: (changes: Planned[]) => Promise<{ done: string[]; p
 
 export async function answer(ask: Ask, history: { role: "student" | "assistant"; text: string; heardGroup?: boolean }[], text: string, { ai, doing, changes, timeLimitMs = TIME_LIMIT_MS }: { ai: AskAi; doing: (text: string) => void; changes: Changes; timeLimitMs?: number }): Promise<{ text: string; links: AssistantLink[]; choices: string[]; heardGroup: boolean }> {
   const started = Date.now();
+  ask.said = [...history, { role: "student" as const, text }];
   const signal = AbortSignal.timeout(timeLimitMs);
   const messages: ChatMessage[] = [
     { role: "system", content: systemPrompt(ask) },

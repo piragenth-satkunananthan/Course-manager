@@ -41,13 +41,15 @@ beforeEach(async () => {
 });
 
 /** Sends a message to an AI that makes these calls at once, then says "Right." Returns the answer. */
-async function say(...calls: [string, object][]): Promise<AssistantMessage> {
+const say = (...calls: [string, object][]) => type("do it", "Right.", ...calls);
+/** The same, with the Student's own words and the AI's last ones. */
+async function type(words: string, reply: string, ...calls: [string, object][]): Promise<AssistantMessage> {
   let turn = 0;
   const ai: AskAi = async (m) => {
     heard = m;
-    return turn++ ? { content: "Right.", calls: [] } : { content: "", calls: calls.map(([name, args], i) => ({ id: `c${i}`, type: "function", function: { name, arguments: JSON.stringify(args) } })) };
+    return turn++ ? { content: reply, calls: [] } : { content: "", calls: calls.map(([name, args], i) => ({ id: `c${i}`, type: "function", function: { name, arguments: JSON.stringify(args) } })) };
   };
-  const raw = await new Response(await sendMessage(me.id, "do it", { ai, now: NOW })).text();
+  const raw = await new Response(await sendMessage(me.id, words, { ai, now: NOW })).text();
   const last = JSON.parse(raw.trim().split("\n\n").at(-1)!.slice(6)) as AssistantEvent;
   if (last.type !== "done") throw new Error(JSON.stringify(last));
   return last.messages[1]!;
@@ -401,7 +403,43 @@ describe("when it isn't clear", () => {
     const m = await say(["edit_exam", { title: "mid exam", set: { date: "2026-10-20" } }]);
     expect(m).toMatchObject({ actions: [], proposal: null, choices: ["CS2010 Mid exam", "MA2030 Mid exam"] });
     expect((await listExams(me.id, {})).map((e) => e.date)).toEqual(["2026-10-14", "2026-10-15"]);
-    expect((await say(["edit_exam", { title: "CS2010 Mid exam", set: { start: "09:00" } }])).actions).toHaveLength(1); // a button's words work
+    expect((await type("CS2010 Mid exam", "Done.", ["edit_exam", { title: "CS2010 Mid exam", set: { start: "09:00" } }])).actions).toHaveLength(1); // a button's words work
+  });
+
+  describe("a Course the AI filled in by itself", () => {
+    const move = (course?: string, title = "Mid exam"): [string, object] => ["edit_exam", { title, course, set: { date: "2026-10-20" } }];
+    beforeEach(async () => {
+      for (const courseId of [dsa, maths]) await createExam(me.id, ExamCreate.parse({ courseId, title: "Mid exam", date: "2026-10-14" }));
+    });
+
+    it.each([[move("CS2010")], [move(undefined, "CS2010 Mid exam")], [["delete_deadline", { kind: "exam", title: "mid", course: "CS2010" }] as [string, object]]])("is a guess: %j changes nothing and asks", async (call) => {
+      const m = await type("move the mid exam to 20 october", "Which one?", call);
+      expect(m).toMatchObject({ actions: [], proposal: null, choices: ["CS2010 Mid exam", "MA2030 Mid exam"] });
+      expect((await listExams(me.id, {})).map((e) => e.date)).toEqual(["2026-10-14", "2026-10-14"]);
+    });
+
+    it.each(["move the cs 2010 mid", "move the DS mid", "move my data structures mid", "the structures mid moved"])('is fine when they named it: "%s"', async (words) => {
+      expect((await type(words, "Done.", move("CS2010"))).actions).toHaveLength(1);
+    });
+
+    it("must be the one they named", async () => {
+      expect((await type("move the algebra mid", "Which one?", move("CS2010"))).actions).toEqual([]);
+    });
+
+    it("may come from the conversation: what was just talked about, or the answer to which one", async () => {
+      await type("when is my next exam?", "CS2010 Mid exam, 14 October.");
+      expect((await type("move it to the 20th", "Done.", move("CS2010"))).actions).toHaveLength(1);
+      await type("move the mid", "Which one: CS2010 or MA2030?");
+      expect((await type("the second one", "Done.", move("MA2030"))).actions).toHaveLength(1);
+      await type("what exams do I have?", "CS2010 Mid exam and MA2030 Mid exam.");
+      expect((await type("move the mid to the 21st", "Which one?", ["edit_exam", { title: "Mid exam", course: "CS2010", set: { date: "2026-10-21" } }])).actions).toEqual([]);
+    });
+  });
+
+  it("the same Note title in two Courses: the same question", async () => {
+    for (const course of ["CS2010", "MA2030"]) await say(["add_note", { course, title: "Exam tips", text: "x" }]);
+    const m = await type("add a line to my exam tips", "Which one?", ["edit_note", { title: "Exam tips", course: "CS2010", addText: "y" }]);
+    expect(m).toMatchObject({ actions: [], choices: ["CS2010 Exam tips", "MA2030 Exam tips"] });
   });
 
   it.each([

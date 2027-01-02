@@ -25,7 +25,8 @@ import type { Semester } from "@/shared/schemas/semester";
 import type { ToolSpec } from "./nim-chat";
 
 /** What every look-up starts from: who asks, when, and the current Semester's Courses. */
-export type Ask = { studentId: string; now: Date; semester: Semester | null; courses: Course[] };
+/** `said` is the conversation, newest last: a change on one of several alike items needs the Course named in it. */
+export type Ask = { studentId: string; now: Date; semester: Semester | null; courses: Course[]; said?: { role: "student" | "assistant"; text: string }[] };
 /** `data` goes to the AI. `items` are links to single things, shown when the answer names them; `page` when it names none. */
 export type Found = { data: unknown; items?: AssistantLink[]; page: AssistantLink };
 type Tool = { description: string; doing: string; input: z.ZodType; run: (ask: Ask, input: never) => Promise<Found> };
