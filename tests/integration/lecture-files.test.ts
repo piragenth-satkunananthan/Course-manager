@@ -42,7 +42,8 @@ describe("reading page by page", () => {
 
   it("a PDF: 200 pages, and says there was more", async () => {
     const r = await readPages(makePdf(Array.from({ length: 201 }, (_, i) => [line(`topic ${i + 1}`)])), "pdf");
-    expect("pages" in r && Array.isArray(r.pages) && [r.pages.length, r.pages.at(-1), r.truncated]).toEqual([200, { page: 200, text: "topic 200" }, true]);
+    if ("problem" in r) throw new Error("not read");
+    expect([r.pages.length, r.pages.at(-1), r.truncated]).toEqual([200, { page: 200, text: "topic 200" }, true]);
   });
 
   it("a Word file: pieces of about a page, nothing lost", async () => {

@@ -10,7 +10,7 @@ Exam and lecture timetables are often posted in the Class Group as a file, with 
 
 | # | Question | Decision |
 |---|---|---|
-| F1 | Which groups | **Class Groups only.** Files in Course Groups are saved (M3, #117) but not read by the AI. |
+| F1 | Which groups | **Class Groups only.** Files in Course Groups are saved (M3, #117) but not read by the AI. Since #258 the chat can look in them when the Student asks and has switched that on. |
 | F2 | Which files | **PDF, Word and Excel files with real text first. Photos and scanned PDFs second**, after a test shows they are read accurately. |
 | F3 | How changes reach the app | **Everything is applied straight away, with Undo**, including a new weekly timetable. No review step (ADR-0003). |
 | F4 | Keeping the file | **Kept, and opened from the change it caused.** This replaces D5 of #117 ("Class Group files are not saved"). |

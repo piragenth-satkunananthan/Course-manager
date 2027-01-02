@@ -76,6 +76,7 @@ export function AiSection({ status, keyView, askLectureFiles }: { status: AiStat
           {result && (result.ok === "error" ? result.message : result.ok ? `Working: answered in ${(result.ms / 1000).toFixed(1)} s` : `Not working: ${result.problem}`)}
         </p>
       </div>
+      <AskLectureFilesSwitch asking={askLectureFiles} />
     </section>
   );
 }

@@ -12,7 +12,7 @@ Changing something takes several taps and knowing where it lives, and some thing
 |---|---|---|
 | A1 | How changes are applied | **Straight away with Undo, but it asks first when the change is risky.** |
 | A2 | What it can control | **Everything:** timetable, Deadlines, Attendance, Courses, Semester, Notes, Settings, and re-reading WhatsApp. |
-| A3 | Questions | **Answered from the Student's own app data**, with links. It isn't a study helper. |
+| A3 | Questions | **Answered from the Student's own app data**, with links. It wasn't a study helper; since #258 it also answers from the Student's lecture files ([lecture-files.md](lecture-files.md)). |
 | A4 | History | **Kept encrypted until the Semester is archived**, and can be cleared at any time. |
 
 ## Recommendations (approved)
@@ -58,6 +58,7 @@ Phone ──► GET  /api/v1/assistant/chat                   the chat, and whet
 | Attendance | rates, "can miss N more", unmarked | mark Present, Absent or Excused |
 | Courses and Semester | Courses, Semesters, Break Weeks, Holidays | Courses: add, edit or archive; Nicknames; Session Group. Semesters: add, edit, set as current (#251) |
 | Notes | search, open | add, add text to, rename, delete |
+| Lecture files | the matching pages of Attachments, and Notes (#258) | |
 | Settings | current values | notifications, quiet hours, defaults, dashboard, pause Auto Changes |
 | WhatsApp | stored messages and Class Files by group, date or words | re-read one |
 
@@ -69,7 +70,7 @@ Phone ──► GET  /api/v1/assistant/chat                   the chat, and whet
 
 **Who said so** (#244): a class, Assignment or Exam that a group message changed comes with `fromWhatsApp`: the change, the sender, the group and the time. The message's own words aren't in it, so it doesn't count as group text; `whatsapp` finds those. Others choose the sender's and the group's name, so each is put on one line and cut (40 and 60 characters). Counting them as group text would make nearly every change wait, against A1; risky changes ask as always.
 
-**After group text** (A7): once `whatsapp` or `read_again` has returned something in a message, every other change waits for Apply. It lasts while that answer is among the 10 earlier messages the AI gets (`assistant_message.heard_group`), because the answer may quote the group. While "Read files from the Class Group" is off, the chat sees a file's name but not its text. The buttons of "Which one?" name a message by its time and group, never by its words, because pressing one sends it as the Student's own message.
+**After group text** (A7): once `whatsapp`, `read_again` or `lecture_files` has returned something in a message, every other change waits for Apply. It lasts while that answer is among the 10 earlier messages the AI gets (`assistant_message.heard_group`), because the answer may quote the group. While "Read files from the Class Group" is off, the chat sees a file's name but not its text. The buttons of "Which one?" name a message by its time and group, never by its words, because pressing one sends it as the Student's own message.
 
 **Undoing "add Course", "add Note" or "add Semester"** (#251) works only while nothing has been put in it since, so Undo never deletes the Student's work. It erases the row rather than hiding it, as deleting on the screens does.
 
@@ -122,4 +123,4 @@ At least 60 made-up commands: each tool, unclear requests, two similar items, th
 
 ## Not included
 
-Study help, voice, images or files sent in the chat, sending WhatsApp messages (the link only reads, ADR-0002), and reminders it starts by itself.
+Study help beyond the lecture files, voice, images or files sent in the chat, sending WhatsApp messages (the link only reads, ADR-0002), and reminders it starts by itself.

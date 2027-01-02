@@ -10,6 +10,8 @@ const ask = (said: string) => {
   if (del) return { name: "delete_deadline", arguments: JSON.stringify({ kind: "assignment", title: del[1] ?? del[2] }) };
   const again = /^read (.+) again$/.exec(said);
   if (again) return { name: "read_again", arguments: JSON.stringify({ what: "message", words: again[1] }) };
+  const explain = /^explain (.+)$/.exec(said);
+  if (explain) return { name: "lecture_files", arguments: JSON.stringify({ words: explain[1] }) };
   return { name: "deadlines", arguments: "{}" };
 };
 
@@ -33,7 +35,8 @@ createServer((req, res) => {
       const message = !tools
         ? { content: "OK" }
         : last.role === "tool"
-          ? /"(done|waiting|notDone)"/.test(last.content) ? { content: "See below." } : { content: ((a) => (a ? `${a.title} is due ${a.due}.` : "Nothing is due."))((JSON.parse(last.content) as { assignments: { rows: { title: string; due: string }[] } }).assignments.rows[0]) }
+          ? /^\{"found":/.test(last.content) ? { content: ((f) => `${f.text} (${f.source}).`)((JSON.parse(last.content) as { found: { source: string; text: string }[] }).found[0]!) }
+          : /"(done|waiting|notDone)"/.test(last.content) ? { content: "See below." } : { content: ((a) => (a ? `${a.title} is due ${a.due}.` : "Nothing is due."))((JSON.parse(last.content) as { assignments: { rows: { title: string; due: string }[] } }).assignments.rows[0]) }
           : { content: null, tool_calls: [{ id: "call00001", type: "function", function: ask(last.content) }] };
       setTimeout(() => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ choices: [{ message }], usage: { prompt_tokens: 1, completion_tokens: 1 } })), last.role === "tool" ? 1500 : 0); // long enough for a test to see what it is doing
     });
