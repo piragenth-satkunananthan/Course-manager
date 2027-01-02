@@ -36,6 +36,7 @@ The pain to remove is **missed Assignment deadlines**. The product owner saw the
 - CA (Continuous Assessment) is graded work during the semester: everything except the final exam. A CA held in class (a CA test, quiz, mid-term, viva or presentation) is an Exam with the type "CA"; a CA handed in by a deadline (a project, group project or report) is an Assignment. The final exam is an Exam that isn't a CA. The app never says "Assessment".
 - An Assignment is something you hand in by a due date (report, lab sheet, project). It has a title, due date and time, description, and a status of To do, In progress or Submitted. Two optional fields: where to submit it, and whether it's a group or individual piece of work.
 - An Assignment with a due date but no time is due at 23:59 on that date.
+- An Assignment can have up to 20 steps, each with an optional date (#264). The Student adds them, or the AI suggests 3 to 7, saved only after Apply. When the due date moves, the dates of steps not done move with it. Ticking all steps doesn't submit the Assignment.
 - An Exam is held at a set time and place (quiz, mid-term, viva, presentation). It has a location and topics. Its date and time may be TBA.
 - No grades or weightings in v1.
 
@@ -60,6 +61,7 @@ The pain to remove is **missed Assignment deadlines**. The product owner saw the
 - A Final Reminder email is sent 4 hours before each Deadline. If the Deadline moves, the reminder moves with it.
 - With the Android app signed in, the Final Reminder, the second reminder and alerts that need action also reach the phone. The email is always sent.
 - Reminders stop once an Assignment is marked Submitted.
+- It also lists steps of Assignments that are for today or late, until the Assignment is due.
 
 ### Calendar Feed
 - A private calendar link that contains the Student's Class Sessions (Session Changes applied) and Deadlines. The Student can reset the link if it leaks.

@@ -7,7 +7,7 @@ import type { Planned } from "@/server/assistant/plan";
 import { startAsk } from "@/server/assistant/tools";
 import { decrypt, encrypt, loadKey } from "@/server/crypto";
 import { db } from "@/server/db/client";
-import { assistantAction, assistantMessage, assistantProposal, semester } from "@/server/db/schema";
+import { assistantAction, assistantMessage, assistantProposal, course, semester } from "@/server/db/schema";
 import { AppError, notFound } from "@/server/http/errors";
 import { log } from "@/server/log";
 import type { AssistantChat, AssistantEvent, AssistantLink, AssistantMessage } from "@/shared/schemas/assistant";
@@ -106,10 +106,11 @@ const SUGGEST_MS = 80_000; // the browser waits for one reply, and what is in fr
  * chat. The Student changes the list and adds it.
  */
 export async function suggestSteps(studentId: string, assignmentId: string, { ai, now = new Date() }: { ai?: AskAi; now?: Date } = {}): Promise<StepSuggestion[]> {
-  const ask = await startAsk(studentId, now);
   const a = (await listAssignments(studentId, {})).find((x) => x.id === assignmentId);
   if (!a) throw notFound("Assignment");
-  if (!ask.courses.some((c) => c.id === a.courseId)) throw new AppError("CONFLICT", "Steps can only be suggested in the current Semester.");
+  const [of] = await db.select({ semesterId: course.semesterId }).from(course).where(and(eq(course.studentId, studentId), eq(course.id, a.courseId)));
+  const ask = await startAsk(studentId, now, of!.semesterId);
+  if (!ask.courses.some((c) => c.id === a.courseId)) throw new AppError("CONFLICT", "This Course or its Semester is archived.");
   if (a.status === "submitted") throw new AppError("CONFLICT", "This is already submitted.");
   const done = takeTurn(studentId);
   try {

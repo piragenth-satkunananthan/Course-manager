@@ -13,7 +13,7 @@ import { sendMessage, suggestSteps } from "@/server/data/assistant";
 import { putAttendance } from "@/server/data/attendance";
 import { createCourse, listCourses } from "@/server/data/courses";
 import { getNote, listNotes } from "@/server/data/notes";
-import { createSemester, listSemesters } from "@/server/data/semesters";
+import { archiveSemester, createSemester, listSemesters } from "@/server/data/semesters";
 import { getSettings, updateSettings } from "@/server/data/settings";
 import { createClassSession, getOccurrences, listClassSessions } from "@/server/data/timetable";
 import { db, pool } from "@/server/db/client";
@@ -463,6 +463,14 @@ describe("steps of an Assignment (#266)", () => {
       expect(got).toEqual([{ text: "Read the sheet", date: "2026-09-09" }, { text: "Write the method", date: "2026-09-10" }, { text: "Hand it in", date: null }]);
       expect([await steps(id), await titles()]).toEqual([[], ["Lab report 3"]]);
       expect((await api()(messages.GET, "GET", "/assistant/messages")).json).toEqual([]);
+    });
+    it("also works in a Semester that isn't the current one, not in an archived one", async () => {
+      const next = await createSemester(me.id, { name: "S2", startDate: "2027-01-11", endDate: "2027-05-14" });
+      const c = await createCourse(me.id, CourseCreate.parse({ semesterId: next.id, code: "CS3010", name: "Networks", colour: "blue" }));
+      const { id } = await add("Lab report 3", "2027-02-01", c.id);
+      expect(await suggest(id, ["add_steps", { title: "Lab report 3", course: "CS3010", steps: [{ text: "Plan" }, { text: "Write" }] }])).toHaveLength(2);
+      await archiveSemester(me.id, next.id);
+      await expect(suggest(id)).rejects.toThrow(/archived/);
     });
     it("says so when the AI has none, or gives them for another Assignment; and refuses a submitted one", async () => {
       const [{ id }, other] = [await add("Lab report 3"), await add("Essay")];

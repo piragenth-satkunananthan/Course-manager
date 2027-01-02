@@ -350,8 +350,9 @@ export async function runTool(ask: Ask, name: string, args: string): Promise<Fou
 }
 
 /** Today and the Courses, for the start of a message. */
-export async function startAsk(studentId: string, now: Date): Promise<Ask> {
-  const semester = (await listSemesters(studentId)).find((s) => s.isCurrent && !s.archivedAt) ?? null;
+/** About the current Semester, or `semesterId`: the Suggest button also works on an Assignment of the next one (#266). */
+export async function startAsk(studentId: string, now: Date, semesterId?: string): Promise<Ask> {
+  const semester = (await listSemesters(studentId)).find((s) => (semesterId ? s.id === semesterId : s.isCurrent) && !s.archivedAt) ?? null;
   const courses = semester ? (await listCourses(studentId, { semesterId: semester.id })).filter((c) => !c.archivedAt) : [];
   return { studentId, now, semester, courses };
 }
