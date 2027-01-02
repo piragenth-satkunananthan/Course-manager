@@ -17,4 +17,5 @@ playwright.config.ts
 vitest.config.ts
 scripts/assistant-eval.ts
 scripts/steps-eval.ts
+scripts/weekly-eval.ts
 android
