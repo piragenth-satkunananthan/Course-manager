@@ -8,6 +8,8 @@ const ask = (said: string) => {
   const add = /^add (\S+) (.+) due (\S+)$/.exec(said), del = /^(?:delete (.+)|(CH\d+ .+))$/.exec(said);
   if (add) return { name: "add_assignment", arguments: JSON.stringify({ course: add[1], title: add[2], dueDate: add[3] }) };
   if (del) return { name: "delete_deadline", arguments: JSON.stringify({ kind: "assignment", title: del[1] ?? del[2] }) };
+  const steps = /^Break the (\S+) Assignment "(.+)", due (\S+), into steps\.$/.exec(said); // the Suggest button (#266)
+  if (steps) return { name: "add_steps", arguments: JSON.stringify({ course: steps[1], title: steps[2], steps: [{ text: "Read the task", date: steps[3] }, { text: "Make a plan" }, { text: "Write it" }] }) };
   const again = /^read (.+) again$/.exec(said);
   if (again) return { name: "read_again", arguments: JSON.stringify({ what: "message", words: again[1] }) };
   const explain = /^explain (.+)$/.exec(said);

@@ -13,6 +13,7 @@ import { offDayText } from "@/lib/off-day";
 import { listCourseOptions } from "@/server/data/courses";
 import { getDashboard } from "@/server/data/dashboard";
 import { getSetupStep } from "@/server/data/settings";
+import { latestReview } from "@/server/data/weekly-review";
 import { isHappeningNow } from "@/server/domain/occurrences";
 import { addDays, todayIn } from "@/server/domain/time";
 import { requireStudentId } from "@/server/session";
@@ -51,6 +52,7 @@ export default async function DashboardPage() {
   const studentId = await requireStudentId();
   const [courses, dashboard] = await Promise.all([listCourseOptions(studentId), getDashboard(studentId)]);
   const setupStep = await getSetupStep(studentId);
+  const review = await latestReview(studentId);
   const today = todayIn();
   const tomorrow = addDays(today, 1);
   const item = { today, tomorrow, courses };
@@ -225,6 +227,27 @@ export default async function DashboardPage() {
           Setup isn&apos;t finished.
           <Link href="/setup" className="inline-flex min-h-11 items-center font-semibold underline md:min-h-10">Continue setup</Link>
         </p>
+      )}
+
+      {review && (
+        // The weekly review (#269), closed so Overdue stays near the top.
+        <details className="mt-4 rounded-md border border-border bg-card px-4">
+          <summary className="flex min-h-11 cursor-pointer items-center font-semibold">Weekly review · {formatDate(review.day)}</summary>
+          <div className="space-y-3 pb-4 wrap-anywhere">
+            {review.sentences && (
+              <div>
+                <p>{review.sentences}</p>
+                <p className="mt-1 text-sm text-muted-foreground">Written by AI from the lists below.</p>
+              </div>
+            )}
+            {review.sections.map((s) => (
+              <section key={s.title} aria-label={s.title}>
+                <h2 className="text-sm font-semibold text-muted-foreground">{s.title}</h2>
+                <ul className="mt-1 list-disc space-y-1 pl-5">{s.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
+              </section>
+            ))}
+          </div>
+        </details>
       )}
 
       {dashboard.sections.map((s) => SECTIONS[s])}

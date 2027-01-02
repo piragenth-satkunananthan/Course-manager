@@ -9,11 +9,13 @@ import { runDigest, runDriveCheck, runFinalReminders } from "./jobs";
 import { runPhoneReminders } from "./phone";
 import { runPhoneStopped } from "./phone-stopped";
 import { runRecorderVm } from "./recorder-vm";
+import { runWeeklyReview } from "./weekly-review";
 
 export async function tick(now = new Date()) {
   const startedAt = Date.now();
   const failed: string[] = [];
-  for (const [name, job] of [["final reminders", runFinalReminders], ["phone reminders", (at: Date) => runPhoneReminders(at, startedAt)], ["phone stopped", runPhoneStopped], ["digest", runDigest], ["drive check", runDriveCheck], ["recorder vm", runRecorderVm], ["waiting alerts", sendWaitingAlerts]] as const) {
+  // The weekly review is last: it may wait up to 90 seconds for the AI.
+  for (const [name, job] of [["final reminders", runFinalReminders], ["phone reminders", (at: Date) => runPhoneReminders(at, startedAt)], ["phone stopped", runPhoneStopped], ["digest", runDigest], ["drive check", runDriveCheck], ["recorder vm", runRecorderVm], ["waiting alerts", sendWaitingAlerts], ["weekly review", (at: Date) => runWeeklyReview(at)]] as const) {
     try {
       await job(now);
     } catch (e) {

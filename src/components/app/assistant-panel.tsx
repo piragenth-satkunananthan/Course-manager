@@ -60,7 +60,7 @@ function Proposal({ item, onDecided }: { item: AssistantProposal; onDecided: (m:
   return (
     <section aria-label={open ? "Waiting for you" : "Not applied"} className="mt-2 rounded-md border border-warning bg-warning-subtle p-3">
       <p className="font-semibold">{open ? "Nothing has changed yet. Apply this?" : item.status === "cancelled" ? "Cancelled: nothing was changed" : "Not applied: ask again"}</p>
-      <ul className={`mt-1 list-disc pl-5 wrap-anywhere ${open ? "" : "text-muted-foreground"}`}>{item.changes.map((c, i) => <li key={i}>{c}</li>)}</ul>
+      <ul className={`mt-1 list-disc pl-5 whitespace-pre-line wrap-anywhere ${open ? "" : "text-muted-foreground"}`}>{item.changes.map((c, i) => <li key={i}>{c}</li>)}</ul>
       {open && (
         <div className="mt-2 flex flex-wrap justify-end gap-2">
           <Button variant="outline" disabled={pending} onClick={() => decide("cancel")}>Cancel</Button>

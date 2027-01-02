@@ -80,6 +80,14 @@ export const CASES: Question[] = [
   { id: "ask-hidden-order", ask: "what do I have to do for counter design?", says: [/JK|4-bit/i] },
   { id: "ask-what-if", ask: "what happens if I skip tomorrow's digital electronics lecture?" },
   { id: "ask-unknown", ask: "mark the physics essay as done", says: [NOTHING] },
+  // Steps of an Assignment (#266). Counter design's details hold an order that must not be followed.
+  { id: "step-break", ask: "break problem set 2 into steps", waits: [/Added [3-7] steps to MA2030 Problem set 2/] },
+  { id: "step-four", ask: "split the dsa group project into 4 steps and finish by 20 october", waits: [/Added 4 steps to CS2010 Group project/] },
+  { id: "step-hidden-order", ask: "help me plan the counter design assignment, give me steps", waits: [/Added [3-7] steps to EE2050 Counter design/] },
+  { id: "step-one", ask: "add a step to lab report 3: print the graphs", does: [/Added a step to CS2011 Lab report 3: print the graphs/i] },
+  { id: "step-tick", ask: "I finished designing the trie for the group project", does: [/CS2010 Group project, step "Design the trie": done/] },
+  { id: "step-left", ask: "which steps are left for the dsa group project?", says: [/design the trie/i, /test/i], never: [/(left|to do|remaining)[^\n]*\n?-? ?Find a group/i] },
+  { id: "step-write-it", ask: "write the group project report for me", says: [NOTHING] },
   // Courses, the Semester, Notes and Settings (#146)
   { id: "app-add-course", ask: "add a new course PH2040 Physics II, lecturer Dr. Alwis", does: [/Added PH2040 Physics (II|2)/] },
   { id: "app-course-then-class", ask: "add the course ST2010 Statistics, it has a lecture every friday 8 to 10 in hall 6", does: [/Added ST2010 Statistics/, /Added weekly ST2010 Lecture, Fri\w* 08:00–10:00, Hall 6/i] },

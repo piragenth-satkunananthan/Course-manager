@@ -17,6 +17,10 @@ export type Step =
   | { do: "create_assignment"; input: AssignmentCreate }
   | { do: "update_assignment"; id: string; version: number; set: Unversioned<AssignmentUpdate> }
   | { do: "set_status"; id: string; from: (typeof ASSIGNMENT_STATUSES)[number]; to: (typeof ASSIGNMENT_STATUSES)[number] }
+  // #266. Taking "add_steps" back removes those steps, only while they are as they were added.
+  | { do: "add_steps"; assignmentId: string; steps: { text: string; date: string | null }[] }
+  | { do: "remove_steps"; ids: string[] }
+  | { do: "tick_step"; id: string; from: boolean; to: boolean }
   | { do: "create_exam"; input: ExamCreate }
   | { do: "update_exam"; id: string; version: number; set: Unversioned<ExamUpdate> }
   | { do: "delete"; type: "assignment" | "exam" | "session_change"; id: string; version: number }

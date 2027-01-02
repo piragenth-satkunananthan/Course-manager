@@ -16,6 +16,7 @@ import { getCalendarFeed } from "@/server/data/calendar-feed";
 import { OnlineClassesSection } from "@/components/app/online-classes-section";
 import { getDrive } from "@/server/data/google-drive";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme";
+import { WeeklyReviewSection } from "@/components/app/weekly-review-section";
 import { WhatsAppSection } from "@/components/app/whatsapp-section";
 import { listCourses } from "@/server/data/courses";
 import { getWhatsApp } from "@/server/data/whatsapp";
@@ -28,6 +29,7 @@ import { requireStudentEmail, requireStudentId } from "@/server/session";
 // Notifications (#79), AI (#80, #81), Email and alerts (#82), Semesters, WhatsApp (with the Auto Changes switch, #15) and Account (#17).
 const SECTIONS = [
   { id: "notifications", label: "Notifications" },
+  { id: "weekly-review", label: "Weekly review" },
   { id: "ai", label: "AI" },
   { id: "email", label: "Email and alerts" },
   { id: "dashboard", label: "Dashboard" },
@@ -68,6 +70,7 @@ export default async function SettingsPage() {
         </nav>
         <div className="min-w-0 space-y-6">
         <NotificationsSection initial={settings.notify} />
+        <WeeklyReviewSection initial={settings.weeklyReview} />
         <AiSection status={ai} keyView={aiKey} askLectureFiles={settings.askLectureFiles} />
         <EmailAlertsSection email={settings.email} alertsOff={settings.alertsOff} />
         <DashboardSection initial={settings.dashboard} />

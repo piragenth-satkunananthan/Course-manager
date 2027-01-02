@@ -38,7 +38,7 @@ export const nimChat =
       res = await fetch(`${base}/chat/completions`, {
         method: "POST",
         headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
-        body: JSON.stringify({ model, messages, tools, tool_choice: mayCall ? "auto" : "none", temperature: 0, max_tokens: MAX_TOKENS }),
+        body: JSON.stringify({ model, messages, ...(tools.length && { tools, tool_choice: mayCall ? "auto" : "none" }), temperature: 0, max_tokens: MAX_TOKENS }),
         signal,
       });
       body = res.ok ? await res.json() : await res.text().catch(() => "");

@@ -45,5 +45,11 @@ export const optionalTime = z
   .nullish()
   .transform((v) => v || null);
 
+/** An optional date from a form: empty becomes null. */
+export const optionalDate = z
+  .union([IsoDate, z.literal("")])
+  .nullish()
+  .transform((v) => v || null);
+
 /** The query of a DELETE on an item the AI can change. */
 export const VersionQuery = z.strictObject({ expectedVersion: Version });

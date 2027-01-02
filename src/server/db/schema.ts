@@ -29,6 +29,10 @@ export const user = pgTable("user", {
   secondReminderHours: integer("second_reminder_hours"),
   quietStart: text("quiet_start"),
   quietEnd: text("quiet_end"),
+  // The weekly review (#269): off at first; the day is ISO 1–7, Sunday 18:00 until changed.
+  weeklyOn: boolean("weekly_on").default(false).notNull(),
+  weeklyDay: smallint("weekly_day").default(7).notNull(),
+  weeklyTime: text("weekly_time").default("18:00").notNull(),
   // The Student's own NVIDIA NIM key and model (U45, #81): the key encrypted with the data key, never returned.
   nimApiKeyEnc: bytea("nim_api_key_enc"),
   nimModel: text("nim_model"),
@@ -57,6 +61,7 @@ export const user = pgTable("user", {
   updatedAt: updatedAt(),
 }, (t) => [
   check("user_setup_step_chk", sql`${t.setupStep} between 1 and 5`),
+  check("user_weekly_day_chk", sql`${t.weeklyDay} between 1 and 7`),
   check("user_recording_chk", sql`${t.recordFps} in (15, 25) and ${t.recordQuality} in ('small', 'standard', 'high')`),
 ]);
 
@@ -334,6 +339,24 @@ export const assignment = pgTable(
   (t) => [index("assignment_student_due_idx").on(t.studentId, t.dueDate)],
 );
 
+// Steps of an Assignment (#264). `date` moves with the due date while the step isn't done (write-entity.ts).
+export const assignmentStep = pgTable(
+  "assignment_step",
+  {
+    id: id(),
+    studentId: studentId(),
+    assignmentId: uuid("assignment_id").notNull().references(() => assignment.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    text: text("text").notNull(),
+    date: date("date", { mode: "string" }),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    version: integer("version").default(1).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("assignment_step_assignment_idx").on(t.assignmentId, t.position), index("assignment_step_student_idx").on(t.studentId)],
+);
+
 export const exam = pgTable(
   "exam",
   {
@@ -553,7 +576,7 @@ export const recorderToken = pgTable("recorder_token", {
 });
 
 // Email and health (§3, #9).
-export const emailKind = pgEnum("email_kind", ["digest", "final_reminder", "alert", "password_reset", "account_deleted", "second_reminder", "email_confirm"]);
+export const emailKind = pgEnum("email_kind", ["digest", "final_reminder", "alert", "password_reset", "account_deleted", "second_reminder", "email_confirm", "weekly_review"]);
 export const emailStatus = pgEnum("email_status", ["sending", "sent", "failed", "skipped"]);
 
 /** Written before every provider call; its id is the Idempotency-Key, so a resend never duplicates. */
@@ -563,7 +586,7 @@ export const emailLog = pgTable(
     id: id(),
     studentId: studentId(),
     kind: emailKind("kind").notNull(),
-    digestDate: date("digest_date", { mode: "string" }),
+    digestDate: date("digest_date", { mode: "string" }), // the day a digest or a weekly review is for
     entityType: entityType("entity_type"),
     entityId: uuid("entity_id"),
     dueAt: timestamp("due_at", { withTimezone: true }), // the due instant a Final Reminder is for
@@ -578,11 +601,27 @@ export const emailLog = pgTable(
   },
   (t) => [
     uniqueIndex("email_log_one_digest_per_day").on(t.studentId, t.digestDate).where(sql`${t.kind} = 'digest'`),
+    // One weekly review too. No kind in the condition, as below: its value is new in the same migration.
+    uniqueIndex("email_log_one_per_kind_and_day").on(t.kind, t.studentId, t.digestDate).where(sql`${t.digestDate} is not null`),
     uniqueIndex("email_log_one_final_reminder").on(t.entityType, t.entityId, t.dueAt).where(sql`${t.kind} = 'final_reminder'`),
     // One reminder of each kind per Deadline and due instant. No kind in the condition: Drizzle applies migrations in one
     // transaction, where the new second_reminder value can't be used yet.
     uniqueIndex("email_log_one_reminder_per_kind").on(t.kind, t.entityType, t.entityId, t.dueAt).where(sql`${t.dueAt} is not null`),
   ],
+);
+
+/** The weekly review as it was sent (#269), for the Dashboard. Encrypted; erased with its Semester's chat and messages, on archiving. */
+export const weeklyReview = pgTable(
+  "weekly_review",
+  {
+    id: id(),
+    studentId: studentId(),
+    semesterId: uuid("semester_id").notNull().references(() => semester.id, { onDelete: "cascade" }),
+    day: date("day", { mode: "string" }).notNull(), // the day it was for
+    bodyEnc: bytea("body_enc").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("weekly_review_one_per_day").on(t.studentId, t.day)],
 );
 
 export const healthComponent = pgEnum("health_component", ["wa_socket", "ai", "scheduler", "email", "backup"]);

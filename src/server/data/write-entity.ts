@@ -1,9 +1,9 @@
 // The one write path for every AI-writable item (design file 37), used by Student edits now and the AI applier in #12.
 // Optimistic locking, "most recently sent wins" per field, no-op skipping, a version bump, and a history row.
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import type { Tx } from "@/server/db/client";
-import { assignment, classSession, entityVersion, exam, onlineClass, semester, sessionChange } from "@/server/db/schema";
+import { assignment, assignmentStep, classSession, entityVersion, exam, onlineClass, semester, sessionChange } from "@/server/db/schema";
 import { planFieldUpdate } from "@/server/domain/versioning";
 import { AppError, notFound } from "@/server/http/errors";
 
@@ -96,6 +96,15 @@ async function moveOnlineClass(tx: Tx, studentId: string, before: object | null,
     .where(and(slot(from), is.classSessionId ? eq(onlineClass.classSessionId, is.classSessionId) : isNull(onlineClass.classSessionId), inArray(onlineClass.status, ["scheduled", "cancelled"])));
 }
 
+/** Steps that aren't done keep their distance to the due date (#265), whoever moves it. Undo moves it back, and them with it. */
+async function moveSteps(tx: Tx, entityType: EntityType, before: Row, after: Row) {
+  if (entityType !== "assignment" || before.dueDate === after.dueDate) return;
+  await tx
+    .update(assignmentStep)
+    .set({ date: sql`${assignmentStep.date} + (${after.dueDate}::date - ${before.dueDate}::date)`, version: sql`${assignmentStep.version} + 1` })
+    .where(and(eq(assignmentStep.assignmentId, after.id), isNull(assignmentStep.doneAt), isNotNull(assignmentStep.date)));
+}
+
 export async function writeEntity(tx: Tx, w: Write): Promise<{ row: Row; noChange: boolean }> {
   const { table, fields, ai } = ENTITIES[w.entityType];
   const owned: readonly string[] = w.actor === "ai" ? ai : fields;
@@ -134,6 +143,7 @@ export async function writeEntity(tx: Tx, w: Write): Promise<{ row: Row; noChang
       .where(mine(current.id))
       .returning()) as Row[];
     const before = { ...snapshot(w.entityType, current), deletedAt: (current as { deletedAt?: Date | null }).deletedAt ?? null };
+    await moveSteps(tx, w.entityType, current, row!);
     await history(row!, "undo", before, w.restore, current.fieldSetAt);
     return { row: row!, noChange: false };
   }
@@ -160,6 +170,7 @@ export async function writeEntity(tx: Tx, w: Write): Promise<{ row: Row; noChang
     .set({ ...plan.fields, fieldSetAt: plan.newFieldSetAt, version: sql`${table.version} + 1` } as never)
     .where(mine(current.id))
     .returning()) as Row[];
+  await moveSteps(tx, w.entityType, current, row!);
   await history(row!, "update", Object.fromEntries(Object.keys(plan.fields).map((k) => [k, before[k]])), plan.fields, current.fieldSetAt);
   return { row: row!, noChange: false };
 }

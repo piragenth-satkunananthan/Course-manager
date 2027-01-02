@@ -1,6 +1,7 @@
 // The scheduler's jobs (design file 65). Each takes `now`, so tests can drive them with an injected clock.
 import { and, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { decrypt, loadKey } from "@/server/crypto";
+import { loadDueSteps } from "@/server/data/assignment-steps";
 import { loadOpenDeadlines } from "@/server/data/assessments";
 import { db } from "@/server/db/client";
 import { autoChange, emailLog, entityVersion, inboxMessage, unknownCourseMention, user, waGroup } from "@/server/db/schema";
@@ -15,7 +16,7 @@ import { finalReminderEmail } from "@/server/email/templates/final-reminder";
 import { formatDate } from "@/lib/format";
 import { log } from "@/server/log";
 import { raiseAlert } from "@/server/data/alerts";
-import { claimAndSend, lastDigestAt, recordSkippedDigest } from "./claim";
+import { claimAndSend, lastDigestAt, recordSkipped } from "./claim";
 
 const origin = () => process.env.APP_ORIGIN ?? "";
 // `email`: where this Student's emails go (a confirmed address, else the login email; #82).
@@ -96,12 +97,15 @@ export async function runDigest(now: Date) {
             ),
           )
       : [];
-    const sections = selectDigest(open, new Set(changed.map((c) => c.id)), today, await loadCheckThese(s.id, since, s.paused), prefs.digestDays);
+    // Until the Assignment is due: after that its own line says enough, and an old step would be in every digest (#265).
+    const stillDue = new Map(open.flatMap(({ deadline: d }) => (d.type === "assignment" && d.item.dueDate >= today ? [[d.item.id, d.item]] : [])));
+    const steps = (await loadDueSteps(s.id, [...stillDue.keys()], today)).map((x) => `${stillDue.get(x.assignmentId)!.courseCode} · ${stillDue.get(x.assignmentId)!.title}: ${x.text}${x.date < today ? ` (since ${formatDate(x.date)})` : ""}`);
+    const sections = selectDigest(open, new Set(changed.map((c) => c.id)), today, await loadCheckThese(s.id, since, s.paused), prefs.digestDays, steps);
     if (!sections) {
-      await recordSkippedDigest(s.id, today);
+      await recordSkipped(s.id, "digest", today);
       continue;
     }
-    const email = digestEmail({ dueSoon: sections.dueSoon.map((d) => d.deadline), addedOrMoved: sections.addedOrMoved.map((d) => d.deadline), checkThese: sections.checkThese }, formatDate(today), origin(), s.timeFormat);
+    const email = digestEmail({ dueSoon: sections.dueSoon.map((d) => d.deadline), addedOrMoved: sections.addedOrMoved.map((d) => d.deadline), steps: sections.steps, checkThese: sections.checkThese }, formatDate(today), origin(), s.timeFormat);
     await claimAndSend({ studentId: s.id, kind: "digest", digestDate: today }, { to: s.email, ...email });
   }
 }

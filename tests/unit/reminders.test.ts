@@ -31,6 +31,7 @@ describe("selectDigest", () => {
     expect(selectDigest(open, new Set(["later"]), "2026-11-20", NOTHING)).toEqual({
       dueSoon: [open[0], open[1]],
       addedOrMoved: [open[2]],
+      steps: [],
       checkThese: [],
     });
     expect(selectDigest([d("later", null, "2026-11-25")], new Set(), "2026-11-20", NOTHING)).toBeNull();

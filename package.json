@@ -25,7 +25,9 @@
     "spike:messages": "tsx spikes/m0/dump-messages.ts",
     "spike:eval": "tsx spikes/m0/nim-eval.ts",
     "ai-eval": "tsx scripts/ai-eval.ts",
-    "assistant-eval": "tsx scripts/assistant-eval.ts"
+    "assistant-eval": "tsx scripts/assistant-eval.ts",
+    "steps-eval": "tsx scripts/steps-eval.ts",
+    "weekly-eval": "tsx scripts/weekly-eval.ts"
   },
   "dependencies": {
     "@date-fns/tz": "1.5.0",
