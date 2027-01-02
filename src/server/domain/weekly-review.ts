@@ -57,7 +57,7 @@ export function reviewSections(d: WeekData, tf: TimeFormat = "24h"): Review["sec
       x.change === "cancelled" ? `Cancelled: ${x.course} ${x.kind} on ${formatDate(x.date)}`
       : x.change === "moved" ? `Moved: ${x.course} ${x.kind}${x.from && x.from !== x.date ? ` from ${formatDate(x.from)}` : ""} to ${formatDate(x.date)}, ${formatTime(x.time, tf)}`
       : `Extra: ${x.course} ${x.kind} on ${formatDate(x.date)}, ${formatTime(x.time, tf)}`),
-    ...d.daysOff.map((x) => `${x.kind}${x.name ? ` (${x.name})` : ""}: ${x.kind === "Break Week" ? "from " : ""}${formatDate(x.date)}`),
+    ...d.daysOff.map((x) => `${x.kind}${x.name ? ` (${x.name})` : ""}: ${formatDate(x.date)}`),
   ];
   const attention = [
     ...d.attendance.map((x) => `${x.course} attendance: ${x.rate === null ? "no marks yet" : `${x.rate}%`} (min ${x.min}%). ${x.canMiss < 0 ? `You can't reach ${x.min}% any more` : x.canMiss === 0 ? "You can't miss any more classes" : `You can miss ${plural(x.canMiss, "more class", "more classes")}`}`),
