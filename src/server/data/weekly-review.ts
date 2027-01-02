@@ -59,10 +59,18 @@ export async function storedReview(studentId: string, day: string): Promise<Revi
   return row ? read(row.enc) : null;
 }
 
-/** Keeps the first one made for a day, so a retry sends the same words the Dashboard shows. */
-export async function storeReview(studentId: string, semesterId: string, day: string, review: Review): Promise<Review> {
-  await db.insert(weeklyReview).values({ studentId, semesterId, day, bodyEnc: encrypt(JSON.stringify(review), loadKey()) }).onConflictDoNothing();
-  return (await storedReview(studentId, day)) ?? review;
+/**
+ * Keeps the first one made for a day, so a retry sends the same words the Dashboard shows. Null when the Semester was
+ * archived while the AI was writing: archiving erases reviews, so none may come after it.
+ */
+export async function storeReview(studentId: string, semesterId: string, day: string, review: Review): Promise<Review | null> {
+  const open = await db.transaction(async (tx) => {
+    const [s] = await tx.select({ archivedAt: semester.archivedAt }).from(semester).where(and(eq(semester.studentId, studentId), eq(semester.id, semesterId))).for("share");
+    if (!s || s.archivedAt) return false;
+    await tx.insert(weeklyReview).values({ studentId, semesterId, day, bodyEnc: encrypt(JSON.stringify(review), loadKey()) }).onConflictDoNothing();
+    return true;
+  });
+  return open ? storedReview(studentId, day) : null;
 }
 
 /** The Dashboard's: the last one while the review is on, until the next is due. */

@@ -38,6 +38,10 @@ export async function runWeeklyReview(now: Date, ai?: AskAi) {
         const sentences = await weeklySentences(found.week, ai ?? nimChat(await getNimConfig(s.id)));
         if (sentences === "busy" && due.since < AI_MINUTES * 60_000) continue; // the next tick asks again
         review = await storeReview(s.id, found.semesterId, day, { sentences: sentences === "busy" ? null : sentences, sections });
+        if (!review) {
+          await recordSkipped(s.id, "weekly_review", day);
+          continue;
+        }
       }
       await claimAndSend({ studentId: s.id, kind: "weekly_review", digestDate: day }, { to: recipient(s), ...weeklyReviewEmail(review, formatDate(day), process.env.APP_ORIGIN ?? "") });
     } finally {

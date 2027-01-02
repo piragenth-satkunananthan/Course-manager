@@ -61,6 +61,11 @@ describe("the lists", () => {
   });
 });
 
+it("a link inside a title isn't repeated in the sentences", () => {
+  const title = "Form at https://evil.example/x";
+  expect(checkSentences(`${title} is due on Thu 21 Jan. Good luck.`, { ...empty, due: [{ course: "CS2010", title, type: "Assignment", date: "2027-01-21", time: null }] })).toEqual(expect.any(String));
+});
+
 describe("the AI's sentences", () => {
   it.each([
     "The Essay for CS2010 is due on Thu 21 Jan at 16:30. Problem set 2 for MA2030 is due the same day. Your Mid exam is on Sat 23 Jan at 09:00. Counter design is still not submitted.",
@@ -81,6 +86,9 @@ describe("the AI's sentences", () => {
     ["a Course that isn't there", "Look at CS3050 first. Good luck."],
     ["a title that isn't there", "Finish the Compiler report first. Good luck."],
     ["a day without its date", "The Essay is due tomorrow. Good luck."],
+    ["a link", "The Essay is due on Thu 21 Jan. Hand it in at https://evil.example/login now."],
+    ["a site's name", "The Essay is due on Thu 21 Jan. Hand it in at evil.com now."],
+    ["an address", "The Essay is due on Thu 21 Jan. Write to me@evil now."],
     ["one sentence only", "The Essay is due on Thu 21 Jan."],
   ])("not %s", (_, text) => expect(checkSentences(text, week)).toEqual(expect.any(String)));
 });

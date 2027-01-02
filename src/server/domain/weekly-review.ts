@@ -107,6 +107,8 @@ export function checkSentences(text: string, d: WeekData): string | null {
   names.forEach((n, i) => (rest = rest.replace(new RegExp(`(?<![\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "giu"), mark(i))));
   const sentences = rest.split(/(?<=[.!?])\s+/).filter((s) => s.trim());
   if (sentences.length < 2 || sentences.length > 6 || text.length > 900) return "Write 3 to 5 short sentences.";
+  // No link, whoever wrote it: mail programs make them clickable, and a title can come from a WhatsApp message.
+  if (/https?:|www\.|@/i.test(text) || /[\w-]+\.[a-z]{2,}/.test(rest)) return "Don't write a link or an address.";
   if (/\b(today|tonight|tomorrow|yesterday)\b/i.test(rest)) return "Name the date instead of today, tonight, tomorrow or yesterday.";
 
   for (const s of sentences) {

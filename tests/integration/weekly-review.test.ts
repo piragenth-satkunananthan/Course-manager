@@ -121,6 +121,17 @@ describe("once a week", () => {
   });
 });
 
+it("isn't stored or sent when its Semester is archived while the AI is writing", async () => {
+  await assignment("Essay", "2027-01-21");
+  await save({ on: true });
+  await runWeeklyReview(at("18:00"), async () => {
+    expect((await a(archive.POST, "POST", `/semesters/${sem}/archive`, { params: { id: sem } })).status).toBe(200);
+    return { content: GOOD, calls: [] };
+  });
+  expect([sent, await log()]).toEqual([[], [{ status: "skipped", day: "2027-01-17" }]]);
+  expect((await pool.query("select count(*)::int as n from weekly_review")).rows[0].n).toBe(0);
+});
+
 describe("the AI's part", () => {
   beforeEach(async () => {
     await assignment("Essay", "2027-01-21");
