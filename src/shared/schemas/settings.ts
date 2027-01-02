@@ -81,12 +81,13 @@ export const RecordingSettings = z.object({
 });
 export type RecordingSettings = z.infer<typeof RecordingSettings>;
 
-export const Settings = z.object({ autoChangesPaused: z.boolean(), readClassFiles: z.boolean(), notify: NotifySettings, alertsOff: z.array(z.enum(ALERT_GROUP_IDS)), email: EmailSetting, dashboard: DashboardSettings, defaults: DefaultsSettings, recording: RecordingSettings, setupStep: z.number().int().min(1).max(5).nullable() });
+export const Settings = z.object({ autoChangesPaused: z.boolean(), readClassFiles: z.boolean(), askLectureFiles: z.boolean(), notify: NotifySettings, alertsOff: z.array(z.enum(ALERT_GROUP_IDS)), email: EmailSetting, dashboard: DashboardSettings, defaults: DefaultsSettings, recording: RecordingSettings, setupStep: z.number().int().min(1).max(5).nullable() });
 export type Settings = z.infer<typeof Settings>;
 export const SettingsUpdate = z
   .strictObject({
     autoChangesPaused: z.boolean({ error: "Choose on or off" }),
     readClassFiles: z.boolean({ error: "Choose on or off" }), // M4 (#134)
+    askLectureFiles: z.boolean({ error: "Choose on or off" }), // #259
     notify: NotifySettings.strict().partial(),
     alertsOff: z.array(z.enum(ALERT_GROUP_IDS, { error: "Choose from the listed alerts" })),
     dashboard: DashboardSettings.strict().partial(),

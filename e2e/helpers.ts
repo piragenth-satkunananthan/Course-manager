@@ -67,6 +67,11 @@ export function seedWaFile(courseId: string, fileName: string, email = "student@
   execFileSync("npx", ["tsx", "e2e/support/seed-wa-file.ts", email, courseId, fileName], { env: { ...process.env, ...E2E_ENV }, stdio: "inherit" });
 }
 
+/** The worker's reading of this Student's Attachments for the chat's questions (#259). */
+export function readLectureFiles(email: string) {
+  execFileSync("npx", ["tsx", "e2e/support/read-lecture-files.ts", email], { env: { ...process.env, ...E2E_ENV }, stdio: "inherit" });
+}
+
 /** Opens Settings and waits until its buttons work: the page shows before React has attached to it, and a tap in between is lost. */
 export async function openSettings(page: Page, hash = "") {
   await page.goto(`/settings${hash}`);

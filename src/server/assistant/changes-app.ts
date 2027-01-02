@@ -45,8 +45,8 @@ const firstWords = (s: string) => (s.length > 80 ? `${s.slice(0, 80)}…` : s).r
 async function findNote(ask: Ask, said: string, inCourse?: string) {
   const c = courseOf(ask, inCourse);
   const all = [];
-  for (const x of c ? [c] : ask.courses) all.push(...(await listNotes(ask.studentId, x.id)).map((n) => ({ ...n, courseCode: x.code })));
-  return pick(all, said, c, "Note");
+  for (const x of ask.courses) all.push(...(await listNotes(ask.studentId, x.id)).map((n) => ({ ...n, courseCode: x.code })));
+  return pick(ask, all, said, c, "Note");
 }
 
 const NOTIFY = {

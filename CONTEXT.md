@@ -91,6 +91,7 @@ The pain to remove is **missed Assignment deadlines**. The product owner saw the
 - A chat inside the app that answers questions from the Student's own data and controls the app: timetable, Deadlines, Attendance, Courses, Semester, Notes, Settings, and reading a stored group message or Class File again.
 - Small changes are applied straight away with Undo. Risky ones (deleting, replacing a weekly timetable, many items at once) wait for Apply.
 - Passwords, the AI key, linked accounts, Export and deleting the account stay out of the chat.
+- With "Answer questions from my lecture files" on (off at first; `docs/designs/lecture-files.md`), it also answers from the PDF, Word and PowerPoint Attachments on Notes, names the page, and adds nothing of its own. Only the pages that match a question go to the AI provider.
 - What is typed goes to the AI provider. The chat is kept encrypted until the Semester is archived, and can be cleared at any time.
 
 ### Time and language

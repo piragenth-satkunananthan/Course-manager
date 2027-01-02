@@ -194,7 +194,11 @@ export function AssistantPanel() {
                     {m.links.map((l) => (
                       <li key={l.href} className="max-w-full">
                         <Button variant="outline" asChild className="max-w-full">
-                          <Link href={l.href} onClick={() => setOpen(false)}><span className="truncate">{l.label}</span></Link>
+                          {fileOf(l.href) ? (
+                            <a href={fileOf(l.href)!} target="_blank" rel="noopener"><span className="truncate">{l.label}</span></a>
+                          ) : (
+                            <Link href={l.href} onClick={() => setOpen(false)}><span className="truncate">{l.label}</span></Link>
+                          )}
                         </Button>
                       </li>
                     ))}
@@ -248,3 +252,9 @@ export function AssistantPanel() {
     </Sheet>
   );
 }
+
+/** A lecture file's page (#261): the link names the file's Note, which the Android app opens, and the file itself, opened here at that page. */
+const fileOf = (href: string) => {
+  const m = /\?file=([0-9a-f-]{36})(#page=\d+)$/.exec(href);
+  return m && `/api/v1/attachments/${m[1]}/file${m[2]}`;
+};

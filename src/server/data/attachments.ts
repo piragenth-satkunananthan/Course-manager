@@ -3,7 +3,7 @@
 // the real size, then marks it ready. Blobs are always deleted before their rows, so no blob is ever left without one.
 import { and, count, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db, type Tx } from "@/server/db/client";
-import { attachment, inboxMessage, note, waFile } from "@/server/db/schema";
+import { attachment, inboxMessage, note, user, waFile } from "@/server/db/schema";
 import { blobConfig, deleteBlob, firstBytes, readUrl, uploadUrl } from "@/server/files/blob";
 import { cleanFileName, contentDisposition, extensionOf, fileProblem, kindOf, matchesMagic, MAX_BYTES, MAX_TOTAL_BYTES } from "@/server/files/rules";
 import { AppError, notFound } from "@/server/http/errors";
@@ -96,12 +96,13 @@ export async function deleteAttachment(studentId: string, id: string) {
 /** Ready Attachments of a Note, oldest first. */
 export async function listAttachments(studentId: string, noteId: string) {
   const rows = await db
-    .select({ a: attachment, from: inboxMessage.senderName })
+    .select({ a: attachment, from: inboxMessage.senderName, asks: user.askLectureFiles })
     .from(attachment)
+    .innerJoin(user, eq(user.id, attachment.studentId))
     .leftJoin(inboxMessage, eq(inboxMessage.id, attachment.inboxMessageId))
     .where(and(eq(attachment.studentId, studentId), eq(attachment.noteId, noteId), eq(attachment.status, "ready")))
     .orderBy(attachment.createdAt);
-  return rows.map((r) => toAttachment(r.a, r.from));
+  return rows.map((r) => ({ ...toAttachment(r.a, r.from), ...(r.asks && { questions: r.a.textStatus ?? ("waiting" as const) }) }));
 }
 
 /**

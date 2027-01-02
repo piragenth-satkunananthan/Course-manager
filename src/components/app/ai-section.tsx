@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { apiFetch } from "@/lib/api-fetch";
 import { formatDate } from "@/lib/format";
 import { instantToLocal } from "@/server/domain/time";
+import { AskLectureFilesSwitch } from "./auto-changes";
 import { AiKeySaved, type AiKeyView, AiModels, type AiState, type AiStatus, AiTestResult } from "@/shared/schemas/ai";
 
 const when = (iso: string) => {
@@ -27,7 +28,7 @@ const STATES: Record<AiState, { label: string; icon: typeof CircleCheck; classNa
   paused: { label: "Paused", icon: CirclePause, className: "text-muted-foreground" },
 };
 
-export function AiSection({ status, keyView }: { status: AiStatus; keyView: AiKeyView }) {
+export function AiSection({ status, keyView, askLectureFiles }: { status: AiStatus; keyView: AiKeyView; askLectureFiles: boolean }) {
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState<Shown | null>(null);
   const s = STATES[status.state];
@@ -75,6 +76,7 @@ export function AiSection({ status, keyView }: { status: AiStatus; keyView: AiKe
           {result && (result.ok === "error" ? result.message : result.ok ? `Working: answered in ${(result.ms / 1000).toFixed(1)} s` : `Not working: ${result.problem}`)}
         </p>
       </div>
+      <AskLectureFilesSwitch asking={askLectureFiles} />
     </section>
   );
 }

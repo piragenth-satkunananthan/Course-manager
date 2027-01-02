@@ -20,6 +20,7 @@ export const user = pgTable("user", {
   image: text("image"),
   autoChangesPaused: boolean("auto_changes_paused").default(false).notNull(),
   readClassFiles: boolean("read_class_files").default(false).notNull(), // M4 (#134): off until the class has been told
+  askLectureFiles: boolean("ask_lecture_files").default(false).notNull(), // #259: the chat may answer from Attachments
   // Notification settings (U44, #79): defaults are the original fixed behaviour.
   digestOn: boolean("digest_on").default(true).notNull(),
   digestTime: text("digest_time").default("07:00").notNull(),
@@ -236,6 +237,7 @@ export const note = pgTable(
 // upload link exists, so every blob we could have stored has a row; "uploading" ones are never shown or counted.
 export const attachmentStatus = pgEnum("attachment_status", ["uploading", "ready"]);
 export const attachmentSource = pgEnum("attachment_source", ["upload", "whatsapp"]);
+export const attachmentText = pgEnum("attachment_text", ["ready", "partly", "no"]); // partly: longer than the limit
 export const attachment = pgTable(
   "attachment",
   {
@@ -251,11 +253,29 @@ export const attachment = pgTable(
     source: attachmentSource("source").default("upload").notNull(),
     contentSha256: text("content_sha256"),
     inboxMessageId: uuid("inbox_message_id").references((): AnyPgColumn => inboxMessage.id, { onDelete: "set null" }),
+    // For questions about lecture files (#259). Null: not read yet. The text is in attachment_page.
+    textStatus: attachmentText("text_status"),
+    textAttempts: integer("text_attempts").default(0).notNull(),
     createdAt: createdAt(),
   },
   (t) => [
     uniqueIndex("attachment_whatsapp_unique").on(t.noteId, t.contentSha256).where(sql`${t.source} = 'whatsapp'`),
     index("attachment_note_idx").on(t.noteId), check("attachment_size_chk", sql`${t.sizeBytes} between 1 and 20971520`)],
+);
+
+// The text of an Attachment, page by page (#259): kept readable like a Note's text, because encrypted text can't be
+// searched. `page` counts a PDF's pages, a presentation's slides, or a Word file's pieces.
+const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
+export const attachmentPage = pgTable(
+  "attachment_page",
+  {
+    attachmentId: uuid("attachment_id").notNull().references(() => attachment.id, { onDelete: "cascade" }),
+    page: integer("page").notNull(),
+    studentId: studentId(),
+    text: text("text").notNull(),
+    words: tsvector("words").generatedAlwaysAs(sql`to_tsvector('english'::regconfig, "text")`).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.attachmentId, t.page] }), index("attachment_page_student_idx").on(t.studentId)],
 );
 
 // The Calendar Feed (M2, #60): one private link per Student. Only the SHA-256 of the token is kept; turning the feed off

@@ -24,6 +24,7 @@ class LinksTest {
         "/courses/$ID" to Place.Screen(CourseRoute(ID)),
         "/courses/$ID/notes" to Place.Screen(CourseRoute(ID)),
         "/courses/$ID/notes/$OTHER" to Place.Screen(NoteRoute(OTHER)),
+        "/courses/$ID/notes/$OTHER?file=$ID#page=12" to Place.Screen(NoteRoute(OTHER)), // a lecture file's page (#261)
         "/search?q=lab%20report%20%26%20%E0%AE%AE" to Place.Words("lab report & ம"),
     )
 

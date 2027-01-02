@@ -68,7 +68,7 @@ export default async function SettingsPage() {
         </nav>
         <div className="min-w-0 space-y-6">
         <NotificationsSection initial={settings.notify} />
-        <AiSection status={ai} keyView={aiKey} />
+        <AiSection status={ai} keyView={aiKey} askLectureFiles={settings.askLectureFiles} />
         <EmailAlertsSection email={settings.email} alertsOff={settings.alertsOff} />
         <DashboardSection initial={settings.dashboard} />
         <DefaultsSection initial={settings.defaults} />

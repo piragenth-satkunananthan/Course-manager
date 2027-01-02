@@ -11,6 +11,7 @@ export const NOT_EXPORTED = [
   "online_class", // #127: Zoom join links (passcodes in them) and the recorder's working record
   "online_link_change", // #128: earlier Zoom links, for Undo
   "recording_due", // #129: the worker's own list of classes to record
+  "attachment_page", // #259: text taken from the Attachments, which are in the Export themselves
   // internal records; no message rows, so no classmate's text or name can be in the file (D1)
   "inbox_message", "wa_file", "auto_change_source", "ai_batch", "entity_version", "suppression", "email_log", "phone_message", "unknown_course_mention",
   // the Assistant's chat (#144): a working record, encrypted, that the Student can clear; what it says comes from the tables above

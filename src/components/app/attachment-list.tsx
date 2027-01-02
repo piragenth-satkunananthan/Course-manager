@@ -18,6 +18,7 @@ const MAX = 20 * 1024 * 1024;
 const ICON: Record<KindLabel, LucideIcon> = { PDF: FileText, Word: FileText, Excel: FileSpreadsheet, PowerPoint: Presentation, Photo: Image };
 type Job = { key: number; file: File; progress: number | null; error: string | null; retry: boolean };
 let nextKey = 0;
+const QUESTIONS = { waiting: "waiting to be read for questions", ready: "ready for questions", partly: "ready for questions, first part only", no: "can't be read for questions" };
 const day = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Colombo", day: "numeric", month: "short" }).format(new Date(iso));
 const CONNECTION = "Couldn't add the Attachment. Check your connection and try again.";
 
@@ -111,7 +112,7 @@ export function AttachmentList({ noteId, initial }: { noteId: string; initial: A
                 })()}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{a.fileName}</span>
-                  <span className="text-sm text-muted-foreground">{labelForType(a.contentType)} · {sizeLabel(a.sizeBytes)} · {day(a.createdAt)}{a.from && ` · from ${a.from}`}</span>
+                  <span className="text-sm text-muted-foreground">{labelForType(a.contentType)} · {sizeLabel(a.sizeBytes)} · {day(a.createdAt)}{a.from && ` · from ${a.from}`}{a.questions && ` · ${QUESTIONS[a.questions]}`}</span>
                 </span>
               </a>
               <DropdownMenu>

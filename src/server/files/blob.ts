@@ -78,6 +78,14 @@ export async function workerPutBlob(s: WorkerStorage, blobName: string, bytes: U
   if (!res.ok) throw new Error(`Blob write failed (${res.status})`); // never the URL: it holds the link
 }
 
+/** A whole file through the worker's link, or null when it doesn't exist. */
+export async function workerGetBlob(s: WorkerStorage, blobName: string) {
+  const res = await fetch(`${blobUrl(s, blobName)}?${s.sas}`, { headers: { "x-ms-version": VERSION }, signal: AbortSignal.timeout(60_000) });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Blob read failed (${res.status})`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
 async function readStart(url: string) {
   const res = await fetch(url, { headers: { range: "bytes=0-7", "x-ms-version": VERSION } });
   if (res.status === 404) return null;

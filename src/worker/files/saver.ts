@@ -11,6 +11,7 @@ import { type WorkerStorage, workerFirstBytes, workerPutBlob } from "@/server/fi
 import { extensionOf, kindOf, matchesMagic, MAX_TOTAL_BYTES } from "@/server/files/rules";
 import { log } from "@/server/log";
 import type { WaMedia } from "../whatsapp/classify";
+import { readNextLectureFile } from "./lecture-files";
 import { readFile } from "./read-file";
 import { MAX_CHARS, PhotoRefused, photoReader, type PhotoText, type ReadPhoto } from "./read-photo";
 
@@ -249,6 +250,7 @@ export function startFileSaver(studentId: string, o: { key: Buffer; storage: Wor
     try {
       for (let d = o.download(); d; d = o.download()) if (!(await saveNext(studentId, { key: o.key, storage: o.storage, download: d, readPhoto }))) break;
       await storePhotos(studentId, o);
+      await readNextLectureFile(studentId, o.storage); // one a turn, so a new file from a group never waits long
     } catch (e) {
       log.error("file saver failed", { error: e });
     } finally {
