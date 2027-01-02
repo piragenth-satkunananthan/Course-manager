@@ -61,7 +61,7 @@ The pain to remove is **missed Assignment deadlines**. The product owner saw the
 - A Final Reminder email is sent 4 hours before each Deadline. If the Deadline moves, the reminder moves with it.
 - With the Android app signed in, the Final Reminder, the second reminder and alerts that need action also reach the phone. The email is always sent.
 - Reminders stop once an Assignment is marked Submitted.
-- It also lists steps of Assignments that are for today or late, until the Assignment is due.
+- The digest also lists steps of Assignments that are for today or late, until the Assignment is due.
 
 ### Calendar Feed
 - A private calendar link that contains the Student's Class Sessions (Session Changes applied) and Deadlines. The Student can reset the link if it leaks.

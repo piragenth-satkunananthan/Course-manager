@@ -1,10 +1,11 @@
 // Seam: the steps of an Assignment in a browser at phone and desktop sizes, by keyboard too (#265).
 import { expect, test } from "@playwright/test";
-import { seedCourse, signIn } from "./helpers";
+import { ownStudent, seedCourse, signIn } from "./helpers";
 
 test("add, tick, change, move and delete steps", async ({ page }, info) => {
   const code = `${info.project.name === "phone" ? "P" : "D"}2650`;
-  await signIn(page);
+  const me = ownStudent(`steps-${info.project.name}`);
+  await signIn(page, me.password, me.email);
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
   const { courseId, shift } = await seedCourse(page, code);
   const H = { origin: new URL(page.url()).origin };
@@ -54,7 +55,8 @@ test("add, tick, change, move and delete steps", async ({ page }, info) => {
 
 test("the AI suggests steps; the Student changes them and applies", async ({ page }, info) => {
   const code = `${info.project.name === "phone" ? "P" : "D"}2660`;
-  await signIn(page);
+  const me = ownStudent(`steps-${info.project.name}`);
+  await signIn(page, me.password, me.email);
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
   const { courseId, shift } = await seedCourse(page, code);
   const H = { origin: new URL(page.url()).origin };
